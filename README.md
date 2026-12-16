@@ -20,6 +20,10 @@ La prioridad actual es completar el [análisis funcional de una semana de uso](d
 
 ## Cuenta y recuperación del perfil
 
+**Edades admitidas.** La primera versión incluirá menores de edad. Falta definir la edad mínima y cómo se vinculará el perfil a un adulto responsable. Las reglas de peso, calorías y proyecciones descritas para adultos quedan pendientes de revisión específica para menores.
+
+**Propuesta para menores.** Priorizar movimiento, disfrute y hábitos, adaptar el contenido a la edad y reconocer la constancia. Evitar metas automáticas de adelgazamiento, límites calóricos y comparaciones de peso en el tablón infantil. Se propone omitir el peso de los menores en todas las vistas familiares y excluirlos de las clasificaciones por peso. Como referencia, el [NIDDK](https://www.niddk.nih.gov/health-information/informacion-de-la-salud/control-de-peso/ayudar-su-hijo-controlar-exceso-peso) recomienda consultar al profesional de salud del niño antes de iniciar un plan de pérdida de peso.
+
 **Acceso privado por invitación.** El enlace general de la aplicación no concede acceso. El alcance de cada cuenta depende de quién emite la invitación.
 
 **Invitación familiar.** El administrador indica el correo de Google del familiar y puede compartir el enlace por WhatsApp. Al aceptar, HomeGym comprueba que el correo verificado por Google coincide con el de la invitación. Si se abre con otra cuenta, se ofrece cambiar de cuenta sin consumir la invitación ni conceder acceso al grupo.
