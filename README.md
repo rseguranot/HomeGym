@@ -146,7 +146,7 @@ El ajuste más útil para discutir es **qué debe cambiar mañana según lo que 
 
 **Distribución familiar.** Se acepta un enlace para acceder a HomeGym en Android y iPhone. Se propone una app web instalable con instrucciones para [Chrome en Android](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=es) y [Safari en iPhone](https://support.apple.com/es-es/guide/iphone/iphea86e5236/ios). El enlace no debe dar acceso a los datos familiares sin autenticación. Aún no hay una URL de instalación.
 
-**Ritmo confirmado.** Leo o Sofía marcarán en voz alta el ritmo de las repeticiones. El contador seguirá la demostración y la voz sin exigir toques por repetición ni usar la cámara. Representa repeticiones guiadas. Queda por decidir cómo registrar las realizadas si la persona se adelanta o se queda atrás.
+**Ritmo confirmado.** Leo o Sofía marcarán en voz alta el ritmo de las repeticiones. El contador seguirá la demostración y la voz sin exigir toques por repetición ni usar la cámara. Durante el descanso, la persona podrá corregir las repeticiones realizadas por voz o en pantalla sin interrumpir la rutina. Se conservará la meta original para compararla con el resultado.
 
 **Control por voz confirmado.** Durante una serie, la persona podrá decir «pausa» o «más despacio» sin tocar el teléfono. La pausa detendrá el conteo y la demostración en la repetición actual. Al reducir el ritmo, la voz, el contador y el movimiento seguirán sincronizados. Probar ambos comandos con música en Android y iPhone.
 
