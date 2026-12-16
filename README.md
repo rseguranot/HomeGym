@@ -31,7 +31,9 @@ Proyecto de app móvil en español para entrenar en casa. La idea es poder empez
 
 **Diseño propuesto.** Si faltan datos relevantes, preguntar por porción, preparación y extras. Mostrar qué parte del cálculo es una estimación. Distinguir si se superaría la meta de si existe una restricción alimentaria. No dar por seguro un plato con alérgenos sin verificar ni descontar calorías por una consulta. Registrar el consumo una sola vez cuando la persona lo confirme.
 
-**Perfil alimentario.** Distinguir alergias, intolerancias e indicaciones profesionales de gustos y preferencias. Preguntar también por comidas habituales, ingredientes disponibles, presupuesto, horarios y tiempo para cocinar. Mantener estos datos en el perfil privado. Queda por definir cómo se registrarán las comidas y si se incluirán menús semanales y listas de compras.
+**Registro de comidas.** El botón «＋ Agregar comida» ofrece tres opciones elegidas por el usuario, foto, voz y texto. Se propone mostrar los alimentos, las porciones y las calorías estimadas en una vista editable antes de confirmar. Si ya se consultó un plato, se podrá reutilizar esa información para evitar introducirla dos veces.
+
+**Perfil alimentario.** Distinguir alergias, intolerancias e indicaciones profesionales de gustos y preferencias. Preguntar también por comidas habituales, ingredientes disponibles, presupuesto, horarios y tiempo para cocinar. Mantener estos datos en el perfil privado. Queda por definir si se incluirán menús semanales y listas de compras.
 
 **Proyecciones.** Se busca mostrar una meta sugerida, avances estimados a tres y seis meses y una fecha orientativa. Proponer rangos revisables según los registros reales y explicar cuándo faltan datos. El [IMC no distingue entre grasa y músculo](https://www.cdc.gov/bmi/faq/). Antes de implementar estimaciones, revisar la población y las limitaciones del [planificador del NIDDK](https://www.niddk.nih.gov/bwp).
 
