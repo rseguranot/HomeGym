@@ -145,7 +145,9 @@ Ambas opciones se aplican a los menús individuales y a las comidas compartidas 
 
 **Criterio elegido para el diseño.** Las cuatro categorías semanales son mayor actividad, constancia, superación personal y cumplimiento de objetivos. La persona del mes se elige por el porcentaje de sesiones de su plan completadas en el mes calendario. Así se pueden comparar horarios distintos. Las libras perdidas quedan fuera del puntaje.
 
-**Pendiente.** Concretar el cálculo de cada medalla semanal, los meses sin sesiones previstas, los empates y los retos colectivos.
+**Retos colectivos.** Por ahora el coach no generará retos grupales automáticamente cada semana. Queda abierta la posibilidad de crearlos manualmente.
+
+**Pendiente.** Concretar el cálculo de cada medalla semanal, los meses sin sesiones previstas y los empates.
 
 **Acceso al tablón.** La visibilidad del peso se limita al grupo familiar. Se descarta el aviso específico al unirse al grupo. Esta regla no da acceso al historial completo ni a las consultas privadas con el coach.
 
