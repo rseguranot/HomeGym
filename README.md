@@ -59,7 +59,9 @@ Proyecto de app móvil en español para entrenar en casa. La idea es poder empez
 
 **Objetivo confirmado.** Motivar al grupo familiar, incluso entre hogares distintos, mediante un tablón de actividad, comparaciones y reconocimientos semanales. Mostrar quién completó qué actividad y quién acumuló más sesiones o minutos. También se pidió comparar las libras perdidas.
 
-**Propuesta para revisar.** Reconocer la constancia respecto al plan individual, los logros personales y los objetivos colectivos. Mostrar los cambios de peso en libras solo cuando la persona decida compartirlos. Se propone reservar la clasificación para la actividad y separar las variaciones de peso de los premios, ya que los objetivos individuales pueden ser distintos.
+**Métrica confirmada.** El tablón familiar mostrará las libras perdidas junto a las métricas de actividad. Se propone mostrar solo la diferencia que cada participante autorice, sin exponer su peso inicial ni actual. Falta definir si se verá el cambio semanal, el acumulado desde el inicio o ambos. Un dato privado o sin registros suficientes no equivale a cero.
+
+**Propuesta para revisar.** Reconocer la constancia respecto al plan individual, los logros personales y los objetivos colectivos. Sigue pendiente decidir si las libras perdidas determinarán una clasificación o aparecerán como dato informativo junto a los reconocimientos por actividad.
 
 **Privacidad propuesta.** Cada perfil elige si participa y qué métricas muestra al grupo. Mantener los datos privados por defecto. Permitir ocultar una métrica después de compartirla y retirar su valor de las comparaciones y resúmenes visibles. Participar en compras familiares no activa el tablón.
 
