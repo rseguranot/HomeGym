@@ -52,6 +52,6 @@ Antes de diseñar las pantallas falta acordar el papel de la IA, el tipo de demo
 1. Clonar [rseguranot/HomeGym](https://github.com/rseguranot/HomeGym) y leer este archivo y `AGENTS.md`.
 2. Revisar las decisiones pendientes antes de elegir la tecnología o producir material visual.
 3. Cuando se necesite AWS, configurar el perfil personal en la nueva máquina y verificar la identidad con `aws sts get-caller-identity --profile personal`. Las credenciales se mantienen fuera del repositorio.
-4. Recuperar la primera lámina desde S3 privado siguiendo la [guía de recuperación](docs/demostraciones.md#recuperar-la-lámina-en-otra-pc). Registrar en GitHub las referencias y versiones de cada nuevo recurso visual. El siguiente paso de diseño es elegir entre A, B, C y D antes de preparar una prueba en movimiento.
+4. Recuperar la primera lámina desde S3 privado siguiendo la [guía de recuperación](docs/demostraciones.md#recuperar-la-lámina-en-otra-pc). Registrar en GitHub las referencias y versiones de cada nuevo recurso visual. La preferencia es **A, personaje realista con el músculo resaltado sobre el cuerpo**. Queda por validar el esfuerzo de producción con una sola demostración antes de ampliar el catálogo.
 
 GitHub conserva el contexto de desarrollo. El historial de entrenamiento pertenece al usuario y necesita su propio mecanismo de almacenamiento y recuperación.

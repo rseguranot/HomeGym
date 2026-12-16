@@ -11,9 +11,11 @@ La persona debe poder ver cómo se hace cada ejercicio, cuántas repeticiones le
 | C | Ilustrado | Sobre el cuerpo | Permite ver el músculo y la postura en el mismo lugar. Hay que alinear el color y la animación. |
 | D | Ilustrado | Silueta aparte | Permite reutilizar un mapa fijo para muchos movimientos sin animar el resaltado. |
 
-## Decisión pendiente
+## Preferencia de diseño
 
-Hay interés en integrar el resaltado en el personaje. Falta elegir el estilo y la ubicación definitiva. Para una pantalla pequeña se propone probar C, con una capa de color que pueda ocultarse. Si se prioriza simplificar la primera animación 2D, D permite separar el movimiento del mapa. El costo real dependerá del método de producción y de las correcciones que necesite cada ejercicio.
+Se elige **A, personaje realista con resaltado sobre el cuerpo**, como punto de partida. Permite observar la postura y la zona trabajada en el mismo lugar. Las cuatro opciones permiten reproducir una demostración guardada sin consumir tokens de IA. Sigue pendiente comparar el esfuerzo de creación y las correcciones que puede requerir el realismo en movimiento.
+
+Antes de producir la biblioteca se propone probar una sola media sentadilla en el teléfono. Comprobar que el resaltado sigue al muslo, que se distinguen las articulaciones y que el contador se lee de un vistazo. Registrar el tiempo de producción y el tamaño del archivo. Todavía no se ha elegido la técnica de animación.
 
 La propuesta es preparar una demostración por ejercicio y variante, reutilizarla en cada perfil y controlar series, repeticiones y descansos desde la app. Reproducir un archivo ya preparado no requiere consultar un modelo de IA. Conviene medir por separado la generación inicial, las consultas al coach y los costos de almacenamiento y transferencia de [Amazon S3](https://aws.amazon.com/s3/pricing/). Una copia local en el dispositivo permitiría evitar descargas repetidas.
 
