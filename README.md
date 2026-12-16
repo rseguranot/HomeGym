@@ -19,7 +19,9 @@ Proyecto de app móvil en español para entrenar en casa. La idea es poder empez
 
 **Propuesta para evaluar.** Guardar el plan vigente para que la pantalla «Hoy» muestre la sesión correspondiente sin generar otra en cada apertura. Al preparar la semana siguiente, comparar lo previsto con lo realizado, considerar el esfuerzo por ejercicio y explicar brevemente qué cambia y por qué. Distinguir los ajustes puntuales de los cambios permanentes del perfil.
 
-**Pendiente.** Definir cuándo empieza la semana, si la persona debe confirmar su disponibilidad antes de cada planificación y cómo se reprograman las sesiones que no pudo completar.
+**Horario habitual.** El coach conserva los días y horarios de cada perfil al preparar la semana siguiente. Solo los cambia si la persona lo solicita. No necesita volver a preguntar por su disponibilidad cada semana.
+
+**Pendiente.** Definir cuándo empieza la semana, cómo se distingue un cambio puntual de uno permanente y qué ocurre con las sesiones que no se completaron.
 
 ## Qué hacía el prototipo
 
