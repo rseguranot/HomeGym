@@ -100,6 +100,10 @@ Para la primera prueba se proponen las voces de Carlos para Leo y de Lupe para S
 
 **Cierre semanal.** La semana va de lunes a domingo. El domingo por la tarde cada persona puede leer el resumen de avances y escucharlo con la voz de su coach, Leo o Sofía. También se presentan el plan de entrenamiento, el menú y la lista de compras de la semana que comienza el lunes. Si se registra otra sesión ese domingo, ambas versiones del resumen reflejarán los resultados actualizados.
 
+## Navegación principal
+
+La barra inferior tendrá cinco secciones en este orden, Inicio, Entrenamiento, Alimentación, Progreso y Familia. Un botón flotante permitirá hablar con Leo o Sofía desde cualquiera de ellas. Esta decisión actualiza la navegación de las primeras maquetas.
+
 ## Calendario personal
 
 **Confirmado.** El calendario reúne entrenamientos, descansos y comidas de cada día en el mismo perfil. Las comidas registradas también aparecen en los días sin entrenamiento. Las consultas al coach que no se hayan confirmado como consumo quedan fuera del registro.

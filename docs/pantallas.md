@@ -10,6 +10,8 @@ El contador seguirá el ritmo que marque el coach en voz alta, sincronizado con 
 
 ## Inicio con acceso al coach · Versión 2
 
+**Navegación confirmada para la próxima versión.** La barra inferior tendrá Inicio, Entrenamiento, Alimentación, Progreso y Familia, con acceso al coach mediante un botón flotante en las cinco secciones. Las imágenes anteriores y sus instrucciones de generación se conservan como referencia histórica.
+
 Propuesta estática para revisar. «Hablar con Sofía» aparece entre el entrenamiento y la próxima comida. La fila verde salvia incorpora su retrato y un micrófono para diferenciar el acceso de voz del botón «Empezar». Se conserva por separado la lámina original. El acceso aún no es interactivo.
 
 Para recuperar la imagen con el procedimiento de la versión 1, usar estos valores.
