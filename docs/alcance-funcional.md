@@ -17,7 +17,7 @@ Se prioriza definir el recorrido completo. La prueba de una serie en el teléfon
 | Cocina compartida | Juntar las porciones de quienes comen juntos y descontar ingredientes disponibles. | Decidir cómo recalcular una compra ya marcada cuando alguien cambia un plato o no estará en casa. |
 | Sesión perdida | El coach propone un horario libre de la misma semana. Solo reprograma esa sesión tras la confirmación de la persona, que también puede omitirla. | Verificar que aceptar no duplica la sesión y que omitir o dejar sin respuesta la propuesta no altera la agenda. Conservar el horario habitual. |
 | Cierre semanal | Mostrar plan frente a actividad real y explicar cambios para la siguiente semana. | Definir el criterio de los retos, cómo corregir pesos, qué hacer con datos incompletos y cómo retomar tras una pausa prolongada. |
-| Continuidad | Conservar el plan vigente y sincronizar registros pendientes una sola vez. | Conexión interrumpida, cambio de dispositivo, IA no disponible o límite de gasto alcanzado. |
+| Continuidad | Descargar al inicio videos, conteo por voz y descansos. Sin conexión, continuar la rutina y suspender la conversación en vivo. Al cerrar la app, pausar y ofrecer retomar o reiniciar la serie al volver. | Cortar internet tras la descarga, cerrar en la tercera repetición y verificar las dos opciones al reabrir. Conservar series anteriores y comprobar que dos reconexiones no duplican el progreso. |
 | Control del coach | Separar sugerencias, acciones autorizadas y cambios que requieren confirmación. | Acordar qué puede recordar, cómo deshacer cambios, controlar gastos y solicitar la eliminación de datos. |
 
 ## Criterio de primera versión propuesto
