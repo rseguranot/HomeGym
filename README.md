@@ -152,7 +152,7 @@ El ajuste más útil para discutir es **qué debe cambiar mañana según lo que 
 
 **Continuidad de la sesión.** Al empezar se descarga la rutina con los videos, el conteo por voz y los descansos. Una vez descargada, continúa sin internet. La conversación en vivo con el coach espera la reconexión. Si la app se cierra, la sesión queda en pausa. Al abrirla se puede continuar desde la última repetición guardada o reiniciar la serie actual sin perder las anteriores. El progreso se guarda localmente y se sincroniza al recuperar la conexión sin duplicar registros.
 
-**Recordatorios.** Avisar 15 minutos antes del entrenamiento y el domingo por la tarde cuando esté listo el plan semanal. Los avisos de comidas estarán desactivados hasta que cada persona los active.
+**Recordatorios.** Avisar 15 minutos antes del entrenamiento y el domingo por la tarde cuando esté listo el plan semanal. Los avisos de comidas estarán desactivados hasta que cada persona los active. Cada persona podrá elegir qué comidas recordar y a qué hora. El aviso incluirá el plato sugerido y se cancelará si esa comida ya se registró.
 
 **Música durante el entrenamiento.** Leo o Sofía elegirán automáticamente la música según la rutina. Se busca un sonido de gimnasio enérgico y motivador, con un pulso claro que ayude a seguir el ritmo del coach durante las repeticiones.
 
