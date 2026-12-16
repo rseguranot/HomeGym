@@ -31,7 +31,7 @@ Proyecto de app móvil en español para entrenar en casa. La idea es poder empez
 
 **Plan y consumo.** Cada persona podrá cambiar los platos propuestos. Planificar o sustituir un plato no suma calorías al registro. Al confirmar la comida tras revisar los ingredientes y las porciones, el calendario mostrará lo que realmente se consumió y lo contará una sola vez.
 
-**Por definir.** Se proponen un resumen semanal, una vista mensual y un detalle diario. Queda por decidir si se podrán coordinar los menús de varios perfiles que cocinan juntos.
+**Por definir.** Se proponen un resumen semanal, una vista mensual y un detalle diario.
 
 ## Alimentación y metas
 
@@ -47,7 +47,9 @@ Proyecto de app móvil en español para entrenar en casa. La idea es poder empez
 
 **Lista de compras confirmada.** Cada menú semanal generará una lista de compras con las cantidades necesarias para los siete días. Se sumarán los ingredientes repetidos según las porciones previstas para cada perfil. Se propone recalcular la lista al sustituir platos y permitir descontar lo que ya se tiene en casa.
 
-**Compras por hogar.** Quienes viven en la misma casa podrán combinar sus listas si compran juntos. Los perfiles de hogares distintos mantendrán listas separadas. Se propone formar hogares por invitación, sin pedir direcciones, y compartir solo los ingredientes y las cantidades de quienes decidan participar. Compartir compras no implica compartir el historial personal ni seguir el mismo menú.
+**Grupo familiar y hogares.** Un grupo familiar puede incluir varios hogares. Quienes viven en la misma casa podrán combinar sus listas si compran juntos. Los perfiles de hogares distintos mantendrán listas separadas. Se propone formar grupos por invitación, sin pedir direcciones, y compartir solo la información necesaria para cocinar y comprar.
+
+**Cocina compartida confirmada.** Cuando varias personas del hogar cocinen juntas, el coach propondrá un mismo plato si es compatible con las restricciones de todos los participantes. Ajustará las porciones a cada perfil y sumará las cantidades para la compra. Si el plato no encaja para todos, se propone ofrecer una alternativa compatible. Cada persona confirmará su consumo por separado.
 
 **Proyecciones.** Se busca mostrar una meta sugerida, avances estimados a tres y seis meses y una fecha orientativa. Proponer rangos revisables según los registros reales y explicar cuándo faltan datos. El [IMC no distingue entre grasa y músculo](https://www.cdc.gov/bmi/faq/). Antes de implementar estimaciones, revisar la población y las limitaciones del [planificador del NIDDK](https://www.niddk.nih.gov/bwp).
 
