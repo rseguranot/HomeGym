@@ -58,6 +58,8 @@ Para la primera prueba se proponen las voces de Carlos para Leo y de Lupe para S
 
 **Sesión perdida.** El coach busca un horario libre esa misma semana y propone recuperar la sesión. Solo la mueve si la persona acepta. También se puede omitir y seguir con el plan. El resto de las sesiones y el horario habitual se conservan.
 
+**Menos tiempo hoy.** Si la persona puede entrenar pero dispone de menos tiempo, el coach adapta la sesión a los minutos que indique para ese día. El ajuste no modifica la duración habitual, la meta semanal ni las demás sesiones.
+
 **Pendiente.** Definir cuándo empieza la semana y cómo se distingue un cambio puntual de uno permanente.
 
 ## Calendario personal
@@ -128,7 +130,6 @@ El ajuste más útil para discutir es **qué debe cambiar mañana según lo que 
 
 | Situación de uso | Posible respuesta de HomeGym |
 | --- | --- |
-| Hoy hay menos tiempo del habitual. | Ofrecer una sesión más corta para ese día sin modificar la meta semanal. |
 | Solo un ejercicio resulta difícil. | Permitir cambiar ese movimiento y recordar la preferencia sin bajar toda la rutina. |
 | Se interrumpe un ejercicio por molestia. | Registrar el movimiento, excluirlo de la siguiente propuesta y pedir una revisión antes de reintroducirlo. |
 | El teléfono está lejos durante la sesión. | Ofrecer avance automático y avisos de voz opcionales. El prototipo requería iniciar cada intervalo. |
