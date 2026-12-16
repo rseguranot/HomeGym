@@ -22,7 +22,9 @@ La prioridad actual es completar el [análisis funcional de una semana de uso](d
 
 **Primer ingreso.** Leo o Sofía da la bienvenida y guía a la persona durante el cuestionario inicial. Puede responder por voz o seleccionar opciones en pantalla.
 
-**Secuencia propuesta.** Tras validar la invitación y la cuenta de Google, comprobar la edad y preguntar el género del perfil para presentar al coach correspondiente antes de continuar el cuestionario.
+**Secuencia de ingreso.** Tras validar la invitación y la cuenta de Google, comprobar la edad y preguntar el género del perfil para presentar al coach correspondiente antes de continuar el cuestionario.
+
+**Cuestionario y primer plan.** Mostrar una pregunta por pantalla y una barra de progreso. Guardar las respuestas para que la persona pueda salir y retomar donde se quedó. Al terminar, el coach presenta un análisis personalizado y una vista previa del primer plan semanal para que la persona lo revise antes de confirmarlo.
 
 **Descarga y eliminación.** Cada persona puede descargar su propio historial y eliminar definitivamente su cuenta de HomeGym. Son acciones independientes. Salir del grupo conserva el historial para un posible regreso. Eliminar la cuenta impide recuperar ese historial con una nueva invitación.
 
