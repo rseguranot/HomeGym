@@ -56,7 +56,9 @@ Para la primera prueba se proponen las voces de Carlos para Leo y de Lupe para S
 
 **Al terminar cada entrenamiento.** Leo o Sofía pregunta cómo se sintió la persona y si la sesión le resultó fácil, adecuada o muy difícil. Para ajustar las próximas rutinas combina esa respuesta con lo que completó, el tiempo disponible, su objetivo y el plazo deseado. Si le cuesta mantener el plan, puede reducir la duración o la dificultad para favorecer la constancia. Un ajuste puntual conserva el horario habitual.
 
-**Propuesta para evaluar.** Si el ritmo sostenible cambia la fecha estimada de una meta adulta, explicar la diferencia y proponer revisar el plazo. Evitar subir la exigencia automáticamente por una sola sesión fácil o por acercarse la fecha.
+**Revisión de la fecha.** Si el progreso indica que una persona adulta necesita más tiempo para alcanzar su meta, el coach le propone una nueva fecha estimada y explica el motivo.
+
+**Propuesta para evaluar.** Evitar subir la exigencia automáticamente por una sola sesión fácil o por acercarse la fecha.
 
 **Decisión confirmada.** Al terminar el cuestionario inicial, cada persona recibe una propuesta para la semana completa. El coach prepara un nuevo plan cada semana. Así se puede ver con anticipación qué días están previstos para entrenar y organizar el tiempo disponible.
 
