@@ -10,6 +10,7 @@ Proyecto de app móvil en español para entrenar en casa. La idea es poder empez
 - Ofrecer una app propia, gratuita para los usuarios de la familia, con un perfil y una rutina individual por persona.
 - Preparar el primer plan a partir de un cuestionario sobre objetivos, medidas, actividad habitual, disponibilidad, lugar de entrenamiento, equipo y limitaciones. Contemplar también el gimnasio, el desarrollo muscular y las zonas de interés. Las preguntas concretas y los campos opcionales siguen en discusión.
 - Seguir la demostración de un personaje, ver las repeticiones de la serie y reconocer los músculos que se trabajan con ayuda de una imagen.
+- Preguntar el género en el perfil y mostrar las demostraciones con el personaje realista correspondiente, femenino o masculino, según la selección de cada persona. Ambas versiones conservarán el resaltado muscular integrado.
 - Registrar el progreso y usar IA para revisar el entrenamiento y personalizar el plan. Falta definir qué podrá cambiar el asistente y qué requerirá confirmación.
 - Tener en cuenta el costo de uso. Aún no se ha elegido proveedor de IA ni presupuesto.
 
@@ -59,7 +60,7 @@ Proyecto de app móvil en español para entrenar en casa. La idea es poder empez
 
 **Objetivo confirmado.** Motivar al grupo familiar, incluso entre hogares distintos, mediante un tablón de actividad, comparaciones y reconocimientos semanales. Mostrar quién completó qué actividad y quién acumuló más sesiones o minutos. También se pidió comparar las libras perdidas.
 
-**Métricas confirmadas.** El tablón familiar mostrará las libras perdidas en dos columnas junto a la actividad. «Esta semana» compara con el inicio de la semana y «Desde el inicio» compara con el primer registro del perfil. La cifra semanal ya está incluida en el acumulado. Se propone mostrar solo las diferencias que cada participante autorice, sin exponer su peso inicial ni actual. Un dato privado o sin registros suficientes no equivale a cero.
+**Métricas confirmadas.** El tablón familiar incluirá peso inicial, peso actual y dos columnas de variación en libras. «Esta semana» compara el peso actual con el inicio de la semana y «Desde el inicio» lo compara con el primer registro del perfil. Indicar con palabras si el peso bajó, subió o se mantuvo. La variación semanal ya está incluida en el acumulado. Un dato privado o sin registros suficientes no equivale a cero.
 
 **Propuesta para revisar.** Reconocer la constancia respecto al plan individual, los logros personales y los objetivos colectivos. Sigue pendiente decidir si las libras perdidas determinarán una clasificación o aparecerán como dato informativo junto a los reconocimientos por actividad.
 

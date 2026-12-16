@@ -15,7 +15,9 @@ La persona debe poder ver cómo se hace cada ejercicio, cuántas repeticiones le
 
 Se elige **A, personaje realista con resaltado sobre el cuerpo**, como punto de partida. Permite observar la postura y la zona trabajada en el mismo lugar. Las cuatro opciones permiten reproducir una demostración guardada sin consumir tokens de IA. Sigue pendiente comparar el esfuerzo de creación y las correcciones que puede requerir el realismo en movimiento.
 
-Antes de producir la biblioteca se propone probar una sola media sentadilla en el teléfono. Comprobar que el resaltado sigue al muslo, que se distinguen las articulaciones y que el contador se lee de un vistazo. Registrar el tiempo de producción y el tamaño del archivo. Todavía no se ha elegido la técnica de animación.
+**Personaje según el perfil.** Cada ejercicio tendrá una demostración realista femenina y otra masculina. La app mostrará la que corresponda al género indicado por la persona en su perfil. La primera lámina ilustra solo la versión masculina. Queda pendiente preparar la femenina.
+
+Antes de producir la biblioteca se propone probar una sola media sentadilla en el teléfono con ambos personajes. Comprobar que el resaltado sigue al muslo, que se distinguen las articulaciones y que el contador se lee de un vistazo. Registrar el tiempo de producción y el tamaño del archivo. Todavía no se ha elegido la técnica de animación.
 
 La propuesta es preparar una demostración por ejercicio y variante, reutilizarla en cada perfil y controlar series, repeticiones y descansos desde la app. Reproducir un archivo ya preparado no requiere consultar un modelo de IA. Conviene medir por separado la generación inicial, las consultas al coach y los costos de almacenamiento y transferencia de [Amazon S3](https://aws.amazon.com/s3/pricing/). Una copia local en el dispositivo permitiría evitar descargas repetidas.
 
