@@ -22,6 +22,8 @@ La prioridad actual es completar el [análisis funcional de una semana de uso](d
 
 **Acceso privado por invitación.** El enlace general de la aplicación no concede acceso. El alcance de cada cuenta depende de quién emite la invitación.
 
+**Invitación familiar.** El administrador indica el correo de Google del familiar y puede compartir el enlace por WhatsApp. Al aceptar, HomeGym comprueba que el correo verificado por Google coincide con el de la invitación. Si se abre con otra cuenta, se ofrece cambiar de cuenta sin consumir la invitación ni conceder acceso al grupo.
+
 **Límite inicial para controlar gastos.** Cada grupo familiar admite como máximo cinco personas en total, un administrador y hasta cuatro familiares. El límite se aplica al grupo completo, aunque sus integrantes vivan en hogares distintos.
 
 | Rol | Permisos |
