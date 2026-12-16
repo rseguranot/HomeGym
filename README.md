@@ -18,6 +18,10 @@ La prioridad actual es completar el [análisis funcional de una semana de uso](d
 - Registrar el progreso y usar IA para revisar el entrenamiento y personalizar el plan. Falta definir qué podrá cambiar el asistente y qué requerirá confirmación.
 - Se eligió Amazon Nova 2 Lite para chat, fotos y planificación, y Nova 2.5 Sonic para conversación por voz. La [primera prueba en español](docs/prueba-coach.md) cubre texto. Falta probar las fotos, la voz y el costo de uso con la versión de Sonic elegida.
 
+## Cuenta y recuperación del perfil
+
+La entrada será mediante «Continuar con Google». Cada persona selecciona su cuenta y Google verifica su identidad. HomeGym no pide una contraseña propia. En otro dispositivo, entrar con la misma cuenta de Google debe recuperar el perfil, los planes, el historial y la pertenencia al grupo familiar. Escribir una dirección de correo por sí solo no acredita la identidad.
+
 ## Identidad del coach
 
 Los dos coaches tienen nombres fijos. Los perfiles masculinos tendrán a **Leo**, con personaje y voz masculinos. Los perfiles femeninos tendrán a **Sofía**, con personaje y voz femeninos. Los nombres se mantienen en el chat, las conversaciones por voz y los entrenamientos. No habrá opción de renombrarlos. Cada coach tendrá una personalidad propia y coherente en todos los canales y adaptará su forma de motivar para complementar a la persona.

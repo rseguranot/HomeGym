@@ -6,7 +6,7 @@ Se prioriza definir el recorrido completo. La prueba de una serie en el teléfon
 
 | Momento | Propuesta | Caso que hay que resolver |
 | --- | --- | --- |
-| Acceso | Cada persona entra por enlace con su propia cuenta. Separar familia y hogar. | Recuperar el perfil al cambiar de teléfono. Definir quién invita, administra, retira miembros y qué datos dejan de verse al salir. |
+| Acceso | Confirmado el acceso con Google sin contraseña propia de HomeGym. La misma cuenta recupera el perfil al cambiar de dispositivo. | Definir quién puede registrarse, cómo se invita y quién administra el grupo. Prever la pérdida de acceso a la cuenta de Google y la salida del grupo. |
 | Cuestionario | Permitir guardar y continuar. Distinguir preguntas obligatorias y opcionales. | Si faltan medidas, no inventar proyecciones. Definir edades admitidas y cuándo derivar una consulta a un profesional. |
 | Primer plan | Dar una vista previa con horario, equipo, comidas y motivos. | Corregir una preferencia antes de aceptar. Determinar el inicio de la semana y la zona horaria. |
 | Hoy | Ofrecer ajustes de tiempo, lugar, ruido y equipo para una sola sesión. | Diferenciar un cambio puntual de una nueva preferencia habitual. |
