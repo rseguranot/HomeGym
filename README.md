@@ -22,7 +22,7 @@ La prioridad actual es completar el [análisis funcional de una semana de uso](d
 
 **Edad mínima confirmada.** La primera versión admite personas desde los 15 años cumplidos. Quedan fuera los perfiles para menores de 15 años. Se prevé el acceso habitual con Google e invitación. La edad de acceso no convierte a quienes tienen entre 15 y 17 años en adultos para las recomendaciones de salud. Falta definir las protecciones y el acompañamiento para ese grupo.
 
-**Propuesta para adolescentes de 15 a 17 años.** Priorizar hábitos y constancia, adaptar la actividad a la edad y evitar metas automáticas de adelgazamiento, límites calóricos y comparaciones de peso. Se propone excluir su peso del tablón familiar. Referencia para el diseño del coach, [guía de salud para adolescentes del NIDDK](https://www.niddk.nih.gov/health-information/informacion-de-la-salud/control-de-peso/hazte-cargo-salud).
+**Adolescentes de 15 a 17 años.** El coach adapta las actividades a su edad y prioriza hábitos y constancia sin fijar metas automáticas de adelgazamiento. El tablón familiar muestra su actividad y mantiene privados el peso y sus variaciones, también en clasificaciones y resúmenes familiares. Referencia para el diseño del coach, [guía de salud para adolescentes del NIDDK](https://www.niddk.nih.gov/health-information/informacion-de-la-salud/control-de-peso/hazte-cargo-salud).
 
 **Acceso privado por invitación.** El enlace general de la aplicación no concede acceso. El alcance de cada cuenta depende de quién emite la invitación.
 
@@ -111,7 +111,7 @@ Ambas opciones se aplican a los menús individuales y a las comidas compartidas 
 
 **Objetivo confirmado.** Motivar al grupo familiar, incluso entre hogares distintos, mediante un tablón de actividad, comparaciones y reconocimientos semanales. Mostrar quién completó qué actividad y quién acumuló más sesiones o minutos. También se pidió comparar las libras perdidas.
 
-**Métricas confirmadas.** El tablón familiar mostrará siempre a los miembros del grupo el peso inicial, el peso actual y dos columnas de variación en libras de cada integrante. No habrá una opción individual para ocultar estos datos dentro del grupo. «Esta semana» compara el peso actual con el inicio de la semana y «Desde el inicio» lo compara con el primer registro del perfil. Indicar con palabras si el peso bajó, subió o se mantuvo. Si faltan mediciones para una cifra, mostrar «Sin registro» en esa celda.
+**Métricas de adultos.** El tablón familiar mostrará a los miembros del grupo el peso inicial, el peso actual y dos columnas de variación en libras de cada integrante adulto. No habrá una opción individual para ocultar estos datos de adultos dentro del grupo. «Esta semana» compara el peso actual con el inicio de la semana y «Desde el inicio» lo compara con el primer registro del perfil. Indicar con palabras si el peso bajó, subió o se mantuvo. Si faltan mediciones para una cifra, mostrar «Sin registro» en esa celda.
 
 **Propuesta para revisar.** Reconocer la constancia respecto al plan individual, los logros personales y los objetivos colectivos. Sigue pendiente decidir si las libras perdidas determinarán una clasificación o aparecerán como dato informativo junto a los reconocimientos por actividad.
 
@@ -159,6 +159,8 @@ El ajuste más útil para discutir es **qué debe cambiar mañana según lo que 
 **Recordatorios.** Avisar 15 minutos antes del entrenamiento y el domingo por la tarde cuando esté listo el plan semanal. Los avisos de comidas estarán desactivados hasta que cada persona los active. Cada persona podrá elegir qué comidas recordar y a qué hora. El aviso incluirá el plato sugerido y se cancelará si esa comida ya se registró.
 
 **Música durante el entrenamiento.** Leo o Sofía elegirán automáticamente la música según la rutina. Se busca un sonido de gimnasio enérgico y motivador, con un pulso claro que ayude a seguir el ritmo del coach durante las repeticiones.
+
+**Pausa por molestia o interrupción.** Al recibir el aviso, el coach detiene el conteo, el cronómetro y la demostración. Conserva el avance y espera una indicación expresa de la persona. No cambia de ejercicio ni reanuda la serie automáticamente.
 
 **Control de volumen.** El coach podrá ajustar automáticamente la música y la voz durante la sesión. La persona también podrá modificar los dos volúmenes de forma independiente desde HomeGym. La app recordará ambos ajustes por perfil y dispositivo entre sesiones. Al hablar el coach, la música bajará temporalmente y luego volverá al nivel elegido por la persona. El ajuste temporal no sustituirá la preferencia guardada.
 
