@@ -54,6 +54,10 @@ Para la primera prueba se proponen las voces de Carlos para Leo y de Lupe para S
 
 ## Plan semanal
 
+**Al terminar cada entrenamiento.** Leo o Sofía pregunta cómo se sintió la persona y si la sesión le resultó fácil, adecuada o muy difícil. Para ajustar las próximas rutinas combina esa respuesta con lo que completó, el tiempo disponible, su objetivo y el plazo deseado. Si le cuesta mantener el plan, puede reducir la duración o la dificultad para favorecer la constancia. Un ajuste puntual conserva el horario habitual.
+
+**Propuesta para evaluar.** Si el ritmo sostenible cambia la fecha estimada de una meta adulta, explicar la diferencia y proponer revisar el plazo. Evitar subir la exigencia automáticamente por una sola sesión fácil o por acercarse la fecha.
+
 **Decisión confirmada.** Al terminar el cuestionario inicial, cada persona recibe una propuesta para la semana completa. El coach prepara un nuevo plan cada semana. Así se puede ver con anticipación qué días están previstos para entrenar y organizar el tiempo disponible.
 
 **Propuesta para evaluar.** Guardar el plan vigente para que la pantalla «Hoy» muestre la sesión correspondiente sin generar otra en cada apertura. Al preparar la semana siguiente, comparar lo previsto con lo realizado, considerar el esfuerzo por ejercicio y explicar brevemente qué cambia y por qué. Distinguir los ajustes puntuales de los cambios permanentes del perfil.
