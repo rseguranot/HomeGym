@@ -154,7 +154,9 @@ El ajuste más útil para discutir es **qué debe cambiar mañana según lo que 
 
 **Recordatorios.** Avisar 15 minutos antes del entrenamiento y el domingo por la tarde cuando esté listo el plan semanal. Los avisos de comidas estarán desactivados hasta que cada persona los active.
 
-**Audio durante el entrenamiento.** Incluir música y motivación durante los ejercicios. Falta decidir de dónde vendrá la música y cómo se coordinará con la voz del coach.
+**Música durante el entrenamiento.** Leo o Sofía elegirán automáticamente la música según la rutina. Se busca un sonido de gimnasio enérgico y motivador, con un pulso claro que ayude a seguir el ritmo del coach durante las repeticiones.
+
+**Propuesta de audio.** Usar pistas instrumentales descargables con la sesión. Mantener la música de fondo durante el conteo, bajarla al dar indicaciones y recuperar el volumen en los descansos. Si se pide ir más despacio, la música deberá acompañar el nuevo ritmo. Falta definir la fuente de las pistas y los controles de volumen.
 
 Se propone probar en ambos sistemas la instalación, el registro de comidas por cámara y voz, el audio, el reproductor de ejercicios y el calendario. Falta definir la disponibilidad sin conexión fuera de la rutina descargada, el alcance de la autonomía del coach y la técnica de animación.
 
