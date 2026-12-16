@@ -2,12 +2,14 @@
 
 Proyecto de app móvil en español para entrenar en casa. La idea es poder empezar una sesión sin equipo, ver cómo se hace cada ejercicio y ajustar la siguiente rutina con lo que ocurrió durante el entrenamiento.
 
-**Estado al 16 de diciembre de 2026** · Análisis inicial. El diseño, la plataforma móvil y la arquitectura siguen abiertos. Este repositorio aún no contiene una app ejecutable.
+**Estado al 16 de diciembre de 2026** · Análisis de producto y primera [comparativa de personajes y mapas musculares](docs/demostraciones.md). El diseño, la plataforma móvil y la arquitectura siguen abiertos. Este repositorio aún no contiene una app ejecutable.
 
 ## Qué se busca
 
 - Poder elegir «Sin equipo» y un objetivo como «Bajar de peso» sin tener que elegir entre opciones pensadas para levantamiento de pesas.
-- Seguir una rutina con videos y guías paso a paso desde el teléfono.
+- Ofrecer una app propia, gratuita para los usuarios de la familia, con un perfil y una rutina individual por persona.
+- Preparar el primer plan a partir de un cuestionario sobre objetivos, medidas, actividad habitual, disponibilidad, lugar de entrenamiento, equipo y limitaciones. Contemplar también el gimnasio, el desarrollo muscular y las zonas de interés. Las preguntas concretas y los campos opcionales siguen en discusión.
+- Seguir la demostración de un personaje, ver las repeticiones de la serie y reconocer los músculos que se trabajan con ayuda de una imagen.
 - Registrar el progreso y usar IA para revisar el entrenamiento y personalizar el plan. Falta definir qué podrá cambiar el asistente y qué requerirá confirmación.
 - Tener en cuenta el costo de uso. Aún no se ha elegido proveedor de IA ni presupuesto.
 
@@ -50,6 +52,6 @@ Antes de diseñar las pantallas falta acordar el papel de la IA, el tipo de demo
 1. Clonar [rseguranot/HomeGym](https://github.com/rseguranot/HomeGym) y leer este archivo y `AGENTS.md`.
 2. Revisar las decisiones pendientes antes de elegir la tecnología o producir material visual.
 3. Cuando se necesite AWS, configurar el perfil personal en la nueva máquina y verificar la identidad con `aws sts get-caller-identity --profile personal`. Las credenciales se mantienen fuera del repositorio.
-4. Guardar los diseños, imágenes y videos de HomeGym en S3 privado. Registrar en GitHub las referencias y versiones de los recursos cuando existan. Durante este análisis no se creó ningún bucket.
+4. Recuperar la primera lámina desde S3 privado siguiendo la [guía de recuperación](docs/demostraciones.md#recuperar-la-lámina-en-otra-pc). Registrar en GitHub las referencias y versiones de cada nuevo recurso visual. El siguiente paso de diseño es elegir entre A, B, C y D antes de preparar una prueba en movimiento.
 
 GitHub conserva el contexto de desarrollo. El historial de entrenamiento pertenece al usuario y necesita su propio mecanismo de almacenamiento y recuperación.
