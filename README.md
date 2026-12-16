@@ -44,6 +44,8 @@ La entrada será mediante «Continuar con Google». Cada persona selecciona su c
 
 ## Identidad del coach
 
+**Iniciativa durante el día.** Leo y Sofía pueden iniciar una conversación privada cuando detectan patrones en las comidas o los entrenamientos, sin esperar al domingo. Hablan con naturalidad y franqueza, citan lo que se repite, explican cómo se relaciona con la meta personal y proponen una acción para hoy o la próxima semana. Si desconocen el motivo, preguntan. Una ocasión aislada o la ausencia de registros no bastan para afirmar que existe un hábito. Los cambios de horario siguen sujetos a confirmación.
+
 Los dos coaches tienen nombres fijos. Los perfiles masculinos tendrán a **Leo**, con personaje y voz masculinos. Los perfiles femeninos tendrán a **Sofía**, con personaje y voz femeninos. Los nombres se mantienen en el chat, las conversaciones por voz y los entrenamientos. No habrá opción de renombrarlos. Cada coach tendrá una personalidad propia y coherente en todos los canales y adaptará su forma de motivar para complementar a la persona.
 
 **Pregunta inicial confirmada.** «Cuando te cuesta seguir, ¿prefieres que te rete, que te anime o que te explique para qué sirve el ejercicio?». La respuesta orientará el tono de Leo o Sofía según lo que motive a cada persona.
