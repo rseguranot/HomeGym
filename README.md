@@ -31,7 +31,7 @@ Proyecto de app móvil en español para entrenar en casa. La idea es poder empez
 
 **Diseño propuesto.** Si faltan datos relevantes, preguntar por porción, preparación y extras. Mostrar qué parte del cálculo es una estimación. Distinguir si se superaría la meta de si existe una restricción alimentaria. No dar por seguro un plato con alérgenos sin verificar ni descontar calorías por una consulta. Registrar el consumo una sola vez cuando la persona lo confirme.
 
-**Registro de comidas.** El botón «＋ Agregar comida» ofrece tres opciones elegidas por el usuario, foto, voz y texto. Se propone mostrar los alimentos, las porciones y las calorías estimadas en una vista editable antes de confirmar. Si ya se consultó un plato, se podrá reutilizar esa información para evitar introducirla dos veces.
+**Registro de comidas.** El botón «＋ Agregar comida» ofrece foto, voz y texto. Siempre se revisan los alimentos, las porciones y las calorías estimadas antes de guardar, incluso al agregar un plato desde una respuesta del coach. La persona puede corregir ingredientes o cantidades. Solo la confirmación añade el consumo al registro del día.
 
 **Perfil alimentario.** Distinguir alergias, intolerancias e indicaciones profesionales de gustos y preferencias. Preguntar también por comidas habituales, ingredientes disponibles, presupuesto, horarios y tiempo para cocinar. Mantener estos datos en el perfil privado. Queda por definir si se incluirán menús semanales y listas de compras.
 
