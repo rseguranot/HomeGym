@@ -62,13 +62,13 @@ Para la primera prueba se proponen las voces de Carlos para Leo y de Lupe para S
 
 **Cambio de lugar o equipo.** Cuando la persona indique que hoy entrena en otro lugar o sin su equipo habitual, el coach mantendrá el objetivo de la sesión y sustituirá solo los ejercicios incompatibles. El cambio se limita al día actual y conserva las preferencias habituales.
 
-**Cierre semanal.** La semana va de lunes a domingo. El domingo por la tarde se presenta el resumen de avances y se prepara el plan de entrenamiento, el menú y la lista de compras para la semana que comienza el lunes. Si la persona entrena después del resumen ese mismo domingo, se actualizan los resultados de la semana que termina.
+**Cierre semanal.** La semana va de lunes a domingo. El domingo por la tarde cada persona puede leer el resumen de avances y escucharlo con la voz de su coach, Leo o Sofía. También se presentan el plan de entrenamiento, el menú y la lista de compras de la semana que comienza el lunes. Si se registra otra sesión ese domingo, ambas versiones del resumen reflejarán los resultados actualizados.
 
 ## Calendario personal
 
 **Confirmado.** El calendario reúne entrenamientos, descansos y comidas de cada día en el mismo perfil. Las comidas registradas también aparecen en los días sin entrenamiento. Las consultas al coach que no se hayan confirmado como consumo quedan fuera del registro.
 
-**Menú semanal confirmado.** Cada semana el coach propondrá para cada perfil siete días con desayuno, merienda de la mañana, almuerzo, merienda de la tarde y cena. Adaptará los platos y las porciones a los objetivos, peso, actividad, preferencias y restricciones de cada persona. También cubrirá los días de descanso.
+**Duración del menú.** Cada persona podrá pedir un menú para una semana, dos semanas o un mes completo. Cada día, incluidos los de descanso, tendrá desayuno, merienda de la mañana, almuerzo, merienda de la tarde y cena. El coach adaptará platos y porciones a los objetivos, peso, actividad, preferencias y restricciones del perfil. El entrenamiento seguirá planificándose semanalmente. Para los menús largos se propone mostrar cada domingo los días correspondientes sin reemplazar los platos ya elegidos.
 
 **Plan y consumo.** Cada persona podrá cambiar los platos propuestos. Planificar o sustituir un plato no suma calorías al registro. Al confirmar la comida tras revisar los ingredientes y las porciones, el calendario mostrará lo que realmente se consumió y lo contará una sola vez.
 
@@ -86,7 +86,7 @@ Para la primera prueba se proponen las voces de Carlos para Leo y de Lupe para S
 
 **Perfil alimentario.** Distinguir alergias, intolerancias e indicaciones profesionales de gustos y preferencias. Preguntar también por comidas habituales, ingredientes disponibles, presupuesto, horarios y tiempo para cocinar. Mantener estos datos en el perfil privado.
 
-**Lista de compras confirmada.** Cada menú semanal generará una lista de compras con las cantidades necesarias para los siete días. Se sumarán los ingredientes repetidos según las porciones previstas para cada perfil. Se propone recalcular la lista al sustituir platos y permitir descontar lo que ya se tiene en casa.
+**Lista de compras confirmada.** La lista semanal sumará los ingredientes repetidos según las porciones previstas para cada perfil. Para los menús de dos semanas o un mes queda por decidir si se ofrecerá además una lista consolidada del período. Se propone recalcular la lista al sustituir platos y permitir descontar lo que ya se tiene en casa.
 
 **Grupo familiar y hogares.** Un grupo familiar puede incluir varios hogares. Quienes viven en la misma casa podrán combinar sus listas si compran juntos. Los perfiles de hogares distintos mantendrán listas separadas. Se propone formar grupos por invitación, sin pedir direcciones, y compartir solo la información necesaria para cocinar y comprar.
 
