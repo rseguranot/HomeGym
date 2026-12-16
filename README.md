@@ -26,6 +26,8 @@ La prioridad actual es completar el [análisis funcional de una semana de uso](d
 
 **Cuestionario y primer plan.** Mostrar una pregunta por pantalla y una barra de progreso. Guardar las respuestas para que la persona pueda salir y retomar donde se quedó. Al terminar, el coach presenta un análisis personalizado y una vista previa del primer plan semanal para que la persona lo revise antes de confirmarlo.
 
+**Revisión del primer plan.** Ofrecer «Aceptar mi plan», «Hacer ajustes» y «Hablar con mi coach». La persona puede cambiar horarios, ejercicios o comidas directamente o conversando con el coach. Mostrar la vista previa actualizada con los cambios solicitados y conservar el resto del plan. Solo «Aceptar mi plan» activa la versión revisada.
+
 **Descarga y eliminación.** Cada persona puede descargar su propio historial y eliminar definitivamente su cuenta de HomeGym. Son acciones independientes. Salir del grupo conserva el historial para un posible regreso. Eliminar la cuenta impide recuperar ese historial con una nueva invitación.
 
 **Pérdida de acceso a Google.** Un familiar puede vincular su perfil e historial a otra cuenta de Google tras verificar su identidad y recibir la autorización del propietario de HomeGym. La recuperación conserva los permisos vigentes y no reactiva una membresía cancelada. Falta definir cómo comprobar la identidad.
