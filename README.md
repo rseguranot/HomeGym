@@ -60,6 +60,8 @@ Para la primera prueba se proponen las voces de Carlos para Leo y de Lupe para S
 
 **Menos tiempo hoy.** Si la persona puede entrenar pero dispone de menos tiempo, el coach adapta la sesión a los minutos que indique para ese día. El ajuste no modifica la duración habitual, la meta semanal ni las demás sesiones.
 
+**Cambio de lugar o equipo.** Cuando la persona indique que hoy entrena en otro lugar o sin su equipo habitual, el coach mantendrá el objetivo de la sesión y sustituirá solo los ejercicios incompatibles. El cambio se limita al día actual y conserva las preferencias habituales.
+
 **Pendiente.** Definir cuándo empieza la semana y cómo se distingue un cambio puntual de uno permanente.
 
 ## Calendario personal
