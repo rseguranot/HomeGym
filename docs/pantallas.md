@@ -6,7 +6,7 @@ Primera maqueta estática para revisar antes del desarrollo. Los datos de Ana so
 2. **Hoy.** La persona ve la semana, el entrenamiento, el próximo plato y el acceso para agregar comida.
 3. **Sesión.** Se ve la media sentadilla con el área del cuádriceps destacada, las repeticiones, la serie y los controles de audio, pausa y avance.
 
-Pendiente de revisión en móvil. Comprobar el contraste del texto sobre coral, definir el acceso directo al coach, probar la legibilidad del contador a distancia y decidir cómo registrar cada repetición. La imagen no incluye animación ni detección automática.
+El contador seguirá el ritmo que marque el coach en voz alta, sincronizado con la demostración. La maqueta es estática. En móvil falta comprobar el contraste del texto sobre coral, la legibilidad del contador a distancia y la sincronización al pausar y reanudar.
 
 ## Inicio con acceso al coach · Versión 2
 

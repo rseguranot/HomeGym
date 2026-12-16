@@ -112,6 +112,8 @@ El ajuste más útil para discutir es **qué debe cambiar mañana según lo que 
 
 **Distribución familiar.** Se acepta un enlace para acceder a HomeGym en Android y iPhone. Se propone una app web instalable con instrucciones para [Chrome en Android](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=es) y [Safari en iPhone](https://support.apple.com/es-es/guide/iphone/iphea86e5236/ios). El enlace no debe dar acceso a los datos familiares sin autenticación. Aún no hay una URL de instalación.
 
+**Ritmo confirmado.** Leo o Sofía marcarán en voz alta el ritmo de las repeticiones. El contador seguirá la demostración y la voz sin exigir toques por repetición ni usar la cámara. Representa repeticiones guiadas. Queda por decidir cómo registrar las realizadas si la persona se adelanta o se queda atrás.
+
 **Audio durante el entrenamiento.** Incluir música y motivación durante los ejercicios. Falta decidir de dónde vendrá la música y cómo se coordinará con la voz del coach.
 
 Se propone probar en ambos sistemas la instalación, el registro de comidas por cámara y voz, el audio, el reproductor de ejercicios y el calendario. Falta elegir qué funciones estarán disponibles sin conexión, el alcance de la autonomía del coach y la técnica de animación.
