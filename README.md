@@ -18,7 +18,9 @@ Proyecto de app móvil en español para entrenar en casa. La idea es poder empez
 
 Los dos coaches tienen nombres fijos. Los perfiles masculinos tendrán a **Leo**, con personaje y voz masculinos. Los perfiles femeninos tendrán a **Sofía**, con personaje y voz femeninos. Los nombres se mantienen en el chat, las conversaciones por voz y los entrenamientos. No habrá opción de renombrarlos. Cada coach tendrá una personalidad propia y coherente en todos los canales y adaptará su forma de motivar para complementar a la persona.
 
-**Propuesta de personalidad pendiente de validar.** Leo plantea retos breves y concretos. Sofía destaca avances y propone el siguiente paso. Ambos pueden ser directos, tranquilos o explicativos según las preferencias expresadas por cada persona. Preguntar al inicio qué ayuda cuando cuesta seguir y permitir ajustar el tono durante la sesión. El género del perfil define el personaje, mientras que las respuestas individuales orientan la motivación.
+**Pregunta inicial confirmada.** «Cuando te cuesta seguir, ¿prefieres que te rete, que te anime o que te explique para qué sirve el ejercicio?». La respuesta orientará el tono de Leo o Sofía según lo que motive a cada persona.
+
+**Estilo propuesto.** Leo plantea retos breves y concretos. Sofía destaca avances y propone el siguiente paso. Ambos pueden ser directos, tranquilos o explicativos según las preferencias expresadas por cada persona. Se propone permitir ajustes durante la sesión.
 
 Para la primera prueba se proponen las voces de Carlos para Leo y de Lupe para Sofía. Son identificadores técnicos de voz. En HomeGym solo se presentarán como Leo y Sofía. Consultar el [catálogo de voces en español](https://docs.aws.amazon.com/es_es/nova/latest/nova2-userguide/sonic-language-support.html) y la [compatibilidad de Nova 2.5 Sonic](https://docs.aws.amazon.com/ai/responsible-ai/nova-2-5-sonic/overview.html).
 
