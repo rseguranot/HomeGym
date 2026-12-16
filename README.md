@@ -44,6 +44,10 @@ La entrada será mediante «Continuar con Google». Cada persona selecciona su c
 
 ## Identidad del coach
 
+**Control mensual del gasto de IA.** El propietario de HomeGym tendrá un panel exclusivo para consultar el consumo por familia y fijar un tope mensual. Recibirá una alerta al alcanzar el 80 %. Al llegar al 100 %, se pausarán las conversaciones de texto y voz con IA. Los entrenamientos y menús ya generados seguirán disponibles.
+
+**Pendiente.** Decidir si el tope se aplica a toda la aplicación, a cada familia o a ambos niveles, y qué sucede con las fotos y la generación de nuevos planes al alcanzarlo.
+
 **Memoria personal.** Leo y Sofía recuerdan información relevante de conversaciones anteriores, preferencias y dificultades de cada persona para personalizar las recomendaciones en sesiones futuras. La memoria es privada por perfil y no se comparte con el grupo familiar. Un cambio pedido solo para hoy conserva su alcance temporal.
 
 **Control de la memoria.** El coach guarda resúmenes relevantes para reducir el consumo de tokens. Cada persona puede consultar, corregir y borrar sus recuerdos. Queda por definir el plazo de conservación.
