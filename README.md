@@ -62,7 +62,7 @@ Para la primera prueba se proponen las voces de Carlos para Leo y de Lupe para S
 
 **Cambio de lugar o equipo.** Cuando la persona indique que hoy entrena en otro lugar o sin su equipo habitual, el coach mantendrá el objetivo de la sesión y sustituirá solo los ejercicios incompatibles. El cambio se limita al día actual y conserva las preferencias habituales.
 
-**Pendiente.** Definir cuándo empieza la semana y cómo se distingue un cambio puntual de uno permanente.
+**Cierre semanal.** La semana va de lunes a domingo. El domingo por la tarde se presenta el resumen de avances y se prepara el plan de entrenamiento, el menú y la lista de compras para la semana que comienza el lunes. Si la persona entrena después del resumen ese mismo domingo, se actualizan los resultados de la semana que termina.
 
 ## Calendario personal
 
