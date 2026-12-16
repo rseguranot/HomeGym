@@ -20,9 +20,9 @@ La prioridad actual es completar el [análisis funcional de una semana de uso](d
 
 ## Cuenta y recuperación del perfil
 
-**Edades admitidas.** La primera versión incluirá menores de edad. Falta definir la edad mínima y cómo se vinculará el perfil a un adulto responsable. Las reglas de peso, calorías y proyecciones descritas para adultos quedan pendientes de revisión específica para menores.
+**Edad mínima confirmada.** La primera versión admite personas desde los 15 años cumplidos. Quedan fuera los perfiles para menores de 15 años. Se prevé el acceso habitual con Google e invitación. La edad de acceso no convierte a quienes tienen entre 15 y 17 años en adultos para las recomendaciones de salud. Falta definir las protecciones y el acompañamiento para ese grupo.
 
-**Propuesta para menores.** Priorizar movimiento, disfrute y hábitos, adaptar el contenido a la edad y reconocer la constancia. Evitar metas automáticas de adelgazamiento, límites calóricos y comparaciones de peso en el tablón infantil. Se propone omitir el peso de los menores en todas las vistas familiares y excluirlos de las clasificaciones por peso. Como referencia, el [NIDDK](https://www.niddk.nih.gov/health-information/informacion-de-la-salud/control-de-peso/ayudar-su-hijo-controlar-exceso-peso) recomienda consultar al profesional de salud del niño antes de iniciar un plan de pérdida de peso.
+**Propuesta para adolescentes de 15 a 17 años.** Priorizar hábitos y constancia, adaptar la actividad a la edad y evitar metas automáticas de adelgazamiento, límites calóricos y comparaciones de peso. Se propone excluir su peso del tablón familiar. Referencia para el diseño del coach, [guía de salud para adolescentes del NIDDK](https://www.niddk.nih.gov/health-information/informacion-de-la-salud/control-de-peso/hazte-cargo-salud).
 
 **Acceso privado por invitación.** El enlace general de la aplicación no concede acceso. El alcance de cada cuenta depende de quién emite la invitación.
 
