@@ -12,7 +12,7 @@ Proyecto de app móvil en español para entrenar en casa. La idea es poder empez
 - Seguir la demostración de un personaje, ver las repeticiones de la serie y reconocer los músculos que se trabajan con ayuda de una imagen.
 - Preguntar el género en el perfil y mostrar las demostraciones con el personaje realista correspondiente, femenino o masculino, según la selección de cada persona. Ambas versiones conservarán el resaltado muscular integrado.
 - Registrar el progreso y usar IA para revisar el entrenamiento y personalizar el plan. Falta definir qué podrá cambiar el asistente y qué requerirá confirmación.
-- Tener en cuenta el costo de uso. Aún no se ha elegido proveedor de IA ni presupuesto.
+- Tener en cuenta el costo de uso. La [primera prueba de Nova 2 Lite y Nova Pro](docs/prueba-coach.md) compara texto en español. Siguen pendientes la elección definitiva, las fotos, la voz y el presupuesto.
 
 ## Plan semanal
 
