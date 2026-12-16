@@ -23,6 +23,12 @@ Proyecto de app móvil en español para entrenar en casa. La idea es poder empez
 
 **Pendiente.** Definir cuándo empieza la semana, cómo se distingue un cambio puntual de uno permanente y qué ocurre con las sesiones que no se completaron.
 
+## Calendario personal
+
+**Confirmado.** El calendario reúne entrenamientos, descansos y comidas de cada día en el mismo perfil. Las comidas registradas también aparecen en los días sin entrenamiento. Las consultas al coach que no se hayan confirmado como consumo quedan fuera del registro.
+
+**Por definir.** Se proponen un resumen semanal, una vista mensual y un detalle diario. Falta decidir si también se planificarán comidas futuras y cómo distinguirlas de las ya consumidas.
+
 ## Alimentación y metas
 
 **Alcance confirmado.** El coach preguntará por la alimentación desde el primer ingreso y combinará las recomendaciones de comida con el entrenamiento y el seguimiento de cada perfil. Explicará qué opciones elegir, cuáles conviene limitar o evitar según las circunstancias personales y qué alternativas hay.
