@@ -84,9 +84,11 @@ Para la primera prueba se proponen las voces de Carlos para Leo y de Lupe para S
 
 **Registro de comidas.** El botón «＋ Agregar comida» ofrece foto, voz y texto. Siempre se revisan los alimentos, las porciones y las calorías estimadas antes de guardar, incluso al agregar un plato desde una respuesta del coach. La persona puede corregir ingredientes o cantidades. Solo la confirmación añade el consumo al registro del día.
 
-**Perfil alimentario.** Distinguir alergias, intolerancias e indicaciones profesionales de gustos y preferencias. Preguntar también por comidas habituales, ingredientes disponibles, presupuesto, horarios y tiempo para cocinar. Mantener estos datos en el perfil privado.
+**Perfil alimentario.** Distinguir alergias, intolerancias e indicaciones profesionales de gustos y preferencias. Preguntar por comidas habituales, ingredientes disponibles, horarios y tiempo para cocinar. Mantener estos datos en el perfil privado.
 
-**Listas de compras confirmadas.** Cada menú tendrá una lista general para todo el período elegido y una vista semanal de productos frescos. Los frescos ya están incluidos en el total general. Ambas vistas sumarán los ingredientes repetidos según las porciones previstas y reflejarán las cantidades disponibles en casa. El coach podrá adaptar el menú y las compras al presupuesto indicado, respetando las restricciones alimentarias. Se propone recalcular ambas vistas al sustituir platos.
+**Preferencias del menú.** El coach propondrá un menú sin preguntar por dinero, presupuesto ni categorías de precio. La persona podrá indicar si le gusta la propuesta o pedir una alternativa para un plato concreto. Las alternativas respetarán las restricciones alimentarias y los gustos del perfil.
+
+**Listas de compras confirmadas.** Cada menú tendrá una lista general para todo el período elegido y una vista semanal de productos frescos. Los frescos ya están incluidos en el total general. Ambas vistas sumarán los ingredientes repetidos según las porciones previstas y reflejarán las cantidades disponibles en casa. Se propone recalcular ambas vistas al sustituir platos.
 
 **Grupo familiar y hogares.** Un grupo familiar puede incluir varios hogares. Quienes viven en la misma casa podrán combinar sus listas si compran juntos. Los perfiles de hogares distintos mantendrán listas separadas. Se propone formar grupos por invitación, sin pedir direcciones, y compartir solo la información necesaria para cocinar y comprar.
 
