@@ -135,6 +135,10 @@ Ambas opciones se aplican a los menús individuales y a las comidas compartidas 
 
 **Selección de comidas compartidas.** El hogar podrá elegir qué comidas comparte y en qué días, por ejemplo solo las cenas de lunes a viernes. El resto del menú seguirá siendo individual.
 
+## Progreso físico personal
+
+Cada persona podrá registrar su peso y las medidas de cintura, abdomen, pecho, brazos y piernas. Podrá consultar gráficas de evolución por fecha y comparar fotos privadas del antes y el después. Las fotos solo serán visibles para la persona que las guardó. El tablón familiar conserva sus reglas de visibilidad por edad.
+
 ## Tablón familiar
 
 **Objetivo confirmado.** Motivar al grupo familiar, incluso entre hogares distintos, mediante un tablón de actividad, comparaciones y reconocimientos semanales. Mostrar quién completó qué actividad y quién acumuló más sesiones o minutos. También se pidió comparar las libras perdidas.

@@ -31,6 +31,8 @@ Se prioriza definir el recorrido completo. La prueba de una serie en el teléfon
 
 ## Criterio de primera versión propuesto
 
+En progreso físico, comprobar que cada medida tenga su propia gráfica y que los días sin registro no aparezcan como valores de cero. Comparar dos fotos por fecha y verificar que ningún otro perfil, incluido el administrador familiar, pueda verlas. Usar datos ficticios en las pruebas.
+
 Comprobar que la descarga incluye solo el historial de quien la solicita. Verificar que salir del grupo permite recuperar el historial con otra invitación y que eliminar definitivamente la cuenta impide restaurarlo. Quedan por definir el formato de descarga y el proceso de confirmación del borrado.
 
 Comprobar el límite de cinco integrantes por grupo. Con un administrador y tres familiares, se admite a un cuarto familiar. Con los cinco cupos ocupados, no se admite a una sexta persona, incluso si se aceptan dos invitaciones al mismo tiempo o se crea otro hogar dentro del grupo.
