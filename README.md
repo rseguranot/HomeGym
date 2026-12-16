@@ -27,7 +27,11 @@ Proyecto de app móvil en español para entrenar en casa. La idea es poder empez
 
 **Confirmado.** El calendario reúne entrenamientos, descansos y comidas de cada día en el mismo perfil. Las comidas registradas también aparecen en los días sin entrenamiento. Las consultas al coach que no se hayan confirmado como consumo quedan fuera del registro.
 
-**Por definir.** Se proponen un resumen semanal, una vista mensual y un detalle diario. Falta decidir si también se planificarán comidas futuras y cómo distinguirlas de las ya consumidas.
+**Menú semanal confirmado.** Cada semana el coach propondrá para cada perfil siete días con desayuno, merienda de la mañana, almuerzo, merienda de la tarde y cena. Adaptará los platos y las porciones a los objetivos, peso, actividad, preferencias y restricciones de cada persona. También cubrirá los días de descanso.
+
+**Plan y consumo.** Cada persona podrá cambiar los platos propuestos. Planificar o sustituir un plato no suma calorías al registro. Al confirmar la comida tras revisar los ingredientes y las porciones, el calendario mostrará lo que realmente se consumió y lo contará una sola vez.
+
+**Por definir.** Se proponen un resumen semanal, una vista mensual y un detalle diario. Queda por decidir si se podrán coordinar los menús de varios perfiles que cocinan juntos.
 
 ## Alimentación y metas
 
@@ -39,7 +43,7 @@ Proyecto de app móvil en español para entrenar en casa. La idea es poder empez
 
 **Registro de comidas.** El botón «＋ Agregar comida» ofrece foto, voz y texto. Siempre se revisan los alimentos, las porciones y las calorías estimadas antes de guardar, incluso al agregar un plato desde una respuesta del coach. La persona puede corregir ingredientes o cantidades. Solo la confirmación añade el consumo al registro del día.
 
-**Perfil alimentario.** Distinguir alergias, intolerancias e indicaciones profesionales de gustos y preferencias. Preguntar también por comidas habituales, ingredientes disponibles, presupuesto, horarios y tiempo para cocinar. Mantener estos datos en el perfil privado. Queda por definir si se incluirán menús semanales y listas de compras.
+**Perfil alimentario.** Distinguir alergias, intolerancias e indicaciones profesionales de gustos y preferencias. Preguntar también por comidas habituales, ingredientes disponibles, presupuesto, horarios y tiempo para cocinar. Mantener estos datos en el perfil privado. Queda por definir si el menú generará una lista de compras.
 
 **Proyecciones.** Se busca mostrar una meta sugerida, avances estimados a tres y seis meses y una fecha orientativa. Proponer rangos revisables según los registros reales y explicar cuándo faltan datos. El [IMC no distingue entre grasa y músculo](https://www.cdc.gov/bmi/faq/). Antes de implementar estimaciones, revisar la población y las limitaciones del [planificador del NIDDK](https://www.niddk.nih.gov/bwp).
 
