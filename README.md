@@ -86,6 +86,8 @@ Para la primera prueba se proponen las voces de Carlos para Leo y de Lupe para S
 
 ## Alimentación y metas
 
+**Porción dudosa en una foto.** Si la imagen no permite estimar bien la cantidad, el coach pide a la persona que indique o confirme la porción durante la revisión. No guarda una cantidad promedio por su cuenta.
+
 **Alcance confirmado.** El coach preguntará por la alimentación desde el primer ingreso y combinará las recomendaciones de comida con el entrenamiento y el seguimiento de cada perfil. Explicará qué opciones elegir, cuáles conviene limitar o evitar según las circunstancias personales y qué alternativas hay.
 
 **Consulta sobre un plato.** Cada persona podrá preguntar si un alimento o una comida encaja en su meta calórica del día. El coach tendrá en cuenta lo que ya se registró y dará una respuesta directa, con una explicación y opciones para ajustar la porción o los acompañamientos.
