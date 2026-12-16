@@ -4,6 +4,8 @@ Proyecto de app móvil en español para entrenar en casa. La idea es poder empez
 
 **Estado al 16 de diciembre de 2026** · Análisis de producto y primera [comparativa de personajes y mapas musculares](docs/demostraciones.md). Se prevé compatibilidad con Android y iPhone. El diseño completo y la arquitectura siguen abiertos. Este repositorio aún no contiene una app ejecutable.
 
+La [primera maqueta con Sofía](docs/pantallas.md) muestra el cuestionario de motivación, la pantalla de hoy y la sesión guiada. El archivo estático se guarda en S3 privado. El siguiente paso es revisar estas vistas antes de programar.
+
 ## Qué se busca
 
 - Poder elegir «Sin equipo» y un objetivo como «Bajar de peso» sin tener que elegir entre opciones pensadas para levantamiento de pesas.
