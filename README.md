@@ -53,6 +53,16 @@ Proyecto de app móvil en español para entrenar en casa. La idea es poder empez
 
 **Proyecciones.** Se busca mostrar una meta sugerida, avances estimados a tres y seis meses y una fecha orientativa. Proponer rangos revisables según los registros reales y explicar cuándo faltan datos. El [IMC no distingue entre grasa y músculo](https://www.cdc.gov/bmi/faq/). Antes de implementar estimaciones, revisar la población y las limitaciones del [planificador del NIDDK](https://www.niddk.nih.gov/bwp).
 
+**Selección de comidas compartidas.** El hogar podrá elegir qué comidas comparte y en qué días, por ejemplo solo las cenas de lunes a viernes. El resto del menú seguirá siendo individual.
+
+## Tablón familiar
+
+**Objetivo confirmado.** Motivar al grupo familiar, incluso entre hogares distintos, mediante un tablón de actividad, comparaciones y reconocimientos semanales. Mostrar quién completó qué actividad y quién acumuló más sesiones o minutos. También se pidió comparar las libras perdidas.
+
+**Propuesta para revisar.** Reconocer la constancia respecto al plan individual, los logros personales y los objetivos colectivos. Mostrar los cambios de peso en libras solo cuando la persona decida compartirlos. Se propone reservar la clasificación para la actividad y separar las variaciones de peso de los premios, ya que los objetivos individuales pueden ser distintos.
+
+**Privacidad propuesta.** Cada perfil elige si participa y qué métricas muestra al grupo. Mantener los datos privados por defecto. Permitir ocultar una métrica después de compartirla y retirar su valor de las comparaciones y resúmenes visibles. Participar en compras familiares no activa el tablón.
+
 ## Qué hacía el prototipo
 
 Se revisó la primera versión web de *A Tu Ritmo* en Sites. Se comparó el comportamiento de `dist/app.js` con las reglas de `dist/plan.js` y se probó el planificador con historiales ficticios. Las siguientes funciones sirven como referencia para discutir el alcance de HomeGym.
