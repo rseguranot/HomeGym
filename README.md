@@ -127,7 +127,9 @@ Ambas opciones se aplican a los menús individuales y a las comidas compartidas 
 
 **Métricas de adultos.** El tablón familiar mostrará a los miembros del grupo el peso inicial, el peso actual y dos columnas de variación en libras de cada integrante adulto. No habrá una opción individual para ocultar estos datos de adultos dentro del grupo. «Esta semana» compara el peso actual con el inicio de la semana y «Desde el inicio» lo compara con el primer registro del perfil. Indicar con palabras si el peso bajó, subió o se mantuvo. Si faltan mediciones para una cifra, mostrar «Sin registro» en esa celda.
 
-**Propuesta para revisar.** Reconocer la constancia respecto al plan individual, los logros personales y los objetivos colectivos. Sigue pendiente decidir si las libras perdidas determinarán una clasificación o aparecerán como dato informativo junto a los reconocimientos por actividad.
+**Medallas familiares.** Cada semana el tablón entrega insignias en varias categorías, incluida una para quien más ejercicio hizo. Al cierre de cada mes se reconoce a la persona destacada del grupo.
+
+**Criterios propuestos.** Medir actividad por sesiones del plan completadas, constancia por porcentaje del plan cumplido y superación por récords personales. Para el reconocimiento mensual, priorizar el porcentaje de sesiones cumplidas durante el mes calendario y compartir el premio en caso de empate. Mantener las libras perdidas como dato informativo de adultos fuera de la puntuación. Quedan por acordar los criterios y los retos colectivos.
 
 **Acceso al tablón.** La visibilidad del peso se limita al grupo familiar. Se descarta el aviso específico al unirse al grupo. Esta regla no da acceso al historial completo ni a las consultas privadas con el coach.
 
