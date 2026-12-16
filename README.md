@@ -6,6 +6,8 @@ Proyecto de app móvil en español para entrenar en casa. La idea es poder empez
 
 La [primera maqueta con Sofía](docs/pantallas.md) muestra el cuestionario de motivación, la pantalla de hoy y la sesión guiada. El archivo estático se guarda en S3 privado. El siguiente paso es revisar estas vistas antes de programar.
 
+La prioridad actual es completar el [análisis funcional de una semana de uso](docs/alcance-funcional.md). La prueba en el teléfono y la programación se dejan para una etapa posterior.
+
 ## Qué se busca
 
 - Poder elegir «Sin equipo» y un objetivo como «Bajar de peso» sin tener que elegir entre opciones pensadas para levantamiento de pesas.

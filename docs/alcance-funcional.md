@@ -1,0 +1,24 @@
+# Alcance funcional antes de programar
+
+Se prioriza definir el recorrido completo. La prueba de una serie en el teléfono y la construcción de una app instalable quedan para después del análisis. El [documento principal](../README.md) reúne las decisiones confirmadas. Las soluciones de esta tabla son propuestas abiertas.
+
+## Una semana de uso
+
+| Momento | Propuesta | Caso que hay que resolver |
+| --- | --- | --- |
+| Acceso | Cada persona entra por enlace con su propia cuenta. Separar familia y hogar. | Recuperar el perfil al cambiar de teléfono. Definir quién invita, administra, retira miembros y qué datos dejan de verse al salir. |
+| Cuestionario | Permitir guardar y continuar. Distinguir preguntas obligatorias y opcionales. | Si faltan medidas, no inventar proyecciones. Definir edades admitidas y cuándo derivar una consulta a un profesional. |
+| Primer plan | Dar una vista previa con horario, equipo, comidas y motivos. | Corregir una preferencia antes de aceptar. Determinar el inicio de la semana y la zona horaria. |
+| Hoy | Ofrecer ajustes de tiempo, lugar, ruido y equipo para una sola sesión. | Diferenciar un cambio puntual de una nueva preferencia habitual. |
+| Sesión | Sincronizar la voz, el movimiento y el conteo. Conservar controles táctiles y el estado de la serie. | Resolver una llamada entrante, micrófono denegado, molestia, sustitución de ejercicio o diferencia entre las repeticiones guiadas y las realizadas. |
+| Audio y avisos | Ajustar música, volumen relativo, descansos y recordatorios por separado. | Elegir origen de la música, comandos para reanudar, horarios de silencio y avisos en pantalla bloqueada. |
+| Comida | Revisar la porción y los ingredientes, validar restricciones y guardar una vez. | Foto ambigua, comida fuera de casa, corrección posterior o cálculo incompleto. Separar lo previsto de lo consumido. |
+| Cocina compartida | Juntar las porciones de quienes comen juntos y descontar ingredientes disponibles. | Decidir cómo recalcular una compra ya marcada cuando alguien cambia un plato o no estará en casa. |
+| Sesión perdida | Ofrecer moverla, acortarla u omitirla. Conservar el horario habitual. | Evitar duplicar rutinas, alterar registros previos o cambiar automáticamente el resto de la semana. |
+| Cierre semanal | Mostrar plan frente a actividad real y explicar cambios para la siguiente semana. | Definir el criterio de los retos, cómo corregir pesos, qué hacer con datos incompletos y cómo retomar tras una pausa prolongada. |
+| Continuidad | Conservar el plan vigente y sincronizar registros pendientes una sola vez. | Conexión interrumpida, cambio de dispositivo, IA no disponible o límite de gasto alcanzado. |
+| Control del coach | Separar sugerencias, acciones autorizadas y cambios que requieren confirmación. | Acordar qué puede recordar, cómo deshacer cambios, controlar gastos y solicitar la eliminación de datos. |
+
+## Criterio de primera versión propuesto
+
+Una persona debe poder completar una semana, resolver imprevistos y recibir la siguiente planificación sin perder su historial. Para evaluar los flujos familiares, contemplar dos integrantes de un mismo hogar y un tercero de otra casa. Verificar que las compras y comidas compartidas respeten esa separación y que el tablón familiar muestre las métricas acordadas.
