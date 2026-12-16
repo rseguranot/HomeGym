@@ -2,7 +2,7 @@
 
 Proyecto de app móvil en español para entrenar en casa. La idea es poder empezar una sesión sin equipo, ver cómo se hace cada ejercicio y ajustar la siguiente rutina con lo que ocurrió durante el entrenamiento.
 
-**Estado al 16 de diciembre de 2026** · Análisis de producto y primera [comparativa de personajes y mapas musculares](docs/demostraciones.md). El diseño, la plataforma móvil y la arquitectura siguen abiertos. Este repositorio aún no contiene una app ejecutable.
+**Estado al 16 de diciembre de 2026** · Análisis de producto y primera [comparativa de personajes y mapas musculares](docs/demostraciones.md). Se prevé compatibilidad con Android y iPhone. El diseño completo y la arquitectura siguen abiertos. Este repositorio aún no contiene una app ejecutable.
 
 ## Qué se busca
 
@@ -98,7 +98,7 @@ El ajuste más útil para discutir es **qué debe cambiar mañana según lo que 
 | El teléfono está lejos durante la sesión. | Ofrecer avance automático y avisos de voz opcionales. El prototipo requería iniciar cada intervalo. |
 | Se vuelve a entrenar desde otro teléfono. | Poder recuperar el historial mediante un mecanismo privado aún por elegir. |
 
-Falta acordar el alcance de la autonomía del coach, la técnica de animación, los dispositivos compatibles y el uso sin conexión. Android fue la referencia del prototipo.
+La familia puede usar tanto Android como iPhone. Se propone probar en ambos sistemas el registro de comidas por cámara y voz, el reproductor de ejercicios y el calendario. Falta elegir cómo distribuir la app, qué funciones estarán disponibles sin conexión, el alcance de la autonomía del coach y la técnica de animación.
 
 ## Cómo retomar el proyecto
 
