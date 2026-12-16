@@ -1,0 +1,32 @@
+# Configuración local y credenciales
+.env
+.env.*
+!.env.example
+.aws/
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+local.properties
+
+# Datos personales y copias de trabajo de los recursos de S3
+/private/
+/design/
+/media/
+/assets-local/
+*.fig
+*.sketch
+*.psd
+*.mp4
+*.mov
+*.webm
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+
+# Archivos del sistema
+.DS_Store
+Thumbs.db
