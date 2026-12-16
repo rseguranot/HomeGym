@@ -20,6 +20,8 @@ La prioridad actual es completar el [análisis funcional de una semana de uso](d
 
 ## Cuenta y recuperación del perfil
 
+**Pérdida de acceso a Google.** Un familiar puede vincular su perfil e historial a otra cuenta de Google tras verificar su identidad y recibir la autorización del propietario de HomeGym. La recuperación conserva los permisos vigentes y no reactiva una membresía cancelada. Falta definir cómo comprobar la identidad.
+
 **Edad mínima confirmada.** La primera versión admite personas desde los 15 años cumplidos. Quedan fuera los perfiles para menores de 15 años. Se prevé el acceso habitual con Google e invitación. La edad de acceso no convierte a quienes tienen entre 15 y 17 años en adultos para las recomendaciones de salud. Falta definir las protecciones y el acompañamiento para ese grupo.
 
 **Adolescentes de 15 a 17 años.** El coach adapta las actividades a su edad y prioriza hábitos y constancia sin fijar metas automáticas de adelgazamiento. El tablón familiar muestra su actividad y mantiene privados el peso y sus variaciones, también en clasificaciones y resúmenes familiares. Referencia para el diseño del coach, [guía de salud para adolescentes del NIDDK](https://www.niddk.nih.gov/health-information/informacion-de-la-salud/control-de-peso/hazte-cargo-salud).
