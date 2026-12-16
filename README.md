@@ -56,7 +56,9 @@ Para la primera prueba se proponen las voces de Carlos para Leo y de Lupe para S
 
 **Horario habitual.** El coach conserva los días y horarios de cada perfil al preparar la semana siguiente. Solo los cambia si la persona lo solicita. No necesita volver a preguntar por su disponibilidad cada semana.
 
-**Pendiente.** Definir cuándo empieza la semana, cómo se distingue un cambio puntual de uno permanente y qué ocurre con las sesiones que no se completaron.
+**Sesión perdida.** El coach busca un horario libre esa misma semana y propone recuperar la sesión. Solo la mueve si la persona acepta. También se puede omitir y seguir con el plan. El resto de las sesiones y el horario habitual se conservan.
+
+**Pendiente.** Definir cuándo empieza la semana y cómo se distingue un cambio puntual de uno permanente.
 
 ## Calendario personal
 
