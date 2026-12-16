@@ -23,6 +23,14 @@ Proyecto de app móvil en español para entrenar en casa. La idea es poder empez
 
 **Pendiente.** Definir cuándo empieza la semana, cómo se distingue un cambio puntual de uno permanente y qué ocurre con las sesiones que no se completaron.
 
+## Alimentación y metas
+
+**Alcance confirmado.** El coach preguntará por la alimentación desde el primer ingreso y combinará las recomendaciones de comida con el entrenamiento y el seguimiento de cada perfil. Explicará qué opciones elegir, cuáles conviene limitar o evitar según las circunstancias personales y qué alternativas hay.
+
+**Diseño propuesto.** Distinguir alergias, intolerancias e indicaciones profesionales de gustos y preferencias. Preguntar también por comidas habituales, ingredientes disponibles, presupuesto, horarios y tiempo para cocinar. Mantener estos datos en el perfil privado. Falta elegir entre menú semanal, recomendaciones a demanda o ambos.
+
+**Proyecciones.** Se busca mostrar una meta sugerida, avances estimados a tres y seis meses y una fecha orientativa. Proponer rangos revisables según los registros reales y explicar cuándo faltan datos. El [IMC no distingue entre grasa y músculo](https://www.cdc.gov/bmi/faq/). Antes de implementar estimaciones, revisar la población y las limitaciones del [planificador del NIDDK](https://www.niddk.nih.gov/bwp).
+
 ## Qué hacía el prototipo
 
 Se revisó la primera versión web de *A Tu Ritmo* en Sites. Se comparó el comportamiento de `dist/app.js` con las reglas de `dist/plan.js` y se probó el planificador con historiales ficticios. Las siguientes funciones sirven como referencia para discutir el alcance de HomeGym.
@@ -55,7 +63,7 @@ El ajuste más útil para discutir es **qué debe cambiar mañana según lo que 
 | El teléfono está lejos durante la sesión. | Ofrecer avance automático y avisos de voz opcionales. El prototipo requería iniciar cada intervalo. |
 | Se vuelve a entrenar desde otro teléfono. | Poder recuperar el historial mediante un mecanismo privado aún por elegir. |
 
-Antes de diseñar las pantallas falta acordar el papel de la IA, el tipo de demostraciones, los dispositivos compatibles y el uso sin conexión. Android fue la referencia del prototipo. La nutrición apareció en otra app durante la exploración y queda fuera de los requisitos confirmados.
+Falta acordar el alcance de la autonomía del coach, la técnica de animación, los dispositivos compatibles y el uso sin conexión. Android fue la referencia del prototipo.
 
 ## Cómo retomar el proyecto
 
