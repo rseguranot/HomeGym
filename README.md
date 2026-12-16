@@ -54,6 +54,8 @@ Para la primera prueba se proponen las voces de Carlos para Leo y de Lupe para S
 
 ## Plan semanal
 
+**Comentarios personales del coach.** En el resumen privado de cada semana, Leo o Sofía reconoce avances y señala con franqueza qué se apartó del plan. Usa ejemplos concretos de alimentación y entrenamiento, tiene en cuenta las dificultades comunicadas y propone un paso alcanzable. Para adultos con una meta de peso, compara la tendencia con la proyección. Distingue datos registrados de estimaciones, reconoce si faltan registros y evita atribuir un cambio de peso a una causa desconocida. Para adolescentes se centra en hábitos y constancia.
+
 **Al terminar cada entrenamiento.** Leo o Sofía pregunta cómo se sintió la persona y si la sesión le resultó fácil, adecuada o muy difícil. Para ajustar las próximas rutinas combina esa respuesta con lo que completó, el tiempo disponible, su objetivo y el plazo deseado. Si le cuesta mantener el plan, puede reducir la duración o la dificultad para favorecer la constancia. Un ajuste puntual conserva el horario habitual.
 
 **Revisión de la fecha.** Si el progreso indica que una persona adulta necesita más tiempo para alcanzar su meta, el coach le propone una nueva fecha estimada y explica el motivo.
@@ -85,6 +87,8 @@ Para la primera prueba se proponen las voces de Carlos para Leo y de Lupe para S
 **Por definir.** Se proponen un resumen semanal, una vista mensual y un detalle diario.
 
 ## Alimentación y metas
+
+**Corrección de comidas.** Cada persona puede editar o eliminar una comida registrada. Al guardar el cambio, se recalcula el total de calorías de ese día y se actualizan las sugerencias pendientes sin duplicar registros ni cambiar lo que ya comió.
 
 **Porción dudosa en una foto.** Si la imagen no permite estimar bien la cantidad, el coach pide a la persona que indique o confirme la porción durante la revisión. No guarda una cantidad promedio por su cuenta.
 
