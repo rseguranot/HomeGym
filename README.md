@@ -156,7 +156,9 @@ El ajuste más útil para discutir es **qué debe cambiar mañana según lo que 
 
 **Música durante el entrenamiento.** Leo o Sofía elegirán automáticamente la música según la rutina. Se busca un sonido de gimnasio enérgico y motivador, con un pulso claro que ayude a seguir el ritmo del coach durante las repeticiones.
 
-**Propuesta de audio.** Usar pistas instrumentales descargables con la sesión. Mantener la música de fondo durante el conteo, bajarla al dar indicaciones y recuperar el volumen en los descansos. Si se pide ir más despacio, la música deberá acompañar el nuevo ritmo. Falta definir la fuente de las pistas y los controles de volumen.
+**Control de volumen.** El coach podrá ajustar automáticamente la música y la voz durante la sesión. La persona también podrá modificar los dos volúmenes de forma independiente desde HomeGym.
+
+**Propuesta de audio.** Usar pistas instrumentales descargables con la sesión. Mantener la música de fondo durante el conteo, bajarla al dar indicaciones y recuperar el nivel elegido por la persona en los descansos. Si se pide ir más despacio, la música deberá acompañar el nuevo ritmo. Falta definir la fuente de las pistas y si se guardan los ajustes manuales entre sesiones.
 
 Se propone probar en ambos sistemas la instalación, el registro de comidas por cámara y voz, el audio, el reproductor de ejercicios y el calendario. Falta definir la disponibilidad sin conexión fuera de la rutina descargada, el alcance de la autonomía del coach y la técnica de animación.
 
