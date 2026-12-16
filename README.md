@@ -26,6 +26,8 @@ La prioridad actual es completar el [análisis funcional de una semana de uso](d
 
 **Límite inicial para controlar gastos.** Cada grupo familiar admite como máximo cinco personas en total, un administrador y hasta cuatro familiares. El límite se aplica al grupo completo, aunque sus integrantes vivan en hogares distintos.
 
+**Salida de un miembro familiar.** Al salir del grupo se libera su cupo y pierde el acceso a HomeGym. Para volver necesita una invitación nueva y un cupo disponible. El enlace anterior y el inicio de sesión con Google por sí solos no restablecen el acceso. Queda por decidir si se conserva su historial personal y por cuánto tiempo.
+
 | Rol | Permisos |
 | --- | --- |
 | Propietario de HomeGym | Es el único que puede autorizar a otra persona a crear y administrar su propio grupo familiar. |

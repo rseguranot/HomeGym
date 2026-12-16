@@ -6,7 +6,7 @@ Se prioriza definir el recorrido completo. La prueba de una serie en el teléfon
 
 | Momento | Propuesta | Caso que hay que resolver |
 | --- | --- | --- |
-| Acceso | Solo el propietario habilita creadores de grupos. Cada administrador familiar invita directamente a miembros de su grupo sin aprobación adicional. Los miembros entran con Google y no pueden crear grupos ni extender invitaciones. | Comprobar que una invitación de miembro no otorga permisos de administrador ni acceso a otra familia. Definir la pérdida de acceso a Google y la salida del grupo. |
+| Acceso | Solo el propietario habilita creadores de grupos. Cada administrador familiar invita directamente a miembros de su grupo sin aprobación adicional. Los miembros entran con Google y no pueden crear grupos ni extender invitaciones. | Comprobar que una invitación de miembro no otorga permisos de administrador ni acceso a otra familia. Definir la pérdida de acceso a Google y la conservación del historial. |
 | Cuestionario | Permitir guardar y continuar. Distinguir preguntas obligatorias y opcionales. | Si faltan medidas, no inventar proyecciones. Definir edades admitidas y cuándo derivar una consulta a un profesional. |
 | Primer plan | Dar una vista previa con horario, equipo, comidas y motivos. | Corregir una preferencia antes de aceptar. Determinar el inicio de la semana y la zona horaria. |
 | Hoy | Ofrecer ajustes de tiempo, lugar, ruido y equipo para una sola sesión. | Diferenciar un cambio puntual de una nueva preferencia habitual. |
