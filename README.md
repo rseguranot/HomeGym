@@ -112,7 +112,7 @@ La barra inferior tendrá cinco secciones en este orden, Inicio, Entrenamiento, 
 
 **Plan y consumo.** Cada persona podrá cambiar los platos propuestos. Planificar o sustituir un plato no suma calorías al registro. Al confirmar la comida tras revisar los ingredientes y las porciones, el calendario mostrará lo que realmente se consumió y lo contará una sola vez.
 
-**Por definir.** Se proponen un resumen semanal, una vista mensual y un detalle diario.
+**Calendario en Inicio.** En la parte superior de Inicio se muestran los siete días de la semana. Al tocar una fecha, la pantalla muestra los entrenamientos, las comidas y los descansos de ese día. Un botón permite ver el mes completo.
 
 ## Alimentación y metas
 
