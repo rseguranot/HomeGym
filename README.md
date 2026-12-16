@@ -20,6 +20,10 @@ La prioridad actual es completar el [análisis funcional de una semana de uso](d
 
 ## Cuenta y recuperación del perfil
 
+**Acceso privado por invitación.** El propietario de HomeGym decide quién puede registrarse y probar la aplicación. Compartir o reenviar la URL por sí solo no concede acceso. Se propone que el propietario autorice una dirección de Google y que la cuenta verificada coincida con esa autorización antes de crear el perfil.
+
+**Grupos independientes.** Cada persona autorizada puede crear su propio grupo familiar y administrarlo por separado. Recibir acceso a la aplicación no incorpora automáticamente al grupo del propietario ni permite consultar los datos de otras familias. Queda por decidir cómo tramitar invitaciones familiares a personas que todavía no tienen acceso a HomeGym.
+
 La entrada será mediante «Continuar con Google». Cada persona selecciona su cuenta y Google verifica su identidad. HomeGym no pide una contraseña propia. En otro dispositivo, entrar con la misma cuenta de Google debe recuperar el perfil, los planes, el historial y la pertenencia al grupo familiar. Escribir una dirección de correo por sí solo no acredita la identidad.
 
 ## Identidad del coach
