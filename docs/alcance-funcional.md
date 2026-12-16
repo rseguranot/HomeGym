@@ -6,6 +6,8 @@ Se prioriza definir el recorrido completo. La prueba de una serie en el teléfon
 
 ## Una semana de uso
 
+En el primer ingreso, comprobar que Leo o Sofía da la bienvenida y guía el cuestionario. Verificar que la persona pueda completarlo en pantalla sin habilitar el micrófono o responder por voz.
+
 | Momento | Propuesta | Caso que hay que resolver |
 | --- | --- | --- |
 | Acceso | Solo el propietario habilita creadores de grupos. Cada administrador familiar invita directamente a miembros de su grupo sin aprobación adicional. Los miembros entran con Google y no pueden crear grupos ni extender invitaciones. | Comprobar que una invitación de miembro no otorga permisos de administrador ni acceso a otra familia. |

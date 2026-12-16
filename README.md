@@ -20,6 +20,10 @@ La prioridad actual es completar el [análisis funcional de una semana de uso](d
 
 ## Cuenta y recuperación del perfil
 
+**Primer ingreso.** Leo o Sofía da la bienvenida y guía a la persona durante el cuestionario inicial. Puede responder por voz o seleccionar opciones en pantalla.
+
+**Secuencia propuesta.** Tras validar la invitación y la cuenta de Google, comprobar la edad y preguntar el género del perfil para presentar al coach correspondiente antes de continuar el cuestionario.
+
 **Descarga y eliminación.** Cada persona puede descargar su propio historial y eliminar definitivamente su cuenta de HomeGym. Son acciones independientes. Salir del grupo conserva el historial para un posible regreso. Eliminar la cuenta impide recuperar ese historial con una nueva invitación.
 
 **Pérdida de acceso a Google.** Un familiar puede vincular su perfil e historial a otra cuenta de Google tras verificar su identidad y recibir la autorización del propietario de HomeGym. La recuperación conserva los permisos vigentes y no reactiva una membresía cancelada. Falta definir cómo comprobar la identidad.
