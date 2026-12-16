@@ -129,7 +129,11 @@ Ambas opciones se aplican a los menús individuales y a las comidas compartidas 
 
 **Medallas familiares.** Cada semana el tablón entrega insignias en varias categorías, incluida una para quien más ejercicio hizo. Al cierre de cada mes se reconoce a la persona destacada del grupo.
 
-**Criterios propuestos.** Medir actividad por sesiones del plan completadas, constancia por porcentaje del plan cumplido y superación por récords personales. Para el reconocimiento mensual, priorizar el porcentaje de sesiones cumplidas durante el mes calendario y compartir el premio en caso de empate. Mantener las libras perdidas como dato informativo de adultos fuera de la puntuación. Quedan por acordar los criterios y los retos colectivos.
+**Vitrina personal.** Cada integrante puede consultar todas sus medallas anteriores.
+
+**Criterio elegido para el diseño.** Las cuatro categorías semanales son mayor actividad, constancia, superación personal y cumplimiento de objetivos. La persona del mes se elige por el porcentaje de sesiones de su plan completadas en el mes calendario. Así se pueden comparar horarios distintos. Las libras perdidas quedan fuera del puntaje.
+
+**Pendiente.** Concretar el cálculo de cada medalla semanal, los meses sin sesiones previstas, los empates y los retos colectivos.
 
 **Acceso al tablón.** La visibilidad del peso se limita al grupo familiar. Se descarta el aviso específico al unirse al grupo. Esta regla no da acceso al historial completo ni a las consultas privadas con el coach.
 
