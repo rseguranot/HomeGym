@@ -20,6 +20,8 @@ La prioridad actual es completar el [análisis funcional de una semana de uso](d
 
 ## Cuenta y recuperación del perfil
 
+**Descarga y eliminación.** Cada persona puede descargar su propio historial y eliminar definitivamente su cuenta de HomeGym. Son acciones independientes. Salir del grupo conserva el historial para un posible regreso. Eliminar la cuenta impide recuperar ese historial con una nueva invitación.
+
 **Pérdida de acceso a Google.** Un familiar puede vincular su perfil e historial a otra cuenta de Google tras verificar su identidad y recibir la autorización del propietario de HomeGym. La recuperación conserva los permisos vigentes y no reactiva una membresía cancelada. Falta definir cómo comprobar la identidad.
 
 **Edad mínima confirmada.** La primera versión admite personas desde los 15 años cumplidos. Quedan fuera los perfiles para menores de 15 años. Se prevé el acceso habitual con Google e invitación. La edad de acceso no convierte a quienes tienen entre 15 y 17 años en adultos para las recomendaciones de salud. Falta definir las protecciones y el acompañamiento para ese grupo.
