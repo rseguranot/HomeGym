@@ -46,7 +46,7 @@ La entrada será mediante «Continuar con Google». Cada persona selecciona su c
 
 **Memoria personal.** Leo y Sofía recuerdan información relevante de conversaciones anteriores, preferencias y dificultades de cada persona para personalizar las recomendaciones en sesiones futuras. La memoria es privada por perfil y no se comparte con el grupo familiar. Un cambio pedido solo para hoy conserva su alcance temporal.
 
-**Propuesta pendiente.** Permitir consultar, corregir y borrar recuerdos individuales o pedir al coach que olvide un dato. Queda por definir qué se conserva y durante cuánto tiempo.
+**Control de la memoria.** El coach guarda resúmenes relevantes para reducir el consumo de tokens. Cada persona puede consultar, corregir y borrar sus recuerdos. Queda por definir el plazo de conservación.
 
 **Iniciativa durante el día.** El coach puede enviar notificaciones al teléfono incluso con la aplicación cerrada, si la persona ha habilitado los avisos. Leo y Sofía pueden iniciar una conversación privada cuando detectan patrones en las comidas o los entrenamientos, sin esperar al domingo. Hablan con naturalidad y franqueza, citan lo que se repite, explican cómo se relaciona con la meta personal y proponen una acción para hoy o la próxima semana. Si desconocen el motivo, preguntan. Una ocasión aislada o la ausencia de registros no bastan para afirmar que existe un hábito. Los cambios de horario siguen sujetos a confirmación.
 
