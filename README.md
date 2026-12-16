@@ -86,7 +86,12 @@ Para la primera prueba se proponen las voces de Carlos para Leo y de Lupe para S
 
 **Perfil alimentario.** Distinguir alergias, intolerancias e indicaciones profesionales de gustos y preferencias. Preguntar por comidas habituales, ingredientes disponibles, horarios y tiempo para cocinar. Mantener estos datos en el perfil privado.
 
-**Preferencias del menú.** El coach propondrá un menú sin preguntar por dinero, presupuesto ni categorías de precio. Marcar un plato con «No me gusta» lo excluye de forma permanente para ese perfil. El coach ofrecerá una alternativa y no volverá a proponer ese plato en menús individuales ni compartidos que incluyan a la persona. La exclusión se aplica al plato, sin descartar automáticamente sus ingredientes en otras recetas. Las alternativas respetarán las restricciones alimentarias y los gustos del perfil.
+**Preferencias del menú.** El coach propondrá un menú sin preguntar por dinero ni categorías de precio. La persona podrá indicar si quiere evitar un plato concreto o un ingrediente en todas las recetas y elegir la duración.
+
+- **Esta semana no.** El coach ofrece alternativas para lo que queda de la semana, hasta el domingo inclusive. El lunes siguiente puede volver a sugerirlo sin necesidad de reactivarlo. Si la persona se cansó del huevo, la pausa no cambia sus gustos permanentes ni excluye el huevo de las semanas siguientes del menú mensual.
+- **No me gusta.** El coach ofrece alternativas y guarda la exclusión de forma permanente para ese perfil.
+
+Ambas opciones se aplican a los menús individuales y a las comidas compartidas en que participe la persona. Excluir un plato no descarta automáticamente sus ingredientes en otras recetas. El fin de una pausa nunca anula alergias, restricciones ni exclusiones permanentes.
 
 **Listas de compras confirmadas.** Cada menú tendrá una lista general para todo el período elegido y una vista semanal de productos frescos. Los frescos ya están incluidos en el total general. Ambas vistas sumarán los ingredientes repetidos según las porciones previstas y reflejarán las cantidades disponibles en casa. Se propone recalcular ambas vistas al sustituir platos.
 
