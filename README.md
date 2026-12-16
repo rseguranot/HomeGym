@@ -86,7 +86,7 @@ Para la primera prueba se proponen las voces de Carlos para Leo y de Lupe para S
 
 **Perfil alimentario.** Distinguir alergias, intolerancias e indicaciones profesionales de gustos y preferencias. Preguntar por comidas habituales, ingredientes disponibles, horarios y tiempo para cocinar. Mantener estos datos en el perfil privado.
 
-**Preferencias del menú.** El coach propondrá un menú sin preguntar por dinero, presupuesto ni categorías de precio. La persona podrá indicar si le gusta la propuesta o pedir una alternativa para un plato concreto. Las alternativas respetarán las restricciones alimentarias y los gustos del perfil.
+**Preferencias del menú.** El coach propondrá un menú sin preguntar por dinero, presupuesto ni categorías de precio. Marcar un plato con «No me gusta» lo excluye de forma permanente para ese perfil. El coach ofrecerá una alternativa y no volverá a proponer ese plato en menús individuales ni compartidos que incluyan a la persona. La exclusión se aplica al plato, sin descartar automáticamente sus ingredientes en otras recetas. Las alternativas respetarán las restricciones alimentarias y los gustos del perfil.
 
 **Listas de compras confirmadas.** Cada menú tendrá una lista general para todo el período elegido y una vista semanal de productos frescos. Los frescos ya están incluidos en el total general. Ambas vistas sumarán los ingredientes repetidos según las porciones previstas y reflejarán las cantidades disponibles en casa. Se propone recalcular ambas vistas al sustituir platos.
 
