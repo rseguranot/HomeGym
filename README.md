@@ -13,6 +13,14 @@ Proyecto de app móvil en español para entrenar en casa. La idea es poder empez
 - Registrar el progreso y usar IA para revisar el entrenamiento y personalizar el plan. Falta definir qué podrá cambiar el asistente y qué requerirá confirmación.
 - Tener en cuenta el costo de uso. Aún no se ha elegido proveedor de IA ni presupuesto.
 
+## Plan semanal
+
+**Decisión confirmada.** Al terminar el cuestionario inicial, cada persona recibe una propuesta para la semana completa. El coach prepara un nuevo plan cada semana. Así se puede ver con anticipación qué días están previstos para entrenar y organizar el tiempo disponible.
+
+**Propuesta para evaluar.** Guardar el plan vigente para que la pantalla «Hoy» muestre la sesión correspondiente sin generar otra en cada apertura. Al preparar la semana siguiente, comparar lo previsto con lo realizado, considerar el esfuerzo por ejercicio y explicar brevemente qué cambia y por qué. Distinguir los ajustes puntuales de los cambios permanentes del perfil.
+
+**Pendiente.** Definir cuándo empieza la semana, si la persona debe confirmar su disponibilidad antes de cada planificación y cómo se reprograman las sesiones que no pudo completar.
+
 ## Qué hacía el prototipo
 
 Se revisó la primera versión web de *A Tu Ritmo* en Sites. Se comparó el comportamiento de `dist/app.js` con las reglas de `dist/plan.js` y se probó el planificador con historiales ficticios. Las siguientes funciones sirven como referencia para discutir el alcance de HomeGym.
