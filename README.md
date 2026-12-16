@@ -12,7 +12,13 @@ Proyecto de app móvil en español para entrenar en casa. La idea es poder empez
 - Seguir la demostración de un personaje, ver las repeticiones de la serie y reconocer los músculos que se trabajan con ayuda de una imagen.
 - Preguntar el género en el perfil y mostrar las demostraciones con el personaje realista correspondiente, femenino o masculino, según la selección de cada persona. Ambas versiones conservarán el resaltado muscular integrado.
 - Registrar el progreso y usar IA para revisar el entrenamiento y personalizar el plan. Falta definir qué podrá cambiar el asistente y qué requerirá confirmación.
-- Tener en cuenta el costo de uso. La [primera prueba de Nova 2 Lite y Nova Pro](docs/prueba-coach.md) compara texto en español. Siguen pendientes la elección definitiva, las fotos, la voz y el presupuesto.
+- Se eligió Amazon Nova 2 Lite para chat, fotos y planificación, y Nova 2.5 Sonic para conversación por voz. La [primera prueba en español](docs/prueba-coach.md) cubre texto. Falta probar las fotos, la voz y el costo de uso con la versión de Sonic elegida.
+
+## Identidad del coach
+
+El personaje, la presentación del coach y su voz en español corresponderán al género indicado en cada perfil. Para un perfil masculino se usará una voz masculina y para uno femenino, una voz femenina. Cada persona podrá cambiar el nombre de su coach sin alterar la voz ni afectar a otros perfiles. El nombre elegido se usará tanto en el chat como en las presentaciones habladas.
+
+Para la primera prueba se proponen las voces Carlos y Lupe. Los identificadores técnicos de voz son independientes del nombre que elija cada persona. Consultar el [catálogo de voces en español](https://docs.aws.amazon.com/es_es/nova/latest/nova2-userguide/sonic-language-support.html) y la [compatibilidad de Nova 2.5 Sonic](https://docs.aws.amazon.com/ai/responsible-ai/nova-2-5-sonic/overview.html).
 
 ## Plan semanal
 
