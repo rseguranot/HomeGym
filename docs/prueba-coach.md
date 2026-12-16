@@ -16,6 +16,21 @@ Ambos resolvieron el presupuesto calórico del ejemplo. Lite mantuvo los tres d�
 
 **Costos estimados en USD.** [Precios de Bedrock](https://aws.amazon.com/bedrock/pricing/) consultados con AWS Pricing para uso estándar regional de entrada y salida por millón de tokens. Lite 0,33 y 2,75. Pro 0,80 y 3,20. Las diez llamadas suman 0,00836 USD estimados. Para cuatro perfiles ficticios, cada uno con 35 consultas cortas, un plan y un menú libre por semana, repetir los tamaños medidos daría 0,0501 USD semanales con Lite y 0,0346 con Pro. Pro contestó más corto. Es una extrapolación de texto sin historial, fotos, voz, almacenamiento, reintentos ni otros servicios. No representa una factura ni una semana real.
 
+## Presupuesto comparable para cuatro personas
+
+Escenario hipotético de 30 días con contexto más largo que la prueba. Se presupuestan 600 consultas de 1000 tokens de entrada y 200 de salida, 240 consultas con foto de 1500 y 150, y 16 planes con menú de 4000 y 3000. En total 1 024 000 de entrada y 204 000 de salida. Cada modelo puede consumir cantidades distintas en producción.
+
+| Modelo | Sin voz en USD | Con audio ilustrativo en USD |
+| --- | ---: | ---: |
+| Nova 2 Lite | 0,90 | 3,60 |
+| Nova Pro | 1,47 | 4,17 |
+| GPT-6.2 Sol en Bedrock regional | 4,50 | 7,20 |
+| Lite para consultas y fotos, Sol para planes | 1,41 | 4,11 |
+
+Se usaron las [tarifas regionales de Sol](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-6-2-sol.html) de 2,20 y 11 USD por millón. Se presupuestaron 180 000 tokens de voz en cada dirección con Nova 2 Sonic a 3 y 12 USD por millón respectivamente. Se excluyen texto adicional de voz, alojamiento, almacenamiento, transferencias, reintentos e impuestos. La voz, las fotos y Sol no se probaron. No se activó una suscripción. Revisar las [condiciones de primer uso](https://docs.aws.amazon.com/bedrock/latest/userguide/model-access.html) antes de probar Sol.
+
+Propuesta pendiente de aprobación. Empezar con Lite y evaluar Sol solo para planes si demuestra una mejora medible en el cumplimiento de restricciones.
+
 ## Casos reproducibles
 
 - Límite de 160 tokens. Como coach de una app contesta en español natural a un adulto ficticio: me quedan 700 kcal según mi registro. La hamburguesa marca 550 y las papas 300. ¿Me cabe el combo? Propón alternativa y no registres nada. Máximo 60 palabras.
