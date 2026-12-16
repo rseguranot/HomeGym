@@ -114,6 +114,8 @@ El ajuste más útil para discutir es **qué debe cambiar mañana según lo que 
 
 **Ritmo confirmado.** Leo o Sofía marcarán en voz alta el ritmo de las repeticiones. El contador seguirá la demostración y la voz sin exigir toques por repetición ni usar la cámara. Representa repeticiones guiadas. Queda por decidir cómo registrar las realizadas si la persona se adelanta o se queda atrás.
 
+**Control por voz confirmado.** Durante una serie, la persona podrá decir «pausa» o «más despacio» sin tocar el teléfono. La pausa detendrá el conteo y la demostración en la repetición actual. Al reducir el ritmo, la voz, el contador y el movimiento seguirán sincronizados. Probar ambos comandos con música en Android y iPhone.
+
 **Audio durante el entrenamiento.** Incluir música y motivación durante los ejercicios. Falta decidir de dónde vendrá la música y cómo se coordinará con la voz del coach.
 
 Se propone probar en ambos sistemas la instalación, el registro de comidas por cámara y voz, el audio, el reproductor de ejercicios y el calendario. Falta elegir qué funciones estarán disponibles sin conexión, el alcance de la autonomía del coach y la técnica de animación.
