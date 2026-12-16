@@ -21,4 +21,6 @@ Se prioriza definir el recorrido completo. La prueba de una serie en el teléfon
 
 ## Criterio de primera versión propuesto
 
+Comprobar el límite de cinco integrantes por grupo. Con un administrador y tres familiares, se admite a un cuarto familiar. Con los cinco cupos ocupados, no se admite a una sexta persona, incluso si se aceptan dos invitaciones al mismo tiempo o se crea otro hogar dentro del grupo.
+
 Una persona debe poder completar una semana, resolver imprevistos y recibir la siguiente planificación sin perder su historial. Para evaluar los flujos familiares, contemplar dos integrantes de un mismo hogar y un tercero de otra casa. Verificar que las compras y comidas compartidas respeten esa separación y que el tablón familiar muestre las métricas acordadas.
