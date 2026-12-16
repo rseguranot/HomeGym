@@ -137,6 +137,10 @@ Ambas opciones se aplican a los menús individuales y a las comidas compartidas 
 
 ## Progreso físico personal
 
+**Recordatorios opcionales.** Ofrecer un aviso semanal para registrar el peso y uno mensual para actualizar las medidas y las fotos privadas.
+
+**Seguimiento del coach.** En privado, Leo o Sofía compara el último peso con el de la semana anterior y cada medida con el registro mensual previo. En adultos, señala si hubo cambios, revisa la tendencia junto con la meta, los entrenamientos y las comidas registradas, y sugiere una acción concreta cuando sea útil. Si falta una referencia, lo dice. Una variación aislada no basta para atribuir una causa o cambiar el plan automáticamente. Para adolescentes, centrar los comentarios en hábitos y constancia. Las fotos sirven para comparación personal. El análisis automático de imágenes corporales queda fuera de esta decisión.
+
 Cada persona podrá registrar su peso y las medidas de cintura, abdomen, pecho, brazos y piernas. Podrá consultar gráficas de evolución por fecha y comparar fotos privadas del antes y el después. Las fotos solo serán visibles para la persona que las guardó. El tablón familiar conserva sus reglas de visibilidad por edad.
 
 ## Tablón familiar

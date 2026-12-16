@@ -31,6 +31,8 @@ Se prioriza definir el recorrido completo. La prueba de una serie en el teléfon
 
 ## Criterio de primera versión propuesto
 
+Verificar que los avisos de peso semanal y de medidas y fotos mensuales sean opcionales. Probar un aumento semanal con tendencia mensual estable y un registro sin semana anterior. El coach debe distinguir ambos casos y evitar inventar explicaciones o atribuir el cambio a una comida.
+
 En progreso físico, comprobar que cada medida tenga su propia gráfica y que los días sin registro no aparezcan como valores de cero. Comparar dos fotos por fecha y verificar que ningún otro perfil, incluido el administrador familiar, pueda verlas. Usar datos ficticios en las pruebas.
 
 Comprobar que la descarga incluye solo el historial de quien la solicita. Verificar que salir del grupo permite recuperar el historial con otra invitación y que eliminar definitivamente la cuenta impide restaurarlo. Quedan por definir el formato de descarga y el proceso de confirmación del borrado.
