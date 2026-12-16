@@ -200,7 +200,17 @@ El ajuste más útil para discutir es **qué debe cambiar mañana según lo que 
 
 **Control de volumen.** El coach podrá ajustar automáticamente la música y la voz durante la sesión. La persona también podrá modificar los dos volúmenes de forma independiente desde HomeGym. La app recordará ambos ajustes por perfil y dispositivo entre sesiones. Al hablar el coach, la música bajará temporalmente y luego volverá al nivel elegido por la persona. El ajuste temporal no sustituirá la preferencia guardada.
 
-**Propuesta de audio.** Usar pistas instrumentales descargables con la sesión. Si se pide ir más despacio, la música deberá acompañar el nuevo ritmo. Falta definir la fuente de las pistas.
+**Comandos adicionales elegidos para el diseño.** Permitir las mismas acciones desde la pantalla si el reconocimiento de voz no está disponible.
+
+| Lo que puedes decir | Qué hace HomeGym |
+| --- | --- |
+| «Continuar» | Retoma la serie pausada desde el punto guardado. |
+| «Repetir demostración» | Pausa la serie y muestra el movimiento sin sumar repeticiones. Espera a que la persona indique que quiere continuar. |
+| «Cambiar ejercicio» | Propone una alternativa compatible con el objetivo, las limitaciones y el equipo de hoy. Espera confirmación y conserva el trabajo realizado. |
+| «Descansar un poco más» | Amplía el descanso actual y anuncia cuánto tiempo queda. |
+| «Terminar entrenamiento» | Pausa y pide confirmación. Si la persona acepta, guarda lo realizado y abre el cierre de sesión. Si cancela, permanece en pausa. |
+
+**Propuesta de audio.** Si se pide ir más despacio, la música acompañará el nuevo ritmo.
 
 Se propone probar en ambos sistemas la instalación, el registro de comidas por cámara y voz, el audio, el reproductor de ejercicios y el calendario. Falta definir la disponibilidad sin conexión fuera de la rutina descargada, el alcance de la autonomía del coach y la técnica de animación.
 
