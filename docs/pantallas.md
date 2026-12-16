@@ -8,6 +8,28 @@ Primera maqueta estática para revisar antes del desarrollo. Los datos de Ana so
 
 Pendiente de revisión en móvil. Comprobar el contraste del texto sobre coral, definir el acceso directo al coach, probar la legibilidad del contador a distancia y decidir cómo registrar cada repetición. La imagen no incluye animación ni detección automática.
 
+## Inicio con acceso al coach · Versión 2
+
+Propuesta estática para revisar. «Hablar con Sofía» aparece entre el entrenamiento y la próxima comida. La fila verde salvia incorpora su retrato y un micrófono para diferenciar el acceso de voz del botón «Empezar». Se conserva por separado la lámina original. El acceso aún no es interactivo.
+
+Para recuperar la imagen con el procedimiento de la versión 1, usar estos valores.
+
+```powershell
+$destino = 'design/pantallas/inicio-sofia-v2.png'
+$clave = 'diseno/pantallas/inicio-sofia-v2.png'
+$hashEsperado = 'A4075EAC50B68D6C5D91D16C693FF0CF00FA25B339C8B2542FB4FCFD33DAFC9E'
+```
+
+<details>
+<summary>Edición de la primera lámina con el generador de imágenes integrado</summary>
+
+```text
+Edita la lámina adjunta de tres pantallas de HomeGym. Crea UNA ÚNICA imagen vertical de proporción 9:19 que muestre SOLO la pantalla de inicio del centro, ampliada, ocupando toda la imagen de borde a borde. Elimina por completo las pantallas de los lados y el fondo exterior. No mostrar carcasa de teléfono ni perspectiva. Mantén el diseño visual de la pantalla del centro, su tipografía, fondo blanco cálido, textos, colores, calendario de siete días con 16 marcado, campana, la tarjeta verde petróleo de «Fuerza en casa» con la misma entrenadora Sofía realista, 15 min · Sin equipo y el botón coral «Empezar», y debajo el almuerzo ilustrado de pollo con arroz, + Agregar comida y la barra inferior.
+El ÚNICO cambio de contenido es añadir un botón de acción claramente visible que ocupe el ancho útil entre la tarjeta de entrenamiento y el título "Próxima comida". Diseño refinado, integrado en la app: fila rectangular de esquinas redondeadas con fondo verde salvia claro, retrato circular pequeño a la izquierda de la MISMA entrenadora Sofía sonriente de la pantalla izquierda de la referencia, en el centro el rótulo exacto "Hablar con Sofía" en tipografía seminegrita verde petróleo oscuro y a la derecha un icono de micrófono blanco nítido dentro de un círculo de color petróleo oscuro. Sin subtítulo. Este botón debe ser claramente reconocible como un acceso de voz. Ajusta con moderación el espacio vertical para que todo encaje sin solapamiento. Mantén todas las demás secciones incluyendo la navegación inferior completa con sus cuatro iconos y textos "Hoy", "Calendario", "Familia", "Progreso". Conserva el encabezado "HomeGym" arriba y el saludo "Hola, Ana". La pantalla es un diseño de interfaz móvil final, nítido, sin etiquetas explicativas ni elementos cortados.
+```
+
+</details>
+
 ## Recuperar la versión 1
 
 Usar el procedimiento de [descarga desde el bucket privado](demostraciones.md#recuperar-la-lámina-en-otra-pc) sustituyendo los tres valores iniciales por los siguientes.
