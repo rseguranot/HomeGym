@@ -64,7 +64,7 @@ Proyecto de app móvil en español para entrenar en casa. La idea es poder empez
 
 **Propuesta para revisar.** Reconocer la constancia respecto al plan individual, los logros personales y los objetivos colectivos. Sigue pendiente decidir si las libras perdidas determinarán una clasificación o aparecerán como dato informativo junto a los reconocimientos por actividad.
 
-**Acceso al tablón.** La visibilidad del peso se limita al grupo familiar. Se propone explicar qué datos verán los demás antes de que una persona se una al grupo. Esta regla no da acceso a su historial completo ni a sus consultas privadas con el coach.
+**Acceso al tablón.** La visibilidad del peso se limita al grupo familiar. Se descarta el aviso específico al unirse al grupo. Esta regla no da acceso al historial completo ni a las consultas privadas con el coach.
 
 ## Qué hacía el prototipo
 
