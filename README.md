@@ -86,7 +86,7 @@ Para la primera prueba se proponen las voces de Carlos para Leo y de Lupe para S
 
 **Perfil alimentario.** Distinguir alergias, intolerancias e indicaciones profesionales de gustos y preferencias. Preguntar también por comidas habituales, ingredientes disponibles, presupuesto, horarios y tiempo para cocinar. Mantener estos datos en el perfil privado.
 
-**Lista de compras confirmada.** La lista semanal sumará los ingredientes repetidos según las porciones previstas para cada perfil. Para los menús de dos semanas o un mes queda por decidir si se ofrecerá además una lista consolidada del período. Se propone recalcular la lista al sustituir platos y permitir descontar lo que ya se tiene en casa.
+**Listas de compras confirmadas.** Cada menú tendrá una lista general para todo el período elegido y una vista semanal de productos frescos. Los frescos ya están incluidos en el total general. Ambas vistas sumarán los ingredientes repetidos según las porciones previstas y reflejarán las cantidades disponibles en casa. El coach podrá adaptar el menú y las compras al presupuesto indicado, respetando las restricciones alimentarias. Se propone recalcular ambas vistas al sustituir platos.
 
 **Grupo familiar y hogares.** Un grupo familiar puede incluir varios hogares. Quienes viven en la misma casa podrán combinar sus listas si compran juntos. Los perfiles de hogares distintos mantendrán listas separadas. Se propone formar grupos por invitación, sin pedir direcciones, y compartir solo la información necesaria para cocinar y comprar.
 
