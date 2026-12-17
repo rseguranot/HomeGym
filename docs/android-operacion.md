@@ -219,6 +219,10 @@ El recorrido revisado selecciona las siete fechas desde el calendario de Inicio 
 
 El emulador confirmó las rutinas de 20 minutos del lunes, miércoles y viernes. También confirmó el descanso del martes y jueves. El selector de fecha confirmó el sábado, pero su rótulo de descanso no apareció en la captura. El ensayo revisado combina la comprobación de las tres rutinas en Inicio con el total exacto de tres sesiones previstas en Progreso, antes y después de actualizar. [Rutinas de Android 7](https://github.com/rseguranot/HomeGym/actions/runs/50179172792/job/154747224732).
 
+La siguiente ejecución confirmó de nuevo las tres rutinas de 20 minutos, abrió el selector de documentos y comprobó que cancelar conservaba la versión instalada. Después de copiar la APK a Descargas, el ensayo se detuvo porque Android 7 carece del comando `sha256sum`. Falta seleccionar la APK copiada y comprobar la persistencia tras actualizar. [Selector en Android 7](https://github.com/rseguranot/HomeGym/actions/runs/50180714991/job/154752552430).
+
+El ensayo recupera la copia exacta de Descargas mediante `adb pull` y compara su SHA-256 en el equipo que ejecuta CI. Las pruebas locales comprobaron copias idénticas, alteradas y parciales.
+
 El trabajo web de CI comprueba el arranque y el cuestionario a partir de `dist` generado por `android:sync`. Antes de cargar la app, la prueba retira las API que faltan en Chrome 69. Comprueba la clonación de datos, las operaciones de listas y la generación de UUID. El recorrido nativo sigue en el emulador. [Prueba de compatibilidad](../scripts/check-android-compat.mjs).
 
 Para compilar los recursos de una APK Release, `npm run android:sync:release` usa el modo `android-release`. El canal de actualizaciones queda apagado cuando falta `VITE_ANDROID_UPDATE_URL`. El ensayo verifica que una URL de prueba explícita llegue a la APK y que el canal de depuración quede fuera de los recursos Release. [Validación de compilaciones](../scripts/check-build-isolation.mjs).

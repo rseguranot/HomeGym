@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { readFileSync, realpathSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync, rmdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
@@ -37,6 +38,20 @@ function run(program, args, timeout = 20000) {
   return result.stdout.trim()
 }
 const device = (args, timeout) => run(adb, ['-s', values.serial, ...args], timeout)
+
+function assertTransferredApk() {
+  const expected = createHash('sha256').update(readFileSync(apkActual)).digest('hex')
+  const temporary = mkdtempSync(join(tmpdir(), 'homegym-selector-'))
+  const copy = join(temporary, 'transferida.apk')
+  try {
+    device(['pull', download, copy], 90000)
+    const transferred = createHash('sha256').update(readFileSync(copy)).digest('hex')
+    assert.equal(transferred, expected, 'La APK visible en Descargas no coincide con los bytes del host.')
+  } finally {
+    rmSync(copy, { force: true })
+    rmdirSync(temporary)
+  }
+}
 
 function release(apk) {
   const info = run(aapt, ['dump', 'badging', apk])
@@ -218,9 +233,7 @@ try {
 
   staged = true
   device(['push', apkActual, download], 90000)
-  const expected = createHash('sha256').update(readFileSync(apkActual)).digest('hex')
-  const transferred = /^([a-f0-9]{64})\s/i.exec(device(['shell', 'sha256sum', download]))?.[1]
-  assert.equal(transferred?.toLowerCase(), expected, 'La APK visible en Descargas no coincide con los bytes del host.')
+  assertTransferredApk()
   await openSelector()
   const downloads = pickerLabel(/^(Downloads|Descargas)$/i)
   const candidate = node => isPicker(node) && node.labels.includes(filename)
