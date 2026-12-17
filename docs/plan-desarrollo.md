@@ -110,3 +110,5 @@ Segunda entrega. 04 mantiene la lectura local en español y 00 integra el contro
 ## Familia de ejemplo · codex/familia-demo
 
 Entrega 1. El chat 06 calcula los resultados de la semana con localWeek y calculateMedals. El chat 03 cubre la navegación y la recarga. El integrador muestra el resultado en Familia y verifica CloudFront sin credenciales. El laboratorio de cuentas conserva su pantalla separada.
+
+Entrega 2. El chat 02 guarda un ánimo por perfil, semana y destinatario en el navegador. El integrador conecta los controles y comprueba reemplazo, persistencia y eliminación. Para continuar con cuentas reales quedan el envío autorizado entre integrantes de un grupo, la sincronización y el historial de medallas definitivas.

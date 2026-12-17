@@ -99,3 +99,7 @@ En Progreso, pulsa Escuchar resumen. Se leen las sesiones, el tiempo con descans
 ## Familia de ejemplo
 
 Acepta un plan y entra a Familia. La fila «Tú» refleja las sesiones completadas del perfil local dentro del plan activo. Luis y Carla son ejemplos fijos. Cada sesión completa se simula en un día previsto distinto para calcular la constancia. Solo Luis tiene una referencia de la semana anterior para ilustrar la superación personal. El cierre semanal es una vista previa que comparte los empates. No otorga medallas definitivas ni determina la persona del mes. No se consultan otros perfiles del navegador.
+
+### Mensajes de ánimo
+
+En Familia pulsa Animar a Luis o Animar a Carla y selecciona un mensaje o una reacción. Después de recargar, entra nuevamente a Familia. Usa Cambiar ánimo para reemplazar o quitar tu selección. Cada destinatario admite un ánimo por semana y perfil. La demo solo simula el intercambio en el mismo navegador. No envía mensajes a otros usuarios.

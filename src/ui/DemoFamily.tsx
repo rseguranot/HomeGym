@@ -1,3 +1,4 @@
+import { FamilySupport } from './FamilySupport'
 import type { Plan } from '../contracts'
 import type { MedalCategory } from '../progress'
 import { demoFamily } from '../progress/demo-family'
@@ -32,6 +33,8 @@ export function DemoFamily({ plan }: { plan: Plan }) {
               ? member.completed + ' de ' + member.planned + (member.planned === 1 ? ' sesión' : ' sesiones')
               : 'Sin sesiones previstas'}</span>
           </div>
+          {(member.id === 'luis' || member.id === 'carla') &&
+            <FamilySupport key={plan.monday} plan={plan} target={member.id} name={member.name} />}
         </section>
       ))}
     </div>

@@ -1,5 +1,7 @@
 # HomeGym
 
+**[Familia de ejemplo](docs/simulador.md#familia-de-ejemplo)** · Rama `codex/familia-demo`. Abre el [simulador sin contraseña](https://d21tf1ky39nnuh.cloudfront.net/simulador/), acepta el plan de ejemplo y entra a Familia para probar la vista previa de medallas y los mensajes de ánimo locales.
+
 **[Progreso y coach local](docs/simulador.md#progreso-y-coach-local)** · Rama `codex/progreso-coach-rd`. Prueba el resumen de la semana, los registros de comida y las consultas a Leo o Sofía desde el simulador.
 
 **[Simulador por CloudFront](docs/simulador.md#cloudfront)** · La demo remota admite el marco de teléfono y la vista directa. Solo datos ficticios. Acceso sin contraseña. En la rama `codex/avisos-resumen` prueba Inicio → Mis recordatorios y Progreso → Escuchar resumen.
