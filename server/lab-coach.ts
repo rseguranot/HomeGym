@@ -98,7 +98,7 @@ export async function labCoach(store: Store, access: Access, body: string, alive
     result = await demoCoach(guarded, account, command, access.now, async tx => {
       const { view, food } = await execute(tx, access, { type: 'readFood' })
       if (!food) throw new Denied('No pude consultar el menú.', 409)
-      return buildFoodPlan({ mode: 'account', view }, food.settings, food.exclusions)
+      return { ...buildFoodPlan({ mode: 'account', view }, food.settings, food.exclusions), stock: food.stock }
     })
     if (owner) {
       const budget = await panel(guarded, access, account.familyId)

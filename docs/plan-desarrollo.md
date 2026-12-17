@@ -333,3 +333,7 @@ Quedan pendientes la instalación sobre la versión anterior y la apertura sin c
 El simulador público identifica cambios en el módulo de entrada aunque la versión de Android siga igual. La recarga requiere acción de la persona. Desde la apertura de la sesión hasta que termina el intento de cierre se bloquean los controles de recarga del marco y se aplaza el aviso. La app web instalable también vuelve a comprobar el estado al recibir el cambio del controlador.
 
 El recorrido de tests/simulator/update.spec.ts pasó en Chromium y WebKit con una publicación simulada durante la sesión, guardado, recarga y reapertura en pausa. scripts/verificar-simulador.mjs coteja la consulta con el módulo servido por CloudFront. Sigue pendiente validar el cambio de APK en Android físico.
+
+### Compras personales desde el coach
+
+La demo y las cuentas de laboratorio consultan el mismo cálculo de Compras para el período del menú. Se requiere confirmar las porciones. Se descuentan la despensa y lo comprado y se distingue entre faltantes del período y frescos de esta semana. La cuenta se consulta en la misma transacción que valida la membresía y el presupuesto simulado. La consulta no agrega productos, no comparte inventario ni usa IA de pago.

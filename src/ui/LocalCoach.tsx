@@ -2,6 +2,7 @@ import { CoachReply } from './CoachReply'
 import { useEffect, useState } from 'react'
 import { requestedDate } from '../coach/plan-date'
 import { dailyProgress, restAnswer, workoutAnswer } from '../coach/workout-answer'
+import { shoppingAnswer } from '../coach/shopping-answer'
 import { menuAnswer } from '../coach/menu-answer'
 import type { Plan } from '../contracts'
 import { diaryStore } from '../food/diary-store'
@@ -61,7 +62,7 @@ export function LocalCoach({ plan, date, meals, age = 0, minutes = 0 }: Props) {
       return result?.query === query && result.profileId === plan.profileId ? result.reply : 'Consultando tu bitácora…'
     }
     if (intent === 'pain') return discomfortReply
-    if (intent === 'help') return 'Puedes preguntarme «¿Cómo voy esta semana?», «¿Qué me toca hoy?», «¿Qué hay de cena?» o «¿Qué comí hoy?».' +
+    if (intent === 'help') return 'Puedes preguntarme «¿Cómo voy esta semana?», «¿Qué me toca hoy?», «¿Qué hay de cena?», «¿Qué me falta comprar?» o «¿Qué comí hoy?».' +
       (adult ? ' También puedes consultar «¿Cómo van mis medidas?».' : '')
     if (intent === 'progress' && dailyProgress(submitted)) {
       if (!sessions) return error ?? 'Consultando tu entrenamiento…'
@@ -72,6 +73,12 @@ export function LocalCoach({ plan, date, meals, age = 0, minutes = 0 }: Props) {
       return weekAnswer(plan, summary, foodLine(plan, meals.food, meals.error), minutes, sessions ?? [], [])
     }
     const target = requestedDate(submitted, plan, iso(new Date()), date)
+    if (intent === 'shopping') {
+      const food = meals.food
+      if (!food) return meals.error ? 'No pude leer tu lista.' : 'Consultando tus compras…'
+      return shoppingAnswer(submitted, food.plan, food.status === 'ready' ? food.inventory.stock : undefined,
+        iso(new Date()), plan.profileId)
+    }
     if (intent === 'food') {
       if (!meals.food) return meals.error ? 'No pude leer tu menú.' : 'Consultando el menú…'
       return menuAnswer(submitted, target, meals.food.plan,

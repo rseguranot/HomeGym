@@ -1,6 +1,11 @@
+import { foodGroups } from '../domain/menu'
 import type { BodyPart } from '../progress'
 
-type Intent = 'progress' | 'journal' | 'workout' | 'food' | 'diary' | 'rest' | 'pain' | 'help'
+type Intent = 'progress' | 'journal' | 'workout' | 'food' | 'diary' | 'shopping' | 'rest' | 'pain' | 'help'
+
+const normalize = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+const words = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+const matches = (rules: RegExp[], text: string) => rules.some(rule => rule.test(text))
 
 // Vocabulario local. Las expresiones se aplican sobre palabras completas sin tildes.
 const discomfort = [
@@ -72,8 +77,33 @@ const outsideJournal = [
 const food = [
   /\b(menus?|comidas?|alimentacion|platos?|recetas?|desayun[oa]s?|almuerzos?|meriendas?|cenas?|picadera|snacks?)\b/,
   /\b(comer|comere|comemos|desayunar|desayunamos|almorzar|almorzamos|merendar|meriendo|cenar|cenamos|ceno|cocinar|cocinamos)\b/,
-  /\b(que como|que preparo|que cocino|que pico|lista de compras|compra del super|mangu|habichuelas|guandules|viveres)\b/,
+  /\b(que como|que preparo|que cocino|que pico|mangu|habichuelas|guandules|viveres)\b/,
 ]
+
+function requestText(text: string) {
+  return text
+    .replace(/^(?:hola |buenas |buenos dias )?(?:(?:leo|sofia|coach) )?(?:por favor )?/, '')
+    .replace(/^(?:dime|muestrame|ensename|recuerdame|quiero ver|puedes decirme|me puedes decir) /, '')
+}
+
+const shoppingIngredients = new Set(Object.values(foodGroups()).flat().map(normalize))
+
+function shoppingIntent(text: string, original: string): 'shopping' | 'help' | undefined {
+  if (!/\b(compras?|comprar|comprad[oa]s?|compre|compro)\b/.test(text) &&
+      !(/\bfrescos?\b/.test(text) && /\bfalt\w*\b/.test(text))) return
+  // Al limpiar signos y tildes se perderían las monedas y «papá» pasaría a «papa».
+  if (/\p{Sc}|\bpapá(?!\p{L})/iu.test(original.normalize('NFC'))) return 'help'
+
+  // Validar el mensaje entero antes de separar temas. Tras «comprar de» solo
+  // cabe un ingrediente del catálogo, nunca un nombre de perfil ni otra fecha.
+  const query = requestText(text)
+  const request = query.includes('comprar de ') ? query : query.replace(/ (?:por favor|leo|sofia|coach)$/, '')
+  if (/^(?:que hay en )?(?:mi |la )?(?:lista de compras|compra del super)(?: (?:de |para )?esta semana)?$/.test(request)) return 'shopping'
+  const subject = request.replace(/ (?:para )?esta semana$/, '')
+  if (/^que (?:productos )?frescos me faltan$/.test(subject)) return 'shopping'
+  const buy = subject.match(/^que (?:me falta (?:por )?|tengo que |necesito )comprar(?: de (.+))?$/)
+  return buy && (!buy[1] || shoppingIngredients.has(buy[1])) ? 'shopping' : 'help'
+}
 
 const meal = /\b(comidas?|alimentos?|platos?|desayunos?|almuerzos?|meriendas?|cenas?)\b/
 const ate = /\b((?:me )?comi|desayune|almorce|merende|cene|consumi|he (?:comido|desayunado|almorzado|merendado|cenado|consumido))\b/
@@ -101,10 +131,8 @@ function diaryIntent(text: string, original: string): 'diary' | 'help' | undefin
 
   // Validar la consulta completa antes de separar temas. No abrir el diario
   // por una frase aislada dentro de una edición, otra petición o una consulta ajena.
-  const query = text
-    .replace(/^(?:hola |buenas |buenos dias )?(?:(?:leo|sofia|coach) )?(?:por favor )?/, '')
+  const query = requestText(text)
     .replace(/ (?:por favor|leo|sofia|coach)$/, '')
-    .replace(/^(?:dime|muestrame|ensename|recuerdame|quiero ver|puedes decirme|me puedes decir) /, '')
     .replace(diaryDate, '')
     .replace(/\b(merienda|merende|merendado) (?:(?:de|por) la (?:manana|tarde)|matutina|vespertina)\b/, '$1')
     .replace(ate, 'comi')
@@ -132,10 +160,6 @@ const training = [
 ]
 const day = /\b(hoy|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/
 const schedule = /\b(que (?:me |nos )?toca|que hago|que hacemos|que hay|que tengo|que tenemos|que (?:voy|vamos) a hacer|le damos)\b/
-
-const normalize = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-const words = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-const matches = (rules: RegExp[], text: string) => rules.some(rule => rule.test(text))
 
 /** Solo las métricas explícitas de una consulta journal. Una lista vacía indica consulta general. */
 export function journalMetrics(text: string): Array<BodyPart | 'weight'> {
@@ -182,6 +206,8 @@ export function localIntent(question: string): Intent {
   const text = words(normalized)
   if (matches(discomfort, text)) return 'pain'
   if (matches(unsupported, text)) return 'help'
+  const shopping = shoppingIntent(text, question)
+  if (shopping) return shopping
   const diary = diaryIntent(text, question)
   if (diary) return diary
 

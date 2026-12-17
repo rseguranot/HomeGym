@@ -123,3 +123,9 @@ Abre el ejemplo de Ana y acepta el plan. En Hablar con Sofía pregunta «¿Qué 
 Si tenías una pestaña anterior a esta entrega, vuelve a abrir el enlace del simulador una vez después de guardar. Con la nueva versión, la app visible consulta el HTML público cada 15 minutos y al recuperar el foco, la conexión o la visibilidad. Compara el nombre del archivo JavaScript de entrada sin enviar el perfil. Una publicación que solo cambie medios o el marco externo puede requerir volver a abrir el enlace.
 
 Durante una rutina quedan deshabilitados «Recargar app» y «Abrir ejemplo con Ana». Si llega una actualización, usa «Guardar y salir», espera a que termine el guardado y revisa cualquier aviso de error. Luego toca «Actualizar ahora». Para retomar, entra en Entrenamiento y pulsa «Abrir sesión». El navegador mantiene sus propios controles de recarga. La comprobación necesita conexión y no instala una APK.
+
+### Preguntar por la compra
+
+Acepta el ejemplo de Ana, abre Alimentación y confirma las porciones. Pregunta a Sofía «¿Qué me falta comprar?». La respuesta usa el período visible del menú y muestra las cantidades pendientes por ingrediente. En Compras registra 40 g de aguacate en Despensa y guarda. Vuelve a preguntar. Si el menú requiere 240 g, ahora deben faltar 200 g.
+
+Prueba «¿Qué frescos me faltan esta semana?» para consultar únicamente los frescos de la semana en curso dentro del menú. El cálculo reserva lo que ya corresponde a semanas anteriores del mismo período. No sumes la lista de frescos al total general. Esta consulta es personal y no modifica la cocina compartida.

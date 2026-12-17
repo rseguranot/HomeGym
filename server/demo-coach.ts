@@ -5,6 +5,8 @@ import { discomfortReply, journalAnswer, privateMeasurements } from '../src/coac
 import { diaryAnswer } from '../src/coach/diary-answer'
 import { requestedDate } from '../src/coach/plan-date'
 import { dailyProgress, restAnswer, workoutAnswer } from '../src/coach/workout-answer'
+import { shoppingAnswer } from '../src/coach/shopping-answer'
+import type { Stock } from '../src/food/shopping'
 import { menuAnswer } from '../src/coach/menu-answer'
 import type { FoodPlan } from '../src/integration/food-plan'
 import type { Tx } from './port'
@@ -114,7 +116,7 @@ export async function demoCoach(
   account: Account,
   command: CoachCommand,
   now: number,
-  readMenu?: (tx: Tx) => Promise<FoodPlan>,
+  readMenu?: (tx: Tx) => Promise<FoodPlan & { stock?: Stock }>,
 ): Promise<CoachResult> {
   let profile
   try {
@@ -159,6 +161,9 @@ export async function demoCoach(
           const rows = weeklyResults(active, id, await readWorkouts(tx, id))
           personalReply = workoutAnswer(active, requestedDate(command.text, active, calendar.format(now)),
             [], rows, { brief: preferBrief(await book.summary()) })
+        } else if (intent === 'shopping' && readMenu && command.type === 'ask') {
+          const plan = await readMenu(tx)
+          personalReply = shoppingAnswer(command.text, plan, plan.stock, calendar.format(now), profile.profileId)
         } else if (intent === 'food' && readMenu && command.type === 'ask') {
           const menu = await readMenu(tx)
           if (menu.agenda.profileId !== profile.profileId) throw new Denied('Revisa el perfil activo.')

@@ -1,3 +1,6 @@
+import { buildFoodPlan } from '../../src/integration/food-plan'
+import { shoppingList } from '../../src/food/shopping'
+import { shoppingAnswer } from '../../src/coach/shopping-answer'
 import { describe, expect, it } from 'vitest'
 import { labCoach, labExecute, labOwner } from '../../server/lab-coach'
 import type { Access } from '../../server/port'
@@ -164,4 +167,64 @@ it('consulta la merienda del menú vigente, sin cruzar turnos ni preferencias de
   expect((await ask(member, 'menu_002', question)).reply).toContain('Porciones por confirmar')
   expect((await ask(owner, 'menu_003', '¿Qué hay de almuerzo y cena hoy?')).reply)
     .toMatch(/lunes.*Almuerzo.*Cena/)
+})
+
+it('consulta la compra personal con existencias actualizadas y respeta la despensa de otro perfil', async () => {
+  const { send, ask } = await setup()
+  const query = '¿Qué me falta comprar?'
+  expect((await ask(owner, 'compra_01', query)).reply).toContain('Confirma las porciones')
+  const scope = async (actor: Access) => {
+    const { revision, householdId, monday, planRevision } = (await send(actor, { type: 'readFood' })).food!
+    return { revision, householdId, monday, planRevision }
+  }
+  for (const actor of [owner, member]) {
+    await send(actor, { type: 'changeFood', ...await scope(actor), change: { type: 'portions', portions: 1 } })
+  }
+  const { food, view } = await send(owner, { type: 'readFood' })
+  const plan = buildFoodPlan({ mode: 'account', view }, food!.settings, food!.exclusions)
+  if (plan.status !== 'ready') throw new Error('Falta menú')
+  const { general } = shoppingList(plan.menu, food!.stock)
+  const pantry = general.map(({ ingredient, quantity, unit }) => ({ ingredient, quantity, unit }))
+  expect((await ask(owner, 'compra_02', query)).reply).toContain('Te falta comprar')
+  await send(owner, { type: 'saveStock', ...await scope(owner), pantry, purchased: [] })
+  expect((await ask(owner, 'compra_03', query)).reply).toContain('Ya tienes todo')
+  expect((await ask(member, 'compra_03', query)).reply).toContain('Te falta comprar')
+  expect(shoppingAnswer(query, plan, food!.stock, day.date, 'otro')).toContain('No pude consultar')
+  expect(shoppingAnswer(query, plan, { householdId: 'otro' }, day.date, plan.profile.id)).toContain('No pude consultar')
+})
+
+it('reserva las existencias de la primera semana antes de consultar la segunda y separa frescos', async () => {
+  const { send } = await setup()
+  const { food, view } = await send(owner, { type: 'readFood' })
+  const plan = buildFoodPlan({ mode: 'account', view }, {
+    changes: {}, period: { start: day.date, days: 14 }, portions: 1,
+  }, [])
+  if (plan.status !== 'ready') throw new Error('Falta menú')
+  const first = shoppingList({ ...plan.menu, days: plan.menu.days.slice(0, 7) }, food!.stock)
+  const stock = { ...food!.stock, purchased: first.general }
+  const answer = (q: string, date = '2026-12-21') => shoppingAnswer(q, plan, stock, date, plan.profile.id)
+  const weekly = '¿Qué me falta comprar esta semana?'
+  expect(answer(weekly, day.date)).toContain('Ya tienes todo')
+  expect(answer(weekly, '2027-01-04')).toContain('no incluye esta semana')
+  const second = shoppingList({ ...plan.menu, days: plan.menu.days.slice(7) }, food!.stock)
+  const all = answer(weekly)
+  const fresh = answer('¿Qué frescos me faltan esta semana?')
+  for (const item of second.general) {
+    const expected = item.ingredient + ' · ' + item.quantity + ' '
+    expect(all).toContain(expected)
+    expect(fresh.includes(expected)).toBe(item.fresh)
+  }
+  const [item] = second.general
+  const one = answer('¿Qué me falta comprar de ' + item.ingredient + ' esta semana?')
+  expect(one).toContain('Te falta comprar ' + item.ingredient + ' · ' + item.quantity + ' ')
+  expect(one.match(/ · /g)).toHaveLength(1)
+  expect(answer('¿Qué me falta comprar de ' + first.general[0].ingredient + ' esta semana?', day.date))
+    .toContain('Ya tienes suficiente')
+  const monthly = buildFoodPlan({ mode: 'account', view }, {
+    changes: {}, period: { month: '2026-12' }, portions: 1,
+  }, [])
+  const month = shoppingAnswer('Lista de compras', monthly, stock, day.date, plan.profile.id)
+  expect(month).toMatch(/martes,? 1 dic.*jueves,? 31 dic.*Te falta comprar/)
+  const partial = shoppingAnswer(weekly, monthly, stock, '2027-01-01', plan.profile.id)
+  expect(partial).toMatch(/lunes,? 28 dic.*jueves,? 31 dic/)
 })

@@ -1,6 +1,72 @@
 import { describe, expect, it } from 'vitest'
 import { journalMetric, journalMetrics, localIntent } from '../../src/coach/local-intent'
 
+describe('Consultas personales de compras', () => {
+  it.each([
+    '¿Qué me falta comprar?',
+    'Lista de compras',
+    '¿Qué tengo que comprar?',
+    '¿Qué frescos me faltan esta semana?',
+    '¿Qué me falta comprar esta semana?',
+    '¿Qué me falta comprar de arroz?',
+    'Dime qué hay en la lista de compras',
+    '¡Hola, Sofía! Muéstrame mi lista de compras de esta semana.',
+    'Leo, ¿qué productos frescos me faltan?',
+    'Quiero ver la compra del súper.',
+    '¿Qué necesito comprar para esta semana, por favor?',
+    '¿Qué me falta por comprar de habichuelas?',
+    '¿Qué me falta comprar de papa?',
+    '¿Qué tengo que comprar de harina de maíz esta semana?',
+    '  ¿QUE ME FALTA COMPRAR DE  PLÁTANO VERDE para esta semana? '.normalize('NFD'),
+  ])('identifica una consulta de la lista en «%s»', question => {
+    expect(localIntent(question)).toBe('shopping')
+  })
+
+  it.each([
+    'Agrega arroz a mi lista de compras.',
+    'Borra la lista de compras.',
+    'Marca las habichuelas como compradas.',
+    'Quita el pollo de la compra del súper.',
+    'No me digas qué me falta comprar.',
+    '¿Qué me falta comprar? Anota la yuca.',
+    '¿Qué le falta comprar a Ana?',
+    'Muéstrame la lista de compras de mi hermana.',
+    '¿Qué nos falta comprar esta semana?',
+    '¿Qué me falta comprar de Juan?',
+    '¿Qué me falta comprar de papá?'.normalize('NFD'),
+    '¿Qué me falta comprar de arroz para otra familia?',
+    '¿Qué me falta comprar si tengo diabetes?',
+    'Soy alérgica al huevo, ¿qué frescos me faltan esta semana?',
+    '¿Qué tengo que comprar para bajar de peso?',
+    '¿Cuánto cuesta la lista de compras?',
+    '¿Qué me falta comprar y a qué precio?',
+    'Lista de compras $',
+    '¿Qué tengo que comprar con RD$500?',
+    '¿Qué me falta comprar hoy?',
+    '¿Qué tengo que comprar mañana?',
+    '¿Qué me falta comprar de ayer?',
+    '¿Qué me falta comprar de arroz el viernes?',
+    '¿Qué frescos me faltan la semana que viene?',
+    'Lista de compras de la semana pasada.',
+    'Lista de compras del 2 de mayo.',
+    '¿Qué me falta comprar y qué hay de cena?',
+    '¿Qué desayuné ayer? Muéstrame la lista de compras.',
+    '¿Cómo voy esta semana? ¿Qué frescos me faltan?',
+    '¿Qué me falta comprar de arroz y habichuelas?',
+    '¿Qué me falta comprar de?',
+  ])('pide aclaración sin abrir la lista en «%s»', question => {
+    expect(localIntent(question)).toBe('help')
+  })
+
+  it('conserva la prioridad del dolor al consultar compras', () => {
+    expect(localIntent('Me duele el pecho, ¿qué me falta comprar?')).toBe('pain')
+  })
+
+  it('distingue un alimento fresco en el menú de los frescos pendientes', () => {
+    expect(localIntent('¿Qué desayuno con queso fresco?')).toBe('food')
+  })
+})
+
 describe('Consultas del diario de comidas', () => {
   it.each([
     '¿Qué comí hoy?',
@@ -254,7 +320,6 @@ describe('Preguntas locales del coach', () => {
     'Enséñame el menú de esta semana.',
     '¿Hoy hay mangú?',
     '¿Hay moro de guandules?',
-    'Dime qué hay en la lista de compras',
     '¿Qué como antes de entrenar?',
     '¿Qué meriendo después de la rutina?',
   ])('reconoce el menú en «%s»', question => {

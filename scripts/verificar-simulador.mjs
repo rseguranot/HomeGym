@@ -126,6 +126,13 @@ for (const engine of [chromium, webkit]) {
     await expect(list.getByRole('listitem')).toHaveCount(5, {timeout:15000})
     await expect.poll(() => list.locator('img').evaluateAll(images =>
       images.filter(img => img.naturalWidth > 0).length), {timeout:15000}).toBeGreaterThan(0)
+    await button('Confirmar porciones').click()
+    await expect(app.getByRole('combobox', { name:'Período del menú' })).toHaveValue('7')
+    await button('Hablar con Sofía').click()
+    await dialog.getByLabel('Pregunta sobre tu plan').fill('¿Qué me falta comprar?')
+    await button('Consultar').click()
+    await expect(dialog.getByRole('status')).toContainText('Te falta comprar aguacate · 240 g')
+    await button('Cerrar').click()
     await page.goto(origin + '/')
     await page.getByRole('button', { name:'Entrenamiento', exact:true }).waitFor()
     await page.getByRole('button', { name:'Recuperar sesión', exact:true }).click()
