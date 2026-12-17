@@ -1,5 +1,22 @@
 # HomeGym · Compilación y pruebas de E1
 
+## Resultado de la demostración 0.1.0
+
+El código de [5949c5f](https://github.com/rseguranot/HomeGym/commit/5949c5f27f87f99ff40e1b25b6987bf7db642c44) pasó localmente 118 pruebas de Vitest y 32 casos de Playwright en Chromium y WebKit. La [ejecución en GitHub Actions](https://github.com/rseguranot/HomeGym/actions/runs/49944938713) produjo el artefacto Android de depuración. Se comprobaron el hash del ZIP publicado por Actions y el SHA-256 de la APK de origen. Si el artefacto expira, repetir el flujo en la misma revisión de código.
+
+La copia de prueba con medios privados se reconstruyó en Windows con JDK 21 y las bibliotecas de Android. Pasó la verificación de firmas v2 y v3, conservación de las 411 entradas ajenas a la web, alineación y comparación de los 20 archivos de `dist/`. Las sumas siguientes identifican estas copias locales. Al volver a generar la clave o los paquetes, las sumas pueden cambiar.
+
+```text
+25CFDFD0D9341391B158AF505FE035637D46FCA75F973F736FE922A41268B136  HomeGym-debug.apk
+E32F01E15A704588A6C878F85D781287B7B758DE606C603007E371F95C3660E7  HomeGym-web-0.1.0.zip
+```
+
+WebKit y Chromium comprobaron la apertura sin red después de la primera carga, la actualización confirmada y la conservación del cuestionario. En una simulación del puente Android en Chromium se comprobó la consulta vacía, la oferta de una versión posterior y el rechazo de una página de otro origen. El canal HTTPS de prueba respondió con el manifiesto vacío. Quedan pendientes las pruebas en hardware, la instalación sobre una versión anterior y la distribución privada para familias.
+
+Las capturas ficticias `e1-acceso-v1.png`, `e1-semana-v1.png` y `e1-inicio-v1.png` están en el [inventario privado de la entrega](medios-e1.sha256). Recuperarlas con `.\scripts\recuperar-medios.ps1` desde la raíz.
+
+## Preparación inicial
+
 La primera entrega usa perfiles ficticios y datos locales. El identificador de producción reservado es `com.rseguranot.homegym`. La variante `debug` se instala por separado como `com.rseguranot.homegym.debug`.
 
 **Verificación inicial en Windows, 16 de diciembre de 2026.** Se verificaron el JDK y el Wrapper con PowerShell y Git Bash. Gradle reconoció `assembleDebug` y `connectedDebugAndroidTest`. La sincronización de Capacitor pasó con el contenido local y también en una copia de los archivos visibles para Git, sin fotografías privadas y usando las dependencias ya instaladas. El intento de compilación del APK se detuvo con `SDK location not found`. En ese equipo queda pendiente la revisión de la licencia del SDK, la instalación de los paquetes y la prueba del APK.
