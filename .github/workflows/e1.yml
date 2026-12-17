@@ -61,3 +61,4 @@ jobs:
           if-no-files-found: error
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
+      - run: npm run test:simulator

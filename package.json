@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "api:build": "node scripts/build-api.mjs",
-    "lab:build": "vite build --mode lab --outDir private/lab",
+    "lab:build": "vite build --config vite.simulator.config.ts --mode lab --outDir private/lab",
     "lab": "npm run prebuild && npm run lab:build && tsx server/lab.ts",
     "test:accounts": "npm run lab:build && playwright test -c playwright.accounts.config.ts",
     "dev": "vite",
@@ -17,7 +17,9 @@
     "android:sync": "npm run build && cap sync android",
     "prebuild": "node scripts/media.mjs",
     "predev": "node scripts/media.mjs",
-    "postbuild": "node scripts/service-worker.mjs"
+    "postbuild": "node scripts/service-worker.mjs",
+    "simulator": "npm run predev && vite --host 127.0.0.1 --port 4188 --strictPort --open /simulador/",
+    "test:simulator": "vite build --config vite.simulator.config.ts --mode simulator --outDir private/sim-tests && playwright test -c playwright.simulator.config.ts"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "3.1192.0",

@@ -108,7 +108,9 @@ export function watchExpiry(onExpired: () => void) {
     }
   }
   function refresh() {
-    void check().catch(() => { if (!stopped) onExpired() })
+    void check().catch(() => {
+      if (!stopped) onExpired()
+    })
   }
   window.addEventListener('pageshow', refresh)
   document.addEventListener('visibilitychange', refresh)
@@ -138,7 +140,10 @@ export async function signOut() {
   }
 }
 export class Expired extends Error {}
-export async function sendCommand(cmd: AccountCommand, signal?: AbortSignal): Promise<AccountResult> {
+export async function sendCommand(
+  cmd: AccountCommand,
+  signal?: AbortSignal,
+): Promise<AccountResult> {
   const token = await key()
   if (!token) throw new Expired('Sesión vencida. Vuelve a entrar.')
   const response = await fetch(endpoint, {
@@ -149,7 +154,9 @@ export async function sendCommand(cmd: AccountCommand, signal?: AbortSignal): Pr
     referrerPolicy: 'no-referrer',
     headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
     body: JSON.stringify(cmd),
-    signal: signal ? AbortSignal.any([signal,AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
+      : AbortSignal.timeout(15000),
   })
   if (response.status === 401) {
     if (laboratory) sessionStorage.removeItem(sessionKey)
@@ -157,10 +164,39 @@ export async function sendCommand(cmd: AccountCommand, signal?: AbortSignal): Pr
     throw new Expired('Vuelve a iniciar sesión.')
   }
   const data = await response.json()
-  if (!response.ok) throw new AccountRejection(response.status,data.error || 'No se pudo guardar. Revisa la conexión.')
+  if (!response.ok)
+    throw new AccountRejection(
+      response.status,
+      data.error || 'No se pudo guardar. Revisa la conexión.',
+    )
   if (cmd.type === 'acceptInvite' || cmd.type === 'delete') sessionStorage.removeItem(inviteKey)
   return data
 }
+// En producción el coach de prueba no tiene ruta ni credenciales.
+export async function sendLabCoach(
+  command: import('../contracts/coach').CoachCommand,
+  signal: AbortSignal,
+): Promise<import('../contracts/coach').CoachResult> {
+  if (!laboratory) throw new Error('Solo en el laboratorio.')
+  const token = await key()
+  if (!token) throw new Expired('Vuelve a entrar.')
+  const response = await fetch('/coach', {
+    method: 'POST',
+    cache: 'no-store',
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
+    headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
+    body: JSON.stringify(command),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+  })
+  if (response.status === 401) throw new Expired('Vuelve a entrar.')
+  const data = await response.json()
+  if (!response.ok)
+    throw new AccountRejection(response.status, data.error || 'No se pudo consultar al coach.')
+  return data
+}
+
 export async function restoreAccount() {
   if (!laboratory) {
     const params = new URLSearchParams(location.search)

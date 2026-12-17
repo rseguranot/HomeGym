@@ -1,3 +1,4 @@
+import { LabCoach } from './LabCoach'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -412,6 +413,7 @@ export function Dashboard({
       {chat && (
         <Modal title={coach + ' · Demo'} close={() => show(false)}>
           <p>{plan.reason}</p>
+          {account && import.meta.env.MODE === 'lab' && <LabCoach />}
           <button className="row" onClick={() => go('Entrenamiento')}>
             Consultar entrenamiento <ChevronRight />
           </button>

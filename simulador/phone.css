@@ -1,0 +1,116 @@
+/* Solo para la herramienta local. El documento dentro del marco usa el CSS normal de HomeGym. */
+#sim {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.sim-tools,
+.sim-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sim-tools {
+  padding: 10px 22px;
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+}
+.sim-tools .badge {
+  justify-self: end;
+  color: var(--accent);
+}
+.sim-controls {
+  font-size: 0.84rem;
+  gap: 6px;
+}
+.sim-controls select,
+.sim-controls button {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 12px;
+  width: auto;
+  margin: 0;
+}
+.sim-controls button:hover,
+.sim-controls button[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.sim-controls output {
+  margin-inline: 8px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.sim-stage {
+  overflow: auto;
+  display: flex;
+  padding: 15px;
+  background: radial-gradient(ellipse at center, #303238, #17181c 80%);
+}
+.sim-case {
+  margin: auto;
+  flex: none;
+  position: relative;
+  background: var(--bg);
+  border-radius: 30px;
+  box-shadow:
+    0 0 0 6px #080809,
+    0 0 0 8px #53555a,
+    0 0 0 9px #000,
+    0 14px 40px #0006;
+  overflow: hidden;
+}
+.sim-case iframe {
+  border: 0;
+  display: block;
+  position: absolute;
+  transform-origin: 0 0;
+  color-scheme: normal;
+}
+#sim footer {
+  text-align: center;
+  font-size: 0.74rem;
+  padding: 6px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 860px) {
+  .sim-tools {
+    display: flex;
+    padding: 8px;
+  }
+  .sim-tools .brand,
+  .sim-tools .badge {
+    display: none;
+  }
+}
+@media (max-width: 540px) {
+  .sim-controls > svg,
+  .sim-controls output,
+  #sim footer {
+    display: none;
+  }
+  .sim-controls select,
+  .sim-controls button {
+    padding: 0 7px;
+    font-size: 0.78rem;
+  }
+  .sim-case {
+    border-radius: 18px;
+  }
+}
+#sim footer button {
+  color: var(--accent);
+  display: inline-flex;
+  margin-left: 16px;
+  min-height: 28px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

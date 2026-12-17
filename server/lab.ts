@@ -6,7 +6,8 @@ import { extname, relative, join } from 'node:path'
 import { createApi, headers } from './api'
 import { kitchenBytes } from './commands'
 import { memoryStore } from './store'
-import { execute } from './accounts'
+import { labOwner, labExecute, labCoach } from './lab-coach'
+import { Denied } from './port'
 import type { Identity } from '../src/contracts/accounts'
 import { labProfiles } from '../src/contracts/lab'
 
@@ -31,12 +32,13 @@ for (const dir of readdirSync('private/lab', { recursive: true, withFileTypes: t
   files.set('/' + relative('private/lab', file).replaceAll('\\', '/'), readFileSync(file))
 }
 const keys = new Map<string, Identity>()
+const store = memoryStore()
 const api = createApi({
   origin,
-  store: memoryStore(),
-  ownerSub: labProfiles[0].sub,
+  store,
+  ownerSub: labOwner.sub,
   allowTeens: true,
-  execute,
+  execute: labExecute,
   authenticate: async (key) => {
     const user = keys.get(key)
     if (!user) throw new Error()
@@ -49,7 +51,8 @@ const server = createServer(async (req, res) => {
   if (req.headers.host !== host) return fail(403)
   const path = req.url?.split('?')[0] ?? ''
   if (req.method === 'GET') {
-    const name = path === '/' ? '/index.html' : path
+    const name =
+      path === '/' ? '/index.html' : path === '/simulador/' ? '/simulador/index.html' : path
     const file = files.get(name)
     if (!file) return fail(404)
     return res
@@ -57,7 +60,9 @@ const server = createServer(async (req, res) => {
         'Content-Type': mime[extname(name)],
         'Cache-Control': 'no-store',
         'Referrer-Policy': 'no-referrer',
-        'X-Frame-Options': 'DENY',
+        'X-Frame-Options': name === '/index.html' ? 'SAMEORIGIN' : 'DENY',
+        'Content-Security-Policy':
+          name === '/index.html' ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
       })
       .end(file)
   }
@@ -87,11 +92,33 @@ const server = createServer(async (req, res) => {
       keys.delete(req.headers.authorization?.slice(7) ?? '')
       return res.writeHead(200, headers).end('{}')
     }
+    if (path === '/coach') {
+      const key = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization ?? '')?.[1]
+      const identity = key && keys.get(key)
+      if (!key || !identity) return fail(401)
+      try {
+        const result = await labCoach(
+          store,
+          { identity, ownerSub: labOwner.sub, now: Date.now(), allowTeens: true },
+          body,
+          () => keys.get(key) === identity,
+        )
+        return res.writeHead(200, headers).end(JSON.stringify(result))
+      } catch (error) {
+        if (error instanceof Denied)
+          return res.writeHead(error.status, headers).end(JSON.stringify({ error: error.message }))
+        return fail(503)
+      }
+    }
     if (path !== '/account') return fail(404)
     const response = await api({
       body,
       method: 'POST',
-      headers: { origin, authorization: req.headers.authorization, 'content-type': 'application/json' },
+      headers: {
+        origin,
+        authorization: req.headers.authorization,
+        'content-type': 'application/json',
+      },
     })
     res.writeHead(response.statusCode, response.headers).end(response.body)
   } catch {
