@@ -5,6 +5,31 @@ import { weeklyFood } from '../integration/food-week'
 import { localWeek } from '../progress/local-week'
 import { trainingStore, type Session } from '../training'
 
+import type { WeeklyResult } from '../contracts/workout'
+import type { AccountCommand, AccountResult } from '../contracts/accounts'
+
+export type Remote = (command: AccountCommand) => Promise<AccountResult>
+
+export function useWeeklyFeedback(current: Plan, remote?: Remote) {
+  const [result, set] = useState<{ plan: Plan; request: Remote; rows?: WeeklyResult[] }>()
+  useEffect(() => {
+    if (!remote) return
+    let mounted = true
+    const state = { plan: current, request: remote }
+    void remote({ type: 'weeklyFeedback' }).then(({ view, weeklyFeedback }) => {
+      const saved = view.snapshot
+      if (view.status !== 'active' || saved?.profile.id !== current.profileId ||
+          saved.active?.profileId !== current.profileId || saved.active.monday !== current.monday || saved.active.revision !== current.revision ||
+          !Array.isArray(weeklyFeedback)) throw new Error('El plan cambió.')
+      if (mounted) set({ ...state, rows: weeklyFeedback })
+    }).catch(() => { if (mounted) set(state) })
+    return () => { mounted = false }
+  }, [current, remote])
+  if (!remote) return []
+  if (result?.plan !== current || result.request !== remote) return undefined
+  return result.rows ?? null
+}
+
 type History = { plan: Plan; sessions?: Session[]; error?: string }
 
 export function useTrainingWeek(plan: Plan) {

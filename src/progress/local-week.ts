@@ -1,7 +1,20 @@
 import type { Plan } from '../contracts'
-import { sessionSummary, type Session, type SessionSummary } from '../training'
+import type { WeeklyResult } from '../contracts/workout'
+import { sessionSummary, type Session } from '../training'
+import { byDate, start, validDate } from './core'
 
-function weeklyFeedback(planned: number, completed: number, results: readonly SessionSummary[]) {
+type WeekRow = {
+  date: string
+  status: 'finished' | 'closing' | 'active'
+  complete?: boolean
+  recordedReps?: number
+}
+type Result = Pick<WeeklyResult, 'complete' | 'activeMs' | 'recordedReps'> & {
+  feedback: WeeklyResult['feedback'] | null
+}
+type Slot = { date: string; planned: boolean }
+
+function weeklyFeedback(planned: number, completed: number, results: readonly Result[]) {
   if (!planned) return 'Esta semana no tienes entrenamientos programados.'
   if (!results.length) return 'Al guardar tu primera valoración de la semana, verás aquí tu avance.'
 
@@ -17,13 +30,39 @@ function weeklyFeedback(planned: number, completed: number, results: readonly Se
   return 'Guardaste parte de tu entrenamiento. Puedes revisar lo que te falta en el calendario.'
 }
 
-/** El historial puede incluir rutinas en descanso. Solo las activas cuentan para esta semana. */
-export function localWeek(plan: Plan, sessions: readonly Session[]) {
-  const scheduled = new Set(plan.days.flatMap(day => day.workout ? [day.workout.id] : []))
+function calendar(plan: Plan) {
+  const slots = new Map<string, Slot>()
+  if (!plan.profileId.trim() || !validDate(plan.monday)) return slots
+  for (const { date, workout, pausedWorkout } of plan.days) {
+    const id = (workout ?? pausedWorkout)?.id
+    if (!id?.trim() || (workout && pausedWorkout) || !validDate(date) || start(date, 'week') !== plan.monday) continue
+    // Una copia idéntica cuenta una vez. Una fecha o rutina con asignaciones distintas es ambigua.
+    if (plan.days.some(other => other.date === date
+      ? other.workout?.id !== workout?.id || other.pausedWorkout?.id !== pausedWorkout?.id
+      : other.workout?.id === id || other.pausedWorkout?.id === id)) continue
+    slots.set(id, { date, planned: !!workout })
+  }
+  return slots
+}
+
+function validResult(result: WeeklyResult) {
+  const { revision, endedAtMs, activeMs, recordedReps, complete, feedback } = result
+  return Number.isSafeInteger(revision) && revision > 0 && typeof complete === 'boolean' &&
+    Number.isSafeInteger(endedAtMs) && endedAtMs >= 0 && Number.isFinite(new Date(endedAtMs).getTime()) &&
+    Number.isSafeInteger(activeMs) && activeMs >= 0 && Number.isSafeInteger(recordedReps) && recordedReps >= 0 &&
+    !!feedback && ['Fácil', 'Adecuada', 'Muy difícil'].includes(feedback.difficulty) &&
+    (feedback.shortOnTime === undefined || typeof feedback.shortOnTime === 'boolean')
+}
+
+/** Los descansos conservan el historial local. Solo las rutinas activas aportan a la meta y los totales. */
+export function combinedWeek(plan: Plan, sessions: readonly Session[], synced: readonly WeeklyResult[]) {
+  const slots = calendar(plan)
   const latest = new Map<string, Session>()
   for (const session of sessions) {
     const id = session.plan.workoutId
-    if (session.profileId !== plan.profileId || !scheduled.has(id)) continue
+    if (session.profileId !== plan.profileId || !slots.has(id) ||
+        !Number.isSafeInteger(session.revision) || session.revision < 0 ||
+        !Number.isSafeInteger(session.atMs) || session.atMs < 0) continue
     const previous = latest.get(id)
     if (!previous || session.revision > previous.revision ||
         (session.revision === previous.revision && session.atMs > previous.atMs)) {
@@ -31,21 +70,43 @@ export function localWeek(plan: Plan, sessions: readonly Session[]) {
     }
   }
 
-  const results: SessionSummary[] = []
-  let completed = 0, reps = 0, activeMs = 0
-  for (const session of latest.values()) {
-    if (session.mode.type !== 'finished') continue
-    const summary = sessionSummary(session)
-    if (!summary) continue
-    results.push(summary)
-    if (summary.complete) completed++
-    reps += summary.recordedReps
-    activeMs += summary.activeMs
+  // Las revisiones de dispositivos distintos no son comparables. El servidor confirma el cierre definitivo.
+  const confirmed = new Map<string, WeeklyResult>()
+  for (const result of synced) {
+    const { profileId, workoutId, scheduledDate, revision, endedAtMs } = result
+    const slot = slots.get(workoutId)
+    if (profileId !== plan.profileId || !slot?.planned || scheduledDate !== slot.date || !validResult(result)) continue
+    const previous = confirmed.get(workoutId)
+    if (!previous || revision > previous.revision ||
+        (revision === previous.revision && endedAtMs > previous.endedAtMs)) confirmed.set(workoutId, result)
   }
-  const planned = scheduled.size
-  return {
+
+  const rows: WeekRow[] = []
+  const results: Result[] = []
+  let planned = 0, completed = 0, reps = 0, activeMs = 0
+  for (const [id, slot] of slots) {
+    if (slot.planned) planned++
+    const session = latest.get(id)
+    const result = confirmed.get(id) ?? (session?.mode.type === 'finished' ? sessionSummary(session) : null)
+    if (!result) {
+      if (session) rows.push({ date: slot.date, status: session.mode.type === 'closing' ? 'closing' : 'active' })
+      continue
+    }
+    rows.push({ date: slot.date, status: 'finished', complete: result.complete, recordedReps: result.recordedReps })
+    if (!slot.planned) continue
+    results.push(result)
+    if (result.complete) completed++
+    reps += result.recordedReps
+    activeMs += result.activeMs
+  }
+  const summary = {
     planned, completed, partial: results.length - completed, remaining: planned - completed,
     reps, activeMs, percent: planned ? Math.round(100 * completed / planned) : null,
     feedback: weeklyFeedback(planned, completed, results),
   }
+  return { summary, rows: rows.sort(byDate) }
+}
+
+export function localWeek(plan: Plan, sessions: readonly Session[]) {
+  return combinedWeek(plan, sessions, []).summary
 }

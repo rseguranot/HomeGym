@@ -61,6 +61,27 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
   const preview = page.getByRole('dialog', { name: 'Próxima semana', exact: true })
   const sessions = (minutes: number) => preview.locator('summary').filter({ hasText: '· ' + minutes + ' min ·' })
   const shorter = preview.getByRole('button', { name: 'Probar 15 minutos esta semana', exact: true })
+
+  async function checkProgress(start: string, partials: 0 | 2) {
+    await button('Progreso').click()
+    await expect(week).toHaveText(monday(start))
+    await expect(page.getByText('Sesiones de este dispositivo y de tu cuenta', { exact: true })).toBeVisible()
+    await expect(page.getByText('0 de 3 sesiones completadas', { exact: true })).toBeVisible()
+    await expect(page.getByText('0 % del plan · ' + partials + ' con cierre anticipado', { exact: true })).toBeVisible()
+    const time = page.getByText(/^Tiempo con descansos · /)
+    const rows = page.getByText(/· Cierre anticipado · /)
+    await expect(rows).toHaveCount(partials)
+    if (partials) {
+      await expect(time).toBeVisible()
+      await expect(time).toHaveText('Tiempo con descansos · 2 min 0 s')
+      await expect(rows.filter({ hasText: /^lunes.*· 10 repeticiones$/i })).toBeVisible()
+      await expect(rows.filter({ hasText: /^miércoles.*· 10 repeticiones$/i })).toBeVisible()
+    } else {
+      await expect(page.getByText('Aún no hay entrenamientos registrados.', { exact: true })).toBeVisible()
+      await expect(time).toHaveCount(0)
+    }
+  }
+
   async function review() {
     await button('Preparar próxima semana').click()
     await expect(preview.getByRole('heading', { name: monday(next) })).toBeVisible()
@@ -73,7 +94,9 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
   await page.goto('/')
   await page.getByLabel('Cuenta simulada').selectOption('lab-julia')
   await button('Entrar al laboratorio').click()
-  await button('Progreso').click()
+  await checkProgress(previous.monday, 2)
+  await page.reload()
+  await checkProgress(previous.monday, 2)
   await review()
   await preview.getByRole('button', { name: 'Cerrar', exact: true }).click()
   await expect(preview).toBeHidden()
@@ -88,9 +111,9 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
   await preview.getByRole('button', { name: 'Activar próxima semana', exact: true }).click()
   await expect(preview).toBeHidden()
   await expect(page.getByRole('button', { name: monday(next), pressed: true })).toBeVisible()
+  await checkProgress(next, 0)
   await page.reload()
-  await button('Progreso').click()
-  await expect(week).toHaveText(monday(next))
+  await checkProgress(next, 0)
   await page.getByText('Semanas anteriores', { exact: true }).click()
   const archived = page.locator('details > summary').filter({ hasText: monday(previous.monday) })
   await expect(archived).toBeVisible()

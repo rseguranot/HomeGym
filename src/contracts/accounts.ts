@@ -3,7 +3,7 @@ import type { Journal, JournalDay } from '../progress/journal'
 import type { TimelineItem } from '../progress/timeline'
 import type { Action, Answers, Snapshot } from './index'
 import type { KitchenCommand, KitchenResult } from './kitchen'
-import type { StoredWorkout, WeeklyFeedback, WorkoutReceipt, WorkoutReport } from './workout'
+import type { StoredWorkout, WeeklyResult, WorkoutReceipt, WorkoutReport } from './workout'
 export class AccountRejection extends Error {
   constructor(readonly status: number, message: string) { super(message) }
 }
@@ -66,7 +66,7 @@ export interface AccountResult {
   kitchen?: KitchenResult
   view: AccountView
   deletedProfileId?: string
-  weeklyFeedback?: WeeklyFeedback[]
+  weeklyFeedback?: WeeklyResult[]
   workouts?: StoredWorkout[]
   receipt?: WorkoutReceipt
   invitationToken?: string

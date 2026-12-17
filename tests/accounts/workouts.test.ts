@@ -86,7 +86,7 @@ const record = (report: WorkoutReport, idempotencyKey = key) =>
   ({ type: 'recordWorkout', idempotencyKey, report } as const)
 
 describe('API de entrenamientos privados', () => {
-  it('revisa solo los cierres del plan activo de la cuenta sin compartir notas ni repeticiones', async () => {
+  it('revisa solo los cierres del plan activo de la cuenta sin compartir notas ni detalles de series', async () => {
     const { post, first, second } = await twoGroups()
     const partial = reportFor(first, wednesday, 39_000)
     await post(ana, record(partial))
@@ -95,6 +95,7 @@ describe('API de entrenamientos privados', () => {
     const { profileId, workoutId, revision, endedAtMs } = partial
     expect((await post(ana, command)).weeklyFeedback).toEqual([{
       profileId, workoutId, revision, endedAtMs, scheduledDate: wednesday, complete: false,
+      activeMs: partial.activeMs, recordedReps: partial.sets.reduce((sum, set) => sum + (set.corrected ?? set.coached), 0),
       feedback: { difficulty: 'Adecuada', shortOnTime: true },
     }])
     await expect(post(juan, { ...command, profileId })).rejects.toThrow()

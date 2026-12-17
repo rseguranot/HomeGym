@@ -26,6 +26,8 @@ export type WeeklyFeedback = Pick<StoredWorkout,
   'profileId' | 'workoutId' | 'revision' | 'endedAtMs' | 'scheduledDate' | 'complete'
 > & { feedback: Pick<Feedback, 'shortOnTime' | 'difficulty'> }
 
+export type WeeklyResult = WeeklyFeedback & Pick<StoredWorkout, 'activeMs' | 'recordedReps'>
+
 export interface WorkoutReceipt {
   workoutId: string
   revision: number

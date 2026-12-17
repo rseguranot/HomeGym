@@ -3,7 +3,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Plan } from '../../src/contracts'
 import type { AccountResult } from '../../src/contracts/accounts'
-import { useWeeklyFeedback } from '../../src/ui/NextWeek'
+import { useWeeklyFeedback } from '../../src/ui/weekSummary'
 
 const current: Plan = { profileId: 'eva', revision: 1, monday: '2027-01-25', days: [], reason: '' }
 function result(active: Plan): AccountResult {

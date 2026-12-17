@@ -1,11 +1,12 @@
 import { ListenWeek } from './ListenWeek'
-import { useTrainingWeek, trainingLine } from './weekSummary'
+import { useTrainingWeek, trainingLine, useWeeklyFeedback, type Remote } from './weekSummary'
+import { combinedWeek } from '../progress/local-week'
 import { useEffect, useRef, useState } from 'react'
 import { choices, type Plan, type Snapshot, type Workout } from '../contracts'
 import type { AccountView } from '../contracts/accounts'
 import { beginDeviceWorkout } from '../integration/device-workout'
 import { prepareWorkout } from '../integration/prepare'
-import { trainingStore, sessionSummary, type Command, type Session } from '../training'
+import { trainingStore, type Command, type Session } from '../training'
 import { SessionPlayer } from './SessionPlayer'
 import { iso, label } from './Shared'
 import { shorterToday } from '../training/time-suggestion'
@@ -250,22 +251,33 @@ export function Training({
   )
 }
 
-export function WeeklyActivity({ plan, mealsText, children }: { plan: Plan; mealsText?: string; children?: React.ReactNode }) {
-  const { sessions: history, error, summary } = useTrainingWeek(plan)
-  if (error) return <><p role="alert">{error}</p>{children}</>
-  if (!history || !summary) return <p>Consultando sesiones…</p>
+export function WeeklyActivity({ plan, mealsText, children, remote }: {
+  plan: Plan; mealsText?: string; children?: React.ReactNode; remote?: Remote
+}) {
+  const { sessions, error } = useTrainingWeek(plan)
+  const synced = useWeeklyFeedback(plan, remote)
+  if (error && (!remote || synced === null)) return <><p role="alert">{error}</p>{children}</>
+  if ((!sessions && !error) || synced === undefined) return <p>Consultando sesiones…</p>
+  const { summary, rows } = combinedWeek(plan, sessions ?? [], synced ?? [])
+  const source = error ? 'Solo pudimos revisar las sesiones sincronizadas.'
+    : synced === null ? 'No pudimos consultar tu cuenta. Solo se muestran las sesiones de este dispositivo.'
+    : remote ? 'Sesiones de este dispositivo y de tu cuenta' : 'En este dispositivo'
   const seconds = Math.floor(summary.activeMs / 1000)
+  const minutePart = Math.floor(seconds / 60)
+  const secondPart = seconds % 60
   const spoken = [
     'Semana del ' + label(plan.monday),
+    remote ? source : undefined,
     trainingLine(summary),
     summary.percent === null ? '' : summary.percent + ' por ciento del plan, ' + summary.partial + ' con cierre anticipado',
-    seconds ? 'Tiempo con descansos, ' + Math.floor(seconds / 60) + ' minutos y ' + seconds % 60 + ' segundos' : '',
+    seconds ? 'Tiempo con descansos, ' + minutePart + (minutePart === 1 ? ' minuto y ' : ' minutos y ') +
+      secondPart + (secondPart === 1 ? ' segundo' : ' segundos') : '',
     summary.feedback,
     mealsText,
   ].filter(Boolean).join('. ')
   return (
     <>
-      <small>En este dispositivo</small>
+      <small role={error || synced === null ? "alert" : undefined}>{source}</small>
       <p>{trainingLine(summary)}</p>
       {summary.percent !== null && <p className="row">
         {summary.percent} % del plan · {summary.partial} con cierre anticipado
@@ -276,24 +288,15 @@ export function WeeklyActivity({ plan, mealsText, children }: { plan: Plan; meal
       {plan.days.some(day => day.pausedWorkout) && (
         <small>Los descansos programados quedan fuera del cálculo. Tu historial se conserva.</small>
       )}
-      {!history.length && <p>Aún no hay entrenamientos registrados.</p>}
-      {history.map((session) => {
-          const day = plan.days.find((d) => (d.workout ?? d.pausedWorkout)?.id === session.plan.workoutId)!
-        const result = sessionSummary(session)
-        return (
-          <p key={session.plan.workoutId} className="row">
-            {label(day.date)} ·{' '}
-            {session.mode.type === 'finished' && result
-              ? (result.complete ? 'Completada' : 'Cierre anticipado') +
-                ' · ' +
-                result.recordedReps +
-                ' repeticiones'
-              : session.mode.type === 'closing'
-                ? 'Pendiente de valoración'
-                : 'En curso'}
-          </p>
-        )
-      })}
+      {!rows.length && <p>Aún no hay entrenamientos registrados.</p>}
+      {rows.map(row => (
+        <p key={row.date} className="row">
+          {label(row.date)} ·{' '}
+          {row.status === 'finished'
+            ? (row.complete ? 'Completada' : 'Cierre anticipado') + ' · ' + row.recordedReps + ' repeticiones'
+            : row.status === 'closing' ? 'Pendiente de valoración' : 'En curso'}
+        </p>
+      ))}
       {children}
     </>
   )

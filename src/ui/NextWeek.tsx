@@ -1,8 +1,7 @@
 import { mealRows, useMeals } from './FoodScreen'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { Answers, Snapshot, Action, Plan } from '../contracts'
-import type { WeeklyFeedback } from '../contracts/workout'
-import type { AccountView, AccountCommand, AccountResult } from '../contracts/accounts'
+import type { AccountView } from '../contracts/accounts'
 import { weeklyReview } from '../training/weekly-review'
 import { sessionSummary } from '../training'
 import { ListenWeek } from './ListenWeek'
@@ -10,7 +9,7 @@ import { nextWeek } from '../domain/next-week'
 import type { DemoSnapshot, WeekChange } from '../data/planner'
 import Questionnaire from './questionnaire/Questionnaire'
 import { Modal, label } from './Shared'
-import { useTrainingWeek, trainingLine } from './weekSummary'
+import { useTrainingWeek, trainingLine, useWeeklyFeedback, type Remote } from './weekSummary'
 
 function Archive({ plan }: { plan: Plan }) {
   const { summary, sessions, error } = useTrainingWeek(plan)
@@ -26,8 +25,6 @@ function Archive({ plan }: { plan: Plan }) {
     })}
   </details>
 }
-
-type Remote = (command: AccountCommand) => Promise<AccountResult>
 
 export function NextWeek({ snapshot, account, apply, busy, remote }: {
   remote?: Remote
@@ -91,26 +88,6 @@ export function NextWeek({ snapshot, account, apply, busy, remote }: {
         .map(item => <Archive key={item.monday} plan={item} />)}
     </details> : null}
   </>
-}
-
-export function useWeeklyFeedback(current: Plan, remote?: Remote) {
-  const [result, set] = useState<{ plan: Plan; request: Remote; rows?: WeeklyFeedback[] }>()
-  useEffect(() => {
-    if (!remote) return
-    let mounted = true
-    const state = { plan: current, request: remote }
-    void remote({ type: 'weeklyFeedback' }).then(({ view, weeklyFeedback }) => {
-      const saved = view.snapshot
-      if (view.status !== 'active' || saved?.profile.id !== current.profileId ||
-          saved.active?.monday !== current.monday || saved.active.revision !== current.revision ||
-          !Array.isArray(weeklyFeedback)) throw new Error('El plan cambió.')
-      if (mounted) set({ ...state, rows: weeklyFeedback })
-    }).catch(() => { if (mounted) set(state) })
-    return () => { mounted = false }
-  }, [current, remote])
-  if (!remote) return []
-  if (result?.plan !== current || result.request !== remote) return undefined
-  return result.rows ?? null
 }
 
 function WeekAdvice({ current, proposal, usual, selected, enabled, choose, remote }: {

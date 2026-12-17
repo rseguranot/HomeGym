@@ -308,6 +308,7 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
               !active.days.some(day => day.date === row.scheduledDate && day.workout?.id === row.workoutId)) return []
           const { profileId, workoutId, revision, endedAtMs, scheduledDate, complete, feedback } = row
           return [{ profileId, workoutId, revision, endedAtMs, scheduledDate, complete,
+            activeMs: row.activeMs, recordedReps: row.recordedReps,
             feedback: { difficulty: feedback.difficulty, shortOnTime: feedback.shortOnTime } }]
         })
         return { view: own, weeklyFeedback }
