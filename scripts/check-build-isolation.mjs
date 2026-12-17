@@ -17,12 +17,14 @@ const photosFlag = 'VITE_PROGRESS_PHOTOS'
 const markers = { ...required, [unrelated]: ['hgCheckUnrelated7421', 'hgCheckUnrelated7421'] }
 const modes = [
   { mode: 'demo', config: 'vite.config.ts', simulator: false },
+  { mode: 'android', config: 'vite.config.ts', simulator: false },
   { mode: 'lab', config: 'vite.simulator.config.ts', simulator: true },
   { mode: 'simulator', config: 'vite.simulator.config.ts', simulator: true },
   { mode: 'pilot', config: 'vite.config.ts', simulator: false },
 ]
 
-function assertPublicEnv({ mode, env, define }) {
+function assertPublicEnv({ mode, env, define, build }) {
+  if (mode === 'android') assert.equal(build.target, 'chrome69')
   const configValues = JSON.stringify({ env, define })
   assert.equal(define?.['import.meta.env.' + photosFlag], mode === 'pilot' ? '"enabled"' : undefined,
     mode + ' expone el interruptor de fotos fuera del piloto.')
@@ -36,11 +38,13 @@ function assertPublicEnv({ mode, env, define }) {
 }
 
 function checkModules(mode, bundle) {
+  let nativeCompat = false
   for (const output of Object.values(bundle)) {
     if (output.type !== 'chunk') continue
     for (const [moduleId, module] of Object.entries(output.modules)) {
       if (module.renderedLength === 0) continue
       const id = moduleId.replaceAll('\\', '/').split('?')[0]
+      if (id.endsWith('/src/android-compat.ts')) nativeCompat = true
       const oidc = id.includes('/node_modules/oidc-client-ts/')
       const account = /\/src\/(?:data\/accountClient\.ts|ui\/(?:AccountApp|LabCoach)\.tsx)$/.test(id)
       const photoPanel = id.endsWith('/src/ui/PrivateProgressPhotos.tsx') ||
@@ -51,6 +55,7 @@ function checkModules(mode, bundle) {
         mode + ' incluye ' + id.slice(id.lastIndexOf('/src/') + 1) + ' en ' + output.fileName + '.')
     }
   }
+  assert.equal(nativeCompat, mode === 'android', mode + ' tiene una entrada de compatibilidad inesperada.')
 }
 
 async function verifyFiles(outDir, { mode, simulator }) {

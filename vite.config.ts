@@ -33,6 +33,22 @@ export function homeGymConfig(target: Destination, environment = process.env): V
 
 export default defineConfig(({ mode }) => {
   if (mode === 'pilot') return homeGymConfig('pilot', loadEnv(mode, process.cwd(), 'VITE_'))
+  if (mode === 'android') {
+    const config = homeGymConfig('demo')
+    return {
+      ...config,
+      build: { ...config.build, target: 'chrome69' },
+      plugins: [...(config.plugins ?? []), {
+        name: 'homegym-android-webview',
+        transformIndexHtml: {
+          order: 'pre',
+          handler: () => [{
+            tag: 'script', attrs: { type: 'module', src: '/src/android-compat.ts' }, injectTo: 'body-prepend',
+          }],
+        },
+      }],
+    }
+  }
   if (!['production', 'development', 'demo', 'test'].includes(mode)) {
     throw new Error('Modo inválido para el punto de entrada de HomeGym.')
   }

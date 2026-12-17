@@ -131,8 +131,21 @@ function workout(answers: Answers, dayId: string, sequence: number, floor: strin
   }
 }
 
-const conjunction = new Intl.ListFormat('es-DO')
-const list = (items: string[]) => conjunction.format(items.map(item => item.toLowerCase()))
+const conjunction = typeof Intl !== 'undefined' && typeof Intl.ListFormat === 'function'
+  ? new Intl.ListFormat('es-DO')
+  : undefined
+
+function formatList(items: string[]) {
+  if (conjunction) return conjunction.format(items)
+  if (items.length < 2) return items[0] ?? ''
+
+  const last = items[items.length - 1]
+  // La conjunción cambia a «e» ante el sonido i, salvo en diptongos como «hie».
+  const join = /^(?:[ií]|h[ií](?![aeiouáéíóúü]))/i.test(last) ? ' e ' : ' y '
+  return items.slice(0, -1).join(', ') + join + last
+}
+
+const list = (items: string[]) => formatList(items.map(item => item.toLowerCase()))
 const areas: Record<typeof choices.focusAreas[number], string> = {
   Abdomen: 'el abdomen', Cintura: 'la cintura', Pecho: 'el pecho', Brazos: 'los brazos',
   Piernas: 'las piernas', Espalda: 'la espalda', Glúteos: 'los glúteos',
@@ -155,7 +168,7 @@ const motivation: Record<typeof choices.motivation[number], string> = {
 }
 
 function phrases(values: string[], descriptions: Record<string, string>) {
-  return conjunction.format(values.map(item => descriptions[item]))
+  return formatList(values.map(item => descriptions[item]))
 }
 
 function explain(answers: Answers) {

@@ -62,7 +62,7 @@ La primera entrega usa perfiles ficticios y datos locales. El identificador de p
 El flujo [HomeGym E1](../.github/workflows/e1.yml) de GitHub Actions genera un APK de verificación sin fotos privadas. En Windows se puede combinar ese APK con la web local sin instalar el SDK. La salida `private/HomeGym-debug.apk` contiene imágenes privadas y usa una clave de depuración. **Solo para pruebas locales. No compartir, publicar ni usar para distribución.**
 
 1. Obtener el artefacto `HomeGym-demo-debug` de la ejecución de confianza correspondiente a la versión nativa. Colocar juntos `app-debug.apk` y `SHA256SUMS` en `private/ci/`. Conservar ambos originales. El hash detecta errores de copia, pero por sí solo no acredita el origen del artefacto.
-2. Preparar el JDK 21 en `%LOCALAPPDATA%\HomeGym\jdk-21`. Usar PowerShell 7.2 o superior y una compilación web local completa. Si hay cambios web, ejecutar `npm.cmd run build` con las imágenes de prueba disponibles. El script exige `dist/media/desayunos.webp`, los cuatro WebP de personajes y ejercicios, los dos íconos web y el resto de la compilación. Rechaza el antiguo `bowl.webp`.
+2. Preparar el JDK 21 en `%LOCALAPPDATA%\HomeGym\jdk-21`. Usar PowerShell 7.2 o superior y una compilación web local completa. Si hay cambios web, ejecutar `npm.cmd run build -- --mode android` con las imágenes de prueba disponibles. El script exige `dist/media/desayunos.webp`, los cuatro WebP de personajes y ejercicios, los dos íconos web y el resto de la compilación. Rechaza el antiguo `bowl.webp`.
 3. Desde la raíz ejecutar el primer comando para crear el APK y el segundo para volver a verificarlo sin sobrescribirlo. Repetir ambos tras cambiar la base de CI o recompilar la web.
 
 ```powershell
