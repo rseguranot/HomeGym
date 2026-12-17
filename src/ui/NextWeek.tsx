@@ -1,7 +1,8 @@
 import { mealRows, useMeals } from './FoodScreen'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { Answers, Snapshot, Action, Plan } from '../contracts'
-import type { AccountView } from '../contracts/accounts'
+import type { WeeklyFeedback } from '../contracts/workout'
+import type { AccountView, AccountCommand, AccountResult } from '../contracts/accounts'
 import { weeklyReview } from '../training/weekly-review'
 import { sessionSummary } from '../training'
 import { ListenWeek } from './ListenWeek'
@@ -26,7 +27,10 @@ function Archive({ plan }: { plan: Plan }) {
   </details>
 }
 
-export function NextWeek({ snapshot, account, apply, busy }: {
+type Remote = (command: AccountCommand) => Promise<AccountResult>
+
+export function NextWeek({ snapshot, account, apply, busy, remote }: {
+  remote?: Remote
   account?: AccountView
   snapshot: DemoSnapshot; apply: (action: WeekChange) => Promise<void>; busy: boolean
 }) {
@@ -68,7 +72,7 @@ export function NextWeek({ snapshot, account, apply, busy }: {
       {edit ? <Questionnaire snapshot={edit} lockAge={!!account} accountUnit={account ? account.weightUnit ?? 'lb' : undefined}
         onAction={update} busy={busy} onExit={() => change(undefined)} /> : <>
         <h3>Del {label(plan.monday)} al {label(plan.days[6].date)}</h3>
-        {plan.days.some(day => day.workout) ? <WeekAdvice current={snapshot.active!} proposal={plan} usual={answers.minutes!} selected={weekMinutes}
+        {plan.days.some(day => day.workout) ? <WeekAdvice current={snapshot.active!} remote={account ? remote : undefined} proposal={plan} usual={answers.minutes!} selected={weekMinutes}
           enabled={!busy} choose={minutes => {
             try { preview(answers, minutes) }
             catch { fail('No se pudo ajustar la duración. Conservamos la propuesta anterior.') }
@@ -89,22 +93,46 @@ export function NextWeek({ snapshot, account, apply, busy }: {
   </>
 }
 
-function WeekAdvice({ current, proposal, usual, selected, enabled, choose }: {
+export function useWeeklyFeedback(current: Plan, remote?: Remote) {
+  const [result, set] = useState<{ plan: Plan; request: Remote; rows?: WeeklyFeedback[] }>()
+  useEffect(() => {
+    if (!remote) return
+    let mounted = true
+    const state = { plan: current, request: remote }
+    void remote({ type: 'weeklyFeedback' }).then(({ view, weeklyFeedback }) => {
+      const saved = view.snapshot
+      if (view.status !== 'active' || saved?.profile.id !== current.profileId ||
+          saved.active?.monday !== current.monday || saved.active.revision !== current.revision ||
+          !Array.isArray(weeklyFeedback)) throw new Error('El plan cambió.')
+      if (mounted) set({ ...state, rows: weeklyFeedback })
+    }).catch(() => { if (mounted) set(state) })
+    return () => { mounted = false }
+  }, [current, remote])
+  if (!remote) return []
+  if (result?.plan !== current || result.request !== remote) return undefined
+  return result.rows ?? null
+}
+
+function WeekAdvice({ current, proposal, usual, selected, enabled, choose, remote }: {
+  remote?: Remote
   current: Plan; proposal: Plan; usual: number; selected?: number; enabled: boolean; choose: (minutes?: number) => void
 }) {
   const { sessions, error } = useTrainingWeek(current)
+  const synced = useWeeklyFeedback(current, remote)
   const count = proposal.days.filter(day => day.workout).length
   const reason = proposal.days.some(day => day.pausedWorkout)
     ? 'Con tus descansos programados, ' + (count === 1 ? 'queda una sesión' : 'quedan ' + count + ' sesiones') +
       ' de ' + (selected ?? usual) + ' minutos. El menú sigue disponible todos los días.'
     : proposal.reason
-  if (error) return <><p>{error} Puedes revisar el plan habitual.</p><p>{reason}</p></>
-  if (!sessions) return <><p>Revisando tus sesiones…</p><p>{reason}</p></>
-  const { message, suggested } = weeklyReview(current, sessions, usual)
+  if (error && (!remote || synced === null)) return <><p>{error} Puedes revisar el plan habitual.</p><p>{reason}</p></>
+  if ((!sessions && !error) || synced === undefined) return <><p>Revisando tus sesiones…</p><p>{reason}</p></>
+  const { message, suggested } = weeklyReview(current, sessions ?? [], usual, synced ?? [])
   const advice = selected === undefined ? message :
     'Al activar, entrenarás ' + selected + ' minutos por sesión. Después volverás a tus ' + usual + ' minutos habituales.'
   const spoken = advice + ' ' + reason
   return <>
+    {synced === null && <p role="alert">No pudimos verificar las sesiones de tu cuenta. Solo usamos las de este dispositivo.</p>}
+    {error && <p role="alert">Solo pudimos revisar las sesiones sincronizadas.</p>}
     <p>{advice}</p>
     <ListenWeek key={spoken} text={spoken} />
     {suggested !== undefined && enabled && <>

@@ -168,7 +168,7 @@ Se revisa la actividad local al ofrecer y confirmar, incluso inicios con cero se
 
 ### Cambio de semana en cuentas e historial de entrenamientos
 
-En el laboratorio de cuentas, Progreso permite revisar los siete días, las 35 comidas y los cambios del cuestionario antes de activar el siguiente lunes. Se conserva la edad de la cuenta. La reducción de duración de una semana deja intactos los minutos habituales. La propuesta usa las valoraciones disponibles en el dispositivo. El cambio se confirma en una transacción que guarda la semana anterior y termina los acuerdos de cocina compartida del titular. Volver a confirmar la misma revisión y fecha evita duplicados.
+En el laboratorio de cuentas, Progreso permite revisar los siete días, las 35 comidas y los cambios del cuestionario antes de activar el siguiente lunes. Se conserva la edad de la cuenta. La reducción de duración de una semana deja intactos los minutos habituales. La propuesta del laboratorio combina las valoraciones del dispositivo y las sincronizadas de la cuenta. El cambio se confirma en una transacción que guarda la semana anterior y termina los acuerdos de cocina compartida del titular. Volver a confirmar la misma revisión y fecha evita duplicados.
 
 En Semanas anteriores, el simulador usa los cierres locales y las cuentas consultan solo sus propios días y cierres sincronizados. Una sesión enviada tarde se valida contra su plan original y queda fuera del tablón actual. La exportación incluye las semanas aceptadas del perfil y la baja definitiva borra el archivo. Las cuentas del laboratorio son ficticias y siguen separadas del simulador público.
 
@@ -225,3 +225,9 @@ Pruebas de aislamiento, correcciones, baja de registros, adolescentes y reintent
 Una sesión completa de una semana archivada puede acreditar medallas al sincronizarse por primera vez. Se exige la misma familia, titular, fecha programada e identificador de rutina en la agenda reciente. Salir elimina esa evidencia incluso si el perfil vuelve al mismo grupo. Sin coincidencia, la actividad queda solo en el historial personal. Se usa el día de cierre de Santo Domingo y se respeta el plazo del tablón (mes anterior y actual).
 
 El tablón guarda para este cálculo solo los identificadores, fecha de cierre y marcas de finalización y uso para premios. No publica la sesión pasada en el listado actual ni permite reaccionar a ella. No se recalculan envíos ya recibidos antes de esta entrega. Las pruebas de cuentas cubren el cambio de mes, la activación anticipada, la salida y el reingreso, y los reintentos. El cambio es del servidor privado, sin cambios en la demo.
+
+### Revisión semanal entre dispositivos
+
+En Progreso → Preparar próxima semana, la cuenta activa solicita weeklyFeedback para el plan vigente. El servidor selecciona los cierres por titular, rutina y fecha programada. Envía dificultad, falta de tiempo y datos de identificación y cierre, sin notas ni series. Prevalece el cierre definitivo del servidor cuando el teléfono también tiene esa rutina. Una respuesta de otra cuenta o semana, o de otra revisión del plan, se descarta. Si falla un origen, se indica cuál se pudo consultar. La demo solo lee el dispositivo.
+
+Dos valoraciones por falta de tiempo o dificultad alta pueden sugerir una duración menor. Probar el cambio es opcional y se puede deshacer antes de activar. El recorrido next-week.spec.ts comprueba en un navegador vacío dos cierres anticipados de otra instalación, la propuesta de 15 minutos y la vuelta a 20, con 35 comidas y el historial anterior intactos. El simulador público conserva la prueba independiente coach-week.spec.ts. Falta probar el piloto autenticado en dispositivos físicos.

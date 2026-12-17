@@ -22,6 +22,10 @@ export interface StoredWorkout extends WorkoutReport {
   recordedReps: number
   coachedReps: number
 }
+export type WeeklyFeedback = Pick<StoredWorkout,
+  'profileId' | 'workoutId' | 'revision' | 'endedAtMs' | 'scheduledDate' | 'complete'
+> & { feedback: Pick<Feedback, 'shortOnTime' | 'difficulty'> }
+
 export interface WorkoutReceipt {
   workoutId: string
   revision: number

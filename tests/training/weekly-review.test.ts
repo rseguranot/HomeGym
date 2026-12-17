@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Plan, Workout } from '../../src/contracts'
+import type { WeeklyFeedback } from '../../src/contracts/workout'
 import { withBreaks } from '../../src/domain/breaks'
 import { planSession, startSession, stepSession, type Command, type Feedback, type Session } from '../../src/training'
 import { weeklyReview } from '../../src/training/weekly-review'
@@ -112,5 +113,97 @@ describe('Revisión del entrenamiento semanal', () => {
     const review = weeklyReview(plan, [partial, finish(wednesday, {}, true)], 20)
     expect(review).toEqual({ message: 'Registraste 2 sesiones parciales.' })
     expect(weeklyReview(plan, [], 20)).toEqual({ message: expect.stringContaining('no hay valoraciones') })
+  })
+})
+
+describe('Valoraciones semanales de otros dispositivos', () => {
+  const remote: WeeklyFeedback = {
+    profileId: plan.profileId, workoutId: monday.id, scheduledDate: '2026-06-01',
+    revision: 1, endedAtMs: Date.parse('2026-06-01T08:20:00-04:00'),
+    complete: false, feedback: { difficulty: 'Adecuada', shortOnTime: true },
+  }
+  const other: WeeklyFeedback = {
+    ...remote, workoutId: wednesday.id, scheduledDate: '2026-06-03',
+    endedAtMs: Date.parse('2026-06-03T08:20:00-04:00'), complete: true, feedback: hard,
+  }
+
+  it('combina cierres parciales y completos del servidor sin solicitar notas ni duplicar motivos', () => {
+    const rows = Object.freeze([remote, other, structuredClone(remote)])
+    const before = structuredClone(rows)
+    const result = weeklyReview(plan, [], 20, rows)
+    expect(result.suggested).toBe(15)
+    expect(result.message).toMatch(/2 sesiones.*tiempo.*muy difícil/)
+    expect(rows).toEqual(before)
+    const extra = { ...remote, feedback: { ...remote.feedback, feeling: note } }
+    expect(weeklyReview(plan, [], 20, [extra, extra])).toEqual({ message: 'Registraste una sesión parcial.' })
+  })
+
+  it('sustituye el cierre local completo por el parcial confirmado aunque la revisión local sea mayor', () => {
+    const local = [{ ...finish(monday, hard), revision: 99 }, finish(wednesday, short, true)]
+    const confirmed = { ...remote, feedback: { difficulty: 'Adecuada' as const } }
+    expect(weeklyReview(plan, local, 30).suggested).toBe(20)
+    expect(weeklyReview(plan, local, 30, [confirmed])).toEqual({ message: 'Registraste 2 sesiones parciales.' })
+    expect(weeklyReview(plan, local, 30, [])).toEqual(weeklyReview(plan, local, 30))
+  })
+
+  it('sustituye la valoración local y conserva los cierres de otras rutinas sin sincronizar', () => {
+    const local = [finish(monday, short), finish(wednesday, {}, true)]
+    const result = weeklyReview(plan, local, 45, [other, structuredClone(other)])
+    expect(result.suggested).toBe(30)
+    expect(result.message).toContain('2 sesiones')
+    expect(result.message).not.toContain(note)
+    expect(weeklyReview(plan, [local[1]], 45, [other])).toEqual({
+      message: expect.stringContaining('Completaste 1 de las 3 sesiones'),
+    })
+  })
+
+  it('resuelve duplicados del servidor por revisión y luego por hora de cierre, en cualquier orden', () => {
+    for (const change of [{ revision: 2 }, { endedAtMs: remote.endedAtMs + 1 }]) {
+      const final = { ...remote, ...change, complete: true, feedback: { difficulty: 'Fácil' as const } }
+      for (const rows of [[remote, final, other], [other, final, remote]]) {
+        expect(weeklyReview(plan, [], 30, rows)).toEqual({
+          message: expect.stringContaining('Completaste 2 de las 3 sesiones'),
+        })
+      }
+    }
+  })
+
+  it('descarta registros ajenos, fechas de otra rutina o semana y cierres inválidos sin ocultar el local', () => {
+    const local = [finish(monday), finish(wednesday, hard)]
+    const invalid = [
+      { ...remote, profileId: 'p10' }, { ...remote, workoutId: 'ausente' },
+      { ...remote, scheduledDate: other.scheduledDate }, { ...remote, scheduledDate: '2026-06-08' },
+      { ...remote, scheduledDate: '2026-06-31' }, { ...remote, revision: 0 }, { ...remote, endedAtMs: NaN },
+    ]
+    expect(weeklyReview(plan, local, 45, invalid)).toEqual(weeklyReview(plan, local, 45))
+  })
+
+  it('valida la fecha en el plan al recuperar una rutina y la excluye durante un descanso', () => {
+    const moved = structuredClone(plan)
+    moved.days[1].workout = moved.days[0].workout
+    delete moved.days[0].workout
+    const recovered = { ...remote, scheduledDate: moved.days[1].date }
+    expect(weeklyReview(moved, [], 20, [remote])).toEqual(weeklyReview(moved, [], 20))
+    expect(weeklyReview(moved, [], 20, [recovered, other]).suggested).toBe(15)
+    const rest = withBreaks(moved, [{ from: recovered.scheduledDate, through: recovered.scheduledDate }])
+    expect(weeklyReview(rest, [], 20, [recovered, other])).toEqual({
+      message: expect.stringContaining('Completaste 1 de las 2 sesiones'),
+    })
+  })
+
+  it.each(['2026-06-31', '2026-06-08'])('rechaza el día %s aunque el registro repita la fecha errónea del plan', date => {
+    const changed = structuredClone(plan)
+    changed.days[0].date = date
+    expect(weeklyReview(changed, [], 20, [{ ...remote, scheduledDate: date }])).toEqual(weeklyReview(changed, [], 20))
+  })
+
+  it('no atribuye datos sin titular o con fechas o identificadores ambiguos en el plan', () => {
+    const anonymous = { ...plan, profileId: '' }
+    const rows = [remote, other].map(row => ({ ...row, profileId: '' }))
+    expect(weeklyReview(anonymous, [], 20, rows)).toEqual(weeklyReview(anonymous, [], 20))
+    const duplicate = structuredClone(plan)
+    duplicate.days[1].workout = monday
+    duplicate.days[3].date = other.scheduledDate
+    expect(weeklyReview(duplicate, [], 20, [remote, other])).toEqual(weeklyReview(duplicate, [], 20))
   })
 })

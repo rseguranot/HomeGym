@@ -86,6 +86,26 @@ const record = (report: WorkoutReport, idempotencyKey = key) =>
   ({ type: 'recordWorkout', idempotencyKey, report } as const)
 
 describe('API de entrenamientos privados', () => {
+  it('revisa solo los cierres del plan activo de la cuenta sin compartir notas ni repeticiones', async () => {
+    const { post, first, second } = await twoGroups()
+    const partial = reportFor(first, wednesday, 39_000)
+    await post(ana, record(partial))
+    await post(juan, record(reportFor(second)))
+    const command = { type: 'weeklyFeedback' }
+    const { profileId, workoutId, revision, endedAtMs } = partial
+    expect((await post(ana, command)).weeklyFeedback).toEqual([{
+      profileId, workoutId, revision, endedAtMs, scheduledDate: wednesday, complete: false,
+      feedback: { difficulty: 'Adecuada', shortOnTime: true },
+    }])
+    await expect(post(juan, { ...command, profileId })).rejects.toThrow()
+    await post(ana, {
+      type: 'advanceWeek', revision: first.snapshot!.revision, answers: example, monday: '2026-12-21',
+    })
+    expect((await post(ana, command)).weeklyFeedback).toEqual([])
+    await post(ana, { type: 'leave', confirm: true })
+    await expect(post(ana, command)).rejects.toThrow()
+  })
+
   it('recibe el cierre pendiente una sola vez y conserva el descanso programado después', async () => {
     const { post, history, first } = await twoGroups()
     const report = reportFor(first)

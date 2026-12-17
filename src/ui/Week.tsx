@@ -436,7 +436,7 @@ export function Dashboard({
           <h2>{planned === 1 ? '1 sesión prevista' : planned + ' sesiones previstas'}</h2>
           <WeeklyActivity plan={plan} mealsText={meals.food || meals.error
             ? foodLine(plan, meals.food, meals.error) : undefined}>
-            {advance && <NextWeek snapshot={snapshot} account={account} busy={busy} apply={advance} />}
+            {advance && <NextWeek remote={journalRemote} snapshot={snapshot} account={account} busy={busy} apply={advance} />}
           </WeeklyActivity>
           {archive}
           {!account && <MedalCase snapshot={snapshot} personal />}

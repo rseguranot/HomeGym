@@ -78,6 +78,7 @@ const commands = z.discriminatedUnion('type', [
     targetId: z.string().min(1).max(768),
     support: z.enum(['👏', '💪', '❤️', '¡Buen trabajo!', '¡Vamos, tú puedes!']),
   }),
+  z.strictObject({ type: z.literal('weeklyFeedback') }),
   z.strictObject({ type: z.literal('workoutHistory') }),
   z.strictObject({ type: z.literal('weekHistory') }),
   z.strictObject({

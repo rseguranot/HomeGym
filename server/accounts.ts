@@ -294,12 +294,24 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       }))
       return { view: own, weeks }
     }
+    case 'weeklyFeedback':
     case 'workoutHistory':
     case 'recordWorkout': {
       if (actor.status !== 'active') throw new Denied('Se requiere una membresía activa.')
       const own = await view(tx, access, actor)
       if (cmd.type === 'workoutHistory') return {view:own,workouts:await readWorkouts(tx,actor.snapshot.profile.id)}
       const existing = await readWorkouts(tx, actor.snapshot.profile.id)
+      if (cmd.type === 'weeklyFeedback') {
+        const { active, profile } = actor.snapshot
+        const weeklyFeedback = existing.flatMap(row => {
+          if (!active || active.profileId !== profile.id || row.profileId !== profile.id ||
+              !active.days.some(day => day.date === row.scheduledDate && day.workout?.id === row.workoutId)) return []
+          const { profileId, workoutId, revision, endedAtMs, scheduledDate, complete, feedback } = row
+          return [{ profileId, workoutId, revision, endedAtMs, scheduledDate, complete,
+            feedback: { difficulty: feedback.difficulty, shortOnTime: feedback.shortOnTime } }]
+        })
+        return { view: own, weeklyFeedback }
+      }
       const receipt = await recordWorkout(tx, own, cmd.idempotencyKey, cmd.report)
       if (!existing.some(row => row.workoutId === receipt.workoutId)) {
         await publishWorkout(tx, own, cmd.report, access.now)

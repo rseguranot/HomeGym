@@ -1,4 +1,6 @@
 import { shorterDuration, type Plan } from '../contracts'
+import type { WeeklyFeedback } from '../contracts/workout'
+import { start, validDate } from '../progress/core'
 import type { Session } from './session'
 
 type Result = {
@@ -9,11 +11,24 @@ type Result = {
   hard: boolean
 }
 
+function keepLatest(rows: Map<string, Result>, id: string, next: Result) {
+  const previous = rows.get(id)
+  if (!previous || next.revision > previous.revision ||
+      (next.revision === previous.revision && next.atMs > previous.atMs)) rows.set(id, next)
+}
+
 /** Solo cuentan las valoraciones de las rutinas activas de la semana. */
 export function weeklyReview(
-  plan: Plan, sessions: readonly Session[], minutes: number,
+  plan: Plan, sessions: readonly Session[], minutes: number, synced: readonly WeeklyFeedback[] = [],
 ): { message: string; suggested?: number } {
-  const scheduled = new Set(plan.days.flatMap(day => day.workout ? [day.workout.id] : []))
+  if (!plan.profileId.trim()) return { message: 'No se pudo verificar el perfil de esta semana.' }
+  // Una rutina recuperada mantiene su identificador aunque cambie de fecha.
+  const scheduled = new Map<string, string>()
+  for (const { date, workout } of plan.days) {
+    if (!workout?.id.trim() || !validDate(date) || start(date, 'week') !== plan.monday) continue
+    if (plan.days.filter(day => day.date === date || day.workout?.id === workout.id).length !== 1) continue
+    scheduled.set(workout.id, date)
+  }
   if (!scheduled.size) return { message: 'Esta semana no tienes entrenamientos programados.' }
 
   const latest = new Map<string, Result>()
@@ -21,14 +36,26 @@ export function weeklyReview(
     const { profileId, mode, revision, atMs } = session
     const id = session.plan.workoutId
     if (profileId !== plan.profileId || mode.type !== 'finished' || !scheduled.has(id)) continue
-    const previous = latest.get(id)
-    if (previous && (previous.revision > revision ||
-        (previous.revision === revision && previous.atMs >= atMs))) continue
-    latest.set(id, {
+    keepLatest(latest, id, {
       revision, atMs, complete: session.blockIndex === session.plan.blocks.length,
       short: mode.feedback?.shortOnTime === true, hard: mode.feedback?.difficulty === 'Muy difícil',
     })
   }
+
+  // Las revisiones de dispositivos distintos no son comparables. El cierre confirmado prevalece.
+  const confirmed = new Map<string, Result>()
+  for (const { profileId, workoutId, scheduledDate, revision, endedAtMs, complete, feedback } of synced) {
+    if (profileId !== plan.profileId || !scheduledDate || scheduled.get(workoutId) !== scheduledDate ||
+        !Number.isSafeInteger(revision) || revision < 1 || typeof complete !== 'boolean' ||
+        !Number.isSafeInteger(endedAtMs) || endedAtMs < 0 || !Number.isFinite(new Date(endedAtMs).getTime()) ||
+        !feedback || !['Fácil', 'Adecuada', 'Muy difícil'].includes(feedback.difficulty) ||
+        (feedback.shortOnTime !== undefined && typeof feedback.shortOnTime !== 'boolean')) continue
+    keepLatest(confirmed, workoutId, {
+      revision, atMs: endedAtMs, complete,
+      short: feedback.shortOnTime === true, hard: feedback.difficulty === 'Muy difícil',
+    })
+  }
+  for (const [id, result] of confirmed) latest.set(id, result)
   if (!latest.size) return { message: 'Todavía no hay valoraciones de tus entrenamientos de esta semana.' }
 
   const results = [...latest.values()]

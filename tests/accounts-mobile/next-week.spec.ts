@@ -1,6 +1,9 @@
 import { expect, test, type APIRequestContext } from '@playwright/test'
 import type { AccountCommand, AccountResult } from '../../src/contracts/accounts'
+import { prepareAccountWorkout } from '../../src/integration/prepare'
+import { workoutReport } from '../../src/integration/sync'
 import { shift } from '../../src/progress/core'
+import { startSession, stepSession } from '../../src/training'
 import { example } from '../domain/example'
 
 test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
@@ -33,17 +36,38 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
   })
   const previous = view.snapshot!.active!
   const next = shift(previous.monday, 7)
+
+  // Los cierres vienen de otra instalación. El navegador de Julia aún no tiene sesiones.
+  const routines = previous.days.filter(day => day.workout).slice(0, 2)
+  const now = Date.now()
+  for (const [index, { date }] of routines.entries()) {
+    const plan = prepareAccountWorkout(view, date)
+    const atMs = Math.min(Date.parse(date + 'T07:30:00-04:00'), now - (2 - index) * 60_000)
+    let session = startSession(previous.profileId, plan, atMs - 60_000)
+    const feedback = { difficulty: 'Adecuada', shortOnTime: true, feeling: 'Tuve que salir.' } as const
+    for (const command of [{ type: 'finish' }, { type: 'confirm' }, { type: 'feedback', feedback }] as const) {
+      session = stepSession(session, { type: 'command', id: command.type, source: 'touch', atMs, command }).session
+    }
+    const idempotencyKey = 'cierre-julia-' + date
+    const report = workoutReport(previous.profileId, { session, idempotencyKey })
+    const saved = await admin({ type: 'recordWorkout', idempotencyKey, report })
+    expect(saved.receipt?.workoutId).toBe(plan.workoutId)
+  }
   const before = await admin({ type: 'export' })
 
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const monday = (date: string) => new RegExp('lunes\\D+' + Number(date.slice(-2)) + '\\b', 'i')
   const week = page.getByText(/^Semana del lunes/i)
   const preview = page.getByRole('dialog', { name: 'Próxima semana', exact: true })
+  const sessions = (minutes: number) => preview.locator('summary').filter({ hasText: '· ' + minutes + ' min ·' })
+  const shorter = preview.getByRole('button', { name: 'Probar 15 minutos esta semana', exact: true })
   async function review() {
     await button('Preparar próxima semana').click()
     await expect(preview.getByRole('heading', { name: monday(next) })).toBeVisible()
     await expect(preview.locator('details')).toHaveCount(7)
     await expect(preview.locator('details p')).toHaveCount(35)
+    await expect(sessions(20)).toHaveCount(3)
+    await expect(shorter).toBeVisible()
   }
 
   await page.goto('/')
@@ -57,6 +81,10 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
   expect((await admin({ type: 'export' })).exported).toEqual(before.exported)
 
   await review()
+  await shorter.click()
+  await expect(sessions(15)).toHaveCount(3)
+  await preview.getByRole('button', { name: 'Volver a 20 minutos', exact: true }).click()
+  await expect(sessions(20)).toHaveCount(3)
   await preview.getByRole('button', { name: 'Activar próxima semana', exact: true }).click()
   await expect(preview).toBeHidden()
   await expect(page.getByRole('button', { name: monday(next), pressed: true })).toBeVisible()
@@ -69,9 +97,12 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
   await archived.click()
   await expect(archived.locator('..').locator('p').first()).toBeVisible()
   await expect(archived.locator('..').locator('p')).toHaveCount(7)
-  const { exported } = await admin({ type: 'export' })
+  await expect(archived.locator('..').locator('p').filter({ hasText: /· Parcial$/ })).toHaveCount(2)
+  const { exported, view: current } = await admin({ type: 'export' })
+  expect(current.snapshot!.active!.days.flatMap(day => day.workout ? [day.workout.minutes] : []))
+    .toEqual([20, 20, 20])
   expect(exported).toMatchObject({
-    snapshot: { active: { monday: next } },
+    snapshot: { active: { monday: next }, answers: { minutes: 20 } },
     weeks: [{ active: previous }],
   })
 
@@ -104,7 +135,8 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
     await expect(region.getByRole('img')).toHaveAccessibleName(/Cintura .*82 cm/)
     await region.getByText('Línea de tiempo', { exact: true }).click()
     const timeline = region.getByRole('list', { name: 'Historial de progreso' })
-    await expect(timeline.getByRole('listitem')).toHaveCount(3)
+    await expect(timeline.getByRole('listitem')).toHaveCount(5)
+    await expect(timeline.getByRole('listitem').filter({ hasText: 'Cierre anticipado' })).toHaveCount(2)
     await expect(timeline).toContainText('Plan aceptado')
     await expect(timeline).toContainText('Plan actual')
     await expect(timeline).toContainText('Peso 72.57 kg · Cintura 82 cm')
