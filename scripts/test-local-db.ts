@@ -9,13 +9,22 @@ import { createServer } from 'node:net'
 import { DynamoDBClient, CreateTableCommand, ListTablesCommand } from '@aws-sdk/client-dynamodb'
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb'
 import { execute } from '../server/accounts'
+import { createApi } from '../server/api'
+import { accountKey } from '../server/accounts/model'
+import {
+  cognitoSignupBlockKey, isCognitoSubRevoked, isCognitoSignupBlocked, pendingCognitoErasures, type CognitoErasureJob,
+} from '../server/accounts/cognito-erasure'
+import { runCognitoErasure, type CognitoErasureTransport } from '../server/accounts/cognito-erasure-worker'
+import { createCognitoSignupGuard } from '../server/accounts/cognito-signup-guard'
+import { progressPhotos } from '../server/photos'
+import { load as photoIndex, pendingProfiles } from '../server/photos/records'
 import { parseCommand } from '../server/commands'
 import { example } from '../tests/domain/example'
 import { prepareAccountWorkout } from '../src/integration/prepare'
 import { startSession, stepSession } from '../src/training/session'
 import { workoutReport } from '../src/integration/sync'
 import { dynamoStore } from '../server/store'
-import type { AccountCommand } from '../src/contracts/accounts'
+import type { AccountCommand, AccountResult } from '../src/contracts/accounts'
 import { labProfiles } from '../src/contracts/lab'
 
 const home = resolve(process.argv[2] ?? '')
@@ -54,12 +63,13 @@ const db = new DynamoDBClient({
   credentials: { accessKeyId: 'HomeGymLocal', secretAccessKey: 'localFixture' },
 })
 const table = 'HomeGymTest-' + randomUUID()
-const store = dynamoStore(
-  table,
+const openStore = (name: string) => dynamoStore(
+  name,
   DynamoDBDocumentClient.from(db, {
     marshallOptions: { removeUndefinedValues: true },
   }),
 )
+const store = openStore(table)
 const call = (i: number, cmd: AccountCommand) =>
   store.run((tx) =>
     execute(
@@ -80,6 +90,155 @@ async function invite(i: number, householdId?: string) {
     await call(0, { type: 'invite', role: 'member', email: labProfiles[i].email, householdId })
   ).invitationToken!
 }
+const createTable = (name: string) => db.send(new CreateTableCommand({
+  TableName: name,
+  KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' }],
+  AttributeDefinitions: [{ AttributeName: 'pk', AttributeType: 'S' }],
+  BillingMode: 'PAY_PER_REQUEST',
+}))
+
+async function verifyAccountErasure() {
+  // El flujo anterior conserva su propietario. Esta tabla usa identidades Cognito ficticias.
+  const name = 'HomeGymErasureTest-' + randomUUID()
+  await createTable(name)
+  const accountStore = openStore(name)
+  const poolId = 'us-east-1_LocalFixture'
+  const identities = labProfiles.slice(0, 4).map((profile, i) => {
+    const sub = randomUUID()
+    const username = 'Google_Ficticio-' + (i === 2 ? 1 : i)
+    return { ...profile, email: i === 2 ? labProfiles[1].email : profile.email,
+      sub, cognito: { poolId, username, sub } }
+  })
+  const ownerSub = identities[0].sub
+  const origin = 'https://local.example.test'
+  const authorize = (currentStore: typeof accountStore, cognitoErasurePoolId?: string) => {
+    const api = createApi({
+      store: currentStore, origin, ownerSub, allowTeens: false, execute, cognitoErasurePoolId,
+      async authenticate(token) {
+        const identity = identities.find((_, i) => token === 'prueba-local-' + i)
+        assert(identity)
+        return identity
+      },
+    })
+    return async (i: number, command: AccountCommand) => {
+      const response = await api({
+        method: 'POST',
+        headers: { origin, authorization: 'Bearer prueba-local-' + i, 'content-type': 'application/json' },
+        body: JSON.stringify(command),
+      })
+      return { status: response.statusCode, data: JSON.parse(response.body) as AccountResult }
+    }
+  }
+  const post = authorize(accountStore, poolId)
+  assert.equal((await post(0, { type: 'createFamily', name: 'Baja de prueba', household: 'Centro' })).status, 200)
+  async function issue(i: number) {
+    const { status, data } = await post(0, { type: 'invite', role: 'member', email: identities[i].email })
+    assert.equal(status, 200)
+    assert(data.invitationToken)
+    return { type: 'acceptInvite', age: 25, token: data.invitationToken } as const
+  }
+  const adult = await post(1, await issue(1))
+  const control = await post(3, await issue(3))
+  assert.equal(adult.status, 200)
+  assert.equal(control.status, 200)
+  const profileId = adult.data.view.snapshot!.profile.id
+  const { sub, username } = identities[1].cognito
+  let photoObjects = 0
+  const photos = progressPhotos(accountStore, {
+    async put() { photoObjects++ },
+    async get() { assert.fail('No se esperaba leer una foto.') },
+    async delete() { assert.fail('No se esperaba borrar la foto en línea.') },
+  }, Date.now, { cleanup: 'deferred' })
+  const access = { identity: identities[1], ownerSub, allowTeens: false, now: Date.now() }
+  const date = new Date(access.now).toISOString().slice(0, 10)
+  const photo = await photos.reserve(access, date, 'UTC')
+  const bytes = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC',
+    'base64',
+  )
+  await photos.confirm(access, photo.photoId, { format: 'png', bytes })
+  assert.deepEqual(await accountStore.run(pendingProfiles), [])
+
+  const erase = { type: 'delete', confirm: true } as const
+  const localOnly = await authorize(accountStore)(3, erase)
+  assert.equal(localOnly.status, 200)
+  assert.equal(localOnly.data.deletedProfileId, control.data.view.snapshot?.profile.id)
+  assert.deepEqual(await accountStore.run(pendingCognitoErasures), [])
+  assert.equal(await accountStore.run(tx => isCognitoSubRevoked(tx, poolId, identities[3].sub)), false)
+
+  const erased = await post(1, erase)
+  assert.equal(erased.status, 200)
+  assert.equal(erased.data.deletedProfileId, profileId)
+  for (const value of [poolId, username, sub]) assert(!JSON.stringify(erased.data).includes(value))
+
+  const observer = openStore(name)
+  const [ref, extra] = await observer.run(pendingCognitoErasures)
+  assert(ref && !extra)
+  assert.equal(await observer.run(tx => tx.get(accountKey(profileId))), undefined)
+  const index = await observer.run(tx => photoIndex(tx, profileId))
+  assert.equal(index?.erasing, true)
+  assert.deepEqual(index?.rows, [{ photoId: photo.photoId, date, state: 'deleting', until: 0 }])
+  assert.equal(photoObjects, 1)
+  assert.deepEqual(await observer.run(pendingProfiles), [profileId])
+  const guard = createCognitoSignupGuard({
+    userPoolId: poolId,
+    isBlocked: (pool, user) => observer.run(tx => isCognitoSignupBlocked(tx, pool, user)),
+  })
+  const signup = { triggerSource: 'PreSignUp_ExternalProvider', userPoolId: poolId, userName: username.toUpperCase() }
+  await assert.rejects(guard(signup), /autorizar el alta/)
+  assert.equal(await observer.run(tx => isCognitoSubRevoked(tx, poolId, sub)), true)
+  const reopened = authorize(observer, poolId)
+  assert.equal((await reopened(1, { type: 'view' })).status, 401)
+  assert.equal((await reopened(1, erase)).status, 401)
+  const replacement = await issue(2)
+  assert.equal((await reopened(2, replacement)).status, 409)
+
+  const key = cognitoSignupBlockKey(poolId, username)
+  let releaseLookup!: () => void
+  const lookupReady = new Promise<void>(resolve => { releaseLookup = resolve })
+  let lookups = 0
+  let deletes = 0
+  const transport: CognitoErasureTransport = {
+    async lookup(pool, user) {
+      lookups++
+      assert.deepEqual([pool, user], [poolId, username])
+      await lookupReady
+      return { kind: 'found', sub }
+    },
+    async delete(pool, user) {
+      deletes++
+      assert.deepEqual([pool, user], [poolId, username])
+      const submitted = await observer.run(tx => tx.get<CognitoErasureJob>(key))
+      assert.equal(submitted?.jobId, ref.jobId)
+      assert.equal(submitted.state, 'submitted')
+      return 'deleted'
+    },
+  }
+  const claims = [openStore(name), openStore(name)].map(worker => runCognitoErasure(worker, transport, ref))
+  try {
+    const busy = await Promise.race([...claims, wait(5_000, { status: 'timeout' }, { ref: false })])
+    assert.deepEqual(busy, { status: 'needsReview' })
+  } finally {
+    releaseLookup()
+  }
+  assert.deepEqual((await Promise.all(claims)).map(result => result.status).sort(), ['closed', 'needsReview'])
+  assert.deepEqual([lookups, deletes], [1, 1])
+
+  const after = openStore(name)
+  assert.deepEqual(await after.run(pendingCognitoErasures), [])
+  assert.deepEqual(await after.run(pendingProfiles), [profileId])
+  assert.equal(await after.run(tx => isCognitoSubRevoked(tx, poolId, sub)), true)
+  assert.equal(await after.run(tx => isCognitoSubRevoked(tx, poolId, identities[2].sub)), false)
+  assert.equal(await guard(signup), signup)
+  assert.equal((await authorize(after, poolId)(1, { type: 'view' })).status, 401)
+  const accepted = await authorize(after, poolId)(2, replacement)
+  assert.equal(accepted.status, 200)
+  assert.equal(accepted.data.view.status, 'active')
+  assert(accepted.data.view.snapshot)
+  assert.notEqual(accepted.data.view.snapshot.profile.id, profileId)
+  console.log('Baja con y sin Cognito, cola de fotos, reclamo único y revocación persistente verificados.')
+}
+
 try {
   for (let i = 0; ; i++) {
     try {
@@ -90,14 +249,7 @@ try {
       await wait(250)
     }
   }
-  await db.send(
-    new CreateTableCommand({
-      TableName: table,
-      KeySchema: [{ AttributeName: 'pk', KeyType: 'HASH' }],
-      AttributeDefinitions: [{ AttributeName: 'pk', AttributeType: 'S' }],
-      BillingMode: 'PAY_PER_REQUEST',
-    }),
-  )
+  await createTable(table)
   await call(0, { type: 'createFamily', name: 'Prueba', household: 'Norte' })
   const south = (await call(0, { type: 'addHousehold', name: 'Sur' })).view.family!.households[1].id
   for (const i of [1, 2, 3]) await accept(i, await invite(i))
@@ -154,6 +306,7 @@ try {
   console.log(
     'DynamoDB Local · dos hogares, último cupo, conflicto 409, salida, reintento y enlace usado verificados.',
   )
+  await verifyAccountErasure()
 } finally {
   db.destroy()
   emulator.kill()

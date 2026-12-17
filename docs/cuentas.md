@@ -52,15 +52,15 @@ npm.cmd --prefix infra run synth:cognito-lab
 
 La síntesis imprime el directorio temporal que contiene `HomeGymCognitoErasureLab.template.json`. Para usar otro directorio, indica una ruta fuera de carpetas sincronizadas en `HOMEGYM_COGNITO_LAB_OUTDIR`. La primera fase prepara el pool, la tabla y las dos funciones con el ejecutor apagado. La variante con `attachGuard` igual a `true` conecta el trigger `PreSignUp` a la función ya preparada y habilita el ejecutor para invocación manual. En AWS la preparación del pool y la conexión del trigger son dos cambios consecutivos. El ensayo de CI sintetiza ambas variantes con los paquetes reales y una cuenta ficticia. El ensayo carece de aplicación pública, proveedor Google y programación automática. Sigue pendiente validar los permisos y la baja en AWS con identidades de ensayo. [Documentación del trigger de alta de Cognito](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-lambda-pre-sign-up.html).
 
-## Verificación opcional de DynamoDB Local
+## Verificación con DynamoDB Local
 
-Con Java 21 y el paquete ZIP de [DynamoDB Local de AWS](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html) extraído en una carpeta de prueba, indicar esa ruta en el último argumento. Comparar el SHA-256 de la descarga con el publicado por AWS antes de usarla. Se verificó el ZIP de Windows de la serie 2.x con suma `667CDE09F96F4785CEDE4D107D8066011E5EECEB5DD4566EA8C74C0D378FE919`. Las descargas posteriores pueden cambiar.
+Con Java 21 y el paquete de DynamoDB Local extraído en una carpeta de prueba, indica esa ruta en el último argumento. Verifica el SHA-256 de la descarga con el publicado por AWS. El ZIP empleado localmente contiene DynamoDB Local 3.3.2 y su suma es `667CDE09F96F4785CEDE4D107D8066011E5EECEB5DD4566EA8C74C0D378FE919`. CI usa la distribución oficial `.tar.gz` y verifica la suma fijada antes de extraerla. Si AWS cambia el paquete, verifica la nueva suma y repite el ensayo antes de actualizarla. [Descarga oficial y sumas de DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html).
 
 ```powershell
 ./node_modules/.bin/tsx.cmd scripts/test-local-db.ts 'C:\ruta\DynamoDBLocal'
 ```
 
-El ensayo arranca un proceso temporal en memoria con telemetría desactivada, selecciona un puerto libre, usa el cliente de DynamoDB contra 127.0.0.1 con identificación ficticia y detiene el proceso al finalizar. Los datos se pierden al cerrarlo. Pasó la prueba con dos hogares, dos aceptaciones simultáneas del último lugar, una respuesta de conflicto, cinco miembros, salida, reintento válido y rechazo del enlace consumido. Falta repetir el recorrido en el entorno aislado de AWS para comprobar permisos y operación del servicio administrado.
+El ensayo arranca un proceso temporal en memoria con telemetría desactivada, usa un puerto libre en 127.0.0.1 y detiene el proceso al finalizar. Los datos se pierden al cerrarlo. Cubre dos hogares, competencia por el último cupo y el cierre simultáneo de una sesión. En otra tabla, comprueba que la baja del perfil guarde las dos colas y la revocación. Dos trabajadores compiten por el mismo registro y el transporte ficticio de Cognito recibe un solo intento de borrado. Después del cierre, la guardia acepta el alta nueva, el token anterior sigue revocado y la cola de fotos conserva su trabajo pendiente. Queda repetir el recorrido en AWS para comprobar Cognito, los permisos y el servicio administrado. [Alcance de DynamoDB Local](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.UsageNotes.html).
 
 ## Controles y límites
 

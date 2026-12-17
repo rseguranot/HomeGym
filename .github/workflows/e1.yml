@@ -26,6 +26,10 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             infra/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
       - run: npm ci
       - run: npm --prefix infra ci
       - run: npm run api:build
@@ -71,6 +75,17 @@ jobs:
               ([.Resources[] | select(.Type == "AWS::Scheduler::Schedule")] | length == 0)
             ' "$HOMEGYM_COGNITO_LAB_OUTDIR/HomeGymCognitoErasureLab.template.json"
           done
+      - name: Verificar las transacciones con DynamoDB Local
+        run: |
+          fixture="$RUNNER_TEMP/homegym-dynamodb-local"
+          mkdir "$fixture"
+          archive="$fixture/dynamodb_local.tar.gz"
+          curl --fail --silent --show-error --location --max-time 90 \
+            https://d1ni2b6xgvw0s0.cloudfront.net/v2.x/dynamodb_local_latest.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' '7a94eb65f81aee270738751a4e5e3e6a7ad02a5d25194f55b83e08ec2ba6342b' "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$fixture"
+          node --import tsx scripts/test-local-db.ts "$fixture"
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:accounts
       - run: node scripts/check-build-isolation.mjs
