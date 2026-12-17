@@ -66,7 +66,7 @@ export function planReminders(input: ReminderInput): Reminder[] {
   if (input.nextWeekReady) {
     const time = input.sundayTime ?? '17:00'
     validateTime(time)
-    add('weekly', [sunday], { date: sunday, time }, 'Tu semana está lista', 'Revisa el plan que empieza mañana.')
+    add('weekly', [sunday], { date: sunday, time }, 'Tu semana está lista', 'En Progreso puedes revisar el plan que empieza mañana.')
   }
   return [...reminders.values()].sort((a, b) => compareTime(a, b) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
 }

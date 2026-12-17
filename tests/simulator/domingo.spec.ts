@@ -1,0 +1,23 @@
+import { test, expect } from '@playwright/test'
+
+test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
+test('el cierre del domingo propone la próxima semana sin activarla', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-20T17:00:04-04:00'))
+  await page.goto('/simulador/')
+  const app = page.frameLocator('iframe[title="HomeGym"]')
+  const button = (name: string) => app.getByRole('button', { name, exact: true })
+  await page.getByRole('button', { name: 'Abrir ejemplo con Ana' }).click()
+  await button('Aceptar mi plan').click()
+  await expect(app.getByRole('status').filter({ hasText: 'Tu semana está lista' })).toBeVisible()
+  await button('Mis recordatorios').click()
+  await app.getByLabel('Cierre semanal').uncheck()
+  await button('Guardar avisos').click()
+  await page.reload()
+  await button('Mis recordatorios').click()
+  await expect(app.getByLabel('Cierre semanal')).not.toBeChecked()
+  await button('Cerrar').click()
+  await button('Progreso').click()
+  await expect(app.getByText(/^Semana del lunes\D+14/)).toBeVisible()
+  await button('Preparar próxima semana').click()
+  await expect(app.getByRole('dialog')).toContainText(/lunes\D+21/)
+})

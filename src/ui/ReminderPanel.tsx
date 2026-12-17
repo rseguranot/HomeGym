@@ -1,3 +1,4 @@
+import { nextWeek } from '../domain/next-week'
 import { useEffect, useMemo, useState } from 'react'
 import { Bell, ChevronRight } from 'lucide-react'
 import type { Snapshot } from '../contracts'
@@ -39,6 +40,11 @@ export function ReminderPanel({ snapshot, food, home }: Props) {
     }
   }, [id])
 
+  const next = useMemo(() => {
+    if (!snapshot.active || prefs.weekly === false) return
+    try { return nextWeek(snapshot) } catch { return undefined }
+  }, [snapshot, prefs.weekly])
+
   const upcoming = useMemo(() => {
     const base: ReminderInput = { snapshot, enabled: true, now, mealTimes: {} }
     let input = base
@@ -48,8 +54,8 @@ export function ReminderPanel({ snapshot, food, home }: Props) {
         day.meals.every(meal => meal.issues.every(issue => issue === 'missing-portions')))
       if (safe) input = { ...base, mealTimes: prefs.mealTimes, confirmedMeals: food.confirmedMeals }
     }
-    return planReminders(input).filter(r => r.kind !== 'workout' || prefs.workout)
-  }, [snapshot, food, prefs, now, id])
+    return planReminders({ ...input, nextWeekReady: !!next }).filter(r => r.kind !== 'workout' || prefs.workout)
+  }, [snapshot, food, prefs, now, id, next])
 
   useEffect(() => {
     function deliver() {
@@ -103,6 +109,12 @@ export function ReminderPanel({ snapshot, food, home }: Props) {
           Entrenamiento
         </label>
         <small>15 minutos antes de cada sesión.</small>
+        <label className="row">
+          <input type="checkbox" checked={draft.weekly !== false}
+            onChange={e => edit({ ...draft, weekly: e.target.checked })} />
+          Cierre semanal
+        </label>
+        <small>Domingo a las 5:00 p. m. Revisa el próximo plan en Progreso.</small>
         {slots.map((slot, i) => {
           const time = draft.mealTimes[slot]
           return <div key={slot}>

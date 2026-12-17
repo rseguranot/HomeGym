@@ -1,3 +1,4 @@
+import { useNarration } from '../training/narration'
 import { useState } from 'react'
 import { weekdays, type Plan } from '../contracts'
 import { localIntent } from '../coach/local-intent'
@@ -61,6 +62,8 @@ export function LocalCoach({ plan, date, meals }: Props) {
       'Empiezas con ' + w.exercises[0].toLowerCase() + '. Puedes ajustar la duración en Entrenamiento.'
   }
 
+  const reply = answer()
+  const speech = useNarration(reply)
   return <>
     <p className="eyebrow">Demo local · Sin IA</p>
     <form onSubmit={event => {
@@ -73,6 +76,10 @@ export function LocalCoach({ plan, date, meals }: Props) {
       </label>
       <button className="large primary" disabled={!question.trim()}>Consultar</button>
     </form>
-    <p role="status">{answer()}</p>
+    <p role="status">{reply}</p>
+    {reply && !reply.startsWith('Consultando') && <button type="button" className="row" onClick={speech.toggle}>
+      {speech.reading ? 'Detener lectura' : 'Escuchar respuesta'}
+    </button>}
+    {speech.error && <p role="alert">No se pudo leer la respuesta. Comprueba la voz local en español.</p>}
   </>
 }

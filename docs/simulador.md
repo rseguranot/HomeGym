@@ -111,3 +111,5 @@ En Mi perfil puedes elegir libras o kilogramos y guardar o quitar una foto ficti
 ## Bitácora y voz
 
 En Progreso → Registrar peso y medidas usa valores ficticios. Abre el historial para editar o eliminar. Los adultos pueden comparar registros. Cambiar la unidad en Mi perfil conserva la medición original. Los datos se guardan en el navegador. El cuestionario y las fichas de ejercicios ofrecen lectura opcional con una voz local en español. En Alimentación revisa Porciones y preferencias para administrar las exclusiones.
+
+En Inicio → Mis recordatorios puedes desactivar el aviso de cierre del domingo a las 5 de la tarde. La demo debe estar visible. El plan sugerido se revisa y activa desde Progreso. El chat de la demo puede leer sus respuestas con voz local. No usa servicios de IA.
