@@ -1,8 +1,9 @@
 import { ProgressTimeline } from './ProgressTimeline'
 import { coachSummary } from '../progress/coach-summary'
+import { AccountRejection, type AccountCommand, type AccountResult } from '../contracts/accounts'
 import type { DemoSnapshot } from '../data/planner'
 import { TrendChart } from './TrendChart'
-import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useEffect, useEffectEvent, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { parts } from '../progress/core'
 import {
   displayWeight, JournalConflict, journalTrends, readJournal, readUnit, removeJournal, saveJournal,
@@ -11,7 +12,12 @@ import {
 import type { BodyPart, WeightUnit } from '../progress'
 import { iso, local, Modal } from './Shared'
 
-type Props = { profileId: string; age: number; snapshot?: DemoSnapshot }
+type Props = {
+  profileId: string
+  age: number
+  snapshot?: DemoSnapshot
+  remote?: (cmd: AccountCommand) => Promise<AccountResult>
+}
 type Dialog =
   | { mode: 'edit'; unit: WeightUnit; record?: JournalRecord }
   | { mode: 'remove'; record: JournalRecord }
@@ -25,6 +31,20 @@ const formatDate = (day: string) => local(day).toLocaleDateString('es-DO', {
 })
 const number = new Intl.NumberFormat('es-DO', { maximumFractionDigits: 2, useGrouping: false })
 const amount = (value: number) => value > 0 && value < 0.01 ? 'menos de 0.01' : number.format(value)
+// El servidor usa la fecha de República Dominicana para validar los registros de cuenta.
+const accountDate = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'America/Santo_Domingo', year: 'numeric', month: '2-digit', day: '2-digit',
+})
+
+class JournalUnavailable extends Error {}
+
+function accountJournal({ view, journal }: AccountResult, profileId: string): Journal {
+  if (view?.status !== 'active' || view.snapshot?.profile?.id !== profileId ||
+      !journal || !Number.isSafeInteger(journal.revision) || journal.revision < 0 || !Array.isArray(journal.records)) {
+    throw new JournalUnavailable()
+  }
+  return journal
+}
 
 function subscribeUnit(refresh: () => void) {
   window.addEventListener(unitEvent, refresh)
@@ -65,29 +85,40 @@ function values(form: HTMLFormElement, { record, unit }: Extract<Dialog, { mode:
   return { date: String(data.get('date')), weight, measures }
 }
 
-export function BodyJournal({ profileId, age, snapshot }: Props) {
+export function BodyJournal(props: Props) {
+  const { profileId, age, remote } = props
   if (!profileId.trim() || !Number.isInteger(age) || age < 15 || age > 110) return null
-  return <ProfileJournal key={JSON.stringify([profileId, age])} profileId={profileId} age={age} snapshot={snapshot} />
+  if (remote && props.snapshot && props.snapshot.profile.id !== profileId) return null
+  return <ProfileJournal key={JSON.stringify([profileId, age, !!remote])} {...props} />
 }
 
-function ProfileJournal({ profileId, age, snapshot }: Props) {
-  const unit = useSyncExternalStore(subscribeUnit, () => readUnit(profileId), () => 'lb' as const)
+function ProfileJournal({ profileId, age, snapshot, remote }: Props) {
+  const unit = useSyncExternalStore(subscribeUnit, () => remote ? 'lb' : readUnit(profileId), () => 'lb' as const)
   const [journal, setJournal] = useState<Journal>()
   const [dialog, open] = useState<Dialog>()
   const [error, fail] = useState('')
   const [notice, notify] = useState('')
   const [busy, setBusy] = useState(false)
   const [attempt, reload] = useState(0)
-  const today = iso(new Date())
+  const today = remote ? accountDate.format(new Date()) : iso(new Date())
+  const loadError = remote ? 'No se pudo abrir la bitácora de tu cuenta.' : 'No se pudo abrir la bitácora de este dispositivo.'
 
+  // Una nueva referencia de la función de envío no debe iniciar otra lectura de la misma cuenta.
+  const load = useEffectEvent(async () => remote
+    ? accountJournal(await remote({ type: 'readJournal' }), profileId)
+    : readJournal(profileId))
   useEffect(() => {
     let active = true
-    readJournal(profileId).then(
+    load().then(
       result => { if (active) setJournal(result) },
-      () => { if (active) fail('No se pudo abrir la bitácora de este dispositivo.') },
+      () => {
+        if (!active) return
+        notify('')
+        fail(loadError)
+      },
     )
     return () => { active = false }
-  }, [profileId, attempt])
+  }, [profileId, attempt, loadError])
 
   function show(next?: Dialog) {
     fail('')
@@ -101,20 +132,38 @@ function ProfileJournal({ profileId, age, snapshot }: Props) {
     setBusy(true)
     fail('')
     try {
-      const next = dialog.mode === 'remove'
-        ? await removeJournal(profileId, journal.revision, dialog.record.date)
-        : await saveJournal(profileId, journal.revision, values(event.currentTarget, dialog),
-          age, iso(new Date()), dialog.record?.date)
+      const revision = journal.revision
+      const command = dialog.mode === 'remove'
+        ? { type: 'removeJournal', revision, date: dialog.record.date } as const
+        : { type: 'saveJournal', revision, day: values(event.currentTarget, dialog),
+          originalDate: dialog.record?.date } as const
+      let next: Journal
+      if (remote) {
+        next = accountJournal(await remote(command), profileId)
+      } else {
+        next = command.type === 'removeJournal'
+          ? await removeJournal(profileId, revision, command.date)
+          : await saveJournal(profileId, revision, command.day, age, iso(new Date()), command.originalDate)
+        window.dispatchEvent(new Event('homegym:journal'))
+      }
       setJournal(next)
-      window.dispatchEvent(new Event('homegym:journal'))
       open(undefined)
       notify(dialog.mode === 'remove' ? 'Registro eliminado.' : 'Registro guardado.')
     } catch (cause) {
-      if (cause instanceof JournalConflict) {
+      const status = remote && cause && typeof cause === 'object' && 'status' in cause ? cause.status : undefined
+      if (cause instanceof JournalConflict || status === 409) {
         open(undefined)
         setJournal(undefined)
         reload(value => value + 1)
-        notify('La bitácora cambió en otra pestaña. Revisa el historial antes de volver a editar.')
+        notify(remote ? 'La bitácora cambió. Revisa el historial actualizado antes de volver a editar.'
+          : 'La bitácora cambió en otra pestaña. Revisa el historial antes de volver a editar.')
+      } else if (cause instanceof JournalUnavailable || status === 401 || status === 403) {
+        open(undefined)
+        setJournal(undefined)
+        fail(loadError)
+      } else if (remote) {
+        fail(cause instanceof AccountRejection && (status === 400 || status === 413)
+          ? cause.message : 'No se pudo confirmar el cambio en tu cuenta. Inténtalo de nuevo.')
       } else {
         fail(cause instanceof Error && !(cause instanceof DOMException)
           ? cause.message : 'No se pudo guardar el cambio en este dispositivo.')
@@ -126,11 +175,13 @@ function ProfileJournal({ profileId, age, snapshot }: Props) {
 
   const history = [...(journal?.records ?? [])].reverse()
   const trends = journalTrends(history, age, unit, today)
-  const coach = snapshot?.answers.gender === 'Masculino' ? 'Leo' : 'Sofía'
+  const own = snapshot?.profile.id === profileId ? snapshot : undefined
+  const coach = own?.answers.gender === 'Masculino' ? 'Leo' : 'Sofía'
   return (
     <section aria-label="Peso y medidas">
       <h2>Peso y medidas</h2>
-      <small>Solo en este dispositivo. Usa datos ficticios. Puedes cambiar la unidad en Mi perfil.</small>
+      <small>{remote ? 'Bitácora privada de tu cuenta. Usa datos ficticios.'
+        : 'Solo en este dispositivo. Usa datos ficticios. Puedes cambiar la unidad en Mi perfil.'}</small>
       {!journal && !error && <p>Consultando registros…</p>}
       {!dialog && error && <p role="alert">{error}</p>}
       {!journal && error && <button type="button" className="row" onClick={() => {
@@ -144,7 +195,7 @@ function ProfileJournal({ profileId, age, snapshot }: Props) {
       {journal && <>
         <button type="button" className="large secondary" disabled={busy}
           onClick={() => show({ mode: 'edit', unit })}>Registrar peso y medidas</button>
-        {snapshot?.profile.id === profileId && <ProgressTimeline snapshot={snapshot} journal={journal} unit={unit} />}
+        {!remote && own && <ProgressTimeline snapshot={own} journal={journal} unit={unit} />}
         {!history.length && <p>Aún no tienes registros.</p>}
         {age >= 18 && history.length > 0 && <>
           <TrendChart records={history} unit={unit} today={today} names={names} />

@@ -17,7 +17,7 @@ async function account(request: APIRequestContext, origin: string, sub: string) 
 }
 
 test('Julia revisa 35 platos y conserva la semana anterior al activar la próxima', async ({
-  page, request, baseURL,
+  page, request, baseURL, browser,
 }) => {
   const owner = await account(request, baseURL!, 'lab-alex')
   const admin = await account(request, baseURL!, 'lab-julia')
@@ -74,4 +74,24 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
     snapshot: { active: { monday: next } },
     weeks: [{ active: previous }],
   })
+
+  await button('Registrar peso y medidas').click()
+  await page.getByLabel('Peso (lb)').fill('160')
+  await page.getByLabel('Cintura (cm)').fill('82')
+  await button('Guardar registro').click()
+  await expect(page.getByText('Registro guardado.', { exact: true })).toBeVisible()
+  const second = await browser.newContext({ baseURL, timezoneId: 'America/Santo_Domingo' })
+  try {
+    const phone = await second.newPage()
+    await phone.goto('/')
+    await phone.getByLabel('Cuenta simulada').selectOption('lab-julia')
+    await phone.getByRole('button', { name: 'Entrar al laboratorio' }).click()
+    await phone.getByRole('button', { name: 'Progreso', exact: true }).click()
+    const region = phone.getByRole('region', { name: 'Peso y medidas' })
+    await expect(region.getByRole('img')).toHaveAccessibleName(/Peso .*160 lb/)
+    await region.getByLabel('Medida de la gráfica').selectOption('waist')
+    await expect(region.getByRole('img')).toHaveAccessibleName(/Cintura .*82 cm/)
+  } finally {
+    await second.close()
+  }
 })

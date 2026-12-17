@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, UserRound, Check } from 'lucide-react'
 import type { AccountView, AccountCommand, AccountResult } from '../contracts/accounts'
 import type { Action } from '../contracts'
@@ -63,6 +63,25 @@ export default function AccountApp() {
   const [theme, setTheme] = useState(() => localStorage.getItem('hg-theme') || 'oscuro')
   const generation = useRef(0)
   const pending = useRef(false)
+  // Consultar la bitácora no debe reemplazar la vista del plan con una respuesta vieja.
+  const journalRemote = useCallback(async (command: AccountCommand) => {
+    const current = generation.current
+    if (!holder || currentHolder.current !== holder) throw new Error('Revisa tu sesión.')
+    try {
+      const response = await sendCommand(command)
+      if (current !== generation.current || currentHolder.current !== holder ||
+          response.view.snapshot?.profile.id !== holder) throw new Error('Cambió la sesión.')
+      return response
+    } catch (error) {
+      if (error instanceof Expired && current === generation.current && currentHolder.current === holder) {
+        generation.current++
+        open(false)
+        setView(null)
+        report(error.message)
+      }
+      throw error
+    }
+  }, [holder])
   useEffect(() => {
     setPendingSync('')
     if (!holder) return
@@ -282,6 +301,7 @@ export default function AccountApp() {
         panel
       ) : snapshot.active ? (
         <Dashboard
+          journalRemote={journalRemote}
           key={snapshot.profile.id + snapshot.active.monday}
           advance={async action => {
             await send({ ...action, revision: snapshot.revision })

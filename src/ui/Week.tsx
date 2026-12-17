@@ -35,7 +35,7 @@ import {
 } from '../contracts'
 import { planner } from '../data/planner'
 import { Training, WeeklyActivity } from './Training'
-import type { AccountView } from '../contracts/accounts'
+import type { AccountCommand, AccountResult, AccountView } from '../contracts/accounts'
 import { Modal, Portrait, iso, local, label } from './Shared'
 import { DishPhoto } from './DishPhoto'
 import { FoodScreen, useMeals, mealRows } from './FoodScreen'
@@ -295,6 +295,7 @@ export function Dashboard({
   coach,
   family,
   archive,
+  journalRemote,
   advance,
   recover,
   account,
@@ -302,6 +303,7 @@ export function Dashboard({
   busy,
 }: PreviewProps & { family?: import('react').ReactNode; account?: AccountView
   archive?: import('react').ReactNode
+  journalRemote?: (cmd: AccountCommand) => Promise<AccountResult>
   advance?: (action: WeekChange) => Promise<void>; recover?: (action: Recovery) => Promise<void> }) {
   const [date, select] = useState(() =>
     plan.days.some((d) => d.date === iso(new Date())) ? iso(new Date()) : plan.monday,
@@ -441,8 +443,9 @@ export function Dashboard({
           <h2>Alimentación</h2>
           <p>{foodLine(plan, meals.food, meals.error)}</p>
           <small>Cada comida del día cuenta una sola vez, aunque agregues varios platos.</small>
-          {!account && snapshot.answers.age !== undefined &&
-            <BodyJournal key={plan.profileId} profileId={plan.profileId} age={snapshot.answers.age} snapshot={snapshot} />}
+          {(!account || journalRemote) && snapshot.answers.age !== undefined &&
+            <BodyJournal key={plan.profileId} profileId={plan.profileId} age={snapshot.answers.age}
+              snapshot={snapshot} remote={account ? journalRemote : undefined} />}
         </div>
       )}
       {page === 'Familia' &&

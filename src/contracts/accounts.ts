@@ -1,4 +1,5 @@
 import type { Support, familyBoard } from '../progress'
+import type { Journal, JournalDay } from '../progress/journal'
 import type { Action, Answers, Snapshot } from './index'
 import type { KitchenCommand, KitchenResult } from './kitchen'
 import type { StoredWorkout, WorkoutReceipt, WorkoutReport } from './workout'
@@ -17,6 +18,9 @@ export type AccountCommand =
   | { type: 'support'; targetId: string; support: Support }
   | { type: 'recordWorkout'; idempotencyKey: string; report: WorkoutReport }
   | { type: 'workoutHistory' }
+  | { type: 'readJournal' }
+  | { type: 'saveJournal'; revision: number; day: JournalDay; originalDate?: string }
+  | { type: 'removeJournal'; revision: number; date: string }
   | { type: 'weekHistory' }
   | { type: 'advanceWeek'; revision: number; monday: string; answers: Answers; weekMinutes?: number }
   | { type: 'view' }
@@ -50,6 +54,7 @@ export interface AccountView {
   recoveries?: { id: string; previousEmail: string; newEmail: string }[]
 }
 export interface AccountResult {
+  journal?: Journal
   weeks?: { monday: string; days: { date: string; title?: string; completed?: boolean }[] }[]
   board?: ReturnType<typeof familyBoard>
   kitchen?: KitchenResult

@@ -1,6 +1,7 @@
 import { board, detachBoard, publishSchedule, publishWorkout } from './accounts/board'
 import { advanceAccount } from './accounts/advance'
 import { exportWeeks, eraseWeeks } from './accounts/archive'
+import { accountJournal, eraseJournal, loadJournal } from './accounts/journal'
 import { stagePhotoErasure } from './photos/records'
 import { randomUUID } from 'node:crypto'
 import { eraseWorkouts, readWorkouts, recordWorkout } from './accounts/workouts'
@@ -145,6 +146,7 @@ async function depart(tx: Tx, actor: Account, cmd: Extract<AccountCommand, { typ
     await clearRecoveries(tx, actor, now)
     eraseProfileMemory(tx, id)
     eraseWorkouts(tx, id)
+    eraseJournal(tx, id)
     await eraseWeeks(tx, id)
     eraseKitchen(tx, id)
     unlinkAccount(tx, actor)
@@ -214,9 +216,11 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       : await view(tx, access, actor)
     const memories = await exportProfileMemory(tx, snapshot.profile.id, access.now)
     const workouts = await readWorkouts(tx, snapshot.profile.id)
+    const journal = await loadJournal(tx, snapshot.profile.id)
     const weeks = await exportWeeks(tx, snapshot.profile.id)
     const kitchenShare = await ownKitchen(tx, snapshot.profile.id)
     return { view: own, exported: { role, status, snapshot, ...(weeks.length ? { weeks } : {}),
+      ...(journal.records.length ? { journal } : {}),
       ...(memories.length ? { memories } : {}), ...(workouts.length ? { workouts } : {}), ...(kitchenShare ? { kitchenShare } : {}) } }
   }
   if (actor.status === 'inactive' && cmd.type !== 'view') {
@@ -227,6 +231,12 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
   let invitationToken: string | undefined
   const priorPlan = actor.snapshot.active
   switch (cmd.type) {
+    case 'readJournal':
+    case 'saveJournal':
+    case 'removeJournal': {
+      const own = await view(tx, access, actor)
+      return { view: own, journal: await accountJournal(tx, own, access.now, cmd) }
+    }
     case 'advanceWeek': {
       if (actor.status !== 'active') throw new Denied('Se requiere una membresía activa.')
       const own = await view(tx, access, actor)

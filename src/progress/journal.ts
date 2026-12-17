@@ -51,13 +51,13 @@ export async function readJournal(profileId: string): Promise<Journal> {
 }
 
 // La comprobación de la revisión y la escritura deben ocurrir en la misma transacción.
-async function update(profileId: string, revision: number, edit: (records: Journal['records']) => Journal['records']) {
+async function update(profileId: string, revision: number, edit: (current: Journal) => Journal) {
   const db = await database(profileId)
   try {
     const tx = db.transaction('journals', 'readwrite')
     const current = await tx.store.get(profileId) ?? empty()
     if (current.revision !== revision) throw new JournalConflict('La bitácora cambió. Vuelve a cargarla.')
-    const next = { revision: revision + 1, records: edit(current.records) }
+    const next = edit(current)
     await Promise.all([tx.store.put(next, profileId), tx.done])
     return next
   } finally {
@@ -94,26 +94,39 @@ function checkedDay(input: JournalDay, today: string, age: number): JournalDay {
   return { date, measures }
 }
 
-export async function saveJournal(profileId: string, revision: number, input: JournalDay,
-  age: number, today: string, originalDate?: string) {
+// Validar y copiar la entrada antes de que la versión local espere por IndexedDB.
+function prepareEdit(input: JournalDay, age: number, today: string, originalDate?: string) {
   const day = checkedDay(input, today, age)
-  return update(profileId, revision, records => {
+  return ({ revision, records }: Journal): Journal => {
     const original = records.find(record => record.date === originalDate)
     if (originalDate !== undefined && !original) throw new Error('No se encontró el registro.')
     if (records.some(record => record !== original && record.date === day.date))
       throw new Error('Ya hay un registro para esa fecha. Puedes editarlo en el historial.')
     // Corregir un registro de adolescencia después de los 18 no lo habilita para comparaciones.
     const adult = age >= 18 && (!original || original.adult)
-    return [...records.filter(record => record !== original), { ...day, adult }].sort(byDate)
-  })
+    const next = [...records.filter(record => record !== original), { ...day, adult }].sort(byDate)
+    return { revision: revision + 1, records: next }
+  }
+}
+
+export function editJournal(current: Journal, input: JournalDay, age: number, today: string,
+  originalDate?: string): Journal {
+  return prepareEdit(input, age, today, originalDate)(current)
+}
+
+export function deleteJournalDay(current: Journal, date: string): Journal {
+  const records = current.records.filter(record => record.date !== date)
+  if (records.length === current.records.length) throw new Error('No se encontró el registro.')
+  return { revision: current.revision + 1, records }
+}
+
+export async function saveJournal(profileId: string, revision: number, input: JournalDay,
+  age: number, today: string, originalDate?: string) {
+  return update(profileId, revision, prepareEdit(input, age, today, originalDate))
 }
 
 export async function removeJournal(profileId: string, revision: number, date: string) {
-  return update(profileId, revision, records => {
-    const next = records.filter(record => record.date !== date)
-    if (next.length === records.length) throw new Error('No se encontró el registro.')
-    return next
-  })
+  return update(profileId, revision, current => deleteJournalDay(current, date))
 }
 
 export function journalTrends(records: Journal['records'], age: number, unit: WeightUnit, today: string) {
