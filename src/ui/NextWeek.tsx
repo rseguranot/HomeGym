@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { mealRows, useMeals } from './FoodScreen'
+import { useMemo, useState } from 'react'
 import type { Answers, Snapshot, Action, Plan } from '../contracts'
 import { nextWeek } from '../domain/next-week'
 import type { DemoSnapshot, WeekChange } from '../data/planner'
@@ -22,6 +23,9 @@ export function NextWeek({ snapshot, apply, busy }: {
   const [edit, change] = useState<Snapshot>()
   const [answers, save] = useState(snapshot.answers)
   const [error, fail] = useState('')
+  const proposed = useMemo(() => plan
+    ? { ...snapshot, active: plan, answers, revision: plan.revision }
+    : undefined, [plan, snapshot, answers])
   function preview(values: Partial<Answers>) {
     fail('')
     const next = nextWeek({ ...snapshot, answers: values })
@@ -46,23 +50,15 @@ export function NextWeek({ snapshot, apply, busy }: {
       catch (e) { fail(e instanceof Error ? e.message : 'Revisa tu perfil.') }
     }}>Preparar próxima semana</button>
     {!plan && error && <p role="alert">{error}</p>}
-    {plan && <Modal title="Próxima semana" close={close}>
+    {plan && proposed && <Modal title="Próxima semana" close={close}>
       {edit ? <Questionnaire snapshot={edit} onAction={update} busy={busy} onExit={() => change(undefined)} /> : <>
         <h3>Del {label(plan.monday)} al {label(plan.days[6].date)}</h3>
         <p>{plan.reason}</p>
-        {plan.days.map(day => <details key={day.date}>
-          <summary className="row">{label(day.date)} · {day.workout ? day.workout.time + ' · ' + day.workout.title : 'Descanso'}</summary>
-          {day.meals.map(meal => <p key={meal.id}>{meal.slot} · {meal.title}</p>)}
-        </details>)}
-        <button className="row" disabled={busy} onClick={() => change({ ...snapshot, answers, step: 0 })}>
-          Revisar mis respuestas
-        </button>
-        <p>Al activar, esta semana pasará al historial y la nueva se abrirá ahora. Cierra esta ventana para conservar el plan actual.</p>
-        {error && <p role="alert">{error}</p>}
-        <button className="large primary" disabled={busy} onClick={() => {
+        <ReviewedWeek proposed={proposed} busy={busy} activate={() => {
           void apply({ type: 'advanceWeek', monday: plan.monday, answers: answers as Answers })
             .catch(() => fail('No se pudo activar la semana. Recarga y revisa tu plan.'))
-        }}>Activar próxima semana</button>
+        }} edit={() => change({ ...snapshot, answers, step: 0 })} />
+        {error && <p role="alert">{error}</p>}
       </>}
     </Modal>}
     {snapshot.history?.length ? <details>
@@ -70,5 +66,25 @@ export function NextWeek({ snapshot, apply, busy }: {
       {snapshot.history.slice().reverse().filter(item => item.profileId === snapshot.profile.id)
         .map(item => <Archive key={item.monday} plan={item} />)}
     </details> : null}
+  </>
+}
+
+function ReviewedWeek({ proposed, busy, activate, edit }: {
+  proposed: Snapshot; busy: boolean; activate: () => void; edit: () => void
+}) {
+  const { food, error, refresh } = useMeals(proposed)
+  const plan = proposed.active!
+  return <>
+        {error && <><p role="alert">{error}</p><button className="row" onClick={refresh}>Reintentar menú</button></>}
+        {!food && !error && <p role="status">Revisando tus preferencias de alimentación…</p>}
+        {plan.days.map(day => <details key={day.date}>
+          <summary className="row">{label(day.date)} · {day.workout ? day.workout.time + ' · ' + day.workout.title : 'Descanso'}</summary>
+          {food && mealRows(food, day.date)?.map(meal => <p key={meal.slot}>{meal.slot} · {meal.title}</p>)}
+        </details>)}
+        <button className="row" disabled={busy} onClick={edit}>
+          Revisar mis respuestas
+        </button>
+        <p>Al activar, esta semana pasará al historial y la nueva se abrirá ahora. Cierra esta ventana para conservar el plan actual.</p>
+        <button className="large primary" disabled={busy || !food} onClick={activate}>Activar próxima semana</button>
   </>
 }

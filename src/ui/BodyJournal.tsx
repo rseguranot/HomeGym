@@ -1,3 +1,4 @@
+import { TrendChart } from './TrendChart'
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { parts } from '../progress/core'
 import {
@@ -137,6 +138,7 @@ function ProfileJournal({ profileId, age }: Props) {
           onClick={() => show({ mode: 'edit', unit })}>Registrar peso y medidas</button>
         {!history.length && <p>Aún no tienes registros.</p>}
         {age >= 18 && history.length > 0 && <>
+          <TrendChart records={history} unit={unit} today={today} names={names} />
           <h3>Tendencias</h3>
           {!trends.length && <p>Hace falta otro registro del mismo dato en una fecha distinta.</p>}
           {trends.map(({ metric, period, change }) => (

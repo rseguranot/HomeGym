@@ -104,10 +104,12 @@ export function planMenu(request: MenuRequest, previous?: Menu): Menu {
     const old = previous?.days.find(day => day.date === date)?.dishes ?? []
     const dishes: KitchenDish[] = []
     for (const [position, slot] of slots.entries()) {
+      // En las meriendas, rotar después de filtrar las frutas permitidas para todo el grupo.
+      const snack = slot.startsWith('Merienda')
       for (const id of profileIds) {
         const ids = groups.get(`${date}:${position}:${id}`) ?? [id]
         if (id !== ids[0]) continue
-        const options = ids.map(member => profiles.get(member)!.options(position, date, index))
+        const options = ids.map(member => profiles.get(member)!.options(position, date, snack ? 0 : index))
         const compatible = common(options)
         const plan = (members: readonly string[], choices: Recipe[], cooking: KitchenDish['cooking']) => {
           if (!choices.length) throw new Error(`Sin opciones compatibles para ${slot} del ${date}.`)
@@ -116,9 +118,11 @@ export function planMenu(request: MenuRequest, previous?: Menu): Menu {
           // Solo conservar recetas anteriores con sus ingredientes exactos y autorizados.
           const retained = prior && matchesRecipe(position, prior) &&
             members.every(member => profiles.get(member)!.allowed(prior, date)) ? prior : undefined
+          const start = snack ? index % choices.length : 0
+          const ordered = start ? [...choices.slice(start), ...choices.slice(0, start)] : choices
           const selected = retained ?? choices.find(recipe => recipe.title === prior?.title) ??
-            choices.find(recipe => !dishes.some(item => item.title === recipe.title &&
-              item.servings.some(serving => members.includes(serving.profileId)))) ?? choices[0]
+            ordered.find(recipe => !dishes.some(item => item.title === recipe.title &&
+              item.servings.some(serving => members.includes(serving.profileId)))) ?? ordered[0]
           const servings = members.map(profileId => {
             const mealId = `${profileId}-${date}-m${position}`
             const before = old.flatMap(item => item.servings).find(serving => serving.mealId === mealId)

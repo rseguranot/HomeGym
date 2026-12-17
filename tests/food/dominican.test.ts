@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest'
+import { choices } from '../../src/contracts'
 import { dailyMeals, foodGroups, mealAlternatives } from '../../src/domain/menu'
 import {
-  changePortions, dishAlternatives, planMenu, plannedDraft, profileMenu, recipeAmounts, shoppingList,
+  changePortions, dishAlternatives, planMenu, plannedDraft, profileMenu, recipeAmounts, replaceDish,
+  shoppingList, type FoodProfile,
 } from '../../src/food'
 import { matchesRecipe, profileRules } from '../../src/food/catalog'
 import { recipeGuide } from '../../src/food/recipes'
 import { demoFoodAgenda, demoHouseholdId } from '../../src/food/snapshot'
 import { generatePlan } from '../../src/domain/plan'
 import { example } from '../domain/example'
-import { first, second, week } from './fixtures'
+import { first, second, together, week } from './fixtures'
 
 const catalog = dailyMeals(example, 'demo', 0).map(meal => [meal, ...mealAlternatives(example, meal)])
 const all = catalog.flat()
@@ -61,20 +63,75 @@ describe('Menú dominicano de la semana', () => {
     }
   })
 
-  it.each([1, 3])('ajusta solo la porción de esa persona en la merienda %i y actualiza ambos totales', index => {
+  it.each(choices.diet)('rota las once frutas cada semana con dieta %s y las alergias del cuestionario', diet => {
+    const allergies = choices.allergies.filter(name => name !== 'Ninguna')
+    const profile = { ...first, diet, allergies }
+    const menu = planMenu({ period: { start: '2026-12-28', days: 14 }, profiles: [profile] })
+    const days = profileMenu(menu, profile.id)
+    for (const start of [0, 7]) {
+      const snacks = days.slice(start, start + 7).map(({ meals }) => [meals[1], meals[3]])
+      expect(snacks.every(([am, pm]) => am.title !== pm.title)).toBe(true)
+      expect(new Set(snacks.flat().flatMap(meal => meal.ingredients))).toEqual(new Set(fruits.keys()))
+      for (const index of [0, 1]) expect(new Set(snacks.map(pair => pair[index].title)).size).toBe(7)
+    }
+  })
+
+  it.each([false, true])('rota todas las frutas permitidas en cada turno con exclusiones y cocina compartida %s', shared => {
+    const limited: FoodProfile = {
+      ...second, intolerances: ['manzana', 'mandarina'],
+      exclusions: [
+        { kind: 'ingredient', name: 'piña', from: '2026-12-28', duration: 'week' },
+        { kind: 'dish', name: 'Uvas', from: '2026-12-28', duration: 'permanent' },
+      ],
+    }
+    const profiles = shared ? [first, limited] : [limited]
+    const menu = planMenu({
+      period: { start: '2026-12-28', days: 14 }, profiles,
+      shared: shared ? [{ ...together, slots: [catalog[1][0].slot, catalog[3][0].slot] }] : [],
+    })
+    const days = profileMenu(menu, limited.id)
+    const allowed = new Set(['lechosa', 'guineo maduro', 'mango', 'melón', 'sandía', 'naranja', 'pera'])
+    for (const index of [1, 3]) {
+      const snacks = days.slice(0, 7).map(day => day.meals[index])
+      expect(snacks.every(item => item.cooking === (shared ? 'shared' : 'individual'))).toBe(true)
+      expect(new Set(snacks.flatMap(item => item.ingredients))).toEqual(allowed)
+      const next = days[7].meals[index]
+      const options = [next, ...dishAlternatives(menu, profiles, next.id)]
+      expect(new Set(options.flatMap(item => item.ingredients))).toEqual(new Set([...allowed, 'piña']))
+    }
+    expect(days.every(day => day.meals[1].title !== day.meals[3].title)).toBe(true)
+  })
+
+  it.each([1, 3])('ajusta por separado la porción de cada fruta en la merienda %i', index => {
+    const menu = planMenu({ profiles: [first], period: week })
+    const current = profileMenu(menu, first.id)[0].meals[index]
+    for (const option of catalog[index]) {
+      const chosen = current.title === option.title ? menu : replaceDish(menu, [first], current.id, option.title)
+      const changed = changePortions(chosen, current.id, 1.5)
+      const [name] = option.ingredients
+      const base = fruits.get(name)!
+      expect(plannedDraft(changed, first.id, current.id).ingredients).toEqual([
+        { ingredient: name, quantity: base * 1.5, unit: base === 1 ? 'unidad' : 'g' },
+      ])
+      expect(profileMenu(planMenu({ profiles: [first], period: week }, changed), first.id)[0].meals[index])
+        .toMatchObject({ title: option.title, portions: 1.5 })
+    }
+  })
+
+  it.each([[1, 0], [3, 0], [1, 1], [3, 1]])('ajusta compras y frescos solo para una persona en la merienda %i del día %i', (index, day) => {
     const { householdId } = first
     const menu = planMenu({
       period: week, profiles: [first, second],
-      shared: [{ weekdays: [0], slots: [catalog[index][0].slot], profileIds: [first.id, second.id] }],
+      shared: [{ weekdays: [day], slots: [catalog[index][0].slot], profileIds: [first.id, second.id] }],
     })
-    const before = profileMenu(menu, first.id)[0].meals
+    const before = profileMenu(menu, first.id)[day].meals
     const meal = before[index]
     const [base] = recipeAmounts(meal, 1)
     const changed = changePortions(menu, meal.id, 0.5)
     const draft = plannedDraft(changed, first.id, meal.id)
     expect(draft.ingredients).toEqual([{ ...base, quantity: base.quantity / 2 }])
     expect(profileMenu(changed, second.id)).toEqual(profileMenu(menu, second.id))
-    expect(profileMenu(changed, first.id)[0].meals).toEqual(
+    expect(profileMenu(changed, first.id)[day].meals).toEqual(
       before.map(item => item.id === meal.id ? { ...item, portions: 0.5 } : item),
     )
     const list = shoppingList(menu, { householdId })
