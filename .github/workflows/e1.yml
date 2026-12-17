@@ -4,10 +4,17 @@ on:
     branches: [main, 'codex/**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      android_fixture_api:
+        description: Versión de Android para el ensayo de la APK
+        type: choice
+        default: '36'
+        options: ['36', '34', '24']
 permissions:
   contents: read
 jobs:
   accounts:
+    if: ${{ github.ref != 'refs/heads/codex/verificacion-android-api34' && github.ref != 'refs/heads/codex/verificacion-android-api24' }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -31,6 +38,7 @@ jobs:
       - run: node scripts/check-build-isolation.mjs
       - run: node --import tsx scripts/check-oauth.mjs
   photo-package:
+    if: ${{ github.ref != 'refs/heads/codex/verificacion-android-api34' && github.ref != 'refs/heads/codex/verificacion-android-api24' }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
@@ -77,6 +85,8 @@ jobs:
   release-fixture:
     runs-on: ubuntu-latest
     timeout-minutes: 28
+    env:
+      ANDROID_FIXTURE_API: ${{ github.ref == 'refs/heads/codex/verificacion-android-api34' && '34' || github.ref == 'refs/heads/codex/verificacion-android-api24' && '24' || inputs.android_fixture_api || '36' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -102,7 +112,8 @@ jobs:
           export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          sdk_image='system-images;android-36;google_apis;x86_64'
+          case "$ANDROID_FIXTURE_API" in 24|34|36) ;; *) exit 1 ;; esac
+          sdk_image="system-images;android-$ANDROID_FIXTURE_API;google_apis;x86_64"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator "$sdk_image"
           "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
             --name homegym-ci --package "$sdk_image" --device pixel_6 \
@@ -134,11 +145,23 @@ jobs:
             test "$SECONDS" -lt "$boot_deadline"
             sleep 2
           done
+          sdk_version=$("$adb" -s "$serial" shell getprop ro.build.version.sdk | tr -d '\r')
+          test "$sdk_version" = "$ANDROID_FIXTURE_API"
+          printf 'Ensayo en Android API %s\n' "$sdk_version"
+          "$adb" -s "$serial" shell dumpsys webviewupdate | sed -n '1,14p'
           "$adb" -s "$serial" shell input keyevent KEYCODE_WAKEUP
           "$adb" -s "$serial" shell wm dismiss-keyguard
-          "$adb" -s "$serial" shell cmd connectivity airplane-mode enable
-          pwsh -NoProfile -File scripts/verificar-release-ci.ps1 -SerialEmulador "$serial" -ProbarSelector -ProbarInstalador
+          flags=(-SerialEmulador "$serial" -ProbarSelector)
+          if [ "$sdk_version" = 24 ]; then
+            "$adb" -s "$serial" shell svc wifi disable
+            "$adb" -s "$serial" shell svc data disable
+          else
+            "$adb" -s "$serial" shell cmd connectivity airplane-mode enable
+          fi
+          if [ "$sdk_version" = 36 ]; then flags+=(-ProbarInstalador); fi
+          pwsh -NoProfile -File scripts/verificar-release-ci.ps1 "${flags[@]}"
   verify:
+    if: ${{ github.ref != 'refs/heads/codex/verificacion-android-api34' && github.ref != 'refs/heads/codex/verificacion-android-api24' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

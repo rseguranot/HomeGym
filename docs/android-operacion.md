@@ -184,7 +184,7 @@ La 0.14.0 incorpora el selector y verificador del archivo para anuncios posterio
 
 ## Ensayo de actualización en el emulador de CI
 
-El trabajo `release-fixture` de GitHub Actions prepara un emulador Android 36 desechable. Compila dos APK de demostración Release con versiones web y nativas consecutivas, una misma firma efímera y un manifiesto de actualización desactivado. Instala la primera, acepta una semana con la cuenta ficticia de Ana y aplica la segunda con `adb install -r`. Comprueba la versión instalada y la conservación del perfil y de la semana. Las APK y la clave del ensayo quedan en el runner. La ejecución del 17 de diciembre de 2026 instaló 0.13.0, actualizó a 0.14.0 y confirmó ambas versiones en Mi perfil y la conservación de la semana y los conteos de Progreso de Ana. [Resultado de CI](https://github.com/rseguranot/HomeGym/actions/runs/50129940776/job/154574227208). [Herramientas del emulador](https://developer.android.com/studio/run/emulator-commandline) · [Comandos de instalación ADB](https://developer.android.com/tools/adb).
+El trabajo `release-fixture` de GitHub Actions prepara un emulador desechable con Android 16 (API 36) por defecto. Compila dos APK de demostración Release con versiones web y nativas consecutivas y una misma firma efímera. Comprueba la versión instalada y la conservación del perfil y de la semana. Las APK y la clave del ensayo quedan en el runner. En la primera prueba de reemplazo con `adb install -r`, CI actualizó 0.13.0 a 0.14.0 y confirmó ambas versiones en Mi perfil y la conservación de la semana y los conteos de Progreso de Ana. [Resultado de CI](https://github.com/rseguranot/HomeGym/actions/runs/50129940776/job/154574227208). [Herramientas del emulador](https://developer.android.com/studio/run/emulator-commandline) · [Comandos de instalación ADB](https://developer.android.com/tools/adb).
 
 Este ensayo comprueba la continuidad de datos con el reemplazo de APK. La descarga desde el piloto, la selección de archivo, el permiso por origen y la aprobación del instalador se verifican por separado. La instalación en un teléfono con la firma de distribución sigue pendiente.
 
@@ -192,4 +192,13 @@ Este ensayo comprueba la continuidad de datos con el reemplazo de APK. La descar
 
 El mismo trabajo de CI prepara un anuncio simulado dentro de la APK anterior de ensayo. El anuncio usa la versión y la huella de la APK posterior firmada. Intercepta una sola solicitud de manifiesto. El selector de documentos, la lectura y la verificación de firma de la aplicación siguen el recorrido real de Android.
 
-El guion cancela la primera selección y luego elige la APK de ensayo desde Descargas. Comprueba que cancelar conserve la versión anterior y que una APK válida habilite el botón de instalación. La aprobación de permisos y el instalador del sistema quedan para otro recorrido. [Selector de documentos de Android](https://developer.android.com/training/data-storage/shared/documents-files).
+El guion cancela la primera selección y luego elige la APK de ensayo desde Descargas. CI comprobó que cancelar conserve la versión anterior y que la APK válida habilite el botón de instalación. El flujo de API 36 añade el permiso por origen y el instalador del sistema. Su resultado se verifica aparte de la instalación en un teléfono físico. [Resultado del selector](https://github.com/rseguranot/HomeGym/actions/runs/50141909899/job/154616226324). [Selector de documentos de Android](https://developer.android.com/training/data-storage/shared/documents-files).
+
+### Compatibilidad en Android 14 y Android 7
+
+En las ramas `codex/verificacion-android-api34` y `codex/verificacion-android-api24` se ejecuta solo el ensayo de distribución. Las demás ramas conservan API 36. Las pruebas de API 34 y API 24 usan el selector y verifican la persistencia tras reemplazar la APK por ADB. El permiso por origen se comprueba en el recorrido de API 36. Cada ejecución registra la API efectiva y el proveedor de WebView.
+
+```powershell
+git push origin HEAD:refs/heads/codex/verificacion-android-api34
+git push origin HEAD:refs/heads/codex/verificacion-android-api24
+```
