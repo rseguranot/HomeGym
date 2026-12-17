@@ -1,10 +1,15 @@
 // node scripts/probar-actualizacion.mjs private/web07 private/web08
+// node scripts/probar-actualizacion.mjs private/web08 dist --desde-08
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { readdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, relative, resolve } from 'node:path'
 import { chromium, devices, expect, webkit } from '@playwright/test'
+
+const args = process.argv.slice(2)
+const from08 = args[2] === '--desde-08'
+assert.equal(args.length, from08 ? 3 : 2, 'Uso: node scripts/probar-actualizacion.mjs origen destino [--desde-08]')
 
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -30,6 +35,8 @@ async function verify(page, origin, replace) {
   const form = page.getByRole('form', { name: 'Cuestionario inicial' })
   const time = form.getByLabel('Hora de entrenamiento', { exact: true })
   const next = button('Continuar')
+  const later = button('Responder después')
+  const back = button('Atrás')
   async function answer(role, ...options) {
     for (const name of options) {
       await form.getByRole(role, { name, exact: true }).check()
@@ -40,7 +47,16 @@ async function verify(page, origin, replace) {
     await button('Entrar como ' + profile).click()
     await form.getByLabel('Edad ficticia en años').fill('28')
     await next.click()
-    await answer('radio', gender, goal, 'Principiante')
+    await answer('radio', gender, goal)
+    if (from08) {
+      await answer('checkbox', 'Abdomen', 'Mejorar movilidad')
+      await answer('radio', 'Mantener el progreso')
+    }
+    await answer('radio', 'Principiante')
+    if (from08) {
+      await later.click() // Peso
+      await later.click() // Estatura
+    }
     for (const name of days) await form.getByRole('checkbox', { name, exact: true }).check()
     await next.click()
   }
@@ -61,10 +77,17 @@ async function verify(page, origin, replace) {
   await time.fill('07:05')
   await next.click()
   await answer('radio', '20 min', 'Casa')
-  await answer('checkbox', 'Sin equipo', 'Sin saltos')
+  await answer('checkbox', 'Sin equipo')
+  if (from08) await answer('checkbox', 'Silla estable')
+  await answer('checkbox', 'Sin saltos')
   await answer('radio', 'Vegetariana')
   await answer('checkbox', 'Ninguna')
+  if (from08) await later.click() // Alimentos que prefiere evitar
   await form.getByRole('radio', { name: 'Dame ánimo' }).check()
+  if (from08) {
+    await next.click()
+    await form.getByRole('checkbox', { name: 'Que me expliques por qué' }).check()
+  }
   await button('Ver mi plan').click()
   // El ajuste manual permite detectar una regeneración a partir de las respuestas.
   await button('Hacer ajustes').click()
@@ -74,14 +97,15 @@ async function verify(page, origin, replace) {
   await button('Aceptar mi plan').click()
   await checkPlan()
   await button('Mi perfil').click()
+  if (from08) await expect(page.getByText('HomeGym 0.8.0 · Simulación local', { exact: true })).toBeVisible()
   await button('Cerrar sesión').click()
 
   await start('Juan', 'Masculino', 'Mejorar resistencia', ['Martes', 'Jueves'])
   await time.fill('16:45')
   await next.click()
   await expect(form.getByRole('radio', { name: '15 min' })).toBeVisible()
-  await button('Atrás').click()
-  await expect(form.getByText('Pregunta 6 de 13', { exact: true })).toBeVisible()
+  await back.click()
+  await expect(form.getByText(from08 ? 'Pregunta 11 de 21' : 'Pregunta 6 de 13', { exact: true })).toBeVisible()
   await expect(time).toHaveValue('16:45')
 
   replace()
@@ -89,16 +113,34 @@ async function verify(page, origin, replace) {
   assert.equal(new URL(page.url()).origin, origin)
   await expect(form.getByText('Pregunta 11 de 21', { exact: true })).toBeVisible()
   await expect(time).toHaveValue('16:45')
-  await button('Atrás').click()
+  await back.click()
   await expect(form.getByRole('checkbox', { checked: true })).toHaveCount(2)
   for (const name of ['Martes', 'Jueves']) {
     await expect(form.getByRole('checkbox', { name })).toBeChecked()
+  }
+  if (from08) {
+    // Volver desde los días (10) hasta las tarjetas de zonas (4) y revisar las respuestas guardadas.
+    for (let step = 10; step > 4; step--) await back.click()
+    await expect(form.getByRole('checkbox', { name: 'Abdomen', exact: true })).toBeChecked()
+    await next.click()
+    await expect(form.getByRole('checkbox', { name: 'Mejorar movilidad', exact: true })).toBeChecked()
+    await next.click()
+    await expect(form.getByRole('radio', { name: 'Mantener el progreso', exact: true })).toBeChecked()
+    await next.click()
+    await expect(form.getByRole('radio', { name: 'Principiante', exact: true })).toBeChecked()
+    await next.click()
+    await later.click()
+    await later.click()
   }
   await next.click()
   await expect(time).toHaveValue('16:45')
   await button('Salir').click()
   await button('Entrar como Ana').click()
   await checkPlan()
+  if (from08) {
+    await button('Mi perfil').click()
+    await expect(page.getByText('HomeGym 0.9.0 · Simulación local', { exact: true })).toBeVisible()
+  }
 }
 
 async function run(engine, device, previous, current) {
@@ -139,9 +181,7 @@ async function run(engine, device, previous, current) {
   }
 }
 
-const folders = process.argv.slice(2)
-assert.equal(folders.length, 2, 'Uso: node scripts/probar-actualizacion.mjs private/web07 private/web08')
-const [previous, current] = folders.map(assets)
+const [previous, current] = args.slice(0, 2).map(assets)
 for (const [engine, device] of [[chromium, 'Pixel 7'], [webkit, 'iPhone 14']]) {
   try {
     await run(engine, device, previous, current)

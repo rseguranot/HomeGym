@@ -89,3 +89,13 @@ La vista previa no abre el almacén ni comprueba la contraseña. La ejecución e
 - La base de CI requiere firma v2. Las copias finales requieren v2 y v3 con un firmante. El verificador distingue la huella del certificado de `ApkSHA256`, la suma de los bytes del archivo. Usar esta última para comprobar la copia entregada. `ReleaseSinFirma` solo comprueba la entrada a la firma.
 - `-CompararWeb` compara cada archivo de `dist/` por SHA-256 y rechaza archivos adicionales en `assets/public/` salvo los dos archivos vacíos de Cordova que añade Capacitor. Repetirlo antes de reutilizar `dist/` para otra variante. El verificador sin ese parámetro sirve para revisar una copia de la versión actual independientemente del contenido de `dist/`.
 - En un teléfono autorizado, probar la instalación y la actualización sobre la variante anterior con la misma identidad, abrir sin conexión y verificar que persiste el perfil ficticio. Registrar la versión, el código, las dos huellas y los resultados en el registro privado de entregas. La verificación estática no sustituye esta prueba.
+
+## Verificar la migración a 0.9.0
+
+Conserva la APK de depuración de la instalación anterior. Compila los recursos de la versión 0.9.0, sincroniza Android y empaqueta con la misma clave local de pruebas. Ejecuta desde la raíz del proyecto lo siguiente.
+
+```powershell
+.\scripts\comprobar-migracion.ps1 -Anterior private/HomeGym-0.8.0-debug.apk -Actual private/HomeGym-0.9.0-debug.apk
+```
+
+El script comprueba paquete, versiones, códigos y certificado, compara los recursos actuales con dist, y extrae cada carpeta web a un directorio nuevo bajo private. Ejecuta la migración en Chromium y WebKit sobre un mismo origen local con perfiles ficticios. Es una comprobación de persistencia en el navegador. Para validar el instalador de Android se requiere instalar la nueva APK sobre la anterior sin borrar datos y repetir la revisión en el teléfono.
