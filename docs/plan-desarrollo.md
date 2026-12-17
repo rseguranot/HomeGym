@@ -1,6 +1,6 @@
 # HomeGym · Cierre del análisis y plan de desarrollo
 
-16 de diciembre de 2026 · Rama de integración `codex/e3-entrenamiento`. La [verificación de E2](https://github.com/rseguranot/HomeGym/actions/runs/49955331314) terminó correctamente. Consultar el [README](../README.md) y los [casos de aceptación](alcance-funcional.md). Cada entrega requiere sus propias verificaciones.
+16 de diciembre de 2026 · Rama de integración `codex/e4-alimentacion`. La [verificación de E3](https://github.com/rseguranot/HomeGym/actions/runs/49960456598) terminó correctamente para `24e8e34`. Consultar el [README](../README.md) y los [casos de aceptación](alcance-funcional.md). Cada entrega requiere sus propias verificaciones.
 
 ## Estado y responsables
 
@@ -12,7 +12,10 @@
 | E2 · 02 | Reglas en `server/accounts` y pruebas en `tests/accounts`. Último cupo comprobado con [DynamoDB Local](cuentas.md). | Repetir la contención con el rol de la aplicación en un entorno aislado de AWS. |
 | E2 · 03 | [Infraestructura](infra-e2.md) en `infra/`. | Configurar Google y validar el retorno web y móvil. |
 | E3 · 00–04 | [Reproductor A](entrenamiento-e3.md) conectado a la semana, guardado local, audio, valoración y sincronización de cierres en cuentas. | Validar teléfonos físicos y demostraciones en movimiento. Resolver conflictos entre cierres distintos. |
-| E4 · 05 | Lógica de menús, restricciones, registro y compras en `src/food`. | Conectar al plan aceptado, revisar catálogo, validar porciones y cambios de hogar. |
+| E4 · 00 y 01 | [Tres bocetos](pantallas.md) en S3 privado. | Esperar elección para la interfaz. Integrar adaptadores y recorrer la demo en ambos navegadores. |
+| E4 · 05 | Semana del plan aceptado en `src/food/snapshot.ts`. | Importar sin perder el desayuno elegido, conservar restricciones y resolver porciones. |
+| E4 · 02 | Diario local en `src/food/diary-store.ts`. | Confirmar, editar y eliminar una sola vez por perfil, incluso con reintentos. |
+| E4 · 06 | Despensa local en `src/food/stock-store.ts`. | Verificar cantidades, concurrencia y aislamiento entre hogares y perfiles. |
 | E5 · 02 y 03 | [Presupuestos y memoria](../src/coach/README.md) en `src/coach`. Lógica de programación de avisos en `src/reminders`. | Persistencia, envío real de avisos y pruebas controladas de fotos y voz con límites efectivos. |
 | E6 · 06 | Cálculos y vistas de datos de progreso en `src/progress`. | Integrar gráficas, privacidad y reconocimientos con datos de sesiones reales de prueba. |
 | E7 · 00 | Pendiente de integración de E2–E6. | Semana completa con cuentas de prueba en Android y iPhone. |
