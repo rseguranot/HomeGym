@@ -36,7 +36,7 @@ Crear `progressPhotos(store, transport)` sobre el [Store](../server/port.ts) pri
 | `list(access)` y `read(access, photoId)` | La lista contiene una referencia confirmada por fecha. La lectura devuelve `{ entry, file }` tras comprobar la huella SHA-256 y volver a verificar el acceso y la vigencia de la foto. |
 | `exportPhotos(access)` | Iterador asíncrono que entrega una foto propia por vez, en orden de fecha. Si se revoca el acceso durante la descarga, se interrumpe. |
 | `remove(access, photoId)` y `eraseAll(access, true)` | Ocultan las referencias antes de borrar los objetos. Si devuelven `{ pending: true }`, quedan borrados por confirmar. El borrado completo bloquea nuevas reservas mientras tenga trabajo pendiente. |
-| `retryPending()` | Operación exclusiva del servidor. Revisa las reservas vencidas, las cargas interrumpidas y los borrados pendientes. Devuelve el número de perfiles que siguen en la cola, incluidas reservas vigentes. |
+| `retryPending({ maxProfiles, maxDeletes, deadline })` | Operación exclusiva del servidor. Revisa reservas vencidas, cargas interrumpidas y borrados. Usa por defecto hasta 8 perfiles y 8 intentos en 45 segundos. Rota por perfil y procesa hasta un borrado por perfil en cada pasada. Devuelve cuántos perfiles siguen en la cola, incluidas las reservas vigentes. |
 
 El índice `photos:<profileId>` guarda referencias, estado, plazos y huellas. Los bytes solo pasan por el transporte. Se reutiliza el [validador local de contenedores](../server/providers/meal-photo.ts) para JPEG y PNG estáticos de hasta 2 MiB y 2048 píxeles por lado. Rechaza EXIF, comentarios y contenido adicional. No decodifica píxeles ni llama a un proveedor de IA. El [normalizador](../server/photos/normalize.ts) decodifica JPEG y PNG estáticos de hasta 2 MiB con Sharp, aplica la orientación, reduce dimensiones a un máximo de 2048 píxeles por lado y recodifica sin metadatos del usuario. El validador de contenedores comprueba la salida antes de guardarla.
 
@@ -47,6 +47,8 @@ El índice `photos:<profileId>` guarda referencias, estado, plazos y huellas. Lo
 [execute](../server/accounts.ts) registra la eliminación de las fotos en la misma transacción que la baja autorizada. Una salida del grupo conserva el índice.
 
 La cola privada `photos:pending` conserva los identificadores con trabajo incluso después de eliminar la cuenta. Programar `retryPending()` fuera de la transacción y repetirlo periódicamente. Los reintentos de `Store.run` nunca ejecutan el transporte. El índice conserva los registros de borrado hasta que el transporte confirme cada eliminación. La regla de ciclo de vida del bucket no cubre fotos completas sin referencia.
+
+Si el servidor pierde la respuesta de una carga, el índice mantiene la referencia en retiro aunque el primer barrido encuentre la clave vacía. Al reiniciar, sigue comprobándola y conserva los intentos fallidos. El transporte solo puede cerrar ese caso cuando confirma que borró el objeto que existía y garantiza un único PUT remoto para esa clave. El adaptador de S3 y la programación periódica siguen pendientes. [Eliminaciones condicionales de S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-deletes.html).
 
 ## Adaptador HTTP privado
 

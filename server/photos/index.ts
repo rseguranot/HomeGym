@@ -4,8 +4,8 @@ import { byDate, validDate } from '../../src/progress/core'
 import { Denied, type Access, type Store } from '../port'
 import { mealImage as validateContainer } from '../providers/meal-photo'
 import {
-  changed, find, load, markAll, markDeleted, missing, own, pendingProfiles, reference, save,
-  type PhotoIndex,
+  changed, find, load, markAll, markDeleted, missing, nextPendingProfile, own, pendingProfiles, reference, save,
+  type PhotoDeleteResult, type PhotoIndex,
 } from './records'
 
 export { stagePhotoErasure, type PhotoEntry } from './records'
@@ -23,8 +23,18 @@ export interface PhotoTransport {
   delete(request: Target<'DeleteObject'>): Promise<void>
 }
 
+export interface PhotoCleanupTransport extends PhotoTransport {
+  /** 'deleted' confirma que había un objeto y se eliminó. Requiere un solo PUT por clave. */
+  deleteIfPresent?(request: Target<'DeleteObject'>): Promise<'deleted' | 'absent'>
+}
+
+export type PhotoCleanupBudget = { maxProfiles?: number; maxDeletes?: number; deadline?: number }
+type CleanupBudget = { deletesLeft: number; deadline: number }
 const reservationMs = 15 * 60_000
 const writeMs = 60_000
+const cleanupMs = 45_000
+const deleteMs = 15_000
+const commitMarginMs = 5_000
 const unavailable = () => new Denied('No se pudo completar la operación con la foto.', 503)
 const digest = (file: PhotoFile) => createHash('sha256').update(file.bytes).digest('hex')
 
@@ -49,7 +59,7 @@ function ready(index: PhotoIndex, photoId: string) {
 }
 
 /** Ejecutar sobre el Store raíz. El transporte nunca corre dentro de una transacción reintentable. */
-export function progressPhotos(store: Store, transport: PhotoTransport, clock = Date.now) {
+export function progressPhotos(store: Store, transport: PhotoCleanupTransport, clock = Date.now) {
   async function reserve(access: Access, date: ISODate, timeZone = 'America/Santo_Domingo') {
     let today: string
     try {
@@ -78,9 +88,34 @@ export function progressPhotos(store: Store, transport: PhotoTransport, clock = 
 
   // Solo se borran objetos cuyo retiro ya se confirmó en el índice. Un
   // DeleteObject repetido debe ser seguro aunque se haya perdido la respuesta.
-  async function cleanup(profileId: string, only?: string) {
+  async function deleteBeforeDeadline(
+    request: Target<'DeleteObject'>, uncertain: boolean, milliseconds: number,
+  ): Promise<PhotoDeleteResult> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      const deletion = (async (): Promise<PhotoDeleteResult> => {
+        if (uncertain && transport.deleteIfPresent)
+          return transport.deleteIfPresent(request)
+        await transport.delete(request)
+        // El DELETE anterior puede responder igual si la escritura aún no llegó.
+        return uncertain ? 'unverified' : 'deleted'
+      })()
+      return await Promise.race([deletion, new Promise<'timeout'>(resolve => {
+        timer = setTimeout(() => resolve('timeout'), milliseconds)
+      })])
+    } catch {
+      return 'failed'
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  async function cleanup(
+    profileId: string, only?: string, budget: CleanupBudget = { deletesLeft: 8, deadline: clock() + 20_000 },
+    perProfile = budget.deletesLeft,
+  ) {
     const now = clock()
-    const ids = await store.run(async tx => {
+    const candidates = await store.run(async tx => {
       const index = await load(tx, profileId)
       if (!index) return []
       const expired = index.rows.filter(row => (row.state === 'reserved' || row.state === 'uploading') &&
@@ -91,24 +126,28 @@ export function progressPhotos(store: Store, transport: PhotoTransport, clock = 
         await save(tx, index)
       }
       return index.rows.filter(row => row.state === 'deleting' && row.until <= now &&
-        (!only || row.photoId === only)).map(row => row.photoId)
+        (!only || row.photoId === only)).slice(0, Math.min(budget.deletesLeft, perProfile))
     })
-    // Guardar avances por lote, sin reescribir todo el índice por cada foto.
-    for (let start = 0; start < ids.length; start += 8) {
-      const removed = new Set<string>()
-      for (const id of ids.slice(start, start + 8)) {
-        try {
-          await transport.delete(target(profileId, id, 'DeleteObject'))
-          removed.add(id)
-        } catch {
-          // Sigue en la cola. Las demás fotos pueden borrarse en este intento.
-        }
-      }
-      if (!removed.size) continue
+    for (const { photoId, until, putUncertain } of candidates) {
+      const available = budget.deadline - commitMarginMs - clock()
+      if (available <= 0 || !budget.deletesLeft) break
+      budget.deletesLeft--
+      // Los retiros guardados antes del marcador conservaban el plazo positivo del PUT.
+      const uncertain = putUncertain === true || until > 0
+      const result = await deleteBeforeDeadline(
+        target(profileId, photoId, 'DeleteObject'), uncertain, Math.min(available, deleteMs),
+      )
       await store.run(async tx => {
         const index = await load(tx, profileId)
         if (!index) return
-        index.rows = index.rows.filter(row => !removed.has(row.photoId) || row.state !== 'deleting')
+        const row = index.rows.find(item => item.photoId === photoId && item.state === 'deleting')
+        if (!row) return
+        index.rows = index.rows.filter(item => item !== row)
+        // Un fallo no debe bloquear las demás fotos de este perfil en la próxima pasada.
+        if (result !== 'deleted') {
+          row.lastDelete = result
+          index.rows.push(row)
+        }
         await save(tx, index)
       })
     }
@@ -177,10 +216,16 @@ export function progressPhotos(store: Store, transport: PhotoTransport, clock = 
         if (row?.state === 'ready') return
         if (row) {
           markDeleted(row)
-          if (written) row.until = 0
+          if (written) {
+            row.until = 0
+            delete row.putUncertain
+          }
         } else {
           // El limpiador pudo terminar mientras llegaba una confirmación tardía.
-          index.rows.push({ photoId, date: claim.entry.date, state: 'deleting', until: 0 })
+          index.rows.push({
+            photoId, date: claim.entry.date, state: 'deleting', until: 0,
+            ...(!written && { putUncertain: true }),
+          })
         }
         await save(tx, index)
       })
@@ -242,8 +287,17 @@ export function progressPhotos(store: Store, transport: PhotoTransport, clock = 
   }
 
   // Uso interno del servidor. No recibe una identidad ni un destino del cliente.
-  async function retryPending() {
-    for (const id of await store.run(pendingProfiles)) await cleanup(id)
+  async function retryPending({ maxProfiles = 8, maxDeletes = 8, deadline = clock() + cleanupMs }: PhotoCleanupBudget = {}) {
+    if (![maxProfiles, maxDeletes].every(value => Number.isSafeInteger(value) && value > 0) ||
+        !Number.isSafeInteger(deadline)) throw new Error('Presupuesto de limpieza inválido.')
+    const budget: CleanupBudget = { deadline, deletesLeft: maxDeletes }
+    const visited = new Set<string>()
+    while (visited.size < maxProfiles && budget.deletesLeft && clock() < deadline - commitMarginMs) {
+      const id = await store.run(tx => nextPendingProfile(tx, visited))
+      if (!id) break
+      visited.add(id)
+      await cleanup(id, undefined, budget, 1)
+    }
     return { pendingProfiles: (await store.run(pendingProfiles)).length }
   }
 

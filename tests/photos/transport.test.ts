@@ -256,7 +256,7 @@ describe('Plazo de la operación completa', () => {
     expect(await photos.retryPending()).toEqual({ pendingProfiles: 1 })
     expect(deleteObject).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(45_000)
-    expect(await photos.retryPending()).toEqual({ pendingProfiles: 0 })
+    expect(await photos.retryPending()).toEqual({ pendingProfiles: 1 })
     expect(deleteObject).toHaveBeenCalledTimes(1)
     expect(putObject).toHaveBeenCalledTimes(1)
   })

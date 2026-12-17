@@ -439,3 +439,7 @@ Quedan por conectar la interfaz de Progreso, la exportación privada y el transp
 ### Actualización de Android en emulador
 
 Se añadió al trabajo `release-fixture` el recorrido de reemplazo de dos APK Release firmadas con la misma clave de ensayo. Usa una semana aceptada y datos ficticios de Ana. La aceptación requiere confirmar versiones, perfil y semana después de actualizar. [Procedimiento de Android](android-operacion.md#ensayo-de-actualización-en-el-emulador-de-ci).
+
+### Reintentos de borrado de fotos
+
+La cola de fotos rota entre perfiles y limita el trabajo de cada pasada. Conserva el borrado pendiente si se interrumpe el servidor y una escritura aún puede llegar. Una regresión reproduce ausencia al primer barrido, carga posterior y limpieza en una nueva ejecución. El piloto conserva la ruta desactivada mientras se verifica el transporte de AWS. [Reintentos y plazos](piloto-fotos.md#integración-de-la-baja-y-los-reintentos).

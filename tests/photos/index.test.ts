@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { crc32 } from 'node:zlib'
 import { execute } from '../../server/accounts'
 import { accountKey, familyKey, type Account, type Family } from '../../server/accounts/model'
-import { progressPhotos, stagePhotoErasure, type PhotoFile, type PhotoTransport } from '../../server/photos'
+import { progressPhotos, stagePhotoErasure, type PhotoCleanupTransport, type PhotoFile, type PhotoTransport } from '../../server/photos'
 import type { Access } from '../../server/port'
 import { memoryStore } from '../../server/store'
 import type { AccountCommand } from '../../src/contracts/accounts'
@@ -46,14 +46,19 @@ async function fixture() {
   })
   const get = vi.fn<PhotoTransport['get']>(async request => structuredClone(objects.get(request.key)!))
   const drop = vi.fn<PhotoTransport['delete']>(async request => { objects.delete(request.key) })
+  const dropIfPresent = vi.fn<NonNullable<PhotoCleanupTransport['deleteIfPresent']>>(async request => {
+    if (!objects.has(request.key)) return 'absent'
+    await drop(request)
+    return 'deleted'
+  })
   let time = now
-  const restart = () => progressPhotos(store, { put, get, delete: drop }, () => time)
+  const restart = () => progressPhotos(store, { put, get, delete: drop, deleteIfPresent: dropIfPresent }, () => time)
   const photos = restart()
   async function upload(date = day, access = member) {
     const row = await photos.reserve(access, date)
     return photos.confirm(access, row.photoId, file())
   }
-  return { photos, store, run, join, root, profileId, familyId, restart, upload, objects, put, get, drop,
+  return { photos, store, run, join, root, profileId, familyId, restart, upload, objects, put, get, drop, dropIfPresent,
     advance: (ms: number) => { time += ms } }
 }
 
@@ -334,14 +339,127 @@ describe('Confirmación, concurrencia y eliminación definitiva', () => {
     const draft = await photos.reserve(member, day)
     put.mockImplementationOnce(async ({ key, file }) => {
       advance(61_000)
-      expect(await restart().retryPending()).toEqual({ pendingProfiles: 0 })
+      expect(await restart().retryPending()).toEqual({ pendingProfiles: 1 })
       objects.set(key, file)
       drop.mockRejectedValueOnce(new Error('Interrupción'))
     })
-    await expect(photos.confirm(member, draft.photoId, file())).rejects.toMatchObject({ status: 404 })
+    await expect(photos.confirm(member, draft.photoId, file())).rejects.toMatchObject({ status: 409 })
     expect(await photos.list(member)).toEqual([])
     expect(objects.size).toBe(1)
     expect(await restart().retryPending()).toEqual({ pendingProfiles: 0 })
     expect(objects.size).toBe(0)
+  })
+
+  it('conserva una carga incierta tras reiniciar, incluso si el primer borrado encuentra la clave ausente', async () => {
+    const { photos, advance, put, objects, dropIfPresent, restart, store, profileId } = await fixture()
+    const draft = await photos.reserve(member, day)
+    let capture!: (request: Parameters<PhotoTransport['put']>[0]) => void
+    const sending = new Promise<Parameters<PhotoTransport['put']>[0]>(resolve => { capture = resolve })
+    put.mockImplementationOnce(request => {
+      capture(request)
+      // Simular la pérdida del proceso. La promesa de confirmación nunca se reanuda.
+      return new Promise(() => {})
+    })
+    void photos.confirm(member, draft.photoId, file())
+    const { key, file: bytes } = await sending
+    advance(60_000)
+
+    expect(await restart().retryPending()).toEqual({ pendingProfiles: 1 })
+    expect(dropIfPresent).toHaveBeenCalledOnce()
+    const current = () => store.run(tx => tx.get<{ rows: { lastDelete?: string }[] }>('photos:' + profileId))
+    expect((await current())?.rows[0].lastDelete).toBe('absent')
+
+    dropIfPresent.mockRejectedValueOnce(new Error('Fallo ficticio del transporte.'))
+    expect(await restart().retryPending()).toEqual({ pendingProfiles: 1 })
+    expect((await current())?.rows[0].lastDelete).toBe('failed')
+
+    const replacement = await restart().reserve(member, day)
+    expect(replacement.photoId).not.toBe(draft.photoId)
+    await expect(restart().checkConfirmation(member, draft.photoId)).rejects.toMatchObject({ status: 409 })
+    objects.set(key, bytes)
+    expect(await restart().list(member)).toEqual([])
+    await expect(restart().read(member, draft.photoId)).rejects.toMatchObject({ status: 404 })
+    expect(await restart().retryPending()).toEqual({ pendingProfiles: 1 })
+    expect(objects.has(key)).toBe(false)
+    expect(await restart().reserve(member, day)).toEqual(replacement)
+    expect(put).toHaveBeenCalledOnce()
+  })
+
+  it('conserva la foto anterior si el reemplazo es incierto y completa eraseAll cuando llega la carga tardía', async () => {
+    const { photos, upload, put, advance, objects, restart, dropIfPresent } = await fixture()
+    const previous = await upload()
+    const replacement = await photos.reserve(member, day)
+    put.mockRejectedValueOnce(new Error('Se perdió la respuesta del PUT.'))
+    await expect(photos.confirm(member, replacement.photoId, file())).rejects.toMatchObject({ status: 503 })
+    expect(await restart().list(member)).toEqual([previous])
+
+    expect(await restart().eraseAll(member, true)).toEqual({ pending: true })
+    expect(await restart().list(member)).toEqual([])
+    expect(objects.size).toBe(0)
+    expect(dropIfPresent).not.toHaveBeenCalled()
+    advance(60_000)
+    expect(await restart().retryPending()).toEqual({ pendingProfiles: 1 })
+    await expect(restart().reserve(member, day)).rejects.toMatchObject({ status: 409 })
+
+    const lastPut = put.mock.calls[1][0]
+    objects.set(lastPut.key, lastPut.file)
+    expect(await restart().retryPending()).toEqual({ pendingProfiles: 0 })
+    expect(objects.size).toBe(0)
+    expect((await restart().reserve(member, day)).photoId).not.toBe(replacement.photoId)
+  })
+
+  it('reparte el presupuesto entre perfiles incluso si el primero falla y el proceso se reinicia', async () => {
+    const { upload, run, drop, restart } = await fixture()
+    const first = await upload(day, member)
+    const second = await upload(day, other)
+    await run(member, { type: 'delete', confirm: true })
+    await run(other, { type: 'delete', confirm: true })
+    drop.mockRejectedValueOnce(new Error('Fallo temporal.'))
+    expect(await restart().retryPending({ maxProfiles: 1 })).toEqual({ pendingProfiles: 2 })
+    expect(await restart().retryPending({ maxDeletes: 1 })).toEqual({ pendingProfiles: 1 })
+    expect(await restart().retryPending({ maxProfiles: 1 })).toEqual({ pendingProfiles: 0 })
+    expect(drop.mock.calls.map(([cmd]) => cmd.tags.hgPhotoId)).toEqual([first.photoId, second.photoId, first.photoId])
+  })
+
+  it('comprueba el plazo antes de iniciar otro borrado y guarda el avance del primero', async () => {
+    const { upload, run, drop, objects, restart, advance } = await fixture()
+    await upload(day, member)
+    await upload(day, other)
+    await run(member, { type: 'delete', confirm: true })
+    await run(other, { type: 'delete', confirm: true })
+    drop.mockImplementationOnce(async ({ key }) => {
+      objects.delete(key)
+      advance(15_000)
+    })
+    expect(await restart().retryPending({ deadline: now + 20_000 })).toEqual({ pendingProfiles: 1 })
+    expect(drop).toHaveBeenCalledOnce()
+    expect(await restart().retryPending({ deadline: now + 20_000 })).toEqual({ pendingProfiles: 1 })
+    expect(drop).toHaveBeenCalledOnce()
+    expect(await restart().retryPending()).toEqual({ pendingProfiles: 0 })
+    expect(drop).toHaveBeenCalledTimes(2)
+  })
+
+  it('retorna al agotar el presupuesto de un DELETE bloqueado y permite repetirlo', async () => {
+    const { upload, run, drop, objects, restart } = await fixture()
+    await upload()
+    await run(member, { type: 'delete', confirm: true })
+    let started!: () => void
+    const deleting = new Promise<void>(resolve => { started = resolve })
+    drop.mockImplementationOnce(() => {
+      started()
+      return new Promise(() => {})
+    })
+    vi.useFakeTimers()
+    try {
+      const pending = restart().retryPending({ deadline: now + 6_000 })
+      await deleting
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(await pending).toEqual({ pendingProfiles: 1 })
+      expect(objects.size).toBe(1)
+      expect(await restart().retryPending()).toEqual({ pendingProfiles: 0 })
+      expect(objects.size).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

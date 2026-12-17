@@ -5,6 +5,7 @@ import { accountKey, familyOf, identify } from '../accounts/model'
 import { Denied, type Access, type Tx } from '../port'
 
 export type PhotoEntry = Scope & Extract<Entry, { kind: 'photo' }>
+export type PhotoDeleteResult = 'deleted' | 'absent' | 'unverified' | 'failed' | 'timeout'
 export type Row = {
   photoId: string
   date: ISODate
@@ -12,6 +13,8 @@ export type Row = {
   // Caducidad de la reserva o límite de una escritura que aún podría llegar.
   until: number
   digest?: string
+  putUncertain?: true
+  lastDelete?: Exclude<PhotoDeleteResult, 'deleted'>
 }
 export type PhotoIndex = Scope & { erasing: boolean; rows: Row[] }
 
@@ -65,6 +68,18 @@ export async function pendingProfiles(tx: Tx) {
   return await tx.get<string[]>(workKey) ?? []
 }
 
+// Rotar antes de procesar para que un cierre inesperado no deje al resto esperando.
+export async function nextPendingProfile(tx: Tx, visited: ReadonlySet<string>) {
+  const queue = await pendingProfiles(tx)
+  const offset = queue.findIndex(id => !visited.has(id))
+  if (offset === -1) return undefined
+  const profileId = queue[offset]
+  if (offset !== queue.length - 1) {
+    tx.put(workKey, [...queue.slice(0, offset), ...queue.slice(offset + 1), profileId])
+  }
+  return profileId
+}
+
 // La cola contiene solo identificadores internos. Se actualiza en la misma
 // transacción que el índice para poder reanudar incluso tras borrar la cuenta.
 export async function save(tx: Tx, index: PhotoIndex) {
@@ -80,6 +95,7 @@ export async function save(tx: Tx, index: PhotoIndex) {
 
 export function markDeleted(row: Row) {
   if (row.state === 'reserved') row.until = 0
+  if (row.state === 'uploading') row.putUncertain = true
   row.state = 'deleting'
   delete row.digest
 }
