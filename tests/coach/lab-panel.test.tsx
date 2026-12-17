@@ -26,6 +26,23 @@ afterEach(() => {
   send.mockReset()
 })
 
+it('retira la respuesta anterior y su lectura si la nueva consulta falla', async () => {
+  send.mockResolvedValueOnce(basic).mockResolvedValueOnce({ ...basic, reply: 'Cintura registrada' })
+    .mockRejectedValueOnce(new Error('Sin conexión'))
+  render(<LabCoach />)
+  const question = await screen.findByLabelText(/Pregunta sobre tu plan/)
+  function consult(text: string) {
+    fireEvent.change(question, { target: { value: text } })
+    fireEvent.click(screen.getByRole('button', { name: 'Consultar' }))
+  }
+  consult('¿Cómo va mi cintura?')
+  expect(await screen.findByText('Cintura registrada')).toBeVisible()
+  consult('¿Cómo va mi peso?')
+  expect(await screen.findByText('Sin conexión')).toBeVisible()
+  expect(screen.queryByText('Cintura registrada')).toBeNull()
+  expect(screen.queryByText('Escuchar respuesta')).toBeNull()
+})
+
 async function openBudget() {
   send.mockResolvedValueOnce(owner)
   render(<LabCoach />)

@@ -213,3 +213,9 @@ Pruebas con perfiles ficticios en tests/accounts/timeline.test.ts y tests/progre
 El índice de segunda versión conserva la primera fecha de cada bloque como clave física. El lector acepta el índice anterior. La siguiente escritura agrupa las semanas cuando hay espacio en una fila. Una rutina enviada tarde todavía requiere dos lecturas para recuperar su plan. La exportación y la baja verifican todos los bloques antes de devolver o quitar registros. El archivo sigue usando como máximo 49 claves contando el índice. Una versión anterior del servidor no puede leer el índice nuevo. Para una reversión hay que conservar el lector compatible.
 
 En memoria, tests/accounts/year-history.test.ts verifica 54 cambios consecutivos, la exportación, el historial, 55 planes en la línea de tiempo y el aislamiento al eliminar una cuenta. tests/accounts/archive.test.ts verifica además la ampliación desde 48 filas antiguas, el rechazo de bloques inconsistentes y el borrado con otras 51 claves en la transacción. Falta verificar tamaños y latencia con la persistencia real del piloto.
+
+### Consultas de medidas en el laboratorio
+
+El coach simulado consulta la bitácora del titular adulto en la transacción de la cuenta. Comparte con la demo la selección de medidas en orden, la conversión a la unidad elegida y la lectura local opcional. Una molestia tiene prioridad. Se oculta la respuesta previa durante otra consulta o ante errores. El historial de preguntas y respuestas no se guarda como memoria. El límite mensual y la deduplicación siguen activos con importes ficticios.
+
+Pruebas de aislamiento, correcciones, baja de registros, adolescentes y reintentos en tests/coach/lab-journal.test.ts. El recorrido de cuentas next-week.spec.ts comprueba las consultas en un segundo navegador. La publicación pública solo incluye la demo ficticia. Quedan pendientes la voz en dispositivos físicos y el piloto autenticado. No se habilitó IA de pago.

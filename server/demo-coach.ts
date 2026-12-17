@@ -1,5 +1,8 @@
 import { coachBudget, coachMemory } from '../src/coach'
 import { activeProfile } from '../src/coach/profile'
+import { localIntent } from '../src/coach/local-intent'
+import { discomfortReply, journalAnswer, privateMeasurements } from '../src/coach/journal-answer'
+import { loadJournal } from './accounts/journal'
 import type { Coach, Plan } from '../src/contracts'
 import type { CoachCommand, CoachResult } from '../src/contracts/coach'
 import { hash, type Account } from './accounts/model'
@@ -124,6 +127,7 @@ export async function demoCoach(
     const budget = coachBudget(scoped, () => now)
     const book = coachMemory(scoped, account, zone, () => now)
     let summary: string | undefined
+    let personalReply: string | undefined
     if (requestId) {
       const ticket = await budget.reserve(account, {
         id: requestId,
@@ -133,7 +137,15 @@ export async function demoCoach(
       // Conservar el comprobante de denegación antes de informar la pausa.
       if (ticket.state === 'denied') return null
       if (ticket.start) {
-        summary = await book.summary()
+        const intent = command.type === 'ask' && localIntent(command.text)
+        if (intent === 'pain') personalReply = discomfortReply
+        else if (intent === 'journal' && command.type === 'ask') {
+          const age = answers.age ?? 0
+          personalReply = Number.isInteger(age) && age >= 18 && age <= 110
+            ? journalAnswer(command.text, (await loadJournal(tx, profile.profileId)).records,
+              age, account.weightUnit ?? 'lb', calendar.format(now))
+            : privateMeasurements
+        } else summary = await book.summary()
         await budget.settle(requestId, textCost)
       }
     }
@@ -143,13 +155,16 @@ export async function demoCoach(
       entries: entries.map(({ id, text, scope }) => ({ id, text, scope })),
     }
     const { text: available } = await budget.availability(account)
-    return { memory, available, summary }
+    return { memory, available, summary, personalReply }
   })
 
   if (!result)
     throw new Denied('El coach está en pausa por el límite mensual. Tu plan sigue disponible.', 429)
   const { memory, available, summary } = result
   if (command.type !== 'ask') return { memory, available }
+  const coach = answers.gender === 'Masculino' ? 'Leo' : 'Sofía'
+  if (result.personalReply)
+    return { memory, available, reply: coach + ' · Simulación\n' + result.personalReply }
   if (summary === undefined) {
     return {
       memory,
@@ -159,6 +174,5 @@ export async function demoCoach(
     }
   }
   // Solo el intento confirmado genera una respuesta, fuera del bloque reintentable.
-  const coach = answers.gender === 'Masculino' ? 'Leo' : 'Sofía'
   return { memory, available, reply: simulate(coach, active, now, command.text, summary) }
 }

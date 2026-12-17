@@ -1,8 +1,8 @@
-import { useNarration } from '../training/narration'
+import { CoachReply } from './CoachReply'
 import { useEffect, useState } from 'react'
 import { weekdays, type Plan } from '../contracts'
-import { journalMetrics, localIntent } from '../coach/local-intent'
-import { coachSummary } from '../progress/coach-summary'
+import { localIntent } from '../coach/local-intent'
+import { discomfortReply, journalAnswer, privateMeasurements } from '../coach/journal-answer'
 import { readJournal, readUnit, unitEvent } from '../progress/journal'
 import { foodLine, trainingLine, useTrainingWeek } from './weekSummary'
 import { iso, label } from './Shared'
@@ -29,12 +29,7 @@ export function LocalCoach({ plan, date, meals, age = 0 }: Props) {
       try {
         const { records } = await readJournal(profileId)
         if (revision !== current) return
-        const metrics = journalMetrics(query.text)
-        const unit = readUnit(profileId)
-        const today = iso(new Date())
-        const reply = metrics.length
-          ? metrics.map(metric => coachSummary(records, age, unit, today, metric)).join(' ')
-          : coachSummary(records, age, unit, today, 'all')
+        const reply = journalAnswer(query.text, records, age, readUnit(profileId), iso(new Date()))
         setResult({ query, profileId, reply })
       } catch {
         if (revision === current) setResult({ query, profileId, reply: 'No pude leer tu bitácora. Intenta consultar de nuevo.' })
@@ -52,10 +47,10 @@ export function LocalCoach({ plan, date, meals, age = 0 }: Props) {
   function answer() {
     if (!submitted) return ''
     if (intent === 'journal') {
-      if (!adult) return 'Puedes consultar tu actividad y tu constancia en Progreso. No comparo medidas en este perfil.'
+      if (!adult) return privateMeasurements
       return result?.query === query && result.profileId === plan.profileId ? result.reply : 'Consultando tu bitácora…'
     }
-    if (intent === 'pain') return 'Detente si sientes dolor. Durante la rutina, usa «Tengo una molestia» para pausarla. Si te preocupa o persiste, consulta con un profesional de salud.'
+    if (intent === 'pain') return discomfortReply
     if (intent === 'help') return 'Puedes preguntarme «¿Cómo voy esta semana?», «¿Qué me toca hoy?» o «¿Qué hay de cena?».' +
       (adult ? ' También puedes consultar «¿Cómo van mis medidas?».' : '')
     if (intent === 'progress') {
@@ -103,7 +98,6 @@ export function LocalCoach({ plan, date, meals, age = 0 }: Props) {
   }
 
   const reply = answer()
-  const speech = useNarration(reply)
   return <>
     <p className="eyebrow">Demo local · Sin IA</p>
     <form onSubmit={event => {
@@ -116,10 +110,6 @@ export function LocalCoach({ plan, date, meals, age = 0 }: Props) {
       </label>
       <button className="large primary" disabled={!question.trim()}>Consultar</button>
     </form>
-    <p role="status">{reply}</p>
-    {reply && !reply.startsWith('Consultando') && <button type="button" className="row" onClick={speech.toggle}>
-      {speech.reading ? 'Detener lectura' : 'Escuchar respuesta'}
-    </button>}
-    {speech.error && <p role="alert">No se pudo leer la respuesta. Comprueba la voz local en español.</p>}
+    <CoachReply reply={reply} />
   </>
 }

@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest'
+import { labCoach, labExecute, labOwner } from '../../server/lab-coach'
+import type { Access } from '../../server/port'
+import { memoryStore } from '../../server/store'
+import type { AccountCommand } from '../../src/contracts/accounts'
+import { labBudgetStep, type CoachCommand, type CoachResult } from '../../src/contracts/coach'
+import { labProfiles } from '../../src/contracts/lab'
+import type { JournalDay } from '../../src/progress/journal'
+import { example } from '../domain/example'
+
+const owner: Access = {
+  identity: labOwner, ownerSub: labOwner.sub, allowTeens: true, now: Date.UTC(2026, 11, 14, 15),
+}
+const member: Access = { ...owner, identity: labProfiles[1] }
+const day: JournalDay = {
+  date: '2026-12-14', weight: { value: 160, unit: 'lb' },
+  measures: { waist: 82, arms: 31, legs: 54, chest: 96, abdomen: 87 },
+}
+const weight = '¿Cómo va mi peso?'
+
+async function setup(memberAge = 25) {
+  const store = memoryStore()
+  const send = (actor: Access, command: AccountCommand) => store.run(tx => labExecute(tx, actor, command))
+  const coach = (actor: Access, command: CoachCommand) => labCoach(store, actor, JSON.stringify(command), () => true)
+  const ask = (actor: Access, id: string, text: string) => coach(actor, { type: 'ask', id, text })
+  async function activate(actor: Access, age: number) {
+    const draft = await send(actor, {
+      type: 'planner', revision: 0, timeZone: 'America/Santo_Domingo',
+      action: { type: 'generate', answers: { ...example, age } },
+    })
+    await send(actor, { type: 'planner', revision: draft.view.snapshot!.revision, action: { type: 'accept' } })
+  }
+  await send(owner, { type: 'createFamily', name: 'Ceibas', household: 'Casa' })
+  const invite = await send(owner, { type: 'invite', role: 'member', email: member.identity.email })
+  await send(member, { type: 'acceptInvite', token: invite.invitationToken!, age: memberAge })
+  await activate(owner, example.age)
+  await activate(member, memberAge)
+  await send(owner, { type: 'saveJournal', revision: 0, day })
+  return { ask, coach, send }
+}
+
+function readings({ reply }: CoachResult) {
+  expect(reply).toMatch(/\S/)
+  return reply?.match(/\b\d+(?:[.,]\d+)?\s*(?:lb|kg|cm)\b/gi) ?? []
+}
+
+describe('Consultas privadas de la bitácora en el laboratorio', () => {
+  it('aísla los perfiles aun con el mismo identificador y convierte solo el peso solicitado', async () => {
+    const { ask, send } = await setup()
+    await send(member, {
+      type: 'saveJournal', revision: 0,
+      day: { date: day.date, weight: { value: 145, unit: 'lb' }, measures: { waist: 75 } },
+    })
+    await send(owner, { type: 'setWeightUnit', unit: 'kg' })
+    expect(readings(await ask(owner, 'mi_peso_01', weight))).toEqual(['72.57 kg'])
+    expect(readings(await ask(member, 'mi_peso_01', weight))).toEqual(['145 lb'])
+    const selected = await ask(owner, 'dos_medidas', '¿Cómo va mi pierna y mi brazo?')
+    expect(readings(selected)).toEqual(['54 cm', '31 cm'])
+    expect(selected.reply).not.toMatch(/peso|cintura|pecho|abdomen/i)
+  })
+
+  it('usa la corrección más reciente y deja de mostrar la medida al borrar el registro', async () => {
+    const { ask, send } = await setup()
+    const question = '¿Cómo ha cambiado mi cintura?'
+    expect(readings(await ask(owner, 'cintura_1', question))).toEqual(['82 cm'])
+    await send(owner, {
+      type: 'saveJournal', revision: 1, originalDate: day.date,
+      day: { ...day, measures: { ...day.measures, waist: 79 } },
+    })
+    expect(readings(await ask(owner, 'cintura_2', question))).toEqual(['79 cm'])
+    await send(owner, { type: 'removeJournal', revision: 2, date: day.date })
+    const after = await ask(owner, 'cintura_3', question)
+    expect(after.reply).toMatch(/registro/i)
+    expect(after.reply).not.toMatch(/\d/)
+  })
+
+  it('omite las medidas de adolescentes y da prioridad al dolor en una pregunta mixta', async () => {
+    const { ask, send } = await setup(16)
+    const { journal } = await send(member, { type: 'saveJournal', revision: 0, day })
+    expect(journal?.records[0].adult).toBe(false)
+    const teen = await ask(member, 'medidas_01', '¿Cómo van mi peso y mis medidas?')
+    const pain = await ask(owner, 'molestia_01', 'Me duele la cintura, ¿cómo ha cambiado mi peso?')
+    expect(teen.reply).toMatch(/actividad|constancia|progreso/i)
+    expect(pain.reply).toMatch(/dolor|molestia/i)
+    for (const result of [teen, pain]) expect(result.reply).not.toMatch(/\d|\b(?:lb|kg|cm)\b/i)
+  })
+
+  it('cobra una sola consulta, no reenvía las cifras al reintentar y conserva solo los recuerdos elegidos', async () => {
+    const { ask, coach, send } = await setup()
+    const { memory } = await coach(owner, {
+      type: 'remember', revision: 0, scope: 'profile', text: 'Prefiero respuestas breves',
+    })
+    const first = await ask(owner, 'peso_unico', weight)
+    expect(readings(first)).toEqual(['160 lb'])
+    expect(first.memory).toEqual(memory)
+    expect(first.budget).toMatchObject({
+      global: { spent: labBudgetStep, held: 0 }, family: { spent: labBudgetStep, held: 0 },
+    })
+    const retry = await ask(owner, 'peso_unico', weight)
+    expect(retry.repeated).toBe(true)
+    expect(retry.reply).not.toMatch(/\d|\b(?:lb|kg|cm)\b/i)
+    expect(retry.memory).toEqual(memory)
+    expect(retry.budget).toEqual(first.budget)
+    expect((await coach(owner, { type: 'status' })).memory).toEqual(memory)
+    expect((await send(owner, { type: 'export' })).exported).toMatchObject({
+      memories: [{ text: 'Prefiero respuestas breves' }],
+    })
+  })
+
+  it('respeta el límite familiar cuando otra consulta agotó el presupuesto del laboratorio', async () => {
+    const { ask, coach } = await setup()
+    const budget = (await coach(owner, { type: 'status' })).budget!
+    await coach(owner, {
+      type: 'setBudget', period: budget.period, global: budget.global.limit, family: labBudgetStep,
+      expectedGlobal: budget.global.limit, expectedFamily: budget.family.limit,
+    })
+    await ask(member, 'plan_hoy_01', '¿Qué toca hoy?')
+    await expect(ask(owner, 'peso_pausa', weight)).rejects.toMatchObject({ status: 429 })
+    expect((await coach(owner, { type: 'status' })).budget?.family.spent).toBe(labBudgetStep)
+  })
+})

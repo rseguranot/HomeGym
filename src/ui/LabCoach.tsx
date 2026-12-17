@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AccountRejection } from '../contracts/accounts'
 import { labBudgetStep, type CoachCommand, type CoachResult, type LabBalance, type LabBudget } from '../contracts/coach'
 import { Expired, sendLabCoach } from '../data/accountClient'
+import { CoachReply } from './CoachReply'
 
 function notice(label: string, balance: LabBalance) {
   if (!balance.limit) return `El límite ${label} está en cero.`
@@ -170,7 +171,7 @@ export function LabCoach() {
           ) : (
             <p>Consultas en pausa por el límite de prueba. Tu plan sigue disponible.</p>
           )}
-          <p role="status">{data.reply}</p>
+          <CoachReply reply={busy || error ? undefined : data.reply} />
           {data.budget ? (
             <BudgetPanel budget={data.budget} busy={busy} run={run} />
           ) : !data.available && (

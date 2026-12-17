@@ -48,6 +48,8 @@ export async function labCoach(store: Store, access: Access, body: string, alive
     if (!alive()) throw new Denied('Vuelve a entrar al laboratorio.', 401)
     const account = await identify(tx, access)
     if (!account || account.status !== 'active') throw new Denied('Necesitas una cuenta activa.')
+    if (!access.allowTeens && (account.snapshot.answers.age ?? 0) < 18)
+      throw new Denied('Este perfil no tiene acceso al coach del laboratorio.')
     const group = await familyOf(tx, account)
     if (!group.members.some((member) =>
       member.id === account.snapshot.profile.id && member.role === account.role))
@@ -65,6 +67,7 @@ export async function labCoach(store: Store, access: Access, body: string, alive
           current.role !== account.role ||
           current.familyId !== account.familyId ||
           current.snapshot.profile.id !== account.snapshot.profile.id ||
+          current.weightUnit !== account.weightUnit ||
           current.snapshot.revision !== account.snapshot.revision
         )
           throw new Denied('Cambió tu perfil. Actualiza antes de continuar.', 409)

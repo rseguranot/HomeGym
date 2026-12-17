@@ -108,6 +108,24 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
     await expect(timeline).toContainText('Plan aceptado')
     await expect(timeline).toContainText('Plan actual')
     await expect(timeline).toContainText('Peso 72.57 kg · Cintura 82 cm')
+    await phone.getByRole('button', { name: 'Hablar con Sofía' }).click()
+    const chat = phone.getByRole('dialog')
+    const ask = async (text: string) => {
+      await chat.getByLabel('Pregunta sobre tu plan').fill(text)
+      await chat.getByRole('button', { name: 'Consultar', exact: true }).click()
+      await expect(chat.getByLabel('Pregunta sobre tu plan')).toHaveValue('')
+      await expect(chat.getByRole('button', { name: 'Escuchar respuesta' })).toBeVisible()
+    }
+    const reply = chat.getByRole('status')
+    await ask('¿Cómo va mi cintura?')
+    await expect(reply).toContainText('82 cm')
+    await expect(reply).not.toContainText(/peso|72[.,]57|160 lb/i)
+    await ask('¿Cómo va mi peso?')
+    await expect(reply).toContainText('72.57 kg')
+    await expect(reply).not.toContainText(/cintura|82 cm/i)
+    await ask('Me duele la espalda. ¿Cómo va mi peso?')
+    await expect(reply).toContainText('Tengo una molestia')
+    await expect(reply).not.toContainText(/72[.,]57|82 cm/)
   } finally {
     await second.close()
   }
