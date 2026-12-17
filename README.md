@@ -1,5 +1,7 @@
 # HomeGym
 
+**[Menú dominicano, descansos y ejercicios por tiempo](docs/menu-rd-y-descansos.md)** · Rama de integración `codex/calendario-menu-rd`. Ejecuta `npm.cmd run simulator` y abre el ejemplo de Ana en un perfil nuevo. Acepta la semana y toca el lunes para probar la plancha de rodillas, revisar las cinco comidas o programar un descanso. El simulador conserva las semanas aceptadas. Usa otra ventana privada para probar desde cero. La web y las cuentas de laboratorio siguen siendo demostraciones con datos ficticios.
+
 **[Simulador de celular y primer bloque E5](docs/simulador.md)** en `codex/e5-simulador-coach`. Ejecuta `npm.cmd run simulator` para abrir la app local en un marco de iPhone o Android. Elige **Abrir ejemplo con Ana** para revisar una semana sin llenar el cuestionario. Para probar el coach simulado, usa el [laboratorio independiente](docs/simulador.md#probar-el-coach-con-cuentas-de-laboratorio) con cuentas ficticias. La última APK local sigue siendo la demo 0.4.0.
 
 **Demo 0.4.0 · [Alimentación y compras](docs/alimentacion-e4.md)** en `codex/e4-alimentacion`. Acepta la semana y abre **Alimentación**. Toca la próxima comida para confirmar porciones, revisar ingredientes o cambiar el plato. En **Agregar comida** revisa y confirma lo que comiste. En **Compras** registra lo que ya tienes. Usa datos ficticios. Las fotos se incluyen al recuperar los [medios privados](docs/pantallas.md). El laboratorio de cuentas permite probar la cocina compartida con autorización de cada integrante del hogar.

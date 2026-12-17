@@ -4,7 +4,7 @@ La herramienta de escritorio incluye la aplicación real dentro de un marco con 
 
 ## Probar una semana
 
-Con Node y npm instalados, abre PowerShell en la raíz de la rama `codex/e5-simulador-coach`. Ejecuta `npm.cmd ci` en una copia nueva. Para ver las fotos, sigue primero la [recuperación de medios privados](pantallas.md). El simulador también funciona con los íconos de respaldo.
+Con Node y npm instalados, abre PowerShell en la raíz de la rama `codex/calendario-menu-rd`. Ejecuta `npm.cmd ci` en una copia nueva. Para ver las fotos, sigue primero la [recuperación de medios privados](pantallas.md). El simulador también funciona con los íconos de respaldo. Consulta el [recorrido del menú dominicano y los descansos](menu-rd-y-descansos.md).
 
 ```powershell
 npm.cmd run simulator

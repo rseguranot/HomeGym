@@ -69,6 +69,7 @@ describe('Descansos programados', () => {
 })
 
 it('asigna fotos por título y respeta exclusiones personales en las alternativas y el menú ampliado', () => {
+  expect(dishPhotos.get('Avena con manzana')).not.toBe(dishPhotos.get('Quinua con manzana'))
   for (const meal of dailyMeals(example, 'day', 0)) {
     for (const dish of [meal, ...mealAlternatives(example, meal)]) expect(dishPhotos.has(dish.title), dish.title).toBe(true)
   }

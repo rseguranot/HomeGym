@@ -91,3 +91,7 @@ $destino = 'design/pantallas/homegym-identidad-v1.png'
 $clave = 'diseno/pantallas/homegym-identidad-v1.png'
 $hashEsperado = '3ADDB59224C04225E2A4CBF3655A09EB86293D5CB8DA2C6A0713FEC4A048E987'
 ```
+
+## Menú dominicano
+
+Se conserva la opción A de Alimentación. Las fotos ilustrativas se recuperan con el mismo inventario privado. `rd-platos-v1.png` contiene 16 cuadros, `rd-meriendas-v1.png` contiene siete frutas y dos platos y `rd-avena-v1.png` distingue la avena de la quinua de semanas anteriores. El [procesador](../scripts/media.mjs) produce archivos WebP de 252 × 252 píxeles. El [mapa de fotos](../src/ui/DishPhoto.tsx) conserva la asociación de cada título aunque se filtre o cambie de posición. Al faltar un archivo aparece el ícono de respaldo. Para comprobar porciones, revisar la cantidad escrita en la receta.

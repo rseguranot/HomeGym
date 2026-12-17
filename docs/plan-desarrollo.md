@@ -1,6 +1,6 @@
 # HomeGym · Cierre del análisis y plan de desarrollo
 
-17 de diciembre de 2026 · Rama de integración `codex/e5-simulador-coach`. La [verificación de E4](https://github.com/rseguranot/HomeGym/actions/runs/50023461645) terminó correctamente para `48f033b` en la aplicación y las cuentas. Consultar el [README](../README.md) y los [casos de aceptación](alcance-funcional.md). Cada entrega requiere sus propias verificaciones.
+17 de diciembre de 2026 · Rama de integración `codex/calendario-menu-rd`. Consultar el [punto de reanudación](menu-rd-y-descansos.md), la [verificación de la integración](https://github.com/rseguranot/HomeGym/actions/runs/50041289868) y los [casos de aceptación](alcance-funcional.md).
 
 ## Estado y responsables
 
@@ -12,7 +12,8 @@
 | E2 · 02 | Reglas en `server/accounts` y pruebas en `tests/accounts`. Último cupo comprobado con [DynamoDB Local](cuentas.md). | Repetir la contención con el rol de la aplicación en un entorno aislado de AWS. |
 | E2 · 03 | [Infraestructura](infra-e2.md) en `infra/`. | Configurar Google y validar el retorno web y móvil. |
 | E3 · 00–04 | [Reproductor A](entrenamiento-e3.md) conectado a la semana, guardado local, audio, valoración y sincronización de cierres en cuentas. | Validar teléfonos físicos y demostraciones en movimiento. Resolver conflictos entre cierres distintos. |
-| E4 · 00 y 01 | [Integración del menú](alimentacion-e4.md) y preparación de las 33 recetas. [Tres bocetos](pantallas.md) en S3 privado. | Opción A integrada con Inicio en 0.4.0. Validar legibilidad y toques en dispositivos físicos. |
+| E1 y E3 · 00, 01, 02 y 04 | Cuestionario ampliado, descansos por intervalo, rutinas según prioridades y [siete movimientos de piso](ejercicios-proximos.md). | Validar apoyos domésticos, demostraciones y controles físicos. |
+| E4 · 00, 01, 03 y 05 | [Integración del menú](alimentacion-e4.md) y [37 opciones dominicanas](menu-rd-y-descansos.md). Opción A con medios privados. | Comprobar cantidades personalizadas y accesibilidad en dispositivos físicos. |
 | E4 · 00, 02, 03, 05 y 06 | [Cocina del hogar](alimentacion-e4.md) con autorizaciones por cuenta, semana, quincena o mes, ausencias y lista agregada en el laboratorio. | Panel conectado al laboratorio. Validar entre teléfonos físicos. |
 | E4 · 02 | Diario local con revisión, edición y borrado por perfil. | Validar la consulta por foto y voz en E5. |
 | E4 · 03 | Pruebas de adaptadores en Chromium y WebKit con recarga sin conexión. | Pruebas móviles del registro y las correcciones en `meal-ui.spec.ts`. Confirmar avisos reales en E5. |
