@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useLayoutEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { weekdays, type Action, type Answers, type Snapshot } from '../../contracts'
 import {
   compatibleAnswers, isComplete, isMultiple, optionsFor, prompts, selectOption, steps, validationError,
@@ -41,7 +41,8 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount }:
   const last = current === steps.length - 1
   const disabled = busy || pending
 
-  useEffect(() => { heading.current?.focus() }, [])
+  // Llevar el foco al enunciado antes de que el usuario pueda editar el primer campo.
+  useLayoutEffect(() => { heading.current?.focus() }, [])
 
   function update(next: Partial<Answers>) {
     setAnswers(next)

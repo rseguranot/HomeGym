@@ -10,8 +10,12 @@ async function acceptPlan(page: Page) {
   await button(page, 'Entrar como Ana').tap()
   const form = page.getByRole('form', { name: 'Cuestionario inicial' })
   const next = form.getByRole('button', { name: 'Continuar', exact: true })
-  await form.getByRole('spinbutton', { name: 'Edad ficticia en años' }).fill('28')
+  await expect(form.getByRole('heading')).toBeFocused()
+  const age = form.getByRole('spinbutton', { name: 'Edad ficticia en años' })
+  await age.fill('28')
+  await expect(age).toHaveValue('28')
   await next.tap()
+  await expect(form.getByRole('heading')).toHaveAccessibleDescription('Pregunta 2 de 13')
   for (const name of ['Femenino', 'Ganar fuerza', 'Principiante']) {
     await form.getByRole('radio', { name, exact: true }).check()
     await next.tap()

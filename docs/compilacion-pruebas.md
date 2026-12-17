@@ -1,4 +1,10 @@
 # HomeGym · Compilación y pruebas de E1
+## Demo de entrenamiento 0.3.0
+
+Usar la rama `codex/e3-entrenamiento`. El manifiesto nativo cambia a `versionCode 3` y `versionName 0.3.0`. El archivo local `private/HomeGym-debug.apk` se vuelve a generar con el artefacto de la compilación de esta versión y la clave de prueba local. Los hashes de la versión 0.1.0 son históricos. No reutilizar el APK base anterior. El botón de actualización Android solo se ofrece si el canal tiene publicada una versión superior compatible. No se publicó una actualización remota para esta demo.
+
+Antes de distribuir, comprobar en Android real la instalación sobre la copia previa de la misma firma, persistencia del perfil y recuperación en modo avión. No desinstalar para resolver firmas diferentes. La demo local no sustituye el paquete familiar firmado.
+
 
 ## Copias locales con medios privados · 1f8122e
 
