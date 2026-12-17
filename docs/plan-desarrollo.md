@@ -1,6 +1,6 @@
 # HomeGym · Cierre del análisis y plan de desarrollo
 
-16 de diciembre de 2026 · Rama de integración `codex/e4-alimentacion`. La [verificación de E3](https://github.com/rseguranot/HomeGym/actions/runs/49960456598) terminó correctamente para `24e8e34`. Consultar el [README](../README.md) y los [casos de aceptación](alcance-funcional.md). Cada entrega requiere sus propias verificaciones.
+17 de diciembre de 2026 · Rama de integración `codex/e4-alimentacion`. La [verificación de E3](https://github.com/rseguranot/HomeGym/actions/runs/49960456598) terminó correctamente para `24e8e34`. Consultar el [README](../README.md) y los [casos de aceptación](alcance-funcional.md). Cada entrega requiere sus propias verificaciones.
 
 ## Estado y responsables
 
@@ -12,16 +12,16 @@
 | E2 · 02 | Reglas en `server/accounts` y pruebas en `tests/accounts`. Último cupo comprobado con [DynamoDB Local](cuentas.md). | Repetir la contención con el rol de la aplicación en un entorno aislado de AWS. |
 | E2 · 03 | [Infraestructura](infra-e2.md) en `infra/`. | Configurar Google y validar el retorno web y móvil. |
 | E3 · 00–04 | [Reproductor A](entrenamiento-e3.md) conectado a la semana, guardado local, audio, valoración y sincronización de cierres en cuentas. | Validar teléfonos físicos y demostraciones en movimiento. Resolver conflictos entre cierres distintos. |
-| E4 · 00 y 01 | [Integración del menú](alimentacion-e4.md) y preparación de las 33 recetas. [Tres bocetos](pantallas.md) en S3 privado. | Esperar elección para la interfaz. Conectar el menú de Inicio al estado revisado. |
-| E4 · 00, 02, 03, 05 y 06 | [Cocina del hogar](alimentacion-e4.md) con autorizaciones por cuenta, semana, quincena o mes, ausencias y lista agregada en el laboratorio. | Conectar a la interfaz tras la elección de diseño y validar entre teléfonos físicos. |
-| E4 · 02 | Diario local con revisión, edición y borrado por perfil. | Vincular el resumen privado a las comidas confirmadas. |
-| E4 · 03 | Pruebas de adaptadores en Chromium y WebKit con recarga sin conexión. | Recorrer la interfaz y revisar avisos con registro y corrección. |
+| E4 · 00 y 01 | [Integración del menú](alimentacion-e4.md) y preparación de las 33 recetas. [Tres bocetos](pantallas.md) en S3 privado. | Opción A integrada con Inicio en 0.4.0. Validar legibilidad y toques en dispositivos físicos. |
+| E4 · 00, 02, 03, 05 y 06 | [Cocina del hogar](alimentacion-e4.md) con autorizaciones por cuenta, semana, quincena o mes, ausencias y lista agregada en el laboratorio. | Panel conectado al laboratorio. Validar entre teléfonos físicos. |
+| E4 · 02 | Diario local con revisión, edición y borrado por perfil. | Validar la consulta por foto y voz en E5. |
+| E4 · 03 | Pruebas de adaptadores en Chromium y WebKit con recarga sin conexión. | Pruebas móviles del registro y las correcciones en `meal-ui.spec.ts`. Confirmar avisos reales en E5. |
 | E4 · 06 | Despensa por hogar y perfil con protección frente a cambios concurrentes. | Revisar las compras en pantalla tras cambiar de período y de hogar. |
 | E5 · 02 y 03 | [Presupuestos y memoria](../src/coach/README.md) en `src/coach`. Lógica de programación de avisos en `src/reminders`. | Persistencia, envío real de avisos y pruebas controladas de fotos y voz con límites efectivos. |
 | E6 · 06 | Cálculos y vistas de datos de progreso en `src/progress`. | Integrar gráficas, privacidad y reconocimientos con datos de sesiones reales de prueba. |
 | E7 · 00 | Pendiente de integración de E2–E6. | Semana completa con cuentas de prueba en Android y iPhone. |
 
-E4–E6 tienen pruebas independientes. Falta completar su conexión al recorrido de la aplicación. El integrador conserva la configuración, dependencias y publicación. Cada responsable mantiene las pruebas de su módulo en la carpeta homónima de `tests/`.
+La interfaz de E4 enlaza el menú con el diario y las compras. Continuar con E5 y E6 desde los módulos probados por separado. Conservar E3 como referencia. El integrador conserva la configuración, dependencias y publicación. Cada responsable mantiene las pruebas de su módulo en la carpeta homónima de `tests/`.
 
 ### Pruebas entre entregas
 

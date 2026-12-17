@@ -24,6 +24,8 @@ import { planner } from '../data/planner'
 import { Training, WeeklyActivity } from './Training'
 import type { AccountView } from '../contracts/accounts'
 import { Modal, Portrait, iso, local, label } from './Shared'
+import { DishPhoto } from './DishPhoto'
+import { FoodScreen, useMeals, mealRows } from './FoodScreen'
 type Base = { snapshot: Snapshot; plan: Plan; coach: Coach }
 type PreviewProps = Base & { apply: (action: Action) => Promise<void>; busy: boolean }
 
@@ -187,38 +189,6 @@ export function Preview({ snapshot, plan, coach, apply, busy }: PreviewProps) {
 }
 
 const tabs = [House, Dumbbell, Utensils, ChartNoAxesColumn, UsersRound]
-// Posiciones en la lámina privada de 4 por 4. El filtrado por alergias cambia el orden del menú.
-const breakfastTiles = [
-  'Huevos con tomate',
-  'Quinua con manzana',
-  'Yogur con durazno',
-  'Arepa con palta',
-  'Tostadas con nueces',
-  'Arroz con pera y canela',
-  'Tortilla de garbanzo',
-  'Chía con mango',
-  'Camote con frijoles',
-  'Amaranto con papaya',
-  'Manzana con nueces',
-]
-function MealPhoto({ title }: { title: string }) {
-  const tile = breakfastTiles.indexOf(title)
-  if (tile < 0) return null
-  return (
-    <span className="meal-photo">
-      <img
-        key={title}
-        className="breakfast"
-        style={{
-          transform: 'translate(-' + (tile % 4) * 25 + '%, -' + Math.floor(tile / 4) * 25 + '%)',
-        }}
-        src="/media/desayunos.webp"
-        alt=""
-        onError={(e) => (e.currentTarget.hidden = true)}
-      />
-    </span>
-  )
-}
 const pages: Page[] = ['Inicio', 'Entrenamiento', 'Alimentación', 'Progreso', 'Familia']
 function Calendar({
   date,
@@ -319,6 +289,8 @@ export function Dashboard({
   const [page, setPage] = useState<Page>('Inicio')
   const [chat, show] = useState(false)
   const day = plan.days.find((d) => d.date === date)
+  const meals = useMeals(snapshot, account)
+  const rows = meals.food ? mealRows(meals.food, date) : undefined
   const w = day?.workout
   const name = snapshot.profile.name
   function go(next: Page) {
@@ -327,7 +299,7 @@ export function Dashboard({
     window.scrollTo(0, 0)
   }
   return (
-    <section className="dash">
+    <section className={page === 'Alimentación' ? 'dash food-view' : 'dash'}>
       {page === 'Inicio' ? (
         <div className="hero">
           <Portrait coach={coach} />
@@ -343,7 +315,7 @@ export function Dashboard({
         <h1>{page}</h1>
       )}
       {pages.indexOf(page) < 3 && <Calendar date={date} onSelect={select} plan={plan} />}
-      {!day && pages.indexOf(page) < 3 && (
+      {!day && pages.indexOf(page) < 2 && !(page === 'Inicio' && rows) && (
         <div className="panel">
           <h2>Sin plan para esta fecha</h2>
           <button className="large secondary" onClick={() => select(plan.monday)}>
@@ -352,40 +324,40 @@ export function Dashboard({
         </div>
       )}
       {day && page === 'Inicio' && (
-        <>
-          <button className={'workout ' + (w ? '' : 'rest')} onClick={() => go('Entrenamiento')}>
-            {w && (
-              <img
-                alt=""
-                src={'/media/plancha-' + (coach === 'Leo' ? 'leo' : 'sofia') + '.webp'}
-                onError={(e) => (e.currentTarget.hidden = true)}
-              />
-            )}
-            <h2>{w?.title ?? 'Descanso'}</h2>
-            {w && (
-              <span>
-                <Clock3 size={17} />
-                {w.minutes} min · {w.time}
-              </span>
-            )}
-            <strong className="primary">
-              {w ? 'Ver rutina' : 'Ver semana'} <ChevronRight size={19} />
-            </strong>
-          </button>
-          {day.meals.map((m) => (
-            <button key={m.id} className="meal" onClick={() => go('Alimentación')}>
-              <MealPhoto title={m.title} />
-              <span>
-                <b>
-                  <Utensils size={16} /> {m.slot}
-                </b>
-                {m.title}
-              </span>
-              <ChevronRight size={18} />
-            </button>
-          ))}
-        </>
+        <button className={'workout ' + (w ? '' : 'rest')} onClick={() => go('Entrenamiento')}>
+          {w && (
+            <img
+              alt=""
+              src={'/media/plancha-' + (coach === 'Leo' ? 'leo' : 'sofia') + '.webp'}
+              onError={(e) => (e.currentTarget.hidden = true)}
+            />
+          )}
+          <h2>{w?.title ?? 'Descanso'}</h2>
+          {w && (
+            <span>
+              <Clock3 size={17} />
+              {w.minutes} min · {w.time}
+            </span>
+          )}
+          <strong className="primary">
+            {w ? 'Ver rutina' : 'Ver semana'} <ChevronRight size={19} />
+          </strong>
+        </button>
       )}
+      {page === 'Inicio' &&
+        (rows ?? day?.meals)?.map((m) => (
+          <button key={m.id} className="meal" onClick={() => go('Alimentación')}>
+            <DishPhoto title={m.title} className="meal-photo" />
+            <span>
+              <b>
+                <Utensils size={16} /> {m.slot}
+                {'done' in m && m.done ? ' · Registrada' : ''}
+              </b>
+              {m.title}
+            </span>
+            <ChevronRight size={18} />
+          </button>
+        ))}
       {page === 'Entrenamiento' && day && (
         <div className="panel">
           <h2>{w?.title ?? 'Día de descanso'}</h2>
@@ -409,15 +381,14 @@ export function Dashboard({
           )}
         </div>
       )}
-      {page === 'Alimentación' &&
-        day &&
-        day.meals.map((m) => (
-          <div className="panel" key={m.id}>
-            <div className="eyebrow">{m.slot}</div>
-            <h3>{m.title}</h3>
-            <p>{m.ingredients.join(', ')}</p>
-          </div>
-        ))}
+      {!day && page === 'Inicio' && rows && (
+        <button className="panel" onClick={() => go('Alimentación')}>
+          Ver menú de {label(date)} <ChevronRight />
+        </button>
+      )}
+      {page === 'Alimentación' && (
+        <FoodScreen key={date} {...meals} account={account} date={date} select={select} />
+      )}
       {page === 'Progreso' && (
         <div className="panel">
           <p className="eyebrow">Semana del {label(plan.monday)}</p>

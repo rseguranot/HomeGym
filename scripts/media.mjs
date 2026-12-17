@@ -27,7 +27,10 @@ for (const name of ['sofia-hg', 'leo-hg', 'plancha-sofia', 'plancha-leo', 'desay
 }
 // La lámina de referencia A tiene un ejercicio por fila y un coach por columna.
 const sheet = 'design/pantallas/series-v1.png'
-const source = await access(sheet).then(() => sharp(sheet), () => null)
+const source = await access(sheet).then(
+  () => sharp(sheet),
+  () => null,
+)
 const { width, height } = source ? await source.metadata() : {}
 for (const [i, movement] of ['sentadilla', 'hombros'].entries()) {
   for (const [j, coach] of ['sofia', 'leo'].entries()) {
@@ -38,7 +41,42 @@ for (const [i, movement] of ['sentadilla', 'hombros'].entries()) {
     }
     const w = Math.floor(width / 2)
     const h = Math.floor(height / 2)
-    await source.clone().extract({ left: j * w, top: i * h, width: w, height: h })
-      .webp({ quality: 88 }).toFile(target)
+    await source
+      .clone()
+      .extract({ left: j * w, top: i * h, width: w, height: h })
+      .webp({ quality: 88 })
+      .toFile(target)
+  }
+}
+// Las dos láminas se empaquetan en fotos individuales. También se precargan sin conexión.
+for (const [name, rows, offset, count] of [
+  ['desayunos', 4, 0, 11],
+  ['platos', 6, 11, 22],
+]) {
+  const file = 'design/pantallas/' + name + '-v1.png'
+  const image = await access(file).then(
+    () => sharp(file),
+    () => null,
+  )
+  const { width, height } = image ? await image.metadata() : {}
+  for (let i = 0; i < count; i++) {
+    const path = 'public/media/plato-' + (offset + i) + '.webp'
+    if (!image) {
+      await rm(path, { force: true })
+      continue
+    }
+    const w = Math.floor(width / 4)
+    const h = Math.floor(height / rows)
+    await image
+      .clone()
+      .extract({
+        left: (i % 4) * w + 3,
+        top: Math.floor(i / 4) * h + 3,
+        width: w - 6,
+        height: h - 6,
+      })
+      .resize(252, 252)
+      .webp({ quality: 88 })
+      .toFile(path)
   }
 }

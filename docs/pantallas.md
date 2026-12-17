@@ -11,7 +11,9 @@ La vista de acceso y la de familia reutilizan los controles y la identidad depor
 | `sesion-abc-v1.png` | Se eligió A para la sesión. Cuerpo completo con el contador debajo y controles al pie. |
 | `series-v1.png` | Referencias fijas de Sofía y Leo. Media sentadilla y movilidad de hombros. El proceso de compilación convierte las cuatro celdas a WebP locales. |
 | `e3-sesion-v1.png` | Captura del reproductor 0.3.0 en WebKit emulado. Sofía y el contador durante la primera serie de la rutina de ejemplo. |
-| `alimentacion-abc-v1.png` | Tres bocetos para Alimentación. A destaca el próximo plato, B organiza el día por turnos y C presenta un mosaico. Pendiente de elección. |
+| `alimentacion-abc-v1.png` | Tres bocetos para Alimentación. A destaca el próximo plato, B organiza el día por turnos y C presenta un mosaico. Se eligió A para dar acceso directo a la siguiente comida. |
+| `e4-alimentacion-v1.png` | Captura de la opción A implementada en Chromium móvil, perfil ficticio, tema oscuro. |
+| `platos-v1.png` | Lámina de meriendas y platos principales. Se recortan 22 imágenes y se combinan con 11 desayunos durante la compilación local. |
 
 Conservar el monograma HG B1-A, grafito, lima y tipografía deportiva. La elección de la distribución de la sesión es independiente del personaje realista con músculos resaltados, que ya se aprobó. Para cada nueva decisión visual se muestran tres opciones comparables y se espera la elección antes de implementarla.
 
@@ -75,7 +77,7 @@ Derecha — sesión guiada en curso. Flecha atrás, "Serie 1 de 2" y altavoz. Ba
 
 Se conservó la dirección B y se concretó en **HG B1-A** con H lima y G blanca sobre grafito, inclinadas y atravesadas por una diagonal. El primer recorrido usa la **opción A de Inicio**, titulares deportivos, diagonales, fotografía de Leo o Sofía, temas claro, oscuro y automático. La elección A para las futuras demostraciones musculares es independiente. Las maquetas anteriores sirven de referencia histórica.
 
-El [inventario de medios](medios-e1.sha256) vincula cada archivo de E1 con su SHA-256. Las claves privadas siguen el patrón `diseno/pantallas/<archivo>`. Ejecutar `.\scripts\recuperar-medios.ps1 -Verificar` con PowerShell 7, AWS CLI y el perfil personal. El script valida la identidad y el propietario, comprueba las sumas y conserva archivos locales diferentes. Después ejecutar `npm.cmd run build`. La lámina `inicio-hg-abc-v1.png` contiene las alternativas originales. Los retratos, las dos fotos de entrenamiento y la lámina de desayunos se convierten a WebP localmente. El ícono web se genera a partir del vector de interfaz `public/hg.svg`.
+El [inventario de medios](medios-e1.sha256) vincula cada medio de las entregas con su SHA-256. Las claves privadas siguen el patrón `diseno/pantallas/<archivo>`. Ejecutar `.\scripts\recuperar-medios.ps1 -Verificar` con PowerShell 7, AWS CLI y el perfil personal. El script valida la identidad y el propietario, comprueba las sumas y conserva archivos locales diferentes. Después ejecutar `npm.cmd run build`. La lámina `inicio-hg-abc-v1.png` contiene las alternativas originales. Los retratos, las dos fotos de entrenamiento y las láminas de comidas se convierten a WebP localmente. El ícono web se genera a partir del vector de interfaz `public/hg.svg`.
 
 ## Referencia de marca previa a E1
 

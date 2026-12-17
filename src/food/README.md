@@ -30,6 +30,6 @@ Se rechazan las cuentas inactivas, los borradores sin plan aceptado, las discrep
 - Si no hay plato común se proponen preparaciones individuales marcadas `separate`. Si una persona queda sin opciones se detiene la propuesta con el turno y la fecha afectados.
 - Las cantidades de `recipeAmounts` y la clasificación de frescos son ficticias. Cada ingrediente tiene una unidad fija, sin conversiones ni redondeo a paquetes. Se consume primero el stock de las semanas más próximas. Lo comprado se considera disponible y adicional a la despensa. Registrar cada existencia una sola vez. Los sobrantes quedan en `leftovers`. En la [cocina del hogar](../../docs/alimentacion-e4.md) una ausencia descuenta solo la porción de la persona en ese turno.
 - El motor no estima calorías, porciones clínicas ni metas. El adaptador aporta los datos revisados. El coach podrá usar el saldo y los turnos pendientes actualizados para proponer ajustes. Corregir un registro mantiene intacto el plan.
-- El adaptador local vincula el perfil a la sesión y guarda cada revisión en una transacción de su almacén. Faltan la interfaz, el reconocimiento de medios, la autorización remota y la sincronización entre dispositivos.
+- El adaptador local vincula el perfil a la sesión y guarda cada revisión en una transacción de su almacén. La interfaz se abre desde Alimentación. Faltan el reconocimiento de medios, la autorización remota y la sincronización entre dispositivos.
 
 Pruebas aisladas desde la raíz con `.\node_modules\.bin\vitest.cmd run tests/food/ --no-cache --configLoader native`.

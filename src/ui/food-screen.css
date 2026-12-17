@@ -1,0 +1,60 @@
+.recipe-photo {
+  width: 100%;
+  height: clamp(118px, 22dvh, 205px);
+  border-radius: 16px;
+  margin: 14px 0;
+  background: var(--card);
+}
+.recipe-body h3 {
+  margin: 22px 0 6px;
+}
+.recipe-body li {
+  margin: 8px 0;
+}
+.recipe-body ol {
+  padding-left: 1.25em;
+}
+.recipe-body li::marker {
+  font-weight: 800;
+  color: var(--accent);
+}
+.recipe-body p,
+.food-settings p {
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+.recipe-body .tools {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 10px 0;
+}
+.recipe-body .tools button {
+  font-size: 0.88rem;
+  padding: 10px 5px;
+  justify-content: center;
+}
+.food-settings details,
+.food-settings summary {
+  padding: 8px 0;
+}
+.food-settings summary {
+  color: var(--ink);
+}
+.food-view .panel {
+  width: 100%;
+}
+.food-view dialog select,
+.food-view dialog input:not([type='checkbox']),
+.food-settings select {
+  min-width: 0;
+  max-width: 100%;
+}
+.food-view .row {
+  gap: 10px;
+}
+.food-view dialog .eyebrow {
+  margin: 12px 0;
+}
+.food-view dialog {
+  overflow-wrap: anywhere;
+}

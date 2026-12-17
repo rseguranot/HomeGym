@@ -1,0 +1,42 @@
+.food-shopping .row {
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.food-shopping .row strong {
+  margin-right: auto;
+}
+.food-shopping .row strong::first-letter {
+  text-transform: uppercase;
+}
+.food-shopping .row span {
+  color: var(--accent);
+  text-align: right;
+}
+.food-shopping summary::-webkit-details-marker {
+  display: none;
+}
+.food-shopping details[open] > summary svg {
+  transform: rotate(180deg);
+}
+.food-shopping form h3 {
+  margin-top: 20px;
+}
+.food-shopping fieldset {
+  margin-top: 0;
+}
+.food-shopping .stock-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0 10px;
+}
+.food-shopping .stock-fields input {
+  font-size: 1rem;
+  scroll-margin-bottom: 9rem;
+}
+.food-shopping .accept {
+  flex-direction: column;
+}
+.food-shopping .accept > * {
+  margin: 0;
+}

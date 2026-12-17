@@ -1,0 +1,47 @@
+.meal-editor {
+  overflow-wrap: anywhere;
+}
+.meal-editor .questionnaire-option input {
+  flex-shrink: 0;
+}
+.meal-editor .large + label {
+  margin-top: 18px;
+}
+.meal-editor summary {
+  min-height: 44px;
+  padding-block: 12px;
+  cursor: pointer;
+}
+.meal-editor details label {
+  color: var(--ink);
+  font-size: 1rem;
+}
+.meal-ingredient {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6.3rem 3.4rem 44px;
+  gap: 8px;
+  align-items: center;
+  margin: 12px 0;
+}
+.meal-ingredient select,
+.meal-ingredient input[inputmode] {
+  min-width: 0;
+  margin: 0;
+}
+.meal-ingredient span {
+  color: var(--muted);
+}
+.meal-editor .row {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+@media (max-width: 465px) {
+  .meal-ingredient {
+    grid-template-columns: minmax(0, 1fr) auto 44px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .meal-ingredient select {
+    grid-column: 1 / -1;
+  }
+}

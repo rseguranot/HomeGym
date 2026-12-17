@@ -1,0 +1,35 @@
+.household-kitchen .tools,
+.household-kitchen section {
+  margin-top: 14px;
+}
+.household-kitchen summary {
+  padding: 12px 0;
+  font-weight: 750;
+  color: var(--ink);
+}
+.household-kitchen .row {
+  align-items: center;
+  gap: 10px;
+}
+.household-kitchen .row select {
+  width: auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px;
+}
+.household-kitchen .row small {
+  margin-top: 4px;
+}
+.household-kitchen .row > :nth-child(2) {
+  text-align: right;
+}
+.household-kitchen section .row strong::first-letter {
+  text-transform: uppercase;
+}
+.household-kitchen section .row strong + span {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.household-kitchen .questionnaire-option input {
+  flex-shrink: 0;
+}

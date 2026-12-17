@@ -2,6 +2,16 @@
 
 La rama `codex/e4-alimentacion` parte de la [demo E3](https://github.com/rseguranot/HomeGym/commit/24e8e348db53a4ecbaf97478dd4ec91b0e8fa66c). Los paquetes locales 0.3.0 se conservan para comparar. El inventario de [pantallas](pantallas.md) enumera la lámina de tres propuestas. No incluir imágenes privadas en el repositorio.
 
+## Recorrido de la demo 0.4.0
+
+1. Acepta una semana ficticia y entra a **Alimentación**. La opción A destaca el primer turno pendiente de la fecha seleccionada. Confirma la cantidad inicial antes de registrar o cambiar comidas.
+2. Toca un plato para consultar ingredientes, preparación, dificultad y tiempo. Puedes cambiarlo, ajustar solo su porción o excluir un plato o ingrediente por esta semana o hasta volver a incluirlo. Inicio refleja el menú del día.
+3. En **Agregar comida** revisa las cantidades e ingresa las kcal estimadas de la comida completa. Consultar no registra consumo. Revisa y confirma antes de guardar. Para corregir o eliminar abre el registro en el diario. El total refleja únicamente las comidas registradas. El cálculo es ilustrativo y la demo no analiza fotos ni voz.
+4. Elige 7 días, 14 días o un mes en el selector debajo del menú. En **Compras** abre un ingrediente, indica lo comprado y lo que ya tienes, guarda y revisa el faltante. Los frescos semanales forman parte del total.
+5. En el laboratorio de cuentas abre la cocina compartida desde Compras. Cada persona autoriza su propia propuesta. La demo de perfiles locales conserva las compras individuales en el dispositivo.
+
+Las imágenes son ilustrativas. El catálogo y los ingredientes escritos determinan las restricciones de la simulación. Sin las láminas privadas la compilación conserva títulos e íconos. Para repetir las pruebas de interfaz, compila con `npm.cmd run build` y ejecuta `npm.cmd run test:e2e -- meal-ui.spec.ts --workers=2`.
+
 ## Contratos de integración
 
 - `loadFood` en [src/integration/food.ts](../src/integration/food.ts) recibe la instantánea de demo o la vista de la cuenta activa. El ámbito se deriva de la semana aceptada y la pertenencia al hogar. La semana tiene 35 turnos. No reconstruirla a partir del cuestionario después de cambiar un desayuno.
@@ -39,7 +49,7 @@ El [contrato de cocina](../src/contracts/kitchen.ts) usa los comandos de cuenta 
 4. Cada persona participa en los turnos que eligió, descontando sus ausencias. Si no hay un plato compatible se preparan alternativas separadas. La respuesta contiene el menú del titular, sus preparaciones y los ingredientes agregados. Otras personas no reciben su diario ni sus restricciones individuales. El total de ingredientes puede permitir inferir preferencias en hogares pequeños.
 5. La consulta opcional con `pantry` y `purchased` descuenta cada existencia una vez. El servidor no guarda esas cantidades. Para retirar el permiso enviar `shareKitchen` con la revisión vigente y `share: null`. Al cambiar de hogar, salir o eliminar el perfil se invalidan las autorizaciones afectadas. Regresar al hogar no las reactiva.
 
-**Alcance de prueba.** Se conserva la última propuesta por titular para el período elegido en el servidor local efímero. La descarga individual incluye la propuesta propia si existe. Al sustituir platos localmente hay que volver a confirmar la propuesta para compartir los cambios. Los períodos posibles son la semana aceptada, 14 días desde su lunes o un mes calendario que toque esa semana. Una ausencia o una comida compartida se identifican por fecha y turno, sin extenderlas a otros días. La compra general ya incluye los frescos semanales. La interfaz de autorización, el envío desde dispositivos reales y la sincronización automática entre equipos siguen pendientes.
+**Alcance de prueba.** Se conserva la última propuesta por titular para el período elegido en el servidor local efímero. La descarga individual incluye la propuesta propia si existe. Al sustituir platos localmente hay que volver a confirmar la propuesta para compartir los cambios. Los períodos posibles son la semana aceptada, 14 días desde su lunes o un mes calendario que toque esa semana. Una ausencia o una comida compartida se identifican por fecha y turno, sin extenderlas a otros días. La compra general ya incluye los frescos semanales. El envío desde dispositivos reales y la sincronización automática entre equipos siguen pendientes.
 
 El laboratorio acepta grupos de dos a cinco perfiles. Para evitar pérdidas de precisión, las porciones compartidas admiten hasta tres decimales y un máximo técnico de 100. Los comandos admiten hasta 16 KiB. Solo el envío de una quincena o un mes mediante `shareKitchen` admite hasta 64 KiB por la cantidad de platos. Se rechazan las cantidades fuera de rango sin modificar el acuerdo vigente.
 
