@@ -48,6 +48,29 @@ for (const [i, movement] of ['sentadilla', 'hombros'].entries()) {
       .toFile(target)
   }
 }
+
+// Encuadre B de la media sentadilla. Las coordenadas omiten rótulos y divisores de la lámina.
+const squatSheet = 'design/ejercicios/media-sentadilla/secuencia-b-v1.png'
+const squat = await access(squatSheet).then(() => sharp(squatSheet), () => null)
+if (squat) {
+  const { width, height } = await squat.metadata()
+  if (width !== 1536 || height !== 1024) throw new Error('La lámina B de media sentadilla tiene otras dimensiones.')
+}
+for (const { coach, top, height } of [
+  { coach: 'leo', top: 153, height: 411 },
+  { coach: 'sofia', top: 572, height: 442 },
+]) {
+  for (const [phase, left] of [124, 594, 1062].entries()) {
+    const output = `public/media/sentadilla-secuencia-${coach}-${phase}.webp`
+    if (!squat) {
+      await rm(output, { force: true })
+      continue
+    }
+    await squat.clone().extract({ left, top, width: 466, height })
+      .resize(450, 420, { fit: 'contain', background: '#d0d0d0' })
+      .webp({ quality: 86 }).toFile(output)
+  }
+}
 // Los índices son permanentes para conservar también los planes anteriores.
 for (const [name, rows, offset, count, columns = 4] of [
   ['desayunos', 4, 0, 11],

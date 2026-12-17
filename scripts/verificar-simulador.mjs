@@ -19,6 +19,11 @@ for (const path of ['/', '/simulador/', '/media/plato-60.webp', '/media/q-zonas-
   '/media/progreso-ejemplo.webp']) {
   assert.equal(await status(origin + path), 200)
 }
+for (const coach of ['leo', 'sofia']) {
+  for (let phase = 0; phase < 3; phase++) {
+    assert.equal(await status(`${origin}/media/sentadilla-secuencia-${coach}-${phase}.webp`), 200)
+  }
+}
 assert.equal(await status('https://' + value('BucketName') + '.s3.us-east-1.amazonaws.com/site/index.html'), 403)
 assert.equal(await status(origin + '/private/simulador.txt'), 404)
 assert.equal(await status(origin + '/account/progress-photos'), 404)
@@ -53,7 +58,16 @@ for (const engine of [chromium, webkit]) {
     await button('Entrenamiento').click()
     await button('Biblioteca de ejercicios').click()
     await app.getByRole('searchbox').fill('sentadilla')
-    await expect(app.getByRole('dialog')).toContainText(/sentadilla/i)
+    const library = app.getByRole('dialog', { name: 'Biblioteca de ejercicios' })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await library.getByText('Media sentadilla', { exact: true }).click()
+    const guide = library.getByRole('img', { name: /^Sofía muestra la media sentadilla/ })
+    await expect(guide).toHaveAttribute('src', '/media/sentadilla-secuencia-sofia-0.webp')
+    await library.getByRole('button', { name: 'Bajada', exact: true }).click()
+    await expect(guide).toHaveAttribute('src', '/media/sentadilla-secuencia-sofia-1.webp')
+    await library.getByRole('button', { name: 'Subida', exact: true }).click()
+    await expect(guide).toHaveAttribute('src', '/media/sentadilla-secuencia-sofia-2.webp')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
     await button('Cerrar').click()
     await button('Inicio').click()
     await button('Mis recordatorios').click()

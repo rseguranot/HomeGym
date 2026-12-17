@@ -8,6 +8,7 @@ import {
 } from '../training'
 import { alternativeFor } from '../training/plan'
 import { Brand, Modal } from './Shared'
+import { SquatSequence, squatExercise } from './SquatSequence'
 import './session-player.css'
 
 type Device = Awaited<ReturnType<typeof beginDeviceWorkout>>
@@ -28,32 +29,39 @@ const dialogEvents = { onCancel: (event: SyntheticEvent) => event.stopPropagatio
 const skipSeries = voiceCommand('omitir serie')
 
 // Solo se permite una foto si coinciden el movimiento actual y el coach.
-function Demonstration({ exercise, coach, demo }: {
+function Demonstration({ exercise, coach, demo, current }: {
   exercise: string
   coach: Session['plan']['coach']
   demo: boolean
+  current: Current
 }) {
   const guide = guides[exercise]
   const [failed, setFailed] = useState(false)
-  const photo = guide?.photo && !failed && !demo
+  const [stillReady, setStillReady] = useState(false)
+  const squat = exercise === squatExercise && current.kind === 'work'
+  const photo = guide?.photo && !failed && (!demo || squat)
+  const fallback = photo ? (
+    <>
+      <img src={`/media/${guide.photo}-${coach === 'Sofía' ? 'sofia' : 'leo'}.webp`}
+        alt={`${coach} muestra el ejercicio ${exercise}. ${guide.cue}`}
+        className={squat && !stillReady ? 'squat-still-pending' : undefined}
+        onLoad={() => setStillReady(true)} onError={() => { setStillReady(false); setFailed(true) }} />
+      {(!squat || stillReady) && <span className="session-still">Demo · Imagen fija</span>}
+    </>
+  ) : (
+    <div className="session-cue">
+      <span className="eyebrow">Demo sin video</span>
+      <p>{guide?.cue ?? 'No hay guía para este movimiento. Pausa la sesión para revisar el ejercicio.'}</p>
+    </div>
+  )
   return (
     <>
       <div className="session-guide">
-        {photo ? (
-          <>
-            <img
-              src={`/media/${guide.photo}-${coach === 'Sofía' ? 'sofia' : 'leo'}.webp`}
-              alt={`${coach} muestra el ejercicio ${exercise}. ${guide.cue}`}
-              onError={() => setFailed(true)}
-            />
-            <span className="session-still">Demo · Imagen fija</span>
-          </>
-        ) : (
-          <div className="session-cue">
-            <span className="eyebrow">Demo sin video</span>
-            <p>{guide?.cue ?? 'No hay guía para este movimiento. Pausa la sesión para revisar el ejercicio.'}</p>
-          </div>
-        )}
+        {squat && current.repProgress !== null && current.repDurationMs !== null
+          ? <SquatSequence cue={guide.cue} coach={coach} fallback={fallback}
+            mode={demo ? { kind: 'repeat', durationMs: current.repDurationMs }
+              : { kind: 'session', progress: current.repProgress }} />
+          : fallback}
         <strong className="session-coach">{coach}</strong>
       </div>
       {guide && <div className="session-group">{guide.group}</div>}
@@ -315,7 +323,8 @@ function Playing({ session, command, device, notice, error, current }: Omit<Prop
         <div className="session-phase"><span>{phase}</span></div>
         {status && <p className="session-pause">{status}</p>}
       </div>
-      {exercise && <Demonstration key={exercise + plan.coach} exercise={exercise} coach={plan.coach} demo={mode.type === 'demo'} />}
+      {exercise && <Demonstration key={exercise + plan.coach} exercise={exercise} coach={plan.coach}
+        demo={mode.type === 'demo'} current={current} />}
       {kind === 'rest' && (
         <div className="session-rest">
           {restSet && <RestCorrection key={restSet.blockIndex} set={restSet} command={command} />}

@@ -382,6 +382,10 @@ El coach del simulador reconoce peticiones de piernas, abdomen o tren superior c
 
 La vista previa es temporal. Al empezar se conserva el identificador original y se guarda la rutina adaptada con la sesión. El ajuste manual por zona se comparte con cuentas. Las solicitudes por texto son locales de la demo y no requieren IA. Quedan pendientes la conversación del piloto y la validación física en una APK posterior a 0.11.0.
 
+### Guía de media sentadilla en tres cuartos
+
+Se eligió B para ver ambos muslos de Leo y Sofía en una sola vista. La Biblioteca reproduce tres fases sin registrar actividad. El reproductor sigue el reloj de cada repetición y puede repetir un ciclo con el conteo en pausa. Los recorridos de Chromium y WebKit comprobaron el ciclo, la reanudación y el respaldo cuando falta un fotograma. Quedan la técnica en movimiento continuo y la sincronía de voz y música en dispositivos. [Guía y recuperación de los medios](demostraciones.md#probar-la-guía-de-media-sentadilla).
+
 ### Android y simulador 0.12.0
 
 La APK de prueba incorpora memoria local, ajuste de esfuerzo para la próxima semana y rutinas a pedido. Se verificaron los SHA-256 del artefacto y la base de GitHub Actions, el certificado de depuración anterior, las firmas v2 y v3 y los 159 recursos web frente a dist. SHA-256 de la copia local 498EAB90A93D37AB165435C2539013952DB8B2AA3957CD86399670AC715E9ED9.

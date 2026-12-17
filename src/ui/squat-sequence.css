@@ -1,0 +1,18 @@
+.squat-sequence {
+  min-width: 0;
+}
+
+.squat-sequence img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
+.session-guide .squat-sequence img {
+  height: min(86vw, 46svh, 456px);
+}
+
+.squat-still-pending {
+  visibility: hidden;
+}

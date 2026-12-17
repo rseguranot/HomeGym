@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { ChevronRight, Square, Volume2 } from 'lucide-react'
-import { choices, type Answers } from '../contracts'
+import { choices, type Answers, type Coach } from '../contracts'
 import { libraryExercises, libraryLevels } from '../training/library'
 import { useNarration } from '../training/narration'
+import { repMs } from '../training/plan'
 import { Modal } from './Shared'
+import { SquatSequence, squatExercise } from './SquatSequence'
 
 type Props = { answers: Partial<Answers> }
 
@@ -60,21 +62,29 @@ function Catalog({ answers }: Props) {
       </fieldset>
       <p role="status">{results.length === 0 ? 'No encontramos ejercicios con esos filtros.'
         : results.length === 1 ? '1 ejercicio' : results.length + ' ejercicios'}</p>
-      {results.map(exercise => <ExerciseGuide key={exercise.name} exercise={exercise} />)}
+      {results.map(exercise => <ExerciseGuide key={exercise.name} exercise={exercise}
+        coach={answers.gender === 'Femenino' ? 'Sofía' : 'Leo'} />)}
     </>
   )
 }
 
-function ExerciseGuide({ exercise }: { exercise: ReturnType<typeof libraryExercises>[number] }) {
+function ExerciseGuide({ exercise, coach }: { exercise: ReturnType<typeof libraryExercises>[number]; coach: Coach }) {
   const { name, group, equipment, level, timed, cue } = exercise
   const { reading, error, toggle, stop } = useNarration(cue)
+  const [expanded, setExpanded] = useState(false)
   return (
-    <details onToggle={event => { if (!event.currentTarget.open) stop() }}>
+    <details onToggle={event => {
+      const open = event.currentTarget.open
+      setExpanded(open)
+      if (!open) stop()
+    }}>
       <summary className="row">{name}</summary>
       <p>{level}{timed && ' · Por tiempo'}</p>
       <p><strong>Músculos</strong> · {group}</p>
       <p><strong>Equipo</strong> · {equipment}</p>
       <p><strong>Técnica</strong> · {cue}</p>
+      {expanded && name === squatExercise && <SquatSequence coach={coach} cue={cue}
+        mode={{ kind: 'library', durationMs: repMs }} />}
       <button type="button" className="row" onClick={toggle}>
         {reading ? <Square size={17} aria-hidden="true" /> : <Volume2 size={17} aria-hidden="true" />}
         {reading ? 'Detener lectura' : 'Escuchar técnica'}

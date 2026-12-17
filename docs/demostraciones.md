@@ -23,7 +23,7 @@ La propuesta es preparar una demostración por ejercicio y variante, reutilizarl
 
 ## Tres secuencias para elegir el encuadre
 
-Las láminas de consulta del 17 de diciembre muestran a Leo y Sofía en inicio, bajada y subida, con el cuádriceps resaltado sobre el personaje. A usa perfil lateral, B usa una sola cámara en tres cuartos y C muestra ambos ángulos simultáneos. La selección del encuadre y la comprobación de técnica y sincronía en movimiento quedan pendientes. Las láminas son referencias de diseño.
+Las láminas de consulta del 17 de diciembre muestran a Leo y Sofía en inicio, bajada y subida, con el cuádriceps resaltado sobre el personaje. A usa perfil lateral, B usa una sola cámara en tres cuartos y C muestra ambos ángulos simultáneos. Se eligió B para ver ambas piernas sin dividir la pantalla. Quedan por comprobar la técnica y la sincronía en movimiento continuo. Las láminas son referencias de diseño.
 
 Las tres imágenes se generaron con la herramienta integrada, usando la misma descripción de los entrenadores ficticios, tres instantes de una media sentadilla y fondo de estudio. La descripción cambia el encuadre de cada lámina. En C las dos vistas corresponden al mismo instante.
 
@@ -33,7 +33,13 @@ Las tres imágenes se generaron con la herramienta integrada, usando la misma de
 | B | `diseno/ejercicios/media-sentadilla/secuencia-b-v1.png` | `A95485DE2AB6F88CBDCD0E8495FE2B0EE6C883EA9C49CECBE96A917161955B61` |
 | C | `diseno/ejercicios/media-sentadilla/secuencia-c-v1.png` | `0AB2B17CC4B5AF883DA7F401FD098B8068542E0B2A310834695CC8E884AE536A` |
 
-Para recuperar una secuencia, usar el comando de recuperación de abajo con la clave y el SHA-256 de la tabla. En `$destino`, reemplazar `diseno/` por `design/`. La cuenta y el propietario esperado se validan con el perfil `personal`.
+La lámina B está en el inventario de medios. `./scripts/recuperar-medios.ps1 -Verificar` la recupera en `design/ejercicios/media-sentadilla/`. `npm.cmd run prebuild` crea los seis fotogramas WebP de Leo y Sofía. Para recuperar A o C usar el comando de abajo con la clave y el SHA-256 de la tabla. En `$destino`, reemplazar `diseno/` por `design/`. La cuenta y el propietario esperado se validan con el perfil `personal`.
+
+## Probar la guía de media sentadilla
+
+En Entrenamiento → Biblioteca de ejercicios, abrir **Media sentadilla** y elegir **Reproducir demostración**. El ciclo no registra series ni repeticiones. Con movimiento reducido se pueden seleccionar **Inicio**, **Bajada** y **Subida** manualmente.
+
+Durante una serie de media sentadilla, las tres fases siguen el reloj de la repetición y se detienen al pausar. **Repetir demostración** muestra un ciclo al ritmo elegido y mantiene el conteo en pausa. Si falta un fotograma, el reproductor ofrece la guía fija disponible o el texto. El simulador publica los seis fotogramas WebP de personajes ficticios. Las láminas originales están en el bucket privado.
 
 ## Recuperar la lámina en otra PC
 
