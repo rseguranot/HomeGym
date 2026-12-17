@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { Denied, type Tx } from '../port'
-import { hash } from './model'
+import { hash, loginKey } from './model'
 
 export type CognitoErasureIdentity = { poolId: string; username: string; sub: string }
 export type CognitoErasureRef = { usernameHash: string; jobId: string }
@@ -10,7 +10,7 @@ export type CognitoErasureJob = {
   username: string
   expectedSub: string
   createdAt: number
-  state: 'pending'
+  state: 'pending' | 'checking' | 'submitted'
 }
 type RevokedSub = CognitoErasureRef & { revokedAt: number }
 
@@ -100,4 +100,62 @@ export async function stageCognitoErasure(tx: Tx, identity: CognitoErasureIdenti
   tx.put(key, { jobId, poolId, username, expectedSub, createdAt: now, state: 'pending' } satisfies CognitoErasureJob)
   tx.put(subKey, { ...ref, revokedAt: now } satisfies RevokedSub)
   tx.put(pendingKey, [...queue, ref])
+}
+
+function sameRef(first: CognitoErasureRef, second: CognitoErasureRef) {
+  return first.usernameHash === second.usernameHash && first.jobId === second.jobId
+}
+
+async function queuedErasure(tx: Tx, ref: CognitoErasureRef) {
+  const queue = await pendingCognitoErasures(tx)
+  if (!queue.some(item => sameRef(item, ref))) return
+  const key = jobKey(ref.usernameHash)
+  const job = await tx.get<CognitoErasureJob>(key)
+  if (!job || job.jobId !== ref.jobId || usernameHash(job.poolId, job.username) !== ref.usernameHash ||
+      canonicalSub(job.expectedSub) !== job.expectedSub) throw conflict()
+  const revoked = await tx.get<RevokedSub>(revokedKey(job.poolId, job.expectedSub))
+  if (!revoked || !sameRef(revoked, ref)) throw conflict()
+  return { key, job, queue }
+}
+
+type ErasureClaim =
+  | { status: 'claimed'; job: CognitoErasureJob }
+  | { status: 'needsReview' | 'skipped' }
+
+/** Incluso un lookup interrumpido deja la generación para revisión. */
+export async function claimCognitoErasure(tx: Tx, ref: CognitoErasureRef): Promise<ErasureClaim> {
+  const current = await queuedErasure(tx, ref)
+  if (!current) return { status: 'skipped' }
+  const { key, job } = current
+  if (job.state !== 'pending') return { status: 'needsReview' }
+  tx.put(key, { ...job, state: 'checking' } satisfies CognitoErasureJob)
+  if (await tx.get(loginKey(job.expectedSub)) !== undefined) return { status: 'needsReview' }
+  return { status: 'claimed', job }
+}
+
+function sameJob(current: CognitoErasureJob, claimed: CognitoErasureJob) {
+  return current.jobId === claimed.jobId && current.poolId === claimed.poolId &&
+    current.username === claimed.username && current.expectedSub === claimed.expectedSub
+}
+
+export async function submitCognitoErasure(
+  tx: Tx, ref: CognitoErasureRef, claimed: CognitoErasureJob, observedSub: string,
+) {
+  const current = await queuedErasure(tx, ref)
+  if (!current || current.job.state !== 'checking' || !sameJob(current.job, claimed) ||
+      current.job.expectedSub !== canonicalSub(observedSub) ||
+      await tx.get(loginKey(current.job.expectedSub)) !== undefined) return false
+  tx.put(current.key, { ...current.job, state: 'submitted' } satisfies CognitoErasureJob)
+  return true
+}
+
+export async function confirmCognitoErasure(
+  tx: Tx, ref: CognitoErasureRef, claimed: CognitoErasureJob, state: 'checking' | 'submitted',
+) {
+  const current = await queuedErasure(tx, ref)
+  if (!current || current.job.state !== state || !sameJob(current.job, claimed) ||
+      await tx.get(loginKey(current.job.expectedSub)) !== undefined) return false
+  tx.remove(current.key)
+  tx.put(pendingKey, current.queue.filter(item => !sameRef(item, ref)))
+  return true
 }

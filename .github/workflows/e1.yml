@@ -129,8 +129,10 @@ jobs:
           emulator_log="$RUNNER_TEMP/homegym-emulator.log"
           adb="$ANDROID_HOME/platform-tools/adb"
           serial=emulator-5554
+          legacy_flags=()
+          if [ "$ANDROID_FIXTURE_API" = 24 ]; then legacy_flags=(-memory 2048 -feature -Vulkan); fi
           "$ANDROID_HOME/emulator/emulator" -avd homegym-ci -port 5554 -no-window \
-            -no-audio -no-boot-anim -no-snapshot -gpu swiftshader >"$emulator_log" 2>&1 &
+            -no-audio -no-boot-anim -no-snapshot -gpu swiftshader "${legacy_flags[@]}" >"$emulator_log" 2>&1 &
           emulator_pid=$!
           cleanup() {
             result=$?
@@ -148,14 +150,19 @@ jobs:
           sdk_version=$("$adb" -s "$serial" shell getprop ro.build.version.sdk | tr -d '\r')
           test "$sdk_version" = "$ANDROID_FIXTURE_API"
           printf 'Ensayo en Android API %s\n' "$sdk_version"
-          "$adb" -s "$serial" shell dumpsys webviewupdate | sed -n '1,14p'
+          if ! timeout 12 "$adb" -s "$serial" shell dumpsys webviewupdate | sed -n '1,14p'; then
+            printf 'WebView no confirmó su versión por dumpsys.\n'
+          fi
+          printf 'Despertando y desbloqueando el dispositivo de ensayo.\n'
           "$adb" -s "$serial" shell input keyevent KEYCODE_WAKEUP
-          "$adb" -s "$serial" shell wm dismiss-keyguard
           flags=(-SerialEmulador "$serial" -ProbarSelector)
           if [ "$sdk_version" = 24 ]; then
+            "$adb" -s "$serial" shell input keyevent KEYCODE_MENU
+            printf 'Apagando Wi-Fi y los datos móviles.\n'
             "$adb" -s "$serial" shell svc wifi disable
             "$adb" -s "$serial" shell svc data disable
           else
+            "$adb" -s "$serial" shell wm dismiss-keyguard
             "$adb" -s "$serial" shell cmd connectivity airplane-mode enable
           fi
           if [ "$sdk_version" = 36 ]; then flags+=(-ProbarInstalador); fi

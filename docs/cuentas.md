@@ -39,7 +39,7 @@ Salir de la familia conserva la cuenta y su historial. Eliminar la cuenta borra 
 
 La API de ensayo obtiene el usuario de Cognito del JWT de ID verificado. El comando HTTP no puede elegir otro usuario ni enviar un pool. La cola conserva la referencia necesaria para ejecutar la baja sin almacenar el correo ni el token. El módulo de guardia de alta rechaza un nombre bloqueado y falla de forma cerrada si la consulta no se puede completar. [Atributos e identidad de Cognito](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-settings-attributes.html).
 
-En la función desplegable de cuentas sigue apagada la conexión de esta cola. Faltan conectar la guardia al alta del pool de ensayo, el ejecutor con permisos del pool y la conciliación si se pierde la respuesta del servicio. Antes de habilitar la operación real, comprobar que la baja solo se ejecute para la generación solicitada y que un reintento antiguo no borre un usuario reinscrito. [Operación administrativa de Cognito](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_AdminDeleteUser.html).
+El ejecutor se probó con un transporte simulado. Verifica que el usuario de Cognito siga siendo el de la generación solicitada, reclama cada trabajo una sola vez y conserva el bloqueo si se pierde la respuesta. En la función desplegable de cuentas sigue apagada la conexión de esta cola. Faltan conectar la guardia de altas al pool de ensayo y el transporte con permisos de ese pool, además de verificar la conciliación de respuestas inciertas en AWS. [Operación administrativa de Cognito](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_AdminDeleteUser.html).
 
 ## Verificación opcional de DynamoDB Local
 
