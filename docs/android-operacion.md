@@ -207,6 +207,8 @@ Una repetición encontró que UI Automator reportaba Sábado como desmarcado aun
 
 Con ese ajuste el emulador mostró el anuncio de 0.14.0 y confirmó los tres días elegidos. El guion se detuvo al pasar de los días a la hora de entrenamiento. Ahora consulta la pantalla tras cada intento y exige que aparezca el campo de hora antes de continuar con el selector. [Ensayo hasta la transición de horario](https://github.com/rseguranot/HomeGym/actions/runs/50171721319/job/154721222219).
 
+En otra ejecución, UI Automator siguió mostrando «Continuar» habilitado después de los toques. En API 24 el guion primero intenta tocar y después puede recorrer el formulario con el teclado. Solo pulsa Enter si la captura confirma que «Continuar» tiene el foco en la pregunta de días. El campo de hora sigue siendo la evidencia de avance. [Ensayo con toques](https://github.com/rseguranot/HomeGym/actions/runs/50173616226/job/154727861362).
+
 El trabajo web de CI comprueba el arranque y el cuestionario a partir de `dist` generado por `android:sync`. Antes de cargar la app, la prueba retira las API que faltan en Chrome 69. Comprueba la clonación de datos, las operaciones de listas y la generación de UUID. El recorrido nativo sigue en el emulador. [Prueba de compatibilidad](../scripts/check-android-compat.mjs).
 
 Para compilar los recursos de una APK Release, `npm run android:sync:release` usa el modo `android-release`. El canal de actualizaciones queda apagado cuando falta `VITE_ANDROID_UPDATE_URL`. El ensayo verifica que una URL de prueba explícita llegue a la APK y que el canal de depuración quede fuera de los recursos Release. [Validación de compilaciones](../scripts/check-build-isolation.mjs).

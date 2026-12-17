@@ -348,16 +348,24 @@ function Read-FixtureTrainingTransition($Tree) {
     $viewport = Get-UiBounds ($Tree.SelectSingleNode('/hierarchy/node'))
     $step = 'indeterminado'
     $dayMarker = $false
+    $dayQuestion = $false
     $timeMarker = $false
     $continue = $null
     $continueState = 'ausente'
+    $continueDetails = @()
+    $focusedContinue = @()
+    $alerts = @()
     $time = $null
     foreach ($node in $Tree.SelectNodes('//node')) {
         if ($node.GetAttribute('package') -cne $packageId) { continue }
         $labels = @((Get-UiLabel $node), ($node.GetAttribute('content-desc') -replace '\s+', ' ').Trim())
-        if ($labels -match '^(?:Pregunta 10 de \d+|¿Qué días quieres entrenar\?)$' -or
-            @($labels | Where-Object { $_ -cin $weekdays }).Count) { $dayMarker = $true }
+        if ($labels -match '^(?:Pregunta 10 de \d+|¿Qué días quieres entrenar\?)$') { $dayQuestion = $true }
+        if (@($labels | Where-Object { $_ -cin $weekdays }).Count) { $dayMarker = $true }
         if ($labels -match '^(?:Pregunta 11 de \d+|¿A qué hora quieres entrenar\?)$') { $timeMarker = $true }
+        if ($labels -contains 'Elige de uno a siete días distintos, de lunes a domingo.' -or
+            $labels -contains 'Selecciona al menos una opción para continuar.') { $alerts += 'días inválidos' }
+        if ($labels -contains 'Elige una hora válida en formato HH:mm.') { $alerts += 'hora inválida' }
+        if ($labels -contains 'No se pudo guardar el cambio. Inténtalo de nuevo.') { $alerts += 'error al guardar el cambio' }
         if ($labels -match '^Hora de entrenamiento(?:\s*[,·:]\s*\d{1,2}:\d{2}(?:\s*[ap]\.?\s*m\.?)?)?$') {
             $timeMarker = $true
             $reachable = Get-ReachableQuestionnaireControl $node $viewport
@@ -366,38 +374,71 @@ function Read-FixtureTrainingTransition($Tree) {
         if ($labels -contains 'Continuar' -and
             ($node.GetAttribute('clickable') -ceq 'true' -or $node.GetAttribute('class') -ceq 'android.widget.Button')) {
             $reachable = Get-ReachableQuestionnaireControl $node $viewport
+            $clickable = $node.GetAttribute('clickable') -ceq 'true'
+            $focused = $node.GetAttribute('focused') -ceq 'true'
+            $bounds = Get-UiBounds $node
+            $position = if ($null -eq $bounds) { 'ausentes' } else { "[$($bounds.Left),$($bounds.Top)][$($bounds.Right),$($bounds.Bottom)]" }
+            $continueDetails += "bounds=$position clickable=$clickable focused=$focused"
             if ($null -ne $reachable) {
                 $continue = $reachable
                 $continueState = 'habilitado y visible'
+                if ($focused) { $focusedContinue += $reachable }
             } elseif ($null -eq $continue) {
                 $continueState = if ($node.GetAttribute('enabled') -ceq 'true') { 'fuera de vista' } else { 'deshabilitado' }
             }
         }
     }
     if ($timeMarker) { $step = 'hora' }
-    elseif ($dayMarker) { $step = 'días' }
-    [pscustomobject]@{ Step = $step; Continue = $continue; ContinueState = $continueState; Time = $time; Viewport = $viewport }
+    elseif ($dayQuestion -or $dayMarker) { $step = 'días' }
+    [pscustomobject]@{
+        Step = $step; DaysConfirmed = $step -eq 'días' -and $dayQuestion
+        Continue = $continue; ContinueState = $continueState; FocusedContinue = $focusedContinue.Count -eq 1
+        ContinueDetails = @($continueDetails | Select-Object -Unique -First 4)
+        Alerts = @($alerts | Select-Object -Unique); Time = $time; Viewport = $viewport
+    }
 }
 
-function Wait-FixtureTrainingTime {
+function Wait-FixtureTrainingTime([switch]$LegacyKeyboard) {
     $taps = 0
     $scrolls = 0
     $confirmations = 0
     $needsScroll = $true
+    $tabs = 0
+    $enterSent = $false
+    $focusResult = 'sin foco verificado'
+    $tapLimit = if ($LegacyKeyboard) { 1 } else { 3 }
+    $captureLimit = if ($LegacyKeyboard) { 27 } else { 23 }
     $last = 'sin captura válida'
-    for ($capture = 0; $capture -lt 23; $capture++) {
+    for ($capture = 0; $capture -lt $captureLimit; $capture++) {
         try { $screen = Read-FixtureTrainingTransition (Get-EmulatorScreen) }
         catch { Start-Sleep -Milliseconds 400; continue }
         $last = "$($screen.Step), Continuar $($screen.ContinueState)"
+        if ($LegacyKeyboard) {
+            $details = if ($screen.ContinueDetails.Count) { $screen.ContinueDetails -join ' | ' } else { 'ausente' }
+            $alerts = if ($screen.Alerts.Count) { $screen.Alerts -join ', ' } else { 'ninguna conocida' }
+            $last += "; botón: $details; alertas: $alerts"
+        }
         if ($null -ne $screen.Time) {
-            Write-Host "Campo Hora de entrenamiento visible ($taps toques en Continuar, $scrolls desplazamientos)."
+            $keys = if ($LegacyKeyboard) { ", $tabs tabulaciones, Enter enviado=$enterSent" } else { '' }
+            Write-Host "Campo Hora de entrenamiento visible ($taps toques en Continuar, $scrolls desplazamientos$keys)."
             return $screen.Time
         }
         # Dar tiempo a la transición asíncrona. Un título de hora sin su campo
         # cuenta como transición en curso, no como razón para tocar Continuar.
         if ($confirmations -gt 0) {
             $confirmations--
-        } elseif ($screen.Step -eq 'días' -and !$needsScroll -and $null -ne $screen.Continue -and $taps -lt 3) {
+        } elseif ($LegacyKeyboard -and $taps -eq 1 -and $screen.Step -eq 'días') {
+            if (!$enterSent -and $screen.DaysConfirmed -and $screen.FocusedContinue) {
+                $focusResult = 'Continuar enfocado en la pregunta de días'
+                $null = Invoke-EmulatorAdb @('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
+                $enterSent = $true
+            } elseif (!$enterSent -and !$screen.FocusedContinue -and $tabs -lt 12) {
+                $null = Invoke-EmulatorAdb @('shell', 'input', 'keyevent', 'KEYCODE_TAB')
+                $tabs++
+            } elseif (!$enterSent -and $screen.FocusedContinue) {
+                $focusResult = 'Continuar enfocado sin confirmar la pregunta de días'
+            }
+        } elseif ($screen.Step -eq 'días' -and !$needsScroll -and $null -ne $screen.Continue -and $taps -lt $tapLimit) {
             Send-UiTap $screen.Continue
             $taps++
             $confirmations = 4
@@ -413,7 +454,8 @@ function Wait-FixtureTrainingTime {
         }
         Start-Sleep -Milliseconds 400
     }
-    throw "No se abrió el campo Hora de entrenamiento tras confirmar los días ($taps toques, $scrolls desplazamientos). Última captura: $last."
+    $keyboard = if ($LegacyKeyboard) { " Teclado: $tabs tabulaciones, $focusResult, Enter enviado=$enterSent." } else { '' }
+    throw "No se abrió el campo Hora de entrenamiento tras confirmar los días ($taps toques, $scrolls desplazamientos).$keyboard Última captura: $last."
 }
 
 function Select-QuestionAnswer([string]$Label) {
@@ -631,7 +673,8 @@ try {
     Skip-Question '¿Cuánto pesas?'
     Skip-Question '¿Cuál es tu estatura?'
     Set-FixtureTrainingDays
-    Send-UiTap (Wait-FixtureTrainingTime)
+    $legacyTrainingKeyboard = (Invoke-EmulatorAdb @('shell', 'getprop', 'ro.build.version.sdk') 4) -ceq '24'
+    Send-UiTap (Wait-FixtureTrainingTime -LegacyKeyboard:$legacyTrainingKeyboard)
     # El selector de hora del WebView arranca con valores válidos en el emulador.
     # Confirmarlo evita depender del idioma del reloj o de su formato de 12/24 horas.
     Send-UiTap (Find-UiNode '^(OK|Aceptar|Listo)$' '(?:^|:)id/button1$')
