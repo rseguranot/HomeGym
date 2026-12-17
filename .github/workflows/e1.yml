@@ -51,6 +51,18 @@ jobs:
             --mount "type=bind,src=$PWD/scripts/check-photo-api-package.mjs,dst=/smoke/check-photo-api-package.mjs,readonly" \
             --mount "type=bind,src=$PWD/private/photo-api-smoke.cjs,dst=/smoke/photo-api-smoke.cjs,readonly" \
             "$image" /smoke/check-photo-api-package.mjs /var/task /smoke/photo-api-smoke.cjs
+      - run: npm --prefix infra ci
+      - run: npm run api:build
+      - name: Sintetizar la API privada desactivada con el paquete Linux
+        env:
+          CDK_CONTEXT_JSON: '{"progressPhotoApi":"prepare"}'
+        run: |
+          export CDK_OUTDIR="$RUNNER_TEMP/homegym-photo-cdk"
+          npm --prefix infra run synth
+          jq -e '
+            [.Resources[] | select(.Type == "AWS::Lambda::Function" and
+              .Properties.Environment.Variables.PROGRESS_PHOTOS_API == "disabled")] | length == 1
+          ' "$CDK_OUTDIR/HomeGymAccounts.template.json"
   release-fixture:
     runs-on: ubuntu-latest
     timeout-minutes: 28

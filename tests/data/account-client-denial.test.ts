@@ -48,6 +48,69 @@ const routes = [
   ['coach', (api: Client, signal?: AbortSignal) => api.sendLabCoach({ type: 'status' }, signal ?? new AbortController().signal)],
 ] as const
 
+describe('fotos privadas de Progreso', () => {
+  const owner = { profileId: '00000000-0000-4000-8000-000000000001', familyId: '00000000-0000-4000-8000-000000000002' }
+  const photoId = '00000000-0000-4000-8000-000000000003'
+  const photo = { ...owner, photoId, kind: 'photo', date: '2026-12-17' }
+  const command = { type: 'read', photoId } as const
+  const bytes = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aSaQAAAAASUVORK5CYII='
+  const payload = new URL('https://api.example.test/account/progress-photos')
+
+  function pilot() {
+    vi.stubEnv('MODE', 'pilot')
+    vi.stubEnv('VITE_ACCOUNT_API', 'https://api.example.test/account')
+    vi.stubEnv('VITE_COGNITO_DOMAIN', 'https://demo.auth.us-east-1.amazoncognito.com')
+    vi.stubEnv('VITE_COGNITO_ISSUER', 'https://cognito-idp.us-east-1.amazonaws.com/us-east-1_Fixture')
+    vi.stubEnv('VITE_COGNITO_CLIENT_ID', 'fixture')
+    oidc.getUser.mockResolvedValue({ id_token: 'credencial-ficticia', expired: false })
+  }
+
+  function photoResponse(entry = photo) {
+    return new Response(JSON.stringify({ entry, file: { format: 'png', base64: bytes } }), { status: 200 })
+  }
+
+  it('usa la sesión del piloto y entrega solo el Blob de su titular', async () => {
+    pilot()
+    const api = await client()
+    fetchAccount.mockResolvedValueOnce(photoResponse())
+    const result = await api.requestProgressPhoto(command, owner)
+    expect(result.entry).toEqual(photo)
+    expect(result.blob).toMatchObject({ type: 'image/png', size: atob(bytes).length })
+    expect(fetchAccount).toHaveBeenCalledOnce()
+    expect(fetchAccount).toHaveBeenCalledWith(payload, expect.objectContaining({ method: 'POST',
+      cache: 'no-store', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer',
+      headers: { 'content-type': 'application/json', Authorization: 'Bearer credencial-ficticia' }, body: JSON.stringify(command) }))
+  })
+
+  it('rechaza el laboratorio y una respuesta ajena', async () => {
+    const lab = await client()
+    await expect(lab.requestProgressPhoto(command, owner)).rejects.toThrow('piloto familiar')
+    expect(fetchAccount).not.toHaveBeenCalled()
+    vi.resetModules()
+    pilot()
+    const api = await client()
+    fetchAccount.mockResolvedValueOnce(photoResponse({ ...photo, familyId: photoId }))
+    await expect(api.requestProgressPhoto(command, owner)).rejects.toThrow('verificar la respuesta')
+  })
+
+  it('descarta fotos después de salir o cancelar la operación', async () => {
+    pilot()
+    const api = await client()
+    fetchAccount.mockImplementationOnce(async () => {
+      oidc.getUser.mockResolvedValue(null)
+      return photoResponse()
+    })
+    await expect(api.requestProgressPhoto(command, owner)).rejects.toMatchObject({ name: 'AbortError' })
+    pilot()
+    const controller = new AbortController()
+    fetchAccount.mockImplementationOnce(async () => {
+      controller.abort()
+      return photoResponse()
+    })
+    await expect(api.requestProgressPhoto(command, owner, controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+  })
+})
+
 it('avisa por 403 de una operación y del coach, excluye view y permite cancelar la suscripción', async () => {
   const api = await client()
   const listener = vi.fn()

@@ -47,16 +47,23 @@ export async function load(tx: Tx, profileId: string) {
 }
 
 export async function own(tx: Tx, access: Access): Promise<PhotoIndex> {
-  const actor = await identify(tx, access)
+  const adultAccountRequired = () => new Denied('Las fotos requieren una cuenta adulta activa.')
+  // Las fotos nunca inicializan ni vinculan cuentas. La entrada de cuentas se encarga de eso.
+  const actor = await identify({
+    get: key => tx.get(key),
+    put() { throw adultAccountRequired() },
+    remove() { throw adultAccountRequired() },
+  }, access)
   const age = actor?.snapshot.answers.age
   // La autorización general para adolescentes no habilita las fotos del piloto.
   if (actor?.status !== 'active' || age === undefined || !Number.isInteger(age) || age < 18 || age > 110) {
-    throw new Denied('Las fotos requieren una cuenta adulta activa.')
+    throw adultAccountRequired()
   }
   const profileId = actor.snapshot.profile.id
   const family = await familyOf(tx, actor)
-  const matches = family.members.filter(member => member.id === profileId)
-  if (!validId(family.id) || matches.length !== 1 || matches[0].role !== actor.role) {
+  const [member, duplicate] = family.members.filter(row => row.id === profileId)
+  if (!validId(family.id) || !member || duplicate || member.role !== actor.role ||
+      !member.householdId || family.households.filter(row => row.id === member.householdId).length !== 1) {
     throw new Denied('Se requiere una membresía activa.')
   }
   const index = await load(tx, profileId)

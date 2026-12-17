@@ -7,6 +7,7 @@ import {
   aws_iam as iam, aws_lambda as lambda, aws_logs as logs, aws_s3 as s3,
 } from 'aws-cdk-lib'
 import type { Construct } from 'constructs'
+import { PhotoApi } from './photo-api.js'
 import { PhotoCleanup } from './photo-cleanup.js'
 
 interface AndroidDownload {
@@ -146,7 +147,14 @@ export class AccountStack extends Stack {
   constructor(scope: Construct, id: string, backendDir: string) {
     super(scope, id, { terminationProtection: true })
     const androidDownload = androidDownloadContext(this.node.tryGetContext('androidDownload'))
+    const photoApi = this.node.tryGetContext('progressPhotoApi')
     const photoCleanup = this.node.tryGetContext('progressPhotoCleanup')
+    if (photoApi !== undefined && photoApi !== 'prepare') {
+      throw new Error('progressPhotoApi solo admite prepare para sintetizar la API desactivada.')
+    }
+    if (photoApi === 'prepare' && this.node.tryGetContext('progressPhotoAccess') === 'enabled') {
+      throw new Error('La preparación de la API de fotos requiere que el acceso anterior siga desactivado.')
+    }
     if (photoCleanup !== undefined && photoCleanup !== 'prepare') {
       throw new Error('progressPhotoCleanup solo admite prepare para sintetizar el limpiador desactivado.')
     }
@@ -239,6 +247,9 @@ export class AccountStack extends Stack {
       },
     })
     const photos = configureProgressPhotos(this, handler, role)
+    if (photoApi === 'prepare') {
+      new PhotoApi(this, 'ProgressPhotoApi', { bundleDir: join(dirname(backendDir), 'photo-api') })
+    }
     if (photoCleanup === 'prepare') {
       new PhotoCleanup(this, 'PhotoCleanup', { bucket: photos, table, bundleDir: join(dirname(backendDir), 'photo-worker') })
     }

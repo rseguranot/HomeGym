@@ -1,6 +1,8 @@
 import type { AccountCommand, AccountResult } from '../contracts/accounts'
 import { AccountRejection } from '../contracts/accounts'
 import { readAndroidDownload } from '../contracts/android-download'
+import { parsePhotoResponse, type PhotoCommand, type PhotoResponses } from '../progress/photos'
+import type { Scope } from '../progress/types'
 import type { UserManager } from 'oidc-client-ts'
 
 export const laboratory = import.meta.env.MODE === 'lab'
@@ -277,6 +279,36 @@ export async function requestAndroidDownload(signal: AbortSignal) {
   if (await key() !== token) changedSession()
   request.throwIfAborted()
   return readAndroidDownload(data)
+}
+
+export async function requestProgressPhoto<C extends PhotoCommand>(command: C, owner: Scope,
+  signal?: AbortSignal): Promise<PhotoResponses[C['type']]> {
+  if (import.meta.env.MODE !== 'pilot') throw new Error('Las fotos de Progreso están disponibles en el piloto familiar.')
+  const request = requestSignal(signal)
+  request.throwIfAborted()
+  const token = await key()
+  request.throwIfAborted()
+  if (!token) throw new Expired('Vuelve a iniciar sesión.')
+  const url = new URL(config().endpoint)
+  if (url.username || url.password || url.search || url.hash || !/\/account\/?$/.test(url.pathname)) {
+    throw new Error('La dirección de fotos del piloto no es válida.')
+  }
+  url.pathname = url.pathname.replace(/\/$/, '') + '/progress-photos'
+  const scope = { profileId: owner.profileId, familyId: owner.familyId }
+  const response = await fetch(url, {
+    method: 'POST',
+    cache: 'no-store',
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
+    headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
+    body: JSON.stringify(command),
+    signal: request,
+  })
+  const data = await responseData(response, token, request, true, 'No se pudo consultar las fotos de Progreso.')
+  request.throwIfAborted()
+  if (await key() !== token) changedSession()
+  return parsePhotoResponse(command, data, scope, request)
 }
 
 // En producción el coach de prueba no tiene ruta ni credenciales.

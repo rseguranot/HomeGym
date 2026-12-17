@@ -443,3 +443,7 @@ Se añadió al trabajo `release-fixture` el recorrido de reemplazo de dos APK Re
 ### Reintentos de borrado de fotos
 
 La cola de fotos rota entre perfiles y limita el trabajo de cada pasada. Conserva el borrado pendiente si se interrumpe el servidor y una escritura aún puede llegar. Una regresión reproduce ausencia al primer barrido, carga posterior y limpieza en una nueva ejecución. El cliente SDK y el limpiador se empaquetan aparte de la API de cuentas. La verificación usa un transporte simulado y compara los plazos, el borrado condicional y el alcance de la sesión. La ruta y el programador del piloto siguen desactivados. [Reintentos y plazos](piloto-fotos.md#integración-de-la-baja-y-los-reintentos).
+
+### Paquete Linux y cliente privado de fotos
+
+CI ejecutó el paquete de fotos en el runtime de Lambda Node 24 con la red apagada. Validó Sharp con JPEG y PNG ficticios y comprobó que la ruta se mantuviera cerrada por defecto. El cliente asegura que los datos de una respuesta correspondan al perfil y la familia de la sesión. Los contextos de preparación de la API y el limpiador conservan las rutas existentes y el bucket privado. El piloto sigue desactivado. [Validación de CI](https://github.com/rseguranot/HomeGym/actions/runs/50133444553/job/154586603061).

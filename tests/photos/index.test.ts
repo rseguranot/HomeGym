@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { crc32 } from 'node:zlib'
 import { execute } from '../../server/accounts'
-import { accountKey, familyKey, type Account, type Family } from '../../server/accounts/model'
+import { accountKey, familyKey, loginKey, type Account, type Family } from '../../server/accounts/model'
 import { progressPhotos, stagePhotoErasure, type PhotoCleanupTransport, type PhotoFile, type PhotoTransport } from '../../server/photos'
-import type { Access } from '../../server/port'
+import type { Access, Store } from '../../server/port'
 import { memoryStore } from '../../server/store'
 import type { AccountCommand } from '../../src/contracts/accounts'
 
@@ -63,6 +63,37 @@ async function fixture() {
 }
 
 describe('Índice privado de fotos', () => {
+  it('consulta fotos sin intentar inicializar ni reparar la identidad propietaria', async () => {
+    const store = memoryStore()
+    const writes = vi.fn(() => { throw new Error('La consulta intentó escribir.') })
+    const readOnly: Store = {
+      run: operation => store.run(tx => operation({
+        get: key => tx.get(key), put: writes, remove: writes,
+      })),
+    }
+    const transport = { put: vi.fn(), get: vi.fn(), delete: vi.fn() }
+    const photos = progressPhotos(readOnly, transport, () => now)
+    await expect(photos.list(owner)).rejects.toMatchObject({ status: 403 })
+    expect(writes).not.toHaveBeenCalled()
+    expect(await store.run(tx => tx.get(loginKey(owner.identity.sub)))).toBeUndefined()
+    expect(await store.run(tx => tx.get('accounts:owner'))).toBeUndefined()
+
+    const { view } = await store.run(tx => execute(tx, owner, { type: 'createFamily', name: 'Grupo', household: 'Hogar' }))
+    const pk = accountKey(view.snapshot!.profile.id)
+    await store.run(async tx => {
+      const account = (await tx.get<Account>(pk))!
+      account.snapshot.answers.age = 25
+      tx.put(pk, account)
+    })
+    expect(await photos.list(owner)).toEqual([])
+    expect(writes).not.toHaveBeenCalled()
+
+    await store.run(async tx => { tx.remove('accounts:owner') })
+    await expect(photos.list(owner)).rejects.toMatchObject({ status: 403 })
+    expect(writes).not.toHaveBeenCalled()
+    expect(await store.run(tx => tx.get('accounts:owner'))).toBeUndefined()
+  })
+
   it('reserva una referencia por fecha y solo publica después de confirmar una carga privada', async () => {
     const { photos, profileId, familyId, put, get, objects, store } = await fixture()
     const [row, again] = await Promise.all([photos.reserve(member, day), photos.reserve(member, day)])
@@ -126,7 +157,7 @@ describe('Índice privado de fotos', () => {
   })
 
   it('ni el rol propietario, ni un administrador, ni un familiar pueden leer, confirmar o borrar por otro', async () => {
-    const { photos, store, root, upload, get, put, drop } = await fixture()
+    const { photos, store, root, run, upload, get, put, drop } = await fixture()
     const pk = accountKey(root.snapshot!.profile.id)
     await store.run(async tx => {
       const account = (await tx.get<Account>(pk))!
@@ -135,6 +166,10 @@ describe('Índice privado de fotos', () => {
     })
     const { photoId } = await upload()
     const draft = await photos.reserve(member, before)
+    const { view } = await run(admin, { type: 'addHousehold', name: 'Otro hogar' })
+    const household = view.family!.households.find(row => row.name === 'Otro hogar')!
+    const { view: sibling } = await run(other, { type: 'view' })
+    await run(admin, { type: 'move', memberId: sibling.snapshot!.profile.id, householdId: household.id })
     for (const actor of [admin, other, owner]) {
       expect(await photos.list(actor)).toEqual([])
       await expect(photos.read(actor, photoId)).rejects.toMatchObject({ status: 404 })
@@ -149,7 +184,7 @@ describe('Índice privado de fotos', () => {
   })
 
   it('exige una membresía vigente y una edad adulta incluso si allowTeens es true para cuentas', async () => {
-    const { photos, store, familyId, get, put, drop } = await fixture()
+    const { photos, store, familyId, profileId, get, put, drop } = await fixture()
     const impersonator = { ...other, identity: { ...other.identity, email: member.identity.email } }
     for (const actor of [owner, teen, identity('guest'), impersonator]) {
       for (const op of [
@@ -158,12 +193,17 @@ describe('Índice privado de fotos', () => {
         photos.eraseAll(actor, true), photos.exportPhotos(actor).next(),
       ]) await expect(op).rejects.toMatchObject({ status: 403 })
     }
-    await store.run(async tx => {
-      const group = (await tx.get<Family>(familyKey(familyId)))!
-      group.members = []
-      tx.put(familyKey(familyId), group)
-    })
-    await expect(photos.reserve(member, day)).rejects.toMatchObject({ status: 403 })
+    const pk = familyKey(familyId)
+    const original = (await store.run(tx => tx.get<Family>(pk)))!
+    const householdId = original.members.find(row => row.id === profileId)!.householdId
+    for (const family of [
+      { ...original, households: original.households.filter(row => row.id !== householdId) },
+      { ...original, members: original.members.filter(row => row.id !== profileId) },
+    ]) {
+      await store.run(async tx => { tx.put(pk, family) })
+      await expect(photos.reserve(member, day)).rejects.toMatchObject({ status: 403 })
+      await expect(photos.list(member)).rejects.toMatchObject({ status: 403 })
+    }
     expect([put, get, drop].every(mock => !mock.mock.calls.length)).toBe(true)
   })
 

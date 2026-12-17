@@ -19,6 +19,18 @@ function synth(context: Record<string, string> = {}) {
       writeFileSync(join(worker, 'index.js'), 'exports.handler = async () => ({ status: "disabled" })')
       writeFileSync(join(worker, 'package.json'), '{"type":"commonjs"}')
     }
+    if (context.progressPhotoApi === 'prepare') {
+      const api = join(tmp.path, 'photo-api')
+      const sharp = join(api, 'node_modules/sharp')
+      const binding = join(api, 'node_modules/@img/sharp-linux-x64/lib')
+      const vips = join(api, 'node_modules/@img/sharp-libvips-linux-x64/lib')
+      for (const folder of [sharp, binding, vips]) mkdirSync(folder, { recursive: true })
+      writeFileSync(join(api, 'index.js'), 'exports.handler = async () => ({ statusCode: 503 })')
+      writeFileSync(join(api, 'package.json'), '{"type":"commonjs"}')
+      writeFileSync(join(sharp, 'package.json'), '{"name":"sharp"}')
+      writeFileSync(join(binding, 'sharp-linux-x64-0.35.6.node'), 'binding ficticio')
+      writeFileSync(join(vips, 'libvips-cpp.so.8.18.8'), 'libvips ficticio')
+    }
     const app = new App({ outdir: join(tmp.path, 'out'), context, autoSynth: false, analyticsReporting: false })
     const stack = new AccountStack(app, 'TestPhotos', src)
     const assembly = app.synth()
@@ -32,6 +44,8 @@ function synth(context: Record<string, string> = {}) {
 const closed = synth()
 const enabled = synth({ progressPhotoAccess: 'enabled' })
 const prepared = synth({ progressPhotoCleanup: 'prepare' })
+const apiPrepared = synth({ progressPhotoApi: 'prepare' })
+const bothPrepared = synth({ progressPhotoApi: 'prepare', progressPhotoCleanup: 'prepare' })
 const bucket = closed.getResourceId('AWS::S3::Bucket')
 const arn = (id: string) => ({ 'Fn::GetAtt': [id, 'Arn'] })
 const objectArn = (key: string) => ({ 'Fn::Join': ['', [arn(bucket), '/' + key]] })
@@ -50,6 +64,23 @@ test('preparar el limpiador agrega un Worker desactivado y conserva el cierre de
     assert.deepEqual(prepared.findResources(type), closed.findResources(type))
   }
   assert.throws(() => synth({ progressPhotoCleanup: 'enabled' }), /solo admite prepare/)
+})
+
+test('preparar la API de fotos conserva el bucket privado, la API de cuentas y la ausencia de invocación externa', () => {
+  apiPrepared.resourceCountIs('AWS::Lambda::Function', 2)
+  apiPrepared.resourceCountIs('AWS::Lambda::Url', 0)
+  bothPrepared.resourceCountIs('AWS::Lambda::Function', 3)
+  bothPrepared.hasResourceProperties('AWS::Scheduler::Schedule', { State: 'DISABLED' })
+  apiPrepared.hasResourceProperties('AWS::Lambda::Function', {
+    Runtime: 'nodejs24.x', Architectures: ['x86_64'],
+    Environment: { Variables: { PROGRESS_PHOTOS_API: 'disabled' } },
+  })
+  for (const type of ['AWS::S3::BucketPolicy', 'AWS::ApiGatewayV2::Route', 'AWS::Lambda::Permission']) {
+    assert.deepEqual(apiPrepared.findResources(type), closed.findResources(type))
+    assert.deepEqual(bothPrepared.findResources(type), closed.findResources(type))
+  }
+  assert.throws(() => synth({ progressPhotoApi: 'enabled' }), /solo admite prepare/)
+  assert.throws(() => synth({ progressPhotoApi: 'prepare', progressPhotoAccess: 'enabled' }), /acceso anterior/)
 })
 
 test('el bucket es privado, cifrado, sin ACL, CORS ni sitio web en ambas configuraciones', () => {
