@@ -1,10 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: HomeGym - simulador privado sin API
-Parameters:
-  HeaderDigest:
-    Type: String
-    AllowedPattern: '[a-f0-9]{64}'
-    NoEcho: true
+Description: HomeGym - simulador publico sin API
 Resources:
   Web:
     Type: AWS::S3::Bucket
@@ -32,22 +27,17 @@ Resources:
       Name: !Sub '${AWS::StackName}-gate'
       AutoPublish: true
       FunctionConfig:
-        Comment: HomeGym - acceso temporal al simulador
+        Comment: HomeGym - rutas publicas del simulador
         Runtime: cloudfront-js-2.0
-      FunctionCode: !Sub |
-        import crypto from 'crypto';
+      FunctionCode: |
         function handler(event) {
           var req = event.request;
-          var auth = req.headers.authorization;
-          if (!auth || crypto.createHash('sha256').update(auth.value).digest('hex') !== '${HeaderDigest}') {
-            return {statusCode:401, headers:{
-              'www-authenticate':{value:'Basic realm="HomeGym"'},
-              'cache-control':{value:'no-store'}
-            }};
-          }
           delete req.headers.authorization;
           if (req.uri === '/') req.uri = '/index.html';
           if (req.uri === '/simulador' || req.uri === '/simulador/') req.uri = '/simulador/index.html';
+          if (!/^\/(index\.html|simulador\/index\.html|hg\.svg|manifest\.webmanifest|assets\/[\w.-]+\.(js|css|woff2?)|media\/(plato-\d+|desayunos|(leo|sofia)-hg|(plancha|sentadilla|hombros)-(leo|sofia))\.webp|media\/icon-(192|512)\.png)$/.test(req.uri)) {
+            return {statusCode:404};
+          }
           return req;
         }
   CDN:
@@ -55,7 +45,7 @@ Resources:
     Properties:
       DistributionConfig:
         Enabled: true
-        Comment: HomeGym - simulador privado
+        Comment: HomeGym - simulador publico
         PriceClass: PriceClass_100
         HttpVersion: http2
         Origins:

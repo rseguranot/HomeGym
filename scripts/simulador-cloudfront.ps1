@@ -6,19 +6,8 @@ $opt = @('--profile','personal','--region','us-east-1','--no-cli-pager')
 $account = aws sts get-caller-identity @opt --query Account --output text
 if ($LASTEXITCODE -or $account -notmatch '^\d{12}$') { throw 'Revisa el perfil personal' }
 $stack = 'HomeGym-Simulador'
-$dir = Join-Path $env:LOCALAPPDATA 'HomeGym'
-$file = Join-Path $dir 'simulador.txt'
 if ($Infra) {
-  if (!(Test-Path -LiteralPath $file)) {
-    New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    $password = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(16)).ToLowerInvariant()
-    Set-Content -LiteralPath $file -Value @("Usuario: homegym","Clave: $password","Cuenta: $account")
-  }
-  $data = Get-Content -LiteralPath $file
-  if ($data[2] -ne "Cuenta: $account" -or $data[1] -cnotmatch '^Clave: [a-f0-9]{32}$') { throw 'Comprueba el archivo local de acceso' }
-  $basic = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('homegym:' + $data[1].Substring(7)))
-  $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::ASCII.GetBytes($basic))).ToLowerInvariant()
-  aws cloudformation deploy @opt --stack-name $stack --template-file infra/simulador.yml --parameter-overrides "HeaderDigest=$digest" --no-fail-on-empty-changeset
+  aws cloudformation deploy @opt --stack-name $stack --template-file infra/simulador.yml --no-fail-on-empty-changeset
   if ($LASTEXITCODE) { throw 'Error al configurar la infraestructura' }
 }
 $outputs = aws cloudformation describe-stacks @opt --stack-name $stack --query 'Stacks[0].Outputs' --output json | ConvertFrom-Json

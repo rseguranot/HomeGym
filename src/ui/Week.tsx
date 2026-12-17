@@ -415,7 +415,8 @@ export function Dashboard({
         <div className="panel">
           <p className="eyebrow">Semana del {label(plan.monday)}</p>
           <h2>{planned === 1 ? '1 sesión prevista' : planned + ' sesiones previstas'}</h2>
-          <WeeklyActivity plan={plan} />
+          <WeeklyActivity plan={plan} mealsText={meals.food || meals.error
+            ? foodLine(plan, meals.food, meals.error) : undefined} />
           <h2>Alimentación</h2>
           <p>{foodLine(plan, meals.food, meals.error)}</p>
           <small>Cada comida del día cuenta una sola vez, aunque agregues varios platos.</small>

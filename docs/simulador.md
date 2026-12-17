@@ -2,11 +2,7 @@
 
 ## CloudFront
 
-Verificado el 17 de diciembre de 2026. CloudFront rechazó el acceso anónimo con 401 y S3 denegó la lectura directa con 403. Chromium completó la autenticación HTTP. WebKit sin ventana en Windows devolvió 401 en el primer intento. La prueba con cabecera de autorización explícita pasó el flujo del ejemplo y la vista directa. Falta probar el diálogo nativo de Safari en iPhone.
-
-La pila `HomeGym-Simulador` en us-east-1 publica una compilación estática separada de la aplicación familiar y del servidor de laboratorio. La URL del simulador termina en `/simulador/`. Para usar todo el espacio del teléfono, abre la raíz del mismo dominio. El navegador pide un usuario y una contraseña de prueba. Cada navegador conserva su propio avance. Ambas vistas comparten los datos cuando se abren en el mismo navegador y origen.
-
-En la computadora que creó la pila, el archivo local `%LOCALAPPDATA%\HomeGym\simulador.txt` contiene el acceso. Consérvalo en un gestor de contraseñas y evita enviarlo por grupos o subirlo a Git. Para trabajar en otra computadora recupera el archivo por un medio privado. Ejecutar `-Infra` sin el archivo genera otra contraseña y cambia el acceso al actualizar la pila. La publicación de contenido por sí sola mantiene la clave y el dominio.
+La pila `HomeGym-Simulador` en us-east-1 publica una demo estática sin contraseña. Cualquiera con el enlace puede abrir el [simulador](https://d21tf1ky39nnuh.cloudfront.net/simulador/) o la [vista directa](https://d21tf1ky39nnuh.cloudfront.net/). Usa datos ficticios. Ambas vistas comparten los datos en el mismo navegador y origen. El acceso familiar con Google sigue separado. La clave de prueba anterior dejó de utilizarse.
 
 Desde la raíz del proyecto en PowerShell 7 con Node.js 26, dependencias instaladas y AWS CLI configurado con el perfil personal, consultar la URL con el primer comando. Para una actualización ejecutar los tres siguientes después de verificar la rama y las pruebas.
 
@@ -17,7 +13,7 @@ Desde la raíz del proyecto en PowerShell 7 con Node.js 26, dependencias instala
 node scripts/verificar-simulador.mjs
 ```
 
-Usar `-Infra` solo para crear o modificar la [pila](../infra/simulador.yml). El origen privado permite lecturas de la distribución sobre `site/` mediante OAC. Una función comprueba el hash de la autorización en cada solicitud HTTPS. El simulador omite el service worker, publica primero los recursos y después las dos páginas. Recargar para ver los cambios. Para revertir, volver a publicar una revisión conocida. La prueba de navegador requiere Chromium y WebKit de Playwright y comprueba también el rechazo anónimo. La contraseña compartida solo sirve para esta demo. Utilizar perfiles ficticios incluso después de iniciar sesión.
+Usar `-Infra` solo para crear o modificar la [pila](../infra/simulador.yml). El origen privado permite lecturas de la distribución sobre `site/` mediante OAC. La función permite únicamente las rutas de la demo y sus recursos estáticos. El simulador omite el service worker, publica primero los recursos y después las dos páginas. Recargar para ver los cambios. Para revertir, volver a publicar una revisión conocida. La prueba de navegador requiere Chromium y WebKit de Playwright y comprueba el acceso sin credenciales, el bloqueo de otras rutas y el rechazo de lectura anónima en S3.
 
 El uso puede generar cargos de [S3](https://aws.amazon.com/s3/pricing/) por almacenamiento y operaciones y de [CloudFront](https://aws.amazon.com/cloudfront/pricing/pay-as-you-go/) por tráfico, solicitudes y ejecuciones de la función. La caché de distribución está desactivada para esta prueba. Las versiones anteriores de los archivos con hash se conservan en el bucket. No se invoca Bedrock. Al retirar la pila el bucket se conserva y requiere revisión antes de borrar sus archivos.
 
@@ -95,3 +91,7 @@ En la revisión `87117c3` pasaron 792 pruebas unitarias y de integración, 48 re
 Acepta una semana de ejemplo y entra a Inicio → Mis recordatorios. Los entrenamientos se anuncian 15 minutos antes. Activa las comidas que quieras, ajusta la hora y pulsa Guardar avisos. Para probarlo ahora, elige una comida pendiente de hoy y el próximo minuto. Mantén la demo visible y el plan abierto. El aviso aparece durante ese minuto y la recarga no lo repite. Un registro confirmado cancela el aviso correspondiente.
 
 El navegador guarda horarios y marcas por perfil de prueba en este dispositivo. Si borras los datos del sitio se pierden. Los avisos no se envían al teléfono con la aplicación cerrada.
+
+## Escuchar resumen
+
+En Progreso, pulsa Escuchar resumen. Se leen las sesiones, el tiempo con descansos si lo hay, el comentario semanal y las comidas registradas. Detener lectura, cambiar de sección u ocultar la página detiene la lectura propia cuando la cola está libre de otras locuciones. Si falta una voz local en español o la síntesis está ocupada, vuelve a intentarlo o consulta el texto. No se activa el micrófono ni se consulta Bedrock.

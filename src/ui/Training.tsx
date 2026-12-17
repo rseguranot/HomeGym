@@ -1,3 +1,4 @@
+import { ListenWeek } from './ListenWeek'
 import { useTrainingWeek, trainingLine } from './weekSummary'
 import { useEffect, useRef, useState } from 'react'
 import { choices, type Plan, type Snapshot, type Workout } from '../contracts'
@@ -222,11 +223,19 @@ export function Training({
   )
 }
 
-export function WeeklyActivity({ plan }: { plan: Plan }) {
+export function WeeklyActivity({ plan, mealsText }: { plan: Plan; mealsText?: string }) {
   const { sessions: history, error, summary } = useTrainingWeek(plan)
   if (error) return <p role="alert">{error}</p>
   if (!history || !summary) return <p>Consultando sesiones…</p>
   const seconds = Math.floor(summary.activeMs / 1000)
+  const spoken = [
+    'Semana del ' + label(plan.monday),
+    trainingLine(summary),
+    summary.percent === null ? '' : summary.percent + ' por ciento del plan, ' + summary.partial + ' con cierre anticipado',
+    seconds ? 'Tiempo con descansos, ' + Math.floor(seconds / 60) + ' minutos y ' + seconds % 60 + ' segundos' : '',
+    summary.feedback,
+    mealsText,
+  ].filter(Boolean).join('. ')
   return (
     <>
       <small>En este dispositivo</small>
@@ -236,6 +245,7 @@ export function WeeklyActivity({ plan }: { plan: Plan }) {
       </p>}
       {seconds > 0 && <p>Tiempo con descansos · {Math.floor(seconds / 60)} min {seconds % 60} s</p>}
       <p>{summary.feedback}</p>
+      {mealsText && <ListenWeek key={plan.profileId + ':' + spoken} text={spoken} />}
       {plan.days.some(day => day.pausedWorkout) && (
         <small>Los descansos programados quedan fuera del cálculo. Tu historial se conserva.</small>
       )}

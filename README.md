@@ -1,8 +1,8 @@
 # HomeGym
 
-**[Progreso y coach local](docs/simulador.md#progreso-y-coach-local)** · Rama `codex/progreso-coach-rd`. Prueba el resumen de la semana, los registros de comida y las consultas a Leo o Sofía desde el simulador privado.
+**[Progreso y coach local](docs/simulador.md#progreso-y-coach-local)** · Rama `codex/progreso-coach-rd`. Prueba el resumen de la semana, los registros de comida y las consultas a Leo o Sofía desde el simulador.
 
-**[Simulador privado por CloudFront](docs/simulador.md#cloudfront)** · La demo remota admite el marco de teléfono y la vista directa. Solo datos ficticios. La clave se guarda fuera del repositorio.
+**[Simulador por CloudFront](docs/simulador.md#cloudfront)** · La demo remota admite el marco de teléfono y la vista directa. Solo datos ficticios. Acceso sin contraseña. En la rama `codex/avisos-resumen` prueba Inicio → Mis recordatorios y Progreso → Escuchar resumen.
 
 **[Menú dominicano, descansos y ejercicios por tiempo](docs/menu-rd-y-descansos.md)** · Rama de integración `codex/calendario-menu-rd`. Ejecuta `npm.cmd run simulator` y abre el ejemplo de Ana en un perfil nuevo. Acepta la semana y toca el lunes para probar la plancha de rodillas, revisar las cinco comidas o programar un descanso. El simulador conserva las semanas aceptadas. Usa otra ventana privada para probar desde cero. La web y las cuentas de laboratorio siguen siendo demostraciones con datos ficticios.
 
