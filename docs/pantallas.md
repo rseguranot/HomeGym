@@ -101,3 +101,9 @@ Se conserva la opción A de Alimentación. Las fotos ilustrativas se recuperan c
 Se eligió B entre las tres referencias privadas en `diseno/propuestas/cuestionario-v2/` (a.png, b.png, c.png). Se conserva la identidad HG y el encabezado de cada coach. Los originales del cuestionario están en `diseno/pantallas/preguntas-*-v1.png`. Recuperar con `./scripts/recuperar-medios.ps1 -Verificar` y generar las tarjetas con `npm.cmd run predev`. Para recuperar la propuesta usar el mismo bucket de medios y la clave de la propuesta con AWS CLI y `--profile personal`. No subir los archivos a Git.
 
 Cada zona, objeto o ingrediente se marca directamente. Las categorías de alimentos se recorren horizontalmente y las alergias tienen su propio paso obligatorio. La cuerda para saltar queda en objetos de casa y las pesas de mano en equipo. Tener una cuerda no habilita saltos ni altera las restricciones.
+
+## Fotos privadas de Progreso
+
+Tres bocetos con imágenes ficticias. A ordena por fecha en una lista, B muestra una galería de dos columnas con selección y C da prioridad a comparar dos fechas. La elección de la pantalla queda pendiente. En la implementación se usa el monograma HG B1-A ya aprobado.
+
+Los archivos `fotos-progreso-a-v1.png`, `fotos-progreso-b-v1.png` y `fotos-progreso-c-v1.png` se recuperan con `./scripts/recuperar-medios.ps1 -Verificar`. Cada versión tiene su huella registrada en `docs/medios-e1.sha256`.
