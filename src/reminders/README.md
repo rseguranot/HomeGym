@@ -36,6 +36,8 @@ Activar `nextWeekReady` cuando esté preparado el plan que comienza el lunes sig
 
 Las comidas quedan desactivadas si se omite `mealTimes`. Las claves de esa opción son los nombres de las franjas de E1. El título del aviso identifica la franja y el cuerpo contiene el plato sugerido. Una entrada confirmada para el mismo perfil, fecha y franja cancela el aviso, aunque el plato haya sido otro. Mantener las consultas y los borradores fuera de `confirmedMeals`.
 
+**Fotos mensuales** es una preferencia opcional y empieza apagada. El primer domingo del mes a las 09:30, HomeGym puede mostrar un aviso si el perfil adulto tiene un plan activo y la lista de sus fotos confirmadas se pudo verificar. Una foto propia del mismo mes cancela el aviso. La consulta usa fechas, y el aviso de Android solo muestra «HomeGym» y «Revisa tu progreso mensual.». El laboratorio de fotos puede comprobar el flujo con cuentas sintéticas. En la demo, las fechas corresponden a la galería ficticia. Las cuentas solo ofrecen el control si tienen disponible la galería privada.
+
 Las fechas usan `YYYY-MM-DD` y las horas `HH:mm` locales. Resolver la zona horaria del perfil y los cambios de horario de verano al convertir los avisos en instantes de entrega.
 
 Para probar desde la raíz del proyecto, ejecutar `npx.cmd vitest run tests/reminders`.

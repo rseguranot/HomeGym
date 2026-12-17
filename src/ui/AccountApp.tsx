@@ -223,6 +223,10 @@ export default function AccountApp() {
       throw error
     }
   }, [scopeKey, holder, publishView])
+  const readPhotoDates = useCallback(async (signal: AbortSignal) => {
+    const photos = await photoRemote({ type: 'list' }, signal)
+    return photos.map(photo => photo.date)
+  }, [photoRemote])
   const exportPhotos = useCallback(async <C extends PhotoExportCommand,>(command: C, signal: AbortSignal) => {
     const current = generation.current
     const stillCurrent = () => !signal.aborted && generation.current === current &&
@@ -501,6 +505,8 @@ export default function AccountApp() {
       ) : snapshot.active ? (
         <Dashboard
           journalRemote={journalRemote}
+          readPhotoDates={PrivatePhotos && scope && Number.isInteger(photoAge) && photoAge >= 18 && photoAge <= 110
+            ? readPhotoDates : undefined}
           photos={PrivatePhotos && scope && (snapshot.answers.age ?? 0) >= 18
             ? <Suspense fallback={<p role="status">Cargando Fotos de Progreso…</p>}>
               <PrivatePhotos request={photoRemote} />

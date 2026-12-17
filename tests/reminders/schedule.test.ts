@@ -220,3 +220,69 @@ describe('Seguimiento voluntario de adultos', () => {
     expect(notices.some(item => item.kind === 'measures')).toBe(false)
   })
 })
+
+describe('Recordatorio mensual de fotos', () => {
+  const input = { ...setup(), now: { date: '2024-01-05', time: '08:00' } }
+  const photos = { profileId: profile.id, age: 22, dates: [] }
+  function photoReminders(changes: Partial<ReminderInput> = {}) {
+    return planReminders({ ...input, photos, ...changes }).filter(item => item.kind === 'photo')
+  }
+
+  it('usa la lista verificada del titular adulto aunque esté vacía', () => {
+    expect(photoReminders({ photos: undefined })).toEqual([])
+    expect(photoReminders({ photos: { ...photos, profileId: 'otro' } })).toEqual([])
+    for (const age of [17, 18.5, 111, NaN]) {
+      expect(photoReminders({ photos: { ...photos, age } })).toEqual([])
+    }
+    for (const age of [18, 110]) {
+      expect(photoReminders({ photos: { ...photos, age } })).toEqual([
+        expect.objectContaining({ profileId: profile.id, date: '2024-01-07', time: '09:30' }),
+      ])
+    }
+  })
+
+  it('elige el primer domingo de la semana activa, incluso al cambiar de año', () => {
+    const december = setup({}, new Date(2026, 11, 28, 12))
+    expect(photoReminders({ ...december, now: { date: '2026-12-31', time: '12:00' } })).toEqual([
+      expect.objectContaining({ date: '2027-01-03', time: '09:30' }),
+    ])
+    const secondWeek = setup({}, new Date(2024, 0, 8, 12))
+    expect(photoReminders({ snapshot: secondWeek.snapshot })).toEqual([])
+    expect(photoReminders({ snapshot: { profile } })).toEqual([])
+    expect(photoReminders({ enabled: false })).toEqual([])
+  })
+
+  it('considera cualquier foto del mes del aviso con fecha de hoy o anterior', () => {
+    const otherDates = ['2023-12-31', '2024-01-14']
+    const withSaturday = { ...photos, dates: [...otherDates, '2024-01-06'] }
+    expect(photoReminders({ photos: withSaturday })).toHaveLength(1)
+    expect(photoReminders({ photos: { ...photos, dates: ['2024-01-05'] } })).toEqual([])
+
+    const now = { date: '2024-01-07', time: '09:30' }
+    expect(photoReminders({ now, photos: { ...photos, dates: otherDates } })).toHaveLength(1)
+    expect(photoReminders({ now, photos: withSaturday })).toEqual([])
+    expect(photoReminders({ now, photos: { ...photos, dates: ['2024-01-07'] } })).toEqual([])
+    expect(photoReminders({ now: { ...now, time: '09:31' } })).toEqual([])
+  })
+
+  it('omite solo el aviso de fotos si la lista contiene una fecha dañada', () => {
+    const baseline = planReminders(input)
+    for (const date of ['2024-02-30', '2024-1-07', '2024-01-07T08:00:00Z', '']) {
+      expect(planReminders({ ...input, photos: { ...photos, dates: ['2024-01-14', date] } })).toEqual(baseline)
+    }
+    expect(planReminders({ ...input, photos: { ...photos, dates: Array<string>(1) } })).toEqual(baseline)
+  })
+
+  it('mantiene una clave mensual estable y cancela el aviso si el titular registra la foto', () => {
+    const now = { date: '2024-01-07', time: '09:00' }
+    const scheduled = { ...input, now, photos, nextWeekReady: true }
+    const previous = planReminders(scheduled)
+    const photo = previous.find(item => item.kind === 'photo')!
+    const afterPhoto = { ...scheduled, photos: { ...photos, dates: [now.date] } }
+    const expected = { cancel: [photo.key], schedule: [], next: previous.filter(item => item !== photo) }
+    expect(reconcileReminders(afterPhoto, previous)).toEqual(expected)
+    expect(reconcileReminders({ ...scheduled, photos: undefined }, previous)).toEqual(expected)
+    expect(reconcileReminders({ ...scheduled, deliveredKeys: [photo.key] }, previous)).toEqual(expected)
+    expect(photoReminders({ now, photos: { ...photos, dates: ['2024-01-14'] } })[0]?.key).toBe(photo.key)
+  })
+})

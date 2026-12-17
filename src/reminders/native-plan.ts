@@ -5,9 +5,11 @@ type NativeReminder = { id: number; title: string; body: string; schedule: { at:
 
 const firstId = 41000
 const capacity = 1000
+const monthlyProgress = { title: 'HomeGym', body: 'Revisa tu progreso mensual.' }
 const messages = {
   weight: { title: 'HomeGym', body: 'Revisa tu progreso semanal.' },
-  measures: { title: 'HomeGym', body: 'Revisa tu progreso mensual.' },
+  measures: monthlyProgress,
+  photo: monthlyProgress,
   workout: { title: 'Recordatorio de entrenamiento', body: 'Abre HomeGym para ver la rutina.' },
   meal: { title: 'Recordatorio de comida', body: 'Consulta el menú en HomeGym.' },
   weekly: { title: 'Nueva semana disponible', body: 'Abre HomeGym para revisar el plan semanal.' },

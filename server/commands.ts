@@ -87,7 +87,7 @@ const commands = z.discriminatedUnion('type', [
     revision: z.number().int().nonnegative(),
     preferences: z.strictObject({
       workout: z.boolean(), weekly: z.boolean().optional(),
-      weight: z.boolean().optional(), measures: z.boolean().optional(),
+      weight: z.boolean().optional(), measures: z.boolean().optional(), photos: z.boolean().optional(),
       mealTimes: z.record(z.string().refine(slot => slots.includes(slot)), z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/)),
     }),
   }),

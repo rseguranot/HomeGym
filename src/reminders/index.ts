@@ -6,7 +6,7 @@ export type { LocalTime } from './local'
 export interface Reminder extends LocalTime {
   readonly key: string
   readonly profileId: Plan['profileId']
-  readonly kind: 'workout' | 'weekly' | 'meal' | 'weight' | 'measures'
+  readonly kind: 'workout' | 'weekly' | 'meal' | 'weight' | 'measures' | 'photo'
   readonly title: string
   readonly body: string
 }
@@ -21,6 +21,8 @@ export interface ReminderInput {
     profileId: string; age: number; weight?: boolean; measures?: boolean
     records: readonly { date: string; adult: boolean; weight?: unknown; measures?: object }[]
   }
+  /** Incluir solo si el titular activó el aviso y su lista de fechas está verificada. */
+  readonly photos?: { profileId: string; age: number; dates: readonly string[] }
   readonly sundayTime?: string
   /** Cada franja se activa al indicar su hora. Omitirla para desactivar su aviso. */
   readonly mealTimes?: Readonly<Partial<Record<Meal['slot'], string>>>
@@ -31,6 +33,22 @@ export interface ReminderInput {
 
 function key(...parts: string[]) {
   return parts.map(encodeURIComponent).join(':')
+}
+
+function needsPhotoReminder(dates: readonly string[], sunday: ISODate, today: ISODate) {
+  if (!Array.isArray(dates) || civilDate(sunday).getUTCDate() > 7) return false
+  const month = sunday.slice(0, 7)
+  try {
+    for (const date of dates) {
+      if (typeof date !== 'string') return false
+      civilDate(date)
+      if (date <= today && date.slice(0, 7) === month) return false
+    }
+  } catch {
+    // Una fecha dañada deja el estado de las fotos sin verificar.
+    return false
+  }
+  return true
 }
 
 /** Devuelve los avisos del perfil desde el minuto indicado, en orden local. */
@@ -77,6 +95,11 @@ export function planReminders(input: ReminderInput): Reminder[] {
         !recorded.some(r => r.date.slice(0, 7) === sunday.slice(0, 7) && Object.keys(r.measures ?? {}).length)) {
       add('measures', [sunday], { date: sunday, time: '09:15' }, 'Registro mensual', 'Puedes actualizar tus medidas en Progreso.')
     }
+  }
+  const photos = input.photos
+  if (photos?.profileId === profile.id && Number.isInteger(photos.age) && photos.age >= 18 && photos.age <= 110 &&
+      needsPhotoReminder(photos.dates, sunday, input.now.date)) {
+    add('photo', [sunday], { date: sunday, time: '09:30' }, 'Registro mensual', 'Si quieres, agrega una foto en Progreso.')
   }
   if (input.nextWeekReady) {
     const time = input.sundayTime ?? '17:00'

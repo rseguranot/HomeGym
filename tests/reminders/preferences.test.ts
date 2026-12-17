@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { planReminders } from '../../src/reminders'
+import { demoPhotoDates, markDemoPhotoAdded, photoDatesChanged } from '../../src/progress/reminder-photos'
 import {
   loadPreferences,
   markDelivered,
@@ -57,6 +58,17 @@ describe('Preferencias locales de los avisos', () => {
     expect(loadPreferences('ana')).toEqual({ workout: false, mealTimes: {} })
     expect(loadPreferences('juan')).toEqual(juan)
     expect(rows.size).toBe(2)
+  })
+
+  it('permite activar y retirar el aviso de fotos sin exponer fechas ni compartirlo entre perfiles', () => {
+    const rows = storage()
+    expect(loadPreferences('ana').photos).toBeUndefined()
+    savePreferences('ana', { ...allMeals, photos: true })
+    expect(loadPreferences('ana')).toEqual({ ...allMeals, photos: true })
+    expect(loadPreferences('juan')).toEqual(defaults)
+    expect([...rows.values()][0]).not.toContain('2026-12-03')
+    savePreferences('ana', { ...allMeals, photos: false })
+    expect(loadPreferences('ana')).toEqual(allMeals)
   })
 
   it('solo serializa el indicador y los horarios incluso si se recibe contenido adicional', () => {
@@ -117,6 +129,21 @@ describe('Preferencias locales de los avisos', () => {
     }
     expect(rows.size).toBe(0)
   })
+})
+
+it('conserva la fecha ficticia añadida solo para el perfil de la galería y avisa sin incluir datos', () => {
+  const rows = storage()
+  const events = new EventTarget()
+  const notified = vi.fn()
+  events.addEventListener(photoDatesChanged, notified)
+  vi.stubGlobal('window', events)
+  expect(demoPhotoDates('ana')).toEqual(['2026-12-03', '2026-12-17'])
+  markDemoPhotoAdded('ana')
+  expect(demoPhotoDates('ana')).toContain('2026-12-10')
+  expect(demoPhotoDates('juan')).not.toContain('2026-12-10')
+  expect([...rows.values()]).toEqual(['1'])
+  expect(notified).toHaveBeenCalledOnce()
+  expect(notified.mock.calls[0][0]).not.toHaveProperty('detail')
 })
 
 describe('Marcas de entrega', () => {

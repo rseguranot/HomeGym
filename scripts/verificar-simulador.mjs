@@ -74,7 +74,7 @@ for (const engine of [chromium, webkit]) {
     await button('Inicio').click()
     await button('Mis recordatorios').click()
     await expect(app.getByRole('checkbox', { name:'Cierre semanal' })).toBeChecked()
-    for (const name of ['Peso semanal', 'Medidas mensuales']) {
+    for (const name of ['Peso semanal', 'Medidas mensuales', 'Fotos mensuales']) {
       const control = app.getByRole('checkbox', { name, exact:true })
       await expect(control).toBeVisible()
       await expect(control).not.toBeChecked()

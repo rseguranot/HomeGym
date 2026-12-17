@@ -30,6 +30,7 @@ describe('Plan de avisos nativos', () => {
       },
       enabled: true, now: { date: '2026-12-27', time: '23:49' },
       mealTimes: { Desayuno: '08:30' }, nextWeekReady: true,
+      photos: { profileId: profile.id, age: 22, dates: [] },
     })
     const result = nativePlan(profile.id, items, new Date(2026, 11, 27, 23, 49, 59).getTime())
     const notification = (type: RegExp, at: Date) => ({
@@ -39,11 +40,26 @@ describe('Plan de avisos nativos', () => {
     expect(result).toStrictEqual([
       notification(/entrenamiento/i, new Date(2026, 11, 27, 23, 50)),
       notification(/comida/i, new Date(2026, 11, 28, 8, 30)),
+      {
+        id: expect.any(Number), title: 'HomeGym', body: 'Revisa tu progreso mensual.',
+        schedule: { at: new Date(2027, 0, 3, 9, 30) },
+      },
       notification(/semana/i, new Date(2027, 0, 3, 17)),
     ])
     const privateText = items.map(item => ({ ...item, title: profile.email, body: 'Mensaje privado de Ana' }))
     expect(nativePlan(profile.id, privateText, new Date(2026, 11, 27).getTime())).toEqual(result)
-    expect(JSON.stringify(result)).not.toMatch(/\bAna\b|perfil|example\.test|privad|fuerza|desayuno|mangú|huevo/i)
+    expect(JSON.stringify(result)).not.toMatch(/\bAna\b|perfil|example\.test|privad|fuerza|desayuno|mangú|huevo|foto|medidas/i)
+  })
+
+  it('emite el mismo texto genérico para fotos y medidas sin compartir su identificador', () => {
+    const photo = reminder({ kind: 'photo', key: 'foto-privada', body: 'Foto de Ana' })
+    const measures = reminder({ kind: 'measures', key: 'medidas-privadas', body: 'Peso de Ana' })
+    const result = nativePlan(profile.id, [photo, measures], now)
+    expect(result.map(({ title, body }) => ({ title, body }))).toEqual([
+      { title: 'HomeGym', body: 'Revisa tu progreso mensual.' },
+      { title: 'HomeGym', body: 'Revisa tu progreso mensual.' },
+    ])
+    expect(new Set(result.map(item => item.id)).size).toBe(2)
   })
 
   it('aísla el perfil y descarta los avisos vencidos, incluso al inicio exacto del minuto', () => {

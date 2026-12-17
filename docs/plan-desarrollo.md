@@ -282,6 +282,8 @@ Inicio → Mis recordatorios guarda los turnos de comida, el entrenamiento y el 
 
 El laboratorio requiere conexión para guardar. Los avisos aparecen con la app visible. Los permisos, las marcas de entrega y la programación en segundo plano permanecen en el dispositivo. El simulador público mantiene datos ficticios locales. Pendientes la entrega en segundo plano para cuentas y la validación física. Pruebas en tests/accounts/reminders.test.ts, tests/ui/native-reminders.test.tsx y tests/accounts-mobile/next-week.spec.ts.
 
+El aviso de fotos mensuales se ofrece a adultos con galería disponible. Al activarlo, HomeGym verifica las fechas confirmadas del titular y puede avisar el primer domingo a las 09:30. Una foto del mes cancela el aviso. Los avisos de Android tienen texto genérico. El simulador prueba la preferencia con fotos ficticias. La conexión a la galería privada depende de su configuración de piloto. [Reglas de recordatorios](../src/reminders/README.md#reglas).
+
 ### Avisos locales de cuentas en Android
 
 En una compilación Android configurada para cuentas, Inicio → Mis recordatorios permite activar los avisos con la app cerrada. La opción empieza apagada por perfil e instalación. Se pide permiso solo tras guardar correctamente los horarios con la casilla marcada. Al volver a abrir se comprueba el permiso sin pedirlo de nuevo. Desactivar cancela la programación local incluso si falla el guardado remoto. Salir o cambiar de perfil retira los avisos de HomeGym. Borrar la cuenta elimina la preferencia en el teléfono que ejecuta la baja.

@@ -10,7 +10,7 @@ const teen = { sub: 'miembro', name: 'Luis', email: 'luis@example.test' }
 const now = Date.parse('2026-12-15T06:00:00-04:00')
 const initial = { revision: 0, preferences: { workout: true, mealTimes: {} } }
 const adult = {
-  workout: false, weekly: false, weight: true, measures: true,
+  workout: false, weekly: false, weight: true, measures: true, photos: true,
   mealTimes: {
     Desayuno: '00:00', 'Merienda de la mañana': '10:15', Almuerzo: '12:30',
     'Merienda de la tarde': '16:20', Cena: '23:59',
@@ -63,24 +63,27 @@ describe('Recordatorios privados de la cuenta', () => {
     expect(await send(owner, { type: 'familyBoard' })).toEqual(board)
   })
 
-  it('rechaza con 409 una revisión vencida y permite retirar turnos con la revisión vigente', async () => {
+  it('rechaza una revisión vencida y permite apagar el aviso de fotos con la revisión vigente', async () => {
     const { send, read, download } = await setup()
     await send(owner, save(0, adult))
     await expect(send(owner, save(0, dinner))).rejects.toMatchObject({ status: 409 })
     expect(await read(owner)).toEqual({ revision: 1, preferences: adult })
-    const updated = { revision: 2, preferences: dinner }
-    expect((await send(owner, save(1, dinner))).reminders).toEqual(updated)
+    const preferences = { ...dinner, photos: false }
+    const updated = { revision: 2, preferences }
+    expect((await send(owner, save(1, preferences))).reminders).toEqual(updated)
     expect(await read(owner)).toEqual(updated)
     expect(await download(owner)).toHaveProperty('reminders', updated)
   })
 
-  it('rechaza horarios y turnos inválidos sin sobrescribir los avisos vigentes', async () => {
+  it('rechaza horarios, turnos y valores de fotos inválidos sin sobrescribir los avisos vigentes', async () => {
     const { send, read } = await setup()
     await send(owner, save(0, dinner))
     for (const invalid of [{ Cena: '24:00' }, { Cena: '19:60' }, { Desayuno: '8:00' }, { Otro: '08:00' }]) {
       const mealTimes = { ...dinner.mealTimes, ...invalid }
       await expect(send(owner, save(1, { ...dinner, mealTimes }))).rejects.toMatchObject({ status: 400 })
     }
+    await expect(send(owner, save(1, { ...dinner, photos: 'true' }))).rejects.toMatchObject({ status: 400 })
+    await expect(send(owner, save(1, { ...dinner, photos: null }))).rejects.toMatchObject({ status: 400 })
     expect(await read(owner)).toEqual({ revision: 1, preferences: dinner })
   })
 
@@ -89,7 +92,7 @@ describe('Recordatorios privados de la cuenta', () => {
     for (const cmd of [
       { type: 'readReminders', profileId: memberId },
       { ...save(0, dinner), profileId: memberId },
-      save(0, { ...dinner, profileId: memberId }),
+      save(0, { ...dinner, photos: true, profileId: memberId }),
       save(0, { ...dinner, background: true }),
       save(0, { ...dinner, background: false }),
     ]) {
@@ -100,12 +103,19 @@ describe('Recordatorios privados de la cuenta', () => {
     expect(await download(owner)).not.toHaveProperty('reminders')
   })
 
-  it.each(['weight', 'measures'])('impide que un adolescente active %s y conserva sus otros avisos', async field => {
+  it.each(['weight', 'measures', 'photos'])('impide que un adolescente active %s y conserva sus otros avisos', async field => {
     const { send, read, download } = await setup()
     await send(teen, save(0, dinner))
     await expect(send(teen, save(1, { ...dinner, [field]: true }))).rejects.toMatchObject({ status: 403 })
     const saved = { revision: 1, preferences: dinner }
     expect(await read(teen)).toEqual(saved)
     expect(await download(teen)).toHaveProperty('reminders', saved)
+  })
+
+  it('permite guardar otros avisos con el aviso de fotos desactivado en un perfil adolescente', async () => {
+    const { send, read } = await setup()
+    const preferences = { ...dinner, photos: false }
+    await send(teen, save(0, preferences))
+    expect(await read(teen)).toEqual({ revision: 1, preferences })
   })
 })

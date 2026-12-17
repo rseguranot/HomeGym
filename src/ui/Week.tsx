@@ -9,7 +9,7 @@ import { DemoProgressPhotos } from './DemoProgressPhotos'
 import { foodComment } from '../integration/food-week'
 import { foodLine } from './weekSummary'
 import { BreakControl } from './BreakControl'
-import { ReminderPanel } from './ReminderPanel'
+import { ReminderPanel, type ReadPhotoDates } from './ReminderPanel'
 import { pausedOn } from '../domain/breaks'
 import type { Today } from '../training'
 import { LocalCoach } from './LocalCoach'
@@ -303,6 +303,7 @@ export function Dashboard({
   archive,
   journalRemote,
   photos,
+  readPhotoDates,
   advance,
   recover,
   account,
@@ -311,6 +312,7 @@ export function Dashboard({
 }: PreviewProps & { family?: import('react').ReactNode; account?: AccountView
   archive?: import('react').ReactNode
   photos?: import('react').ReactNode
+  readPhotoDates?: ReadPhotoDates
   journalRemote?: (cmd: AccountCommand, signal?: AbortSignal) => Promise<AccountResult>
   advance?: (action: WeekChange) => Promise<void>; recover?: (action: Recovery) => Promise<void> }) {
   const [date, setDate] = useState(() =>
@@ -367,7 +369,9 @@ export function Dashboard({
         <RecoveryControl key={date + ':' + snapshot.revision} snapshot={snapshot} date={date}
           remote={account ? journalRemote : undefined} apply={recover} select={select} busy={busy} />
       )}
-      {(!account || journalRemote) && <ReminderPanel remote={account ? journalRemote : undefined} key={plan.profileId} snapshot={snapshot} food={meals.food} home={page === 'Inicio'} />}
+      {(!account || journalRemote) && <ReminderPanel remote={account ? journalRemote : undefined}
+        readPhotoDates={account ? readPhotoDates : undefined}
+        key={plan.profileId} snapshot={snapshot} food={meals.food} home={page === 'Inicio'} />}
       {!day && paused && pages.indexOf(page) < 2 && (
         <div className="panel">
           <h2>Descanso programado</h2>
@@ -471,7 +475,8 @@ export function Dashboard({
           {(!account || journalRemote) && snapshot.answers.age !== undefined &&
             <BodyJournal key={plan.profileId} profileId={plan.profileId} age={snapshot.answers.age}
               snapshot={snapshot} accountUnit={account?.weightUnit} remote={account ? journalRemote : undefined} />}
-          {photos ?? (!account && (snapshot.answers.age ?? 0) >= 18 && <DemoProgressPhotos key={'photos:' + plan.profileId} />)}
+          {photos ?? (!account && (snapshot.answers.age ?? 0) >= 18 &&
+            <DemoProgressPhotos profileId={plan.profileId} key={'photos:' + plan.profileId} />)}
         </div>
       )}
       {page === 'Familia' &&

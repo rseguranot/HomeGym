@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ImageIcon } from 'lucide-react'
 import { validDate } from '../progress/core'
+import { photoDatesChanged } from '../progress/reminder-photos'
 import { maxPhotoBytes, type PhotoCommand, type PhotoFormat, type PhotoReference, type PhotoResponses } from '../progress/photos'
 import { ProgressPhotos, type PhotoSelection, type ProgressPhoto } from './ProgressPhotos'
 import { iso, local, Modal } from './Shared'
@@ -173,6 +174,7 @@ function PrivatePhotosDialog({ request, close }: { request: ProgressPhotoRequest
         signal.throwIfAborted()
         setMessage('Foto guardada.')
       }
+      window.dispatchEvent(new Event(photoDatesChanged))
       cancelAction()
       refreshList()
     } catch {

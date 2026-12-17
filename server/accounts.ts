@@ -275,7 +275,7 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       let reminders = actor.reminders ?? { revision: 0, preferences: { workout: true, mealTimes: {} } }
       if (cmd.type === 'saveReminders') {
         const { preferences, revision } = cmd
-        if ((!age || age < 18) && (preferences.weight || preferences.measures))
+        if ((!age || age < 18) && (preferences.weight || preferences.measures || preferences.photos))
           throw new Denied('Estos avisos requieren un perfil adulto.')
         if (revision !== reminders.revision)
           throw new Denied('Los avisos cambiaron en otro equipo. Vuelve a abrirlos.', 409)

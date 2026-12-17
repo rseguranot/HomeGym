@@ -1,5 +1,7 @@
 import { nextWeek } from '../domain/next-week'
 import { readJournal, type Journal } from '../progress/journal'
+import { validDate } from '../progress/core'
+import { demoPhotoDates, photoDatesChanged } from '../progress/reminder-photos'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { clearAndroid, isAndroid, syncAndroid } from '../reminders/android'
 import { backgroundEnabled, setBackground } from '../reminders/account-device'
@@ -19,10 +21,11 @@ function clock() {
 
 type Remote = (command: import('../contracts/accounts').AccountCommand) => Promise<import('../contracts/accounts').AccountResult>
 type Settings = import('../contracts/accounts').ReminderSettings
-type Props = { snapshot: Snapshot; food?: FoodState; home: boolean }
+export type ReadPhotoDates = (signal: AbortSignal) => Promise<readonly string[]>
+type Props = { snapshot: Snapshot; food?: FoodState; home: boolean; readPhotoDates?: ReadPhotoDates }
 
 export function ReminderPanel({ remote, ...props }: Props & { remote?: Remote }) {
-  if (!remote) return <Panel {...props} />
+  if (!remote) return <Panel {...props} key={props.snapshot.profile.id} />
   return <AccountPanel {...props} remote={remote} key={props.snapshot.profile.id} />
 }
 
@@ -70,7 +73,7 @@ function AccountPanel({ remote, ...props }: Props & { remote: Remote }) {
 
 type Account = { settings: Settings; remote: Remote; save: (revision: number, prefs: Preferences) => Promise<void> }
 
-function Panel({ snapshot, food, home, account }: Props & { account?: Account }) {
+function Panel({ snapshot, food, home, account, readPhotoDates }: Props & { account?: Account }) {
   const remote = account?.remote
   const native = isAndroid()
   const [saving, busy] = useState(false)
@@ -103,6 +106,40 @@ function Panel({ snapshot, food, home, account }: Props & { account?: Account })
   }, [])
   const [shown, notify] = useState<string[]>([])
   const age = snapshot.answers.age ?? 0
+  const canTrackPhotos = Number.isInteger(age) && age >= 18 && age <= 110 && (!account || !!readPhotoDates)
+  const trackPhotos = canTrackPhotos && prefs.photos === true
+  const [verifiedPhotos, setVerifiedPhotos] = useState<{
+    id: string; reader?: ReadPhotoDates; dates: readonly string[]
+  }>()
+  useEffect(() => {
+    setVerifiedPhotos(undefined)
+    if (!trackPhotos) return
+    let pending: AbortController | undefined
+    async function refresh() {
+      pending?.abort()
+      const controller = new AbortController()
+      pending = controller
+      setVerifiedPhotos(undefined)
+      try {
+        const dates = readPhotoDates ? await readPhotoDates(controller.signal) : demoPhotoDates(id)
+        if (!controller.signal.aborted && dates.every(validDate)) {
+          setVerifiedPhotos({ id, reader: readPhotoDates, dates: [...dates] })
+        }
+      } catch {
+        if (!controller.signal.aborted) setVerifiedPhotos(undefined)
+      }
+    }
+    void refresh()
+    window.addEventListener('focus', refresh)
+    window.addEventListener(photoDatesChanged, refresh)
+    if (!readPhotoDates) window.addEventListener('storage', refresh)
+    return () => {
+      pending?.abort()
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener(photoDatesChanged, refresh)
+      if (!readPhotoDates) window.removeEventListener('storage', refresh)
+    }
+  }, [trackPhotos, id, readPhotoDates])
   const track = age >= 18 && !!(prefs.weight || prefs.measures)
   const [history, setHistory] = useState<{ id: string; journal: Journal }>()
   useEffect(() => {
@@ -163,8 +200,11 @@ function Panel({ snapshot, food, home, account }: Props & { account?: Account })
     }
     const journal = track && history?.id === id ? { profileId: id, age, records: history.journal.records,
       weight: prefs.weight, measures: prefs.measures } : undefined
-    return planReminders({ ...input, journal, nextWeekReady: !!next }).filter(r => r.kind !== 'workout' || prefs.workout)
-  }, [snapshot, food, prefs, now, id, next, track, history, age])
+    const photos = trackPhotos && verifiedPhotos?.id === id && verifiedPhotos.reader === readPhotoDates
+      ? { profileId: id, age, dates: verifiedPhotos.dates } : undefined
+    return planReminders({ ...input, journal, ...(photos && { photos }), nextWeekReady: !!next })
+      .filter(r => r.kind !== 'workout' || prefs.workout)
+  }, [snapshot, food, prefs, now, id, next, track, history, age, trackPhotos, verifiedPhotos, readPhotoDates])
 
   useEffect(() => {
     if (!native) return
@@ -294,6 +334,13 @@ function Panel({ snapshot, food, home, account }: Props & { account?: Account })
             Medidas mensuales
           </label>
           <small>Primer domingo a las 9:15 a. m. si no tienes medidas de este mes.</small>
+        </>}
+        {canTrackPhotos && <>
+          <label className="row">
+            <input type="checkbox" checked={!!draft.photos} onChange={e => edit({ ...draft, photos: e.target.checked })} />
+            Fotos mensuales
+          </label>
+          <small>Primer domingo del mes a las 9:30 a. m.</small>
         </>}
         {slots.map((slot, i) => {
           const time = draft.mealTimes[slot]
