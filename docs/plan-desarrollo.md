@@ -11,13 +11,13 @@
 | E2 · 01 | Panel de familia y perfil en `src/ui/accounts`. | Probar invitación con dos dispositivos. |
 | E2 · 02 | Reglas en `server/accounts` y pruebas en `tests/accounts`. Último cupo comprobado con [DynamoDB Local](cuentas.md). | Repetir la contención con el rol de la aplicación en un entorno aislado de AWS. |
 | E2 · 03 | [Infraestructura](infra-e2.md) en `infra/`. | Configurar Google y validar el retorno web y móvil. |
-| E3 · 00, 02 y 04 | [Controlador y ensayo local](entrenamiento-e3.md) en `src/integration`, motor, cola, voz y música en `src/training`. | Elegir [distribución](pantallas.md), integrar la pantalla y verificar voz, movimiento y música en teléfonos. |
+| E3 · 00–04 | [Reproductor A](entrenamiento-e3.md) conectado a la semana, guardado local, audio, valoración y sincronización de cierres en cuentas. | Validar teléfonos físicos y demostraciones en movimiento. Resolver conflictos entre cierres distintos. |
 | E4 · 05 | Lógica de menús, restricciones, registro y compras en `src/food`. | Conectar al plan aceptado, revisar catálogo, validar porciones y cambios de hogar. |
 | E5 · 02 y 03 | [Presupuestos y memoria](../src/coach/README.md) en `src/coach`. Lógica de programación de avisos en `src/reminders`. | Persistencia, envío real de avisos y pruebas controladas de fotos y voz con límites efectivos. |
 | E6 · 06 | Cálculos y vistas de datos de progreso en `src/progress`. | Integrar gráficas, privacidad y reconocimientos con datos de sesiones reales de prueba. |
 | E7 · 00 | Pendiente de integración de E2–E6. | Semana completa con cuentas de prueba en Android y iPhone. |
 
-E3–E6 son módulos de lógica con pruebas independientes. Aún falta conectarlos al recorrido de la aplicación. El integrador conserva la configuración, dependencias y publicación. Cada responsable mantiene las pruebas de su módulo en la carpeta homónima de `tests/`.
+E4–E6 tienen pruebas independientes. Falta completar su conexión al recorrido de la aplicación. El integrador conserva la configuración, dependencias y publicación. Cada responsable mantiene las pruebas de su módulo en la carpeta homónima de `tests/`.
 
 ### Pruebas entre entregas
 
@@ -88,4 +88,4 @@ Estas son recomendaciones de implementación, reversibles y pendientes de valida
 - **Calidad.** Revisar el catálogo de ejercicios y recetas. Repetir los casos de la [prueba del coach](prueba-coach.md), incluida una dieta vegetariana, y bloquear recomendaciones incompatibles aunque el modelo las proponga. Validar las estimaciones para adultos antes de mostrarlas.
 - **Operación.** Elegir arquitectura y región, verificar la identidad del perfil personal antes de modificar AWS y fijar montos concretos. Medir costos de voz y fotos. Verificar avisos y límites con solicitudes simultáneas. Mantener recursos visuales y musicales en S3 privado y datos personales fuera del repositorio.
 
-**Punto de reanudación.** Recuperar los medios, ejecutar las pruebas y abrir el [laboratorio E2](cuentas.md). Antes de activar el acceso real, determinar si se utilizará un proyecto de Google existente o nuevo y configurar el entorno privado. La transferencia de administración sigue pendiente. Mientras tanto se puede avanzar en los adaptadores independientes de E3–E6. Mantener separada la demostración de las cuentas reales.
+**Punto de reanudación.** Recuperar los medios, ejecutar las pruebas y abrir el [laboratorio E2](cuentas.md) para ensayar la transferencia a otro adulto y la sincronización de E3. Probar la demo 0.3.0 en Android y Safari reales. Antes de activar el acceso real, configurar el proyecto de Google y el entorno privado. En paralelo, integrar alimentación y compras de E4. Mantener separada la demostración de las cuentas reales.

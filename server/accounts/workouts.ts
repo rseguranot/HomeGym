@@ -1,0 +1,96 @@
+import { isDeepStrictEqual } from 'node:util'
+import type { AccountView } from '../../src/contracts/accounts'
+import type { WorkoutReport, StoredWorkout } from '../../src/contracts/workout'
+import { prepareAccountWorkout } from '../../src/integration/prepare'
+import { repMs } from '../../src/training/plan'
+import type { Tx } from '../port'
+import { Denied } from '../port'
+
+type Entry = { key: string; record: StoredWorkout }
+const storageKey = (id: string) => 'workouts:' + id
+const invalid = () => new Denied('La sesión no coincide con el entrenamiento aceptado.', 400)
+
+export function eraseWorkouts(tx: Tx, id: string) {
+  tx.remove(storageKey(id))
+}
+export async function readWorkouts(tx: Tx, id: string) {
+  const entries = (await tx.get<Entry[]>(storageKey(id))) ?? []
+  return entries.map((item) => item.record)
+}
+
+function validate(view: AccountView, report: WorkoutReport): StoredWorkout {
+  const day = view.snapshot?.active?.days.find((day) => day.workout?.id === report.workoutId)
+  if (!day || report.profileId !== view.snapshot?.profile.id) throw invalid()
+  let plan
+  try {
+    plan = prepareAccountWorkout(view, day.date, {
+      minutes: report.minutes,
+      location: report.location,
+      equipment: report.equipment,
+    })
+  } catch {
+    throw invalid()
+  }
+  const { blockIndex, activeMs, startedAtMs, endedAtMs, sets } = report
+  const first = plan.blocks[0]
+  // El calentamiento no admite reinicios, extensiones de descanso ni cambios de ritmo.
+  if (blockIndex === 0 && first.kind === 'warmup' && activeMs >= first.durationMs) throw invalid()
+  if (
+    blockIndex > plan.blocks.length ||
+    endedAtMs - startedAtMs < activeMs ||
+    !Number.isFinite(new Date(endedAtMs).getTime()) ||
+    new Set(report.equipment).size !== report.equipment.length ||
+    !isDeepStrictEqual(plan.equipment, report.equipment)
+  )
+    throw invalid()
+  let recordedReps = 0,
+    coachedReps = 0,
+    used = 0,
+    minTime = 0
+  for (const [i, block] of plan.blocks.entries()) {
+    if (i > blockIndex) break
+    if (i < blockIndex) minTime += block.durationMs
+    if (block.kind !== 'work') continue
+    const set = sets[used++]
+    if (
+      !set ||
+      (i < blockIndex && set.coached !== block.target) ||
+      (i === blockIndex && (set.corrected !== null || set.coached >= block.target))
+    )
+      throw invalid()
+    if (i === blockIndex) minTime += set.coached * repMs
+    recordedReps += set.corrected ?? set.coached
+    coachedReps += set.coached
+  }
+  if (used !== sets.length || minTime > activeMs) throw invalid()
+  return {
+    ...report,
+    scheduledDate: day.date,
+    complete: blockIndex === plan.blocks.length,
+    recordedReps,
+    coachedReps,
+  }
+}
+
+/** E3 tiene una sola semana activa. Cada rutina admite un cierre definitivo por titular. */
+export async function recordWorkout(
+  tx: Tx,
+  view: AccountView,
+  idempotencyKey: string,
+  report: WorkoutReport,
+) {
+  const record = validate(view, report)
+  const pk = storageKey(record.profileId)
+  const entries = (await tx.get<Entry[]>(pk)) ?? []
+  const previous = entries.find(
+    (item) => item.record.workoutId === record.workoutId || item.key === idempotencyKey,
+  )
+  if (previous) {
+    if (previous.key !== idempotencyKey || !isDeepStrictEqual(previous.record, record)) {
+      throw new Denied('La sesión ya tiene otro cierre guardado. Revisa el historial.', 409)
+    }
+  } else {
+    tx.put(pk, [...entries, { key: idempotencyKey, record }])
+  }
+  return { workoutId: record.workoutId, revision: record.revision, idempotencyKey }
+}

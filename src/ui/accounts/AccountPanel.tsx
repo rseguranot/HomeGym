@@ -196,6 +196,11 @@ function Panel({ view, send, logout, token }: Props) {
                 {family.members.filter(person => person.householdId === home.id).map(person => (
                   <div key={person.id}>
                     <p>{person.name} · {roles[person.role]}</p>
+                    {role === 'admin' && person.canReceiveAdmin && (
+                      <button type="button" className="row" onClick={() => open({ type: 'transferAdmin', member: person })}>
+                        Transferir administración a {person.name}
+                      </button>
+                    )}
                     {manages && family.households.length > 1 && (
                       <button type="button" className="row" onClick={() => open({ type: 'move', member: person })}>
                         Cambiar de hogar a {person.name}
@@ -263,7 +268,7 @@ function Panel({ view, send, logout, token }: Props) {
           {status !== 'invitedOnly' && !owner && (
             <>
               {managesOthers && (
-                <p>Mientras haya otros integrantes, debes seguir administrando el grupo. No puedes salir ni eliminar tu cuenta.</p>
+                <p>Para salir o eliminar tu cuenta, primero transfiere la administración a otro adulto de tu familia.</p>
               )}
               {status === 'active' && (
                 <button type="button" className="row" disabled={managesOthers} onClick={() => open({ type: 'leave' })}>

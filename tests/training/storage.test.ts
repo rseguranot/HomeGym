@@ -8,6 +8,21 @@ const tick = (atMs: number) => store.step('p1', plan.workoutId, { type: 'tick', 
 const touch = (atMs: number, command: Command, id = String(atMs)) =>
   store.step('p1', plan.workoutId, { type: 'command', source: 'touch', id, atMs, command })
 
+async function finish(profileId = 'p1', workoutId = plan.workoutId) {
+  await store.start(profileId, { ...plan, workoutId }, 0)
+  await store.step(profileId, workoutId, { type: 'tick', atMs: plan.durationMs })
+  return store.step(profileId, workoutId, {
+    type: 'command', source: 'touch', id: 'cierre', atMs: plan.durationMs + 1,
+    command: { type: 'feedback', feedback: { feeling: 'Bien', difficulty: 'Adecuada' } },
+  })
+}
+
+function gate() {
+  let release!: () => void
+  const wait = new Promise<void>(resolve => { release = resolve })
+  return { wait, release }
+}
+
 describe('Sesión persistente en IndexedDB', () => {
   it('recupera una interrupción sin aviso y guarda la pausa antes de devolverla', async () => {
     await start()
@@ -161,5 +176,143 @@ describe('Cola local con transporte simulado', () => {
     const send = vi.fn(async (_item: PendingSession) => {})
     expect(await store.sync('p1', send)).toEqual({ sent: 1, failed: 0 })
     expect(send.mock.calls[0][0].session.plan.workoutId).toBe(plan.workoutId)
+  })
+})
+
+describe('Envío de sesiones finalizadas y cierre de perfil', () => {
+  it('omite sesiones activas, pausadas y en cierre sin cambiarlas ni contarlas', async () => {
+    await start()
+    await store.start('p1', { ...plan, workoutId: 'pausa' }, 0)
+    await store.step('p1', 'pausa', { type: 'close', atMs: 3_000 })
+    await store.start('p1', { ...plan, workoutId: 'cierre' }, 0)
+    await store.step('p1', 'cierre', { type: 'tick', atMs: plan.durationMs })
+    const { session } = await finish('p1', 'lista')
+    await finish('p2', 'lista')
+    const before: PendingSession[] = []
+    await store.sync('p1', async item => {
+      before.push(item)
+      throw new Error('Sin conexión')
+    })
+    const send = vi.fn(async (_item: PendingSession) => {})
+    expect(await store.syncFinished('p1', send)).toEqual({ sent: 1, failed: 0 })
+    expect(await store.syncFinished('p1', send)).toEqual({ sent: 0, failed: 0 })
+    expect(send).toHaveBeenCalledOnce()
+    expect(send.mock.calls[0][0].session).toEqual(session)
+    const remaining: PendingSession[] = []
+    expect(await store.sync('p1', async item => { remaining.push(item) })).toEqual({ sent: 3, failed: 0 })
+    expect(remaining).toEqual(before.filter(item => item.session.mode.type !== 'finished'))
+    expect(await store.syncFinished('p2', send)).toEqual({ sent: 1, failed: 0 })
+    expect(send.mock.calls[1][0].session.profileId).toBe('p2')
+  })
+
+  it('agrupa reintentos del mismo filtro y mantiene la clave de un cierre rechazado', async () => {
+    await finish()
+    const send = vi.fn(async (_item: PendingSession) => {}).mockRejectedValueOnce(new Error('Sin red'))
+    const first = store.syncFinished('p1', send)
+    expect(store.syncFinished('p1', send)).toBe(first)
+    expect(await first).toEqual({ sent: 0, failed: 1 })
+    expect(await store.syncFinished('p1', send)).toEqual({ sent: 1, failed: 0 })
+    expect(send.mock.calls[1][0]).toEqual(send.mock.calls[0][0])
+  })
+
+  it('el envío general espera al filtrado y solo recibe los pendientes restantes', async () => {
+    await start()
+    await store.start('p1', { ...plan, workoutId: 'otra' }, 0)
+    await finish('p1', 'lista')
+    const sequence: string[] = []
+    const filtered = store.syncFinished('p1', async ({ session }) => {
+      sequence.push('cerrada ' + session.mode.type)
+    })
+    const general = store.sync('p1', async ({ session }) => {
+      sequence.push('general ' + session.mode.type)
+    })
+    expect(await Promise.all([filtered, general])).toEqual([{ sent: 1, failed: 0 }, { sent: 2, failed: 0 }])
+    expect(sequence).toEqual(['cerrada finished', 'general running', 'general running'])
+  })
+
+  it('la respuesta de una revisión activa no confirma el cierre creado mientras se enviaba', async () => {
+    await start()
+    const entered = gate()
+    const reply = gate()
+    const first = vi.fn(async (_item: PendingSession) => {
+      entered.release()
+      await reply.wait
+    })
+    const general = store.sync('p1', first)
+    await entered.wait
+    const { session } = await finish()
+    const send = vi.fn(async (_item: PendingSession) => {})
+    const filtered = store.syncFinished('p1', send)
+    reply.release()
+    expect(await general).toEqual({ sent: 1, failed: 0 })
+    expect(await filtered).toEqual({ sent: 1, failed: 0 })
+    expect(first.mock.calls[0][0].session.mode.type).toBe('running')
+    expect(send.mock.calls[0][0].session).toEqual(session)
+    expect(send.mock.calls[0][0].idempotencyKey).not.toBe(first.mock.calls[0][0].idempotencyKey)
+    expect(await store.sync('p1', send)).toEqual({ sent: 0, failed: 0 })
+  })
+
+  it.each(['sync', 'syncFinished'] as const)('cancelar %s al llegar la respuesta conserva la cola de ambos filtros',
+    async method => {
+      await finish()
+      await finish('p1', 'sesion-2')
+      await finish('p2')
+      const entered = gate()
+      const reply = gate()
+      const send = vi.fn(async (_item: PendingSession, _signal: AbortSignal) => {
+        entered.release()
+        await reply.wait
+      })
+      const current = store[method]('p1', send)
+      await entered.wait
+      const next = vi.fn(async () => {})
+      const queued = method === 'sync' ? store.syncFinished('p1', next) : store.sync('p1', next)
+      const other = store.syncFinished('p2', async () => {})
+      reply.release()
+      store.cancelSync('p1')
+      expect(send.mock.calls[0][1].aborted).toBe(true)
+      expect(await current).toEqual({ sent: 0, failed: 0 })
+      expect(await queued).toEqual({ sent: 0, failed: 0 })
+      expect(next).not.toHaveBeenCalled()
+      expect(send).toHaveBeenCalledOnce()
+      expect(await other).toEqual({ sent: 1, failed: 0 })
+      const retry = vi.fn(async (_item: PendingSession) => {})
+      expect(await store.syncFinished('p1', retry)).toEqual({ sent: 2, failed: 0 })
+      expect(retry.mock.calls[0][0]).toEqual(send.mock.calls[0][0])
+    })
+
+  it('cancela incluso si IndexedDB ya recibió la escritura de confirmación', async () => {
+    await finish()
+    const put = IDBObjectStore.prototype.put
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(function (this: IDBObjectStore, value, key) {
+      const request = put.call(this, value, key)
+      store.cancelSync('p1')
+      return request
+    })
+    const send = vi.fn(async (_item: PendingSession) => {})
+    expect(await store.syncFinished('p1', send)).toEqual({ sent: 0, failed: 0 })
+    expect(await store.syncFinished('p1', send)).toEqual({ sent: 1, failed: 0 })
+    expect(send.mock.calls[1][0]).toEqual(send.mock.calls[0][0])
+  })
+
+  it('una respuesta posterior al cierre no elimina el envío de la nueva conexión', async () => {
+    await finish()
+    const entered = gate()
+    const reply = gate()
+    const old = store.syncFinished('p1', async () => {
+      entered.release()
+      await reply.wait
+      throw new Error('Envío cancelado')
+    })
+    await entered.wait
+    store.cancelSync('p1')
+    const retry = gate()
+    const current = store.syncFinished('p1', async () => retry.wait)
+    reply.release()
+    expect(await old).toEqual({ sent: 0, failed: 0 })
+    const duplicate = store.syncFinished('p1', async () => {})
+    retry.release()
+    expect(duplicate).toBe(current)
+    expect(await current).toEqual({ sent: 1, failed: 0 })
   })
 })

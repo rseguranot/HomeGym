@@ -476,6 +476,15 @@ dialog {
   width: min(92vw, 470px);
   max-height: 85dvh;
 }
+dialog.session-dialog {
+  width: min(100vw, 540px);
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  overscroll-behavior: contain;
+}
 dialog article {
   padding: 20px;
 }

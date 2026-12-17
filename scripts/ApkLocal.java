@@ -76,7 +76,9 @@ class ApkLocal {
         }
         for (var name : List.of("index.html", "hg.svg", "manifest.webmanifest", "sw.js",
                 "media/icon-192.png", "media/icon-512.png", "media/desayunos.webp", "media/leo-hg.webp",
-                "media/sofia-hg.webp", "media/plancha-leo.webp", "media/plancha-sofia.webp")) {
+                "media/sofia-hg.webp", "media/plancha-leo.webp", "media/plancha-sofia.webp",
+                "media/hombros-leo.webp", "media/hombros-sofia.webp",
+                "media/sentadilla-leo.webp", "media/sentadilla-sofia.webp")) {
             require(web.containsKey(WEB + name) && web.get(WEB + name).length > 0, "Falta dist/" + name);
         }
         require(!web.containsKey(WEB + "media/bowl.webp"), "Imagen anterior en dist. Recompila la web.");

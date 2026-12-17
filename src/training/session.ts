@@ -143,9 +143,11 @@ function command(state: Session, action: Command, atMs: number): Session {
   const { mode, plan, blockIndex } = state
   if (mode.type === 'finished') return state
   if (mode.type === 'closing') {
-    if (action.type !== 'feedback' || !action.feedback.feeling.trim() ||
+    if (action.type !== 'feedback' || typeof action.feedback?.feeling !== 'string') return state
+    const feeling = action.feedback.feeling.trim()
+    if (feeling.length < 1 || feeling.length > 320 ||
         !['Fácil', 'Adecuada', 'Muy difícil'].includes(action.feedback.difficulty)) return state
-    return { ...state, mode: { ...mode, type: 'finished', feedback: { ...action.feedback } } }
+    return { ...state, mode: { ...mode, type: 'finished', feedback: { ...action.feedback, feeling } } }
   }
   if (action.type === 'pause' || action.type === 'discomfort') {
     return { ...state, mode: { type: 'paused', reason: action.type === 'pause' ? 'manual' : 'discomfort' } }
@@ -190,7 +192,7 @@ function command(state: Session, action: Command, atMs: number): Session {
       }
       break
     case 'correct':
-      if (block.kind === 'rest' && Number.isSafeInteger(action.reps) && action.reps >= 0) {
+      if (block.kind === 'rest' && Number.isSafeInteger(action.reps) && action.reps >= 0 && action.reps <= 999) {
         return replaceSet(state, { ...set, corrected: action.reps })
       }
       break

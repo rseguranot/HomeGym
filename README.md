@@ -1,6 +1,6 @@
 # HomeGym
 
-**Entrenamiento E3 · [codex/e3-entrenamiento](https://github.com/rseguranot/HomeGym/tree/codex/e3-entrenamiento).** La [guía de entrenamiento](docs/entrenamiento-e3.md) explica cómo reproducir las pruebas sin conexión y recuperar la muestra de música privada. El controlador se prueba en un sitio temporal. La pantalla de sesión está pendiente de elección.
+**Entrenamiento E3 · [codex/e3-entrenamiento](https://github.com/rseguranot/HomeGym/tree/codex/e3-entrenamiento) · demo 0.3.0.** Acepta la semana, elige una fecha con rutina y entra en **Entrenamiento → Empezar entrenamiento**. La [guía de entrenamiento](docs/entrenamiento-e3.md) explica cómo retomar sin conexión, corregir el conteo, configurar el audio y consultar el resultado en Progreso. Incluye referencias estáticas para dos movimientos si recuperas los [medios privados](docs/pantallas.md). La versión de GitHub Actions usa las guías en texto.
 
 **Rama de integración [codex/e2-cuentas](https://github.com/rseguranot/HomeGym/tree/codex/e2-cuentas).** Para probar cuentas e invitaciones en Windows, ejecutar `npm.cmd ci` y `npm.cmd run lab`. Abrir [el laboratorio local](http://127.0.0.1:4185) con perfiles ficticios. El servidor pierde su estado cuando se detiene. Consultar la [guía de cuentas](docs/cuentas.md), la [plantilla de AWS](docs/infra-e2.md) y el [estado de cada entrega](docs/plan-desarrollo.md).
 

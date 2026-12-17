@@ -12,6 +12,7 @@ export type AccountTask =
   | { type: 'link'; url: string; email: string }
   | { type: 'addHousehold' }
   | { type: 'move'; member: Family['members'][number] }
+  | { type: 'transferAdmin'; member: Family['members'][number] }
   | { type: 'revoke'; invitation: Invitation }
   | { type: 'leave' }
   | { type: 'delete' }
@@ -71,6 +72,9 @@ export function AccountDialog({ task, view, submit, busy, error, close }: Props)
       case 'addHousehold':
         submit({ type: 'addHousehold', name: text('name') })
         break
+      case 'transferAdmin':
+        if (confirmed) submit({ type: 'transferAdmin', memberId: task.member.id, confirm: true })
+        return
       case 'move':
         if (destination && destination !== task.member.householdId) {
           submit({ type: 'move', memberId: task.member.id, householdId: destination })
@@ -156,6 +160,12 @@ export function AccountDialog({ task, view, submit, busy, error, close }: Props)
           </select>
         </label>
       </>, 'Guardar cambio', !!destination)
+    case 'transferAdmin':
+      return dialog('Transferir administración', <>
+        <p>{task.member.name} podrá invitar familiares y administrar los hogares. Las invitaciones pendientes del grupo se cancelarán.</p>
+        <p>Seguirás en la familia como integrante. Después podrás salir si lo deseas.</p>
+        {confirmation('Quiero transferir la administración a ' + task.member.name + '.')}
+      </>, 'Confirmar transferencia', confirmed)
     case 'revoke':
       return dialog('Revocar invitación',
         <p>El enlace enviado a {task.invitation.email} dejará de funcionar.</p>,

@@ -1,0 +1,161 @@
+import { expect, test, type Page } from '@playwright/test'
+
+test.use({ locale: 'es-BO', timezoneId: 'America/La_Paz' })
+
+function button(page: Page, name: string | RegExp) {
+  return page.getByRole('button', { name, exact: true })
+}
+
+async function acceptPlan(page: Page) {
+  await button(page, 'Entrar como Ana').tap()
+  const form = page.getByRole('form', { name: 'Cuestionario inicial' })
+  const next = form.getByRole('button', { name: 'Continuar', exact: true })
+  await form.getByRole('spinbutton', { name: 'Edad ficticia en años' }).fill('28')
+  await next.tap()
+  for (const name of ['Femenino', 'Ganar fuerza', 'Principiante']) {
+    await form.getByRole('radio', { name, exact: true }).check()
+    await next.tap()
+  }
+  for (const name of ['Lunes', 'Miércoles', 'Viernes']) {
+    await form.getByRole('checkbox', { name, exact: true }).check()
+  }
+  await next.tap()
+  const time = form.getByLabel('Hora de entrenamiento')
+  await time.fill('07:05')
+  await time.blur()
+  await next.tap()
+  for (const name of ['20 min', 'Casa', 'Sin equipo', 'Sin saltos', 'Vegetariana', 'Ninguna']) {
+    await form.getByLabel(name, { exact: true }).check()
+    await next.tap()
+  }
+  await form.getByRole('radio', { name: 'Dame ánimo' }).check()
+  await form.getByRole('button', { name: 'Ver mi plan' }).tap()
+  await expect(page.getByTestId('day').first()).toContainText('07:05')
+  await button(page, 'Aceptar mi plan').tap()
+}
+
+async function selectFirstWorkout(page: Page) {
+  // El calendario se abre en miércoles. Seleccionar el lunes también después de la reapertura.
+  const monday = button(page, /^lunes\D+14\b/i)
+  await monday.tap()
+  await expect(monday).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('navigation').getByRole('button', { name: 'Entrenamiento' }).tap()
+  await expect(page.getByRole('heading', { name: 'Entrenamiento', exact: true })).toBeVisible()
+}
+
+async function expectSilent(page: Page) {
+  const silent = await page.evaluate(() => {
+    const outputs = ['AudioContext', 'webkitAudioContext', 'speechSynthesis']
+    const media = document.querySelectorAll<HTMLMediaElement>('audio,video')
+    return (
+      outputs.every((key) => Reflect.get(window, key) === undefined) &&
+      Array.from(media).every((item) => item.paused || item.muted || item.volume === 0)
+    )
+  })
+  expect(silent, 'La prueba debe funcionar sin música ni voz reales').toBe(true)
+}
+
+test('la demo recupera en pausa el entrenamiento sin conexión y permite parar por molestia', async ({
+  page,
+  context,
+}) => {
+  // Aplicar antes de cargar la app en ambas pestañas, sin modificar el controlador ni IndexedDB.
+  await context.addInitScript(() => {
+    for (const key of [
+      'AudioContext',
+      'webkitAudioContext',
+      'speechSynthesis',
+      'SpeechSynthesisUtterance',
+      'SpeechRecognition',
+      'webkitSpeechRecognition',
+    ]) {
+      Object.defineProperty(window, key, { value: undefined })
+    }
+    HTMLMediaElement.prototype.play = async function () {
+      this.muted = true
+    }
+  })
+  await page.clock.setFixedTime(new Date('2026-12-16T12:00:00Z'))
+  await page.goto('/')
+  await acceptPlan(page)
+  await selectFirstWorkout(page)
+  await expect
+    .poll(() => page.evaluate(() => navigator.serviceWorker.controller?.state), {
+      timeout: 15000,
+    })
+    .toBe('activated')
+  await button(page, 'Empezar entrenamiento').tap()
+  await expect(button(page, 'Pausar')).toBeVisible()
+  await expectSilent(page)
+  await button(page, 'Pausar').tap()
+  await expect(button(page, 'Reanudar')).toBeVisible()
+
+  await context.setOffline(true)
+  await page.close()
+  const reopened = await context.newPage()
+  const response = await reopened.goto('/')
+  expect(response?.ok()).toBe(true)
+  expect(await reopened.evaluate(() => navigator.onLine)).toBe(false)
+  await selectFirstWorkout(reopened)
+  await button(reopened, 'Abrir sesión').tap()
+  await expect(button(reopened, 'Reanudar')).toBeVisible()
+  await button(reopened, 'Reanudar').tap()
+  await expect(button(reopened, 'Reanudar')).toBeHidden()
+  await expect(button(reopened, 'Pausar')).toBeEnabled()
+  await expectSilent(reopened)
+  await button(reopened, 'Tengo una molestia').tap()
+  await expect(button(reopened, 'Reanudar')).toBeVisible()
+  await button(reopened, 'Guardar y salir').tap()
+  await expect(button(reopened, 'Abrir sesión')).toBeVisible()
+})
+
+test('el reproductor conserva ocho repeticiones, el resumen y la duración original de la semana', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    for (const key of [
+      'AudioContext',
+      'webkitAudioContext',
+      'speechSynthesis',
+      'SpeechSynthesisUtterance',
+    ]) {
+      Object.defineProperty(window, key, { value: undefined })
+    }
+  })
+  await page.clock.install({ time: new Date('2026-12-16T12:00:00Z') })
+  await page.goto('/')
+  await acceptPlan(page)
+  await selectFirstWorkout(page)
+  await page.getByText('Ajustar solo esta sesión').tap()
+  await page.getByLabel('Minutos disponibles').fill('15')
+  await button(page, 'Empezar entrenamiento').tap()
+  const dialog = page.getByRole('dialog', { name: 'Entrenamiento guiado' })
+  await expect(button(page, 'Pausar')).toBeVisible()
+  await page.clock.fastForward(32_000)
+  await expect(dialog.getByRole('progressbar', { name: 'Repeticiones guiadas' })).toBeVisible()
+  await expect
+    .poll(() => dialog.evaluate((d) => d.scrollWidth - d.clientWidth))
+    .toBeLessThanOrEqual(1)
+  if (process.env.HG_CHECK_UI === '1') {
+    await page.screenshot({ path: 'private/player-' + test.info().project.name + '.png' })
+  }
+  await page.clock.fastForward(30_000)
+  const count = dialog.getByLabel('Repeticiones realizadas')
+  await expect(count).toHaveValue('10')
+  await count.fill('8')
+  await button(page, 'Corregir').tap()
+  await button(page, 'Terminar entrenamiento').tap()
+  await button(page, 'Confirmar').tap()
+  await dialog.getByLabel('¿Cómo te sentiste?').fill('Prueba de ritmo')
+  await dialog.getByRole('radio', { name: 'Adecuada' }).check()
+  await button(page, 'Guardar valoración').tap()
+  await expect(button(page, 'Cerrar resumen')).toBeVisible()
+  await button(page, 'Cerrar resumen').tap()
+  await expect(button(page, 'Ver resultado')).toBeVisible()
+  await page.reload()
+  await button(page, 'Progreso').tap()
+  await expect(page.getByText(/8 repeticiones/)).toHaveCount(1)
+  await button(page, 'Inicio').tap()
+  await button(page, /^lunes\D+14\b/i).tap()
+  await expect(page.getByRole('button', { name: /Ver rutina/ })).toContainText('20 min')
+})

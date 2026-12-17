@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { eraseWorkouts, readWorkouts, recordWorkout } from './accounts/workouts'
 import { eraseProfileMemory, exportProfileMemory } from '../src/coach/memory'
 import type { AccountCommand, AccountResult, AccountView } from '../src/contracts/accounts'
 import { transition } from '../src/domain/actions'
@@ -27,6 +28,22 @@ function plannerDay(at: number, timeZone = 'UTC') {
   }
 }
 
+function familyAdmin(family: Family, actor: Account) {
+  if (actor.role !== 'admin' || actor.status !== 'active' || actor.familyId !== family.id) return
+  const managers = family.members.filter(member => member.role !== 'member')
+  const admin = managers[0]
+  if (managers.length === 1 && admin?.role === 'admin' && admin.id === actor.snapshot.profile.id) return admin
+}
+
+async function eligibleMember(tx: Tx, family: Family, member: Family['members'][number]) {
+  if (member.role !== 'member') return
+  const account = await tx.get<Account>(accountKey(member.id))
+  if (account?.status !== 'active' || account.role !== 'member' || account.familyId !== family.id ||
+      account.snapshot.profile.id !== member.id) return
+  const age = account.snapshot.answers.age
+  if (age !== undefined && Number.isInteger(age) && age >= 18 && age <= 110) return account
+}
+
 async function view(tx: Tx, access: Access, actor?: Account): Promise<AccountView> {
   if (!actor) {
     const { name, email } = access.identity
@@ -42,12 +59,42 @@ async function view(tx: Tx, access: Access, actor?: Account): Promise<AccountVie
     if (!family.members.some(member => member.id === snapshot.profile.id && member.role === role)) {
       throw new Denied('La membresía ya no está disponible.')
     }
-    result.family = family
+    // La elegibilidad solo existe en la respuesta del administrador, nunca en la fila compartida.
+    const admin = familyAdmin(family, actor)
+    const members = await Promise.all(family.members.map(async member => {
+      const { id, name, householdId, role } = member
+      const eligible = admin && await eligibleMember(tx, family, member)
+      return { id, name, householdId, role, ...(eligible ? { canReceiveAdmin: true } : {}) }
+    }))
+    result.family = { ...family, members }
     result.snapshot = snapshot
   }
   if (role !== 'member') result.invitations = await listInvitations(tx, actor, access.now)
   if (role === 'owner') result.recoveries = await listRecoveries(tx, access.now)
   return result
+}
+
+async function transferAdmin(tx: Tx, actor: Account, cmd: Extract<AccountCommand, { type: 'transferAdmin' }>) {
+  if (cmd.confirm !== true) throw new Denied('Confirma la transferencia de administración.', 400)
+  if (actor.role !== 'admin' || actor.status !== 'active') {
+    throw new Denied('Solo el administrador familiar activo puede transferir la administración.')
+  }
+  const family = await familyOf(tx, actor)
+  const current = familyAdmin(family, actor)
+  if (!current) throw new Denied('La administración del grupo ya no está disponible.')
+  const member = family.members.find(item => item.id === cmd.memberId)
+  const next = member && await eligibleMember(tx, family, member)
+  if (!member || !next) throw new Denied('Elige a otro integrante activo de tu grupo que tenga al menos 18 años.')
+
+  // Solo el administrador saliente pudo emitir las invitaciones vigentes de esta familia.
+  await discardOutgoing(tx, actor)
+  actor.role = 'member'
+  current.role = 'member'
+  next.role = 'admin'
+  member.role = 'admin'
+  tx.put(accountKey(current.id), actor)
+  tx.put(accountKey(member.id), next)
+  tx.put(familyKey(family.id), family)
 }
 
 async function changeFamily(tx: Tx, actor: Account, cmd: Extract<AccountCommand, { type: 'addHousehold' | 'move' }>) {
@@ -79,7 +126,7 @@ async function depart(tx: Tx, actor: Account, cmd: Extract<AccountCommand, { typ
     const family = await familyOf(tx, actor)
     family.members = family.members.filter(member => member.id !== id)
     if (actor.role === 'admin' && family.members.length) {
-      throw new Denied('No puedes dejar al grupo sin administrador mientras haya otros integrantes.', 409)
+      throw new Denied('No puedes dejar al grupo sin administrador. Transfiere la administración a otro adulto antes de salir.', 409)
     }
     if (cmd.type === 'delete' && actor.role === 'admin') tx.remove(familyKey(family.id))
     else tx.put(familyKey(family.id), family)
@@ -89,6 +136,7 @@ async function depart(tx: Tx, actor: Account, cmd: Extract<AccountCommand, { typ
   if (cmd.type === 'delete') {
     await clearRecoveries(tx, actor, now)
     eraseProfileMemory(tx, id)
+    eraseWorkouts(tx, id)
     unlinkAccount(tx, actor)
     tx.remove(accountKey(id))
     return undefined
@@ -141,7 +189,8 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
   }
   if (cmd.type === 'leave' || cmd.type === 'delete') {
     const remaining = await depart(tx, actor, cmd, access.now)
-    return { view: await view(tx, access, remaining) }
+    return { view: await view(tx, access, remaining),
+      ...(cmd.type === 'delete' ? { deletedProfileId: actor.snapshot.profile.id } : {}) }
   }
   if (cmd.type === 'export') {
     const { role, status, snapshot } = actor
@@ -153,7 +202,8 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       ? { role, status, email, name, age }
       : await view(tx, access, actor)
     const memories = await exportProfileMemory(tx, snapshot.profile.id, access.now)
-    return { view: own, exported: { role, status, snapshot, ...(memories.length ? { memories } : {}) } }
+    const workouts = await readWorkouts(tx, snapshot.profile.id)
+    return { view: own, exported: { role, status, snapshot, ...(memories.length ? { memories } : {}), ...(workouts.length ? { workouts } : {}) } }
   }
   if (actor.status === 'inactive' && cmd.type !== 'view') {
     throw new Denied('Necesitas una nueva invitación para volver al grupo.')
@@ -162,6 +212,13 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
   if (actor.status === 'active' && age !== undefined) validateAge(age, actor.role, access.allowTeens)
   let invitationToken: string | undefined
   switch (cmd.type) {
+    case 'workoutHistory':
+    case 'recordWorkout': {
+      if (actor.status !== 'active') throw new Denied('Se requiere una membresía activa.')
+      const own = await view(tx, access, actor)
+      if (cmd.type === 'workoutHistory') return {view:own,workouts:await readWorkouts(tx,actor.snapshot.profile.id)}
+      return {view:own,receipt:await recordWorkout(tx,own,cmd.idempotencyKey,cmd.report)}
+    }
     case 'view':
       break
     case 'createFamily': {
@@ -178,6 +235,9 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       break
     case 'revoke':
       await revoke(tx, actor, cmd.invitationId, access.now)
+      break
+    case 'transferAdmin':
+      await transferAdmin(tx, actor, cmd)
       break
     case 'addHousehold':
     case 'move':

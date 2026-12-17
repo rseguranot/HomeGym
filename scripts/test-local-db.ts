@@ -9,6 +9,11 @@ import { createServer } from 'node:net'
 import { DynamoDBClient, CreateTableCommand, ListTablesCommand } from '@aws-sdk/client-dynamodb'
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb'
 import { execute } from '../server/accounts'
+import { parseCommand } from '../server/commands'
+import { example } from '../tests/domain/example'
+import { prepareAccountWorkout } from '../src/integration/prepare'
+import { startSession, stepSession } from '../src/training/session'
+import { workoutReport } from '../src/integration/sync'
 import { dynamoStore } from '../server/store'
 import type { AccountCommand } from '../src/contracts/accounts'
 import { labProfiles } from '../src/contracts/lab'
@@ -112,6 +117,40 @@ try {
   await accept(other, other === 4 ? first : second)
   assert.equal((await snapshot()).view.family?.members.length, 5)
   await assert.rejects(accept(4 + won, won === 0 ? first : second))
+  const draft = await call(1, {
+    type: 'planner',
+    revision: 0,
+    action: { type: 'generate', answers: example },
+  })
+  const { view } = await call(1, {
+    type: 'planner',
+    revision: draft.view.snapshot!.revision,
+    action: { type: 'accept' },
+  })
+  const profileId = view.snapshot!.profile.id
+  const plan = prepareAccountWorkout(view, view.snapshot!.active!.days[0].date, { minutes: 10 })
+  const atMs = Date.now()
+  const current = startSession(profileId, plan, atMs - plan.durationMs)
+  const session = stepSession(current, {
+    type: 'command',
+    source: 'touch',
+    atMs,
+    id: 'fin',
+    command: {
+      type: 'feedback',
+      feedback: { difficulty: 'Adecuada', feeling: 'Prueba' },
+    },
+  }).session
+  const idempotencyKey = randomUUID()
+  const report = workoutReport(profileId, { idempotencyKey, session })
+  const command = parseCommand(JSON.stringify({ type: 'recordWorkout', idempotencyKey, report }))
+  const receipts = await Promise.all([call(1, command), call(1, command)])
+  assert.equal(receipts[0].receipt?.idempotencyKey, idempotencyKey)
+  assert.deepEqual(receipts[1].receipt, receipts[0].receipt)
+  assert.equal((await call(1, { type: 'workoutHistory' })).workouts?.length, 1)
+  assert.equal((await call(0, { type: 'workoutHistory' })).workouts?.length, 0)
+  await assert.rejects(call(2, command))
+  console.log('Cierre concurrente único e historial privado verificados.')
   console.log(
     'DynamoDB Local · dos hogares, último cupo, conflicto 409, salida, reintento y enlace usado verificados.',
   )

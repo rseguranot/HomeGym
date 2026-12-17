@@ -35,7 +35,9 @@ function key(profileId: string, id: string): Key {
 }
 
 // No se abre IndexedDB al importar. Ninguna operación de transporte espera dentro de la transacción.
-async function transact<M extends Mode, T>(mode: M, run: (tx: Transaction<M>) => Promise<T>): Promise<T> {
+async function transact<M extends Mode, T>(
+  mode: M, run: (tx: Transaction<M>) => Promise<T>, signal?: AbortSignal,
+): Promise<T> {
   let db: IDBPDatabase<TrainingDB> | undefined
   try {
     db = await openDB<TrainingDB>('homegym-training', 1, {
@@ -46,14 +48,20 @@ async function transact<M extends Mode, T>(mode: M, run: (tx: Transaction<M>) =>
       },
     })
     const tx = db.transaction(['sessions', 'volumes'], mode)
+    const abort = () => {
+      try { tx.abort() } catch { /* Ya finalizó. */ }
+    }
+    signal?.addEventListener('abort', abort, { once: true })
     try {
       const result = await run(tx)
       await tx.done
       return result
     } catch (error) {
-      try { tx.abort() } catch { /* Ya finalizó. */ }
+      abort()
       await tx.done.catch(() => undefined)
       throw error
+    } finally {
+      signal?.removeEventListener('abort', abort)
     }
   } catch (cause) {
     if (cause instanceof TrainingStorageError) throw cause
@@ -71,34 +79,71 @@ async function save(tx: Transaction<'readwrite'>, session: Session) {
   await tx.objectStore('sessions').put({ session, pending: { profileId, id } }, key(profileId, plan.workoutId))
 }
 
-async function syncPending(profileId: string, send: SendSession, signal: AbortSignal) {
+type SyncScope = 'all' | 'finished'
+
+async function syncPending(profileId: string, scope: SyncScope, send: SendSession, signal: AbortSignal) {
+  if (signal.aborted) return { sent: 0, failed: 0 }
   const keys = await transact('readonly', tx =>
     tx.objectStore('sessions').index('pendingProfile').getAllKeys(profileId))
   let sent = 0
   let failed = 0
   for (const sessionKey of keys) {
+    if (signal.aborted) break
     const row = await transact('readonly', tx => tx.objectStore('sessions').get(sessionKey))
     if (signal.aborted) break
-    if (!row?.pending || row.session.profileId !== profileId) continue
+    if (row?.pending?.profileId !== profileId || row.session.profileId !== profileId) continue
+    if (scope === 'finished' && row.session.mode.type !== 'finished') continue
     const idempotencyKey = row.pending.id
     try {
       await send({ idempotencyKey, session: row.session }, signal)
     } catch {
+      if (signal.aborted) break
       failed++
       continue
     }
+    if (signal.aborted) break
+    // El cierre de perfil también puede llegar entre la respuesta y la confirmación local.
+    try {
+      await transact('readwrite', async tx => {
+        if (signal.aborted) return
+        const store = tx.objectStore('sessions')
+        const current = await store.get(sessionKey)
+        if (!signal.aborted && current?.pending?.id === idempotencyKey) {
+          await store.put({ session: current.session }, sessionKey)
+        }
+      }, signal)
+    } catch (error) {
+      if (signal.aborted) break
+      throw error
+    }
+    if (signal.aborted) break
     sent++
-    await transact('readwrite', async tx => {
-      const store = tx.objectStore('sessions')
-      const current = await store.get(sessionKey)
-      // Una respuesta tardía no puede quitar una revisión posterior ni revivir datos borrados.
-      if (current?.pending?.id === idempotencyKey) await store.put({ session: current.session }, sessionKey)
-    })
   }
   return { sent, failed }
 }
 
-const syncing = new Map<string, { controller: AbortController; task: ReturnType<typeof syncPending> }>()
+type SyncTask = ReturnType<typeof syncPending>
+const syncing = new Map<string, { scope: SyncScope; controller: AbortController; task: SyncTask }>()
+
+// Solo solicitudes con el mismo filtro comparten resultados. Cada cambio de filtro
+// espera al envío anterior y vuelve a consultar la cola con su propio transporte.
+function enqueueSync(profileId: string, scope: SyncScope, send: SendSession): SyncTask {
+  const current = syncing.get(profileId)
+  if (current?.scope === scope) return current.task
+  const controller = current?.controller ?? new AbortController()
+  const run = () => syncPending(profileId, scope, send, controller.signal)
+  const task: SyncTask = (current ? current.task.then(run, run) : run()).finally(() => {
+    if (syncing.get(profileId)?.task === task) syncing.delete(profileId)
+  })
+  syncing.set(profileId, { scope, controller, task })
+  return task
+}
+
+function cancelSync(profileId: string): void {
+  const current = syncing.get(profileId)
+  syncing.delete(profileId)
+  current?.controller.abort()
+}
 
 async function reopen(tx: Transaction<'readwrite'>, saved: Session, atMs: number) {
   const session = restoreSession(saved, atMs)
@@ -107,6 +152,12 @@ async function reopen(tx: Transaction<'readwrite'>, saved: Session, atMs: number
 }
 
 export const trainingStore = {
+  /** Consultar el progreso desde el calendario sin pausar la sesión de otra pestaña. */
+  read(profileId: string, workoutId: string) {
+    return transact('readonly', async tx =>
+      (await tx.objectStore('sessions').get(key(profileId, workoutId)))?.session ?? null)
+  },
+
   /** Un Workout de E1 corresponde a una sesión por perfil. Un segundo inicio no la reinicia. */
   start(profileId: string, plan: SessionPlan, atMs: number) {
     const initial = startSession(profileId, plan, atMs)
@@ -143,15 +194,16 @@ export const trainingStore = {
   /** El adaptador inyectado confirma al resolver y rechaza si hay que reintentar.
    * Debe atender la cancelación, deduplicar por idempotencyKey y respetar la revisión por perfil y rutina. */
   sync(profileId: string, send: SendSession) {
-    const current = syncing.get(profileId)
-    if (current) return current.task
-    const controller = new AbortController()
-    const task = syncPending(profileId, send, controller.signal).finally(() => {
-      if (syncing.get(profileId)?.controller === controller) syncing.delete(profileId)
-    })
-    syncing.set(profileId, { controller, task })
-    return task
+    return enqueueSync(profileId, 'all', send)
   },
+
+  /** Envía solo cierres con retroalimentación. Las demás sesiones siguen pendientes. */
+  syncFinished(profileId: string, send: SendSession) {
+    return enqueueSync(profileId, 'finished', send)
+  },
+
+  /** Cancela los dos tipos de envío del perfil sin borrar la cola local. */
+  cancelSync,
 
   loadVolumes(profileId: string, deviceId: string): Promise<Volumes> {
     return transact('readonly', async tx =>
@@ -175,7 +227,6 @@ export const trainingStore = {
       await tx.objectStore('sessions').delete(range)
       await tx.objectStore('volumes').delete(range)
     })
-    syncing.get(profileId)?.controller.abort()
-    syncing.delete(profileId)
+    cancelSync(profileId)
   },
 }

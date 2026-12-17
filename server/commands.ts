@@ -42,6 +42,36 @@ const action = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('replace'), mealId: id, title: label }),
 ])
 const commands = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('workoutHistory') }),
+  z.strictObject({
+    type: z.literal('recordWorkout'),
+    idempotencyKey: id,
+    report: z.strictObject({
+      profileId: id,
+      workoutId: id,
+      revision: z.number().int().positive(),
+      startedAtMs: z.number().int().nonnegative(),
+      endedAtMs: z.number().int().nonnegative(),
+      activeMs: z.number().int().nonnegative(),
+      blockIndex: z.number().int().min(0).max(122),
+      minutes: z.number().int().min(1).max(60),
+      location: answers.shape.location,
+      equipment: answers.shape.equipment.min(1),
+      sets: z
+        .array(
+          z.strictObject({
+            coached: z.number().int().min(0).max(10),
+            corrected: z.number().int().min(0).max(999).nullable(),
+          }),
+        )
+        .max(60),
+      feedback: z.strictObject({
+        feeling: z.string().trim().min(1).max(320),
+        difficulty: z.enum(['Fácil', 'Adecuada', 'Muy difícil']),
+        shortOnTime: z.boolean().optional(),
+      }),
+    }),
+  }),
   z.strictObject({ type: z.literal('view') }),
   z.strictObject({ type: z.literal('createFamily'), name: label, household: label }),
   z.strictObject({
@@ -58,13 +88,22 @@ const commands = z.discriminatedUnion('type', [
   }),
   z.strictObject({ type: z.literal('addHousehold'), name: label }),
   z.strictObject({ type: z.literal('move'), memberId: id, householdId: id }),
+  z.strictObject({ type: z.literal('transferAdmin'), memberId: id, confirm: z.literal(true) }),
   z.strictObject({ type: z.literal('leave'), confirm: z.literal(true) }),
   z.strictObject({ type: z.literal('export') }),
   z.strictObject({ type: z.literal('delete'), confirm: z.literal(true) }),
   z.strictObject({ type: z.literal('requestRecovery'), previousEmail: email }),
-  z.strictObject({ type: z.literal('approveRecovery'), requestId: id, identityChecked: z.literal(true) }),
-  z.strictObject({ type: z.literal('planner'), revision: z.number().int().nonnegative(), action,
-    timeZone: z.string().min(1).max(96).optional() }),
+  z.strictObject({
+    type: z.literal('approveRecovery'),
+    requestId: id,
+    identityChecked: z.literal(true),
+  }),
+  z.strictObject({
+    type: z.literal('planner'),
+    revision: z.number().int().nonnegative(),
+    action,
+    timeZone: z.string().min(1).max(96).optional(),
+  }),
 ])
 export function parseCommand(body: string): AccountCommand {
   if (Buffer.byteLength(body) > 16384) throw new Denied('Solicitud demasiado grande.', 413)
@@ -75,6 +114,10 @@ export function parseCommand(body: string): AccountCommand {
     throw new Denied('Solicitud incompleta.', 400)
   }
   const result = commands.safeParse(value)
+  if (!result.success && typeof value === 'object' && value !== null && 'type' in value) {
+    if (value.type === 'recordWorkout') throw new Denied('Revisa los datos del entrenamiento.', 400)
+    if (value.type === 'transferAdmin') throw new Denied('Elige un integrante y confirma la transferencia.', 400)
+  }
   if (!result.success)
     throw new Denied('Revisa los datos de la solicitud. La edad mínima es de 15 años.', 400)
   return result.data

@@ -25,3 +25,20 @@ for (const name of ['sofia-hg', 'leo-hg', 'plancha-sofia', 'plancha-leo', 'desay
     .webp({ quality: 85 })
     .toFile('public/media/' + name + '.webp')
 }
+// La lámina de referencia A tiene un ejercicio por fila y un coach por columna.
+const sheet = 'design/pantallas/series-v1.png'
+const source = await access(sheet).then(() => sharp(sheet), () => null)
+const { width, height } = source ? await source.metadata() : {}
+for (const [i, movement] of ['sentadilla', 'hombros'].entries()) {
+  for (const [j, coach] of ['sofia', 'leo'].entries()) {
+    const target = 'public/media/' + movement + '-' + coach + '.webp'
+    if (!source) {
+      await rm(target, { force: true })
+      continue
+    }
+    const w = Math.floor(width / 2)
+    const h = Math.floor(height / 2)
+    await source.clone().extract({ left: j * w, top: i * h, width: w, height: h })
+      .webp({ quality: 88 }).toFile(target)
+  }
+}

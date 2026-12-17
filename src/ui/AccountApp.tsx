@@ -18,16 +18,43 @@ import { Brand, Portrait, Modal } from './Shared'
 import { Dashboard, Preview } from './Week'
 import Questionnaire from './questionnaire/Questionnaire'
 import { Updates } from '../updates/Updates'
+import { watchTrainingSync } from '../integration/sync'
+import { trainingStore } from '../training/storage'
 
 export default function AccountApp() {
   const [view, setView] = useState<AccountView | null>()
   const [profile, open] = useState(false)
   const [busy, lock] = useState(false)
   const [error, report] = useState('')
+  const [pendingSync, setPendingSync] = useState('')
+  const [purgeIssue, setPurgeIssue] = useState(false)
+  const holder = view?.status === 'active' ? view.snapshot?.profile.id : undefined
   const [token, setToken] = useState(invitationToken)
   const [theme, setTheme] = useState(() => localStorage.getItem('hg-theme') || 'oscuro')
   const generation = useRef(0)
   const pending = useRef(false)
+  useEffect(() => {
+    setPendingSync('')
+    if (!holder) return
+    const current = generation.current
+    return watchTrainingSync(
+      holder,
+      async (command, signal) => {
+        try {
+          return await sendCommand(command, signal)
+        } catch (error) {
+          if (error instanceof Expired && !signal?.aborted && generation.current === current) {
+            generation.current++
+            open(false)
+            setView(null)
+            report(error.message)
+          }
+          throw error
+        }
+      },
+      setPendingSync,
+    )
+  }, [holder])
   const [identity, choose] = useState(labProfiles[0].sub)
   const authenticated = Boolean(view)
   useEffect(() => {
@@ -92,7 +119,7 @@ export default function AccountApp() {
     open(false)
     setView(null)
     report('')
-    localStorage.setItem('hg-account-ended', crypto.randomUUID())
+    localStorage.setItem('hg-account-ended', crypto.getRandomValues(new Uint32Array(4)).join('-'))
     void signOut().catch(() => report('Revisa tu conexión para cerrar la sesión en Google.'))
   }
   async function send(command: AccountCommand) {
@@ -103,6 +130,11 @@ export default function AccountApp() {
     report('')
     try {
       const response = await sendCommand(command)
+      if (command.type === 'delete' && response.deletedProfileId) {
+        await trainingStore.deleteProfile(response.deletedProfileId).catch(() => {
+          setPurgeIssue(true)
+        })
+      }
       if (current !== generation.current) throw new Error('Cambió la sesión.')
       if (command.type === 'acceptInvite' || command.type === 'delete') setToken(undefined)
       if (response.view.status !== 'active') open(false)
@@ -124,8 +156,13 @@ export default function AccountApp() {
   const snapshot = view?.status === 'active' ? view.snapshot : undefined
   const coach = snapshot?.answers.gender === 'Masculino' ? 'Leo' : 'Sofía'
   const apply = async (action: Action) => {
-    if (snapshot) await send({ type: 'planner', revision: snapshot.revision, action,
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+    if (snapshot)
+      await send({
+        type: 'planner',
+        revision: snapshot.revision,
+        action,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      })
   }
   const panel = view ? <AccountPanel view={view} token={token} send={send} logout={logout} /> : null
   useEffect(() => {
@@ -144,6 +181,12 @@ export default function AccountApp() {
       </header>
       <Updates busy={busy} />
       {error && <p role="alert">{error}</p>}
+      {pendingSync && holder && <p role="status">{pendingSync}</p>}
+      {purgeIssue && (
+        <p role="alert">
+          Se eliminó la cuenta. Revisa el almacenamiento local de este dispositivo.
+        </p>
+      )}
       {view === undefined ? (
         <p role="status">Preparando tu cuenta…</p>
       ) : !view ? (
@@ -189,9 +232,22 @@ export default function AccountApp() {
       ) : !snapshot ? (
         panel
       ) : snapshot.active ? (
-        <Dashboard snapshot={snapshot} plan={snapshot.active} coach={coach} family={panel} />
+        <Dashboard
+          key={snapshot.profile.id}
+          snapshot={snapshot}
+          plan={snapshot.active}
+          coach={coach}
+          family={panel}
+          account={view}
+        />
       ) : snapshot.draft ? (
-        <Preview snapshot={snapshot} plan={snapshot.draft} coach={coach} busy={busy} apply={apply} />
+        <Preview
+          snapshot={snapshot}
+          plan={snapshot.draft}
+          coach={coach}
+          busy={busy}
+          apply={apply}
+        />
       ) : (
         <Questionnaire
           snapshot={snapshot}

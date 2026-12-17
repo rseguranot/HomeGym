@@ -1,0 +1,129 @@
+import type { AccountCommand, AccountResult } from '../contracts/accounts'
+import { AccountRejection } from '../contracts/accounts'
+import type { WorkoutReport } from '../contracts/workout'
+import { trainingStore, type PendingSession } from '../training/storage'
+
+export type AccountTransport = (
+  command: AccountCommand,
+  signal?: AbortSignal,
+) => Promise<AccountResult>
+export const trainingFinished = 'homegym:training-finished'
+
+export function workoutReport(profileId: string, { session }: PendingSession): WorkoutReport {
+  if (session.profileId !== profileId || session.mode.type !== 'finished')
+    throw new Error('No hay un cierre válido para este perfil.')
+  const { plan, revision, startedAtMs, activeMs, blockIndex, sets, mode } = session
+  return {
+    profileId,
+    workoutId: plan.workoutId,
+    revision,
+    startedAtMs,
+    endedAtMs: mode.endedAtMs,
+    activeMs,
+    blockIndex,
+    minutes: plan.minutes,
+    location: plan.location,
+    equipment: [...plan.equipment],
+    sets: sets.map(({ coached, corrected }) => ({ coached, corrected })),
+    feedback: mode.feedback,
+  }
+}
+
+/** La cola solo descarta el resultado si el servidor confirma exactamente este cierre. */
+export function flushWorkouts(profileId: string, send: AccountTransport) {
+  return trainingStore.syncFinished(profileId, async (item, signal) => {
+    signal.throwIfAborted()
+    const report = workoutReport(profileId, item)
+    const response = await send(
+      { type: 'recordWorkout', idempotencyKey: item.idempotencyKey, report },
+      signal,
+    )
+    const { view, receipt } = response
+    if (
+      view.status !== 'active' ||
+      view.snapshot?.profile.id !== profileId ||
+      receipt?.idempotencyKey !== item.idempotencyKey ||
+      receipt.workoutId !== report.workoutId ||
+      receipt.revision !== report.revision
+    ) {
+      throw new Error('Falta confirmar la sesión de este perfil.')
+    }
+  })
+}
+
+/** El controlador se desmonta al salir, cambiar de cuenta o perder la membresía. */
+export function watchTrainingSync(
+  profileId: string,
+  send: AccountTransport,
+  onPending: (notice: string) => void,
+) {
+  let stopped = false,
+    sending = false,
+    repeat = false
+  let delayed: ReturnType<typeof setTimeout> | undefined
+  let delay = 15000
+  // Un cierre en conflicto necesita revisión. No insistir con el mismo contenido
+  // en cada reconexión ni bloquear los envíos de las demás sesiones.
+  const rejected = new Set<string>()
+  let conflicts = 0
+  const transport: AccountTransport = async (cmd, signal) => {
+    if (cmd.type !== 'recordWorkout') throw new Error('Envío incompatible.')
+    if (rejected.has(cmd.idempotencyKey)) {
+      conflicts++
+      throw new Error('Pendiente de revisión.')
+    }
+    try {
+      return await send(cmd, signal)
+    } catch (error) {
+      if (error instanceof AccountRejection && [400, 403, 409, 413].includes(error.status)) {
+        rejected.add(cmd.idempotencyKey)
+        conflicts++
+      }
+      throw error
+    }
+  }
+  async function update() {
+    if (stopped || !navigator.onLine || document.hidden) return
+    if (sending) {
+      repeat = true
+      return
+    }
+    sending = true
+    conflicts = 0
+    clearTimeout(delayed)
+    let pending = true
+    try {
+      pending = (await flushWorkouts(profileId, transport)).failed > conflicts
+    } catch {
+      /* IndexedDB puede no estar disponible. Se reintenta sin perder la sesión. */
+    }
+    sending = false
+    if (stopped) return
+    onPending(
+      conflicts
+        ? 'Quedó un entrenamiento en este dispositivo que el servidor no pudo aceptar.'
+        : pending
+          ? 'Sincronización de entrenamientos pendiente. Volveremos a intentarlo.'
+          : '',
+    )
+    if (repeat) {
+      repeat = false
+      void update()
+    } else if (pending) {
+      delayed = setTimeout(update, delay)
+      delay = Math.min(300000, delay * 2)
+    } else delay = 15000
+  }
+  window.addEventListener('online', update)
+  window.addEventListener(trainingFinished, update)
+  document.addEventListener('visibilitychange', update)
+  void update()
+  return () => {
+    stopped = true
+    clearTimeout(delayed)
+    window.removeEventListener('online', update)
+    window.removeEventListener(trainingFinished, update)
+    document.removeEventListener('visibilitychange', update)
+    trainingStore.cancelSync(profileId)
+  }
+}

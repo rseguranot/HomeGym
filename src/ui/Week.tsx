@@ -12,8 +12,17 @@ import {
   UsersRound,
   Utensils,
 } from 'lucide-react'
-import { weekdays, type Snapshot, type Plan, type Action, type Coach, type Page } from '../contracts'
+import {
+  weekdays,
+  type Snapshot,
+  type Plan,
+  type Action,
+  type Coach,
+  type Page,
+} from '../contracts'
 import { planner } from '../data/planner'
+import { Training, WeeklyActivity } from './Training'
+import type { AccountView } from '../contracts/accounts'
 import { Modal, Portrait, iso, local, label } from './Shared'
 type Base = { snapshot: Snapshot; plan: Plan; coach: Coach }
 type PreviewProps = Base & { apply: (action: Action) => Promise<void>; busy: boolean }
@@ -92,7 +101,11 @@ export function Preview({ snapshot, plan, coach, apply, busy }: PreviewProps) {
         </article>
       ))}
       <div className="accept">
-        <button className="large primary" disabled={busy} onClick={() => void submit({ type: 'accept' })}>
+        <button
+          className="large primary"
+          disabled={busy}
+          onClick={() => void submit({ type: 'accept' })}
+        >
           Aceptar mi plan <ArrowRight />
         </button>
       </div>
@@ -120,7 +133,9 @@ export function Preview({ snapshot, plan, coach, apply, busy }: PreviewProps) {
               <button
                 className="large primary"
                 disabled={busy || !time}
-                onClick={() => void submit({ type: 'reschedule', workoutId: day.workout!.id, time })}
+                onClick={() =>
+                  void submit({ type: 'reschedule', workoutId: day.workout!.id, time })
+                }
               >
                 Guardar horario
               </button>
@@ -149,7 +164,11 @@ export function Preview({ snapshot, plan, coach, apply, busy }: PreviewProps) {
                     className="large primary"
                     disabled={busy}
                     onClick={() =>
-                      void submit({ type: 'replace', mealId: meal.id, title: options[choice].title })
+                      void submit({
+                        type: 'replace',
+                        mealId: meal.id,
+                        title: options[choice].title,
+                      })
                     }
                   >
                     Confirmar cambio
@@ -190,7 +209,9 @@ function MealPhoto({ title }: { title: string }) {
       <img
         key={title}
         className="breakfast"
-        style={{ transform: 'translate(-' + (tile % 4) * 25 + '%, -' + Math.floor(tile / 4) * 25 + '%)' }}
+        style={{
+          transform: 'translate(-' + (tile % 4) * 25 + '%, -' + Math.floor(tile / 4) * 25 + '%)',
+        }}
         src="/media/desayunos.webp"
         alt=""
         onError={(e) => (e.currentTarget.hidden = true)}
@@ -242,7 +263,9 @@ function Calendar({
             key={key}
             aria-label={label(key)}
             aria-pressed={date === key}
-            style={month && i === 0 ? { gridColumnStart: 1 + ((start.getDay() + 6) % 7) } : undefined}
+            style={
+              month && i === 0 ? { gridColumnStart: 1 + ((start.getDay() + 6) % 7) } : undefined
+            }
             className={plan.days.some((x) => x.date === key && x.workout) ? 'has' : ''}
             onClick={() => {
               onSelect(key)
@@ -288,7 +311,8 @@ export function Dashboard({
   plan,
   coach,
   family,
-}: Base & { family?: import('react').ReactNode }) {
+  account,
+}: Base & { family?: import('react').ReactNode; account?: AccountView }) {
   const [date, select] = useState(() =>
     plan.days.some((d) => d.date === iso(new Date())) ? iso(new Date()) : plan.monday,
   )
@@ -366,16 +390,13 @@ export function Dashboard({
         <div className="panel">
           <h2>{w?.title ?? 'Día de descanso'}</h2>
           {w ? (
-            <>
-              <p>
-                {w.minutes} minutos · {w.time}
-              </p>
-              {w.exercises.map((e, i) => (
-                <p className="row" key={i}>
-                  {i + 1}. {e}
-                </p>
-              ))}
-            </>
+            <Training
+              key={JSON.stringify([snapshot.profile.id, w.id])}
+              snapshot={snapshot}
+              account={account}
+              date={date}
+              workout={w}
+            />
           ) : (
             plan.days
               .filter((d) => d.workout)
@@ -386,7 +407,6 @@ export function Dashboard({
                 </button>
               ))
           )}
-          <small>Vista de prueba · El entrenamiento guiado estará disponible en otra entrega.</small>
         </div>
       )}
       {page === 'Alimentación' &&
@@ -402,7 +422,7 @@ export function Dashboard({
         <div className="panel">
           <p className="eyebrow">Semana del {label(plan.monday)}</p>
           <h2>{plan.days.filter((d) => d.workout).length} sesiones previstas</h2>
-          <p>Aún no hay entrenamientos registrados. Esta prueba solo incluye la planificación.</p>
+          <WeeklyActivity plan={plan} />
         </div>
       )}
       {page === 'Familia' &&
@@ -410,8 +430,8 @@ export function Dashboard({
           <div className="panel">
             <h2>{name}</h2>
             <p>
-              Perfil de prueba en este equipo. Las invitaciones familiares están en el laboratorio de
-              cuentas.
+              Perfil de prueba en este equipo. Las invitaciones familiares están en el laboratorio
+              de cuentas.
             </p>
           </div>
         ))}

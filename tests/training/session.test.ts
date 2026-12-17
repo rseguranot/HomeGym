@@ -150,6 +150,16 @@ describe('Control sin conexión', () => {
     expect(running.plan).toEqual(start().plan)
   })
 
+  it.each([0, 999])('acepta %i repeticiones y conserva esa corrección ante valores inválidos', reps => {
+    const corrected = touch(start(), 31_000, { type: 'correct', reps })
+    expect(corrected.sets[0].corrected).toBe(reps)
+    for (const invalid of [-1, 1_000, 8.5, NaN, Infinity]) {
+      const next = touch(corrected, 32_000, { type: 'correct', reps: invalid })
+      expect(next.sets).toBe(corrected.sets)
+    }
+    expect(say(corrected, 32_000, 'Hice 1000').sets).toBe(corrected.sets)
+  })
+
   it('corrige 10 a 8 sin reiniciar el descanso y permite ampliarlo una sola vez por orden', () => {
     const before = say(start(), 9_000, 'Hice ocho')
     expect(before.sets[0].corrected).toBeNull()
@@ -165,7 +175,6 @@ describe('Control sin conexión', () => {
     expect(stepSession(extended, { ...event, atMs: 37_000 }).session).toBe(extended)
     const zero = touch(extended, 40_000, { type: 'correct', reps: 0 })
     expect(zero.sets[0].corrected).toBe(0)
-    for (const reps of [-1, NaN, 8.5]) expect(touch(zero, 40_000, { type: 'correct', reps }).sets).toBe(zero.sets)
     expect(playback(tick(zero, 75_000).session)).toMatchObject({ kind: 'work', remainingMs: 30_000 })
     const finished = tick(zero, 150_000).session
     expect(sessionSummary(finished)).toMatchObject({ recordedReps: 10, activeMs: 135_000 })
@@ -173,6 +182,25 @@ describe('Control sin conexión', () => {
 })
 
 describe('Cierre y reintentos', () => {
+  it.each([1, 320])('acepta y guarda un comentario de %i caracteres tras quitar espacios exteriores', length => {
+    const closing = tick(start(), 120_000).session
+    const text = 'á'.repeat(length)
+    const feedback = { feeling: '  ' + text + '\n', difficulty: 'Adecuada', shortOnTime: false } as const
+    const result = touch(closing, 121_000, { type: 'feedback', feedback })
+    expect(result.mode).toEqual({ type: 'finished', endedAtMs: 120_000, feedback: { ...feedback, feeling: text } })
+  })
+
+  it('mantiene el cierre pendiente si el comentario queda vacío o supera 320 caracteres y permite corregirlo', () => {
+    let closing = tick(start(), 120_000).session
+    for (const feeling of ['', '  \t\n ', '  ' + 'a'.repeat(321) + '  ']) {
+      closing = touch(closing, 121_000, { type: 'feedback', feedback: { feeling, difficulty: 'Fácil' } })
+      expect(closing.mode).toEqual({ type: 'closing', endedAtMs: 120_000 })
+      expect(sessionSummary(closing)?.feedback).toBeNull()
+    }
+    const valid = touch(closing, 122_000, { type: 'feedback', feedback: { feeling: 'Bien', difficulty: 'Fácil' } })
+    expect(valid.mode.type).toBe('finished')
+  })
+
   it('un reintento de confirmación anterior no puede aceptar un cierre nuevo', () => {
     const before = touch(start(), 4_000, { type: 'confirm' }, 'confirmacion-vieja')
     const pending = say(before, 6_000, 'Terminar entrenamiento')

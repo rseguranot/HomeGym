@@ -8,7 +8,8 @@ La vista de acceso y la de familia reutilizan los controles y la identidad depor
 | --- | --- |
 | `e2-acceso-v1.png` | Acceso local al laboratorio. |
 | `e2-familia-v1.png` | Prueba de invitaciones y cupos. |
-| `sesion-abc-v1.png` | Tres propuestas estáticas de la sesión. Pendiente elegir A, B, C o una combinación. |
+| `sesion-abc-v1.png` | Se eligió A para la sesión. Cuerpo completo con el contador debajo y controles al pie. |
+| `series-v1.png` | Referencias fijas de Sofía y Leo. Media sentadilla y movilidad de hombros. El proceso de compilación convierte las cuatro celdas a WebP locales. |
 
 Conservar el monograma HG B1-A, grafito, lima y tipografía deportiva. La elección de la distribución de la sesión es independiente del personaje realista con músculos resaltados, que ya se aprobó. Para cada nueva decisión visual se muestran tres opciones comparables y se espera la elección antes de implementarla.
 

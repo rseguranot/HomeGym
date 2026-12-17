@@ -1,4 +1,8 @@
 import type { Action, Snapshot } from './index'
+import type { StoredWorkout, WorkoutReceipt, WorkoutReport } from './workout'
+export class AccountRejection extends Error {
+  constructor(readonly status: number, message: string) { super(message) }
+}
 export type Role = 'owner' | 'admin' | 'member'
 export interface Identity {
   sub: string
@@ -6,6 +10,8 @@ export interface Identity {
   name: string
 }
 export type AccountCommand =
+  | { type: 'recordWorkout'; idempotencyKey: string; report: WorkoutReport }
+  | { type: 'workoutHistory' }
   | { type: 'view' }
   | { type: 'createFamily'; name: string; household: string }
   | { type: 'invite'; email: string; role: 'admin' | 'member'; householdId?: string }
@@ -13,6 +19,7 @@ export type AccountCommand =
   | { type: 'acceptInvite'; token: string; age: number }
   | { type: 'addHousehold'; name: string }
   | { type: 'move'; memberId: string; householdId: string }
+  | { type: 'transferAdmin'; memberId: string; confirm: true }
   | { type: 'leave'; confirm: true }
   | { type: 'export' }
   | { type: 'delete'; confirm: true }
@@ -30,13 +37,16 @@ export interface AccountView {
     id: string
     name: string
     households: { id: string; name: string }[]
-    members: { id: string; name: string; householdId: string; role: Role }[]
+    members: { id: string; name: string; householdId: string; role: Role; canReceiveAdmin?: boolean }[]
   }
   invitations?: { id: string; email: string; expiresAt: number; role: 'admin' | 'member' }[]
   recoveries?: { id: string; previousEmail: string; newEmail: string }[]
 }
 export interface AccountResult {
   view: AccountView
+  deletedProfileId?: string
+  workouts?: StoredWorkout[]
+  receipt?: WorkoutReceipt
   invitationToken?: string
   exported?: unknown
 }

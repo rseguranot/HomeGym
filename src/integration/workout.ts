@@ -1,5 +1,6 @@
 import type { Snapshot } from '../contracts'
 import type { AccountView } from '../contracts/accounts'
+import { trainingFinished } from './sync'
 import {
   openTrainingAudio,
   playback,
@@ -105,7 +106,9 @@ async function createController(options: Runtime, plan: SessionPlan, release: ()
     music?.stop()
   }
   function commit(change: Transition) {
+    const finished = session.mode.type !== 'finished' && change.session.mode.type === 'finished'
     session = change.session
+    if (finished) window.dispatchEvent(new Event(trainingFinished))
     clearTimeout(timer)
     if (closed) return session
     const current = playback(session)
@@ -209,6 +212,9 @@ async function createController(options: Runtime, plan: SessionPlan, release: ()
     transcript,
     close,
     tick,
+    get suspended() {
+      return closed || blocked || failed || document.hidden
+    },
     get session() {
       return session
     },

@@ -1,4 +1,5 @@
 import type { AccountCommand, AccountResult } from '../contracts/accounts'
+import { AccountRejection } from '../contracts/accounts'
 import type { UserManager } from 'oidc-client-ts'
 
 export const laboratory = import.meta.env.MODE === 'lab'
@@ -137,7 +138,7 @@ export async function signOut() {
   }
 }
 export class Expired extends Error {}
-export async function sendCommand(cmd: AccountCommand): Promise<AccountResult> {
+export async function sendCommand(cmd: AccountCommand, signal?: AbortSignal): Promise<AccountResult> {
   const token = await key()
   if (!token) throw new Expired('Sesión vencida. Vuelve a entrar.')
   const response = await fetch(endpoint, {
@@ -148,7 +149,7 @@ export async function sendCommand(cmd: AccountCommand): Promise<AccountResult> {
     referrerPolicy: 'no-referrer',
     headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
     body: JSON.stringify(cmd),
-    signal: AbortSignal.timeout(15000),
+    signal: signal ? AbortSignal.any([signal,AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
   })
   if (response.status === 401) {
     if (laboratory) sessionStorage.removeItem(sessionKey)
@@ -156,7 +157,7 @@ export async function sendCommand(cmd: AccountCommand): Promise<AccountResult> {
     throw new Expired('Vuelve a iniciar sesión.')
   }
   const data = await response.json()
-  if (!response.ok) throw new Error(data.error || 'No se pudo guardar. Revisa la conexión.')
+  if (!response.ok) throw new AccountRejection(response.status,data.error || 'No se pudo guardar. Revisa la conexión.')
   if (cmd.type === 'acceptInvite' || cmd.type === 'delete') sessionStorage.removeItem(inviteKey)
   return data
 }

@@ -1,0 +1,269 @@
+import { useEffect, useRef, useState } from 'react'
+import { choices, type Plan, type Snapshot, type Workout } from '../contracts'
+import type { AccountView } from '../contracts/accounts'
+import { beginDeviceWorkout } from '../integration/device-workout'
+import { prepareWorkout } from '../integration/prepare'
+import { trainingStore, sessionSummary, type Command, type Session } from '../training'
+import { SessionPlayer } from './SessionPlayer'
+import { label } from './Shared'
+
+type Device = Awaited<ReturnType<typeof beginDeviceWorkout>>
+
+export function Training({
+  snapshot,
+  account,
+  date,
+  workout,
+}: {
+  snapshot: Snapshot
+  account?: AccountView
+  date: string
+  workout: Workout
+}) {
+  const profileId = snapshot.profile.id
+  const [saved, save] = useState<Session | null>()
+  const [minutes, duration] = useState(String(workout.minutes))
+  const [location, place] = useState(snapshot.answers.location)
+  const [equipment, equip] = useState(snapshot.answers.equipment ?? [])
+  const [error, fail] = useState('')
+  const [notice, notify] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [session, render] = useState<Session>()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const player = useRef<Device | null>(null)
+  const opening = useRef(false)
+  const alive = useRef(false)
+  const issue = () =>
+    fail('No pudimos guardar la sesión. Revisa el espacio disponible y vuelve a abrirla.')
+  useEffect(() => {
+    alive.current = true
+    let ignore = false
+    void trainingStore.read(profileId, workout.id).then((value) => {
+      if (!ignore) save(value)
+    }, issue)
+    return () => {
+      alive.current = false
+      ignore = true
+      void player.current?.close().catch(() => {})
+    }
+  }, [profileId, workout.id])
+  const today = { minutes: Number(minutes), location, equipment }
+  let preview = saved?.plan
+  if (saved === null) {
+    try {
+      preview = prepareWorkout(snapshot, profileId, date, today)
+    } catch {
+      /* Se valida antes de abrir. */
+    }
+  }
+  async function begin() {
+    if (opening.current || player.current || !preview) return
+    opening.current = true
+    setBusy(true)
+    fail('')
+    notify('')
+    try {
+      const device = await beginDeviceWorkout({
+        ...(account
+          ? ({ mode: 'account', view: account } as const)
+          : ({ mode: 'demo', snapshot, profileId } as const)),
+        deviceId: 'local',
+        date,
+        today: saved ? undefined : today,
+        render,
+        onError: issue,
+        onVoiceUnavailable: notify,
+      })
+      if (!alive.current) {
+        await device.close()
+        return
+      }
+      player.current = device
+      render(device.session)
+      dialog.current!.showModal()
+      dialog.current!.scrollTop = 0
+    } catch (reason) {
+      if (player.current) await player.current.close().catch(() => {})
+      player.current = null
+      fail(
+        reason instanceof Error && reason.message.startsWith('Ya hay')
+          ? reason.message
+          : 'No se pudo abrir la sesión. Revisa tu perfil y el almacenamiento local.',
+      )
+    } finally {
+      opening.current = false
+      setBusy(false)
+    }
+  }
+  async function exit() {
+    const device = player.current
+    if (!device) return
+    player.current = null
+    setBusy(true)
+    try {
+      save(await device.close())
+    } catch {
+      issue()
+    } finally {
+      dialog.current?.close()
+      render(undefined)
+      setBusy(false)
+    }
+  }
+  function command(action: Command) {
+    void player.current?.command(action).catch(issue)
+  }
+  const exercises = new Set(
+    preview?.blocks.flatMap((block) => (block.kind === 'work' ? [block.exercise] : [])),
+  )
+  return (
+    <>
+      <p>
+        {preview?.minutes ?? workout.minutes} minutos · {workout.time} ·{' '}
+        {preview?.location ?? location}
+      </p>
+      {[...exercises].map((name, i) => (
+        <p className="row" key={name}>
+          {i + 1}. {name}
+        </p>
+      ))}
+      {saved === null && (
+        <details>
+          <summary className="row">Ajustar solo esta sesión</summary>
+          <label>
+            Minutos disponibles
+            <input
+              type="number"
+              min={1}
+              max={workout.minutes}
+              value={minutes}
+              onChange={(e) => duration(e.target.value)}
+            />
+          </label>
+          <label>
+            Lugar
+            <select
+              value={location}
+              onChange={(e) => {
+                place(e.target.value)
+                if (e.target.value === 'Casa') equip((old) => old.filter((x) => x !== 'Máquinas'))
+              }}
+            >
+              {choices.location.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </select>
+          </label>
+          <fieldset>
+            <legend>Equipo disponible</legend>
+            {choices.equipment
+              .filter((x) => x !== 'Máquinas' || location === 'Gimnasio')
+              .map((item) => (
+                <label key={item}>
+                  <input
+                    type="checkbox"
+                    checked={
+                      equipment.includes(item) || (!equipment.length && item === 'Sin equipo')
+                    }
+                    onChange={(e) =>
+                      equip(
+                        item === 'Sin equipo'
+                          ? [item]
+                          : e.target.checked
+                            ? [...equipment.filter((x) => x !== 'Sin equipo'), item]
+                            : equipment.filter((x) => x !== item),
+                      )
+                    }
+                  />
+                  {item}
+                </label>
+              ))}
+          </fieldset>
+        </details>
+      )}
+      {saved === null && !preview && (
+        <p role="alert">Elige entre 1 y {workout.minutes} minutos y revisa el equipo.</p>
+      )}
+      {error && !player.current && <p role="alert">{error}</p>}
+      <button className="large primary" disabled={!preview || busy} onClick={() => void begin()}>
+        {saved?.mode.type === 'finished'
+          ? 'Ver resultado'
+          : saved
+            ? 'Abrir sesión'
+            : 'Empezar entrenamiento'}
+      </button>
+      <small>
+        Demostración · Conteo guiado con audio local. Puedes corregir las repeticiones durante el
+        descanso.
+      </small>
+      <dialog
+        ref={dialog}
+        aria-label="Entrenamiento guiado"
+        className="session-dialog"
+        onCancel={(e) => {
+          e.preventDefault()
+          void exit()
+        }}
+      >
+        {session && player.current && (
+          <SessionPlayer
+            device={player.current}
+            session={session}
+            command={command}
+            exit={() => void exit()}
+            error={error}
+            notice={notice}
+          />
+        )}
+      </dialog>
+    </>
+  )
+}
+
+export function WeeklyActivity({ plan }: { plan: Plan }) {
+  const [history, set] = useState<Session[]>()
+  const [error, fail] = useState(false)
+  useEffect(() => {
+    let ignore = false
+    void Promise.all(
+      plan.days.map((day) =>
+        day.workout ? trainingStore.read(plan.profileId, day.workout.id) : null,
+      ),
+    ).then(
+      (results) => {
+        if (!ignore) set(results.filter((s): s is Session => !!s))
+      },
+      () => {
+        if (!ignore) fail(true)
+      },
+    )
+    return () => {
+      ignore = true
+    }
+  }, [plan])
+  if (error) return <p role="alert">No se pudo consultar el historial del dispositivo.</p>
+  if (!history) return <p>Consultando sesiones…</p>
+  return (
+    <>
+      <small>En este dispositivo</small>
+      {!history.length && <p>Aún no hay entrenamientos registrados.</p>}
+      {history.map((session) => {
+        const day = plan.days.find((d) => d.workout?.id === session.plan.workoutId)!
+        const result = sessionSummary(session)
+        return (
+          <p key={session.plan.workoutId} className="row">
+            {label(day.date)} ·{' '}
+            {session.mode.type === 'finished' && result
+              ? (result.complete ? 'Completada' : 'Cierre anticipado') +
+                ' · ' +
+                result.recordedReps +
+                ' repeticiones'
+              : session.mode.type === 'closing'
+                ? 'Pendiente de valoración'
+                : 'En curso'}
+          </p>
+        )
+      })}
+    </>
+  )
+}
