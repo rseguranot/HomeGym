@@ -6,6 +6,10 @@ Se prioriza definir el recorrido completo. La prueba de una serie en el teléfon
 
 ## Una semana de uso
 
+En Progreso, comprobar que la línea de tiempo permita consultar desde el primer registro hasta el más reciente y que cambiar el período de las gráficas conserve el historial.
+
+**Propuesta para Alimentación.** Mostrar las cinco comidas con imagen y accesos para cambiar el plato, registrar el consumo y consultar las compras. Al abrir una receta, mostrar ingredientes, cantidades, calorías estimadas y pasos. Evaluar si conviene incluir también tiempo de preparación y dificultad en ese detalle.
+
 En Entrenamiento, abrir una demostración de la biblioteca sin iniciar ni registrar una sesión. Pedir al coach una rutina de piernas de veinte minutos sin equipo y comprobar que respeta el tiempo, las limitaciones del perfil y el resto del calendario.
 
 En el primer ingreso, comprobar que Leo o Sofía da la bienvenida y guía el cuestionario. Verificar que la persona pueda completarlo en pantalla sin habilitar el micrófono o responder por voz.

@@ -155,6 +155,8 @@ Ambas opciones se aplican a los menús individuales y a las comidas compartidas 
 
 ## Progreso físico personal
 
+**Pantalla de Progreso.** Una línea de tiempo permite revisar los cambios desde el primer registro. La persona puede consultar gráficas semanales, mensuales y anuales, comparar fotos y medidas, revisar entrenamientos completados y ver sus medallas. La línea de tiempo es personal.
+
 **Recordatorios opcionales.** Ofrecer un aviso semanal para registrar el peso y uno mensual para actualizar las medidas y las fotos privadas.
 
 **Seguimiento del coach.** En privado, Leo o Sofía compara el último peso con el de la semana anterior y cada medida con el registro mensual previo. En adultos, señala si hubo cambios, revisa la tendencia junto con la meta, los entrenamientos y las comidas registradas, y sugiere una acción concreta cuando sea útil. Si falta una referencia, lo dice. Una variación aislada no basta para atribuir una causa o cambiar el plan automáticamente. Para adolescentes, centrar los comentarios en hábitos y constancia. Las fotos sirven para comparación personal. El análisis automático de imágenes corporales queda fuera de esta decisión.
