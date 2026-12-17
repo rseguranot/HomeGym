@@ -64,6 +64,25 @@ function closing(view: AccountView, date = monday, endedAtMs = time(date), parti
 }
 
 describe('Tablón privado de cuentas', () => {
+  it('cuenta la semana sin entrenamientos al comparar 1 de 2 con 1 de 1 en el mes', async () => {
+    const { send, join, activate, family, at } = await setup()
+    await join(member)
+    at(time('2027-01-18'))
+    const previous = (await activate(owner, 25, [0])).snapshot!
+    at(time(monday))
+    const { view } = await send(owner, {
+      type: 'advanceWeek', revision: previous.revision, monday, answers: previous.answers,
+    })
+    const other = await activate(member, 25, [0])
+    await send(owner, closing(view))
+    await send(member, closing(other))
+    at(time('2027-02-01'))
+    const [half, full] = (await family()).members
+    expect(half.medals.map(item => item.category)).not.toContain('personOfMonth')
+    expect(full.medals.map(item => item.category)).toContain('personOfMonth')
+    expect(half.medals.map(item => item.category)).toContain('activity')
+  })
+
   it.each([[30000, 1], [30001, 0]])('limita el adelanto del reloj a 30 segundos (%i ms)', async (delay, count) => {
     const { send, activate, family, at } = await setup()
     const view = await activate(owner)

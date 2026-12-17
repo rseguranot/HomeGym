@@ -1,4 +1,4 @@
-import { board, detachBoard, publishWorkout } from './accounts/board'
+import { board, detachBoard, publishSchedule, publishWorkout } from './accounts/board'
 import { advanceAccount } from './accounts/advance'
 import { exportWeeks, eraseWeeks } from './accounts/archive'
 import { stagePhotoErasure } from './photos/records'
@@ -225,6 +225,7 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
   const age = actor.snapshot.answers.age
   if (actor.status === 'active' && age !== undefined) validateAge(age, actor.role, access.allowTeens)
   let invitationToken: string | undefined
+  const priorPlan = actor.snapshot.active
   switch (cmd.type) {
     case 'advanceWeek': {
       if (actor.status !== 'active') throw new Denied('Se requiere una membresía activa.')
@@ -309,6 +310,10 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       throw new Denied('La acción no está disponible.', 400)
   }
   const result: AccountResult = { view: await view(tx, access, actor) }
+  if ((cmd.type === 'planner' || cmd.type === 'advanceWeek') &&
+      actor.snapshot.active && actor.snapshot.active !== priorPlan) {
+    await publishSchedule(tx, result.view, access.now)
+  }
   if (invitationToken) result.invitationToken = invitationToken
   return result
 }

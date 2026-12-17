@@ -64,6 +64,26 @@ async function load(tx: Tx, family: Family, today: string): Promise<State> {
   }
 }
 
+function replaceSchedule(state: State, own: Awaited<ReturnType<typeof authorize>>, today: string) {
+  const { profile, active } = own.snapshot
+  if (!active || active.profileId !== profile.id) throw denied()
+  const previous = state.scheduled.filter(row =>
+    row.profileId !== profile.id || start(row.date, 'week') !== active.monday)
+  const from = oldest(today)
+  // Reservar también la próxima semana. Un adelanto largo no desplaza el mes en evaluación.
+  state.scheduled = [...previous, ...plannedSessions(own).filter(row => row.date >= from)]
+    .sort((a, b) => a.date.localeCompare(b.date)).slice(0, maxRows + 5 * 7)
+}
+
+// El denominador incluye las semanas aceptadas aunque nadie haya entrenado.
+export async function publishSchedule(tx: Tx, view: AccountView, now: number): Promise<void> {
+  const own = await authorize(tx, view)
+  const today = dateOf(now)
+  const state = await load(tx, own.family, today)
+  replaceSchedule(state, own, today)
+  tx.put(boardKey(own.family.id), state)
+}
+
 // El integrador llama solo al insertar un cierre nuevo, en la misma transacción.
 // El resto del historial personal puede pertenecer a otra membresía.
 export async function publishWorkout(tx: Tx, view: AccountView, report: WorkoutReport, now: number): Promise<void> {
@@ -89,10 +109,7 @@ export async function publishWorkout(tx: Tx, view: AccountView, report: WorkoutR
   // Aplicar la lista pública de títulos antes de persistir. No copiar el informe ni su valoración.
   const [safe] = completed({ sessions: [{ ...session, title: workout.title }] }, scope, today)
   state.sessions = [...state.sessions, { ...session, title: safe.title }].slice(-maxRows)
-  const previous = state.scheduled.filter(row =>
-    row.profileId !== profile.id || start(row.date, 'week') !== active.monday)
-  const from = oldest(today)
-  state.scheduled = [...previous, ...plannedSessions(own).filter(row => row.date >= from)].slice(-maxRows)
+  replaceSchedule(state, own, today)
   tx.put(boardKey(own.family.id), state)
 }
 
@@ -147,6 +164,6 @@ export async function detachBoard(tx: Tx, family: Family, profileId: string): Pr
   state.sessions = state.sessions.filter(row => row.profileId !== profileId)
   state.scheduled = state.scheduled.filter(row => row.profileId !== profileId)
   state.reactions = state.reactions.filter(row => row.profileId !== profileId && row.recipient !== profileId)
-  if (!state.sessions.length) tx.remove(key)
+  if (!state.sessions.length && !state.scheduled.length) tx.remove(key)
   else tx.put(key, state)
 }
