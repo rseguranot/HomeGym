@@ -105,6 +105,7 @@ function ProfileJournal({ profileId, age, snapshot }: Props) {
         : await saveJournal(profileId, journal.revision, values(event.currentTarget, dialog),
           age, iso(new Date()), dialog.record?.date)
       setJournal(next)
+      window.dispatchEvent(new Event('homegym:journal'))
       open(undefined)
       notify(dialog.mode === 'remove' ? 'Registro eliminado.' : 'Registro guardado.')
     } catch (cause) {

@@ -1,4 +1,5 @@
 import { nextWeek } from '../domain/next-week'
+import { readJournal, type Journal } from '../progress/journal'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { clearAndroid, isAndroid, syncAndroid } from '../reminders/android'
 import { Bell, ChevronRight } from 'lucide-react'
@@ -33,6 +34,29 @@ export function ReminderPanel({ snapshot, food, home }: Props) {
     return () => document.removeEventListener('visibilitychange', refresh)
   }, [])
   const [shown, notify] = useState<string[]>([])
+  const age = snapshot.answers.age ?? 0
+  const track = age >= 18 && !!(prefs.weight || prefs.measures)
+  const [history, setHistory] = useState<{ id: string; journal: Journal }>()
+  useEffect(() => {
+    if (!track) return
+    let revision = 0
+    function reload() {
+      const current = ++revision
+      readJournal(id).then(journal => {
+        if (current === revision) setHistory({ id, journal })
+      }, () => {
+        if (current === revision) setHistory(undefined)
+      })
+    }
+    reload()
+    window.addEventListener('homegym:journal', reload)
+    window.addEventListener('focus', reload)
+    return () => {
+      revision++
+      window.removeEventListener('homegym:journal', reload)
+      window.removeEventListener('focus', reload)
+    }
+  }, [track, id])
   useEffect(() => {
     const refresh = () => {
       if (document.hidden) return
@@ -64,8 +88,10 @@ export function ReminderPanel({ snapshot, food, home }: Props) {
         day.meals.every(meal => meal.issues.every(issue => issue === 'missing-portions')))
       if (safe) input = { ...base, mealTimes: prefs.mealTimes, confirmedMeals: food.confirmedMeals }
     }
-    return planReminders({ ...input, nextWeekReady: !!next }).filter(r => r.kind !== 'workout' || prefs.workout)
-  }, [snapshot, food, prefs, now, id, next])
+    const journal = track && history?.id === id ? { profileId: id, age, records: history.journal.records,
+      weight: prefs.weight, measures: prefs.measures } : undefined
+    return planReminders({ ...input, journal, nextWeekReady: !!next }).filter(r => r.kind !== 'workout' || prefs.workout)
+  }, [snapshot, food, prefs, now, id, next, track, history, age])
 
   useEffect(() => {
     if (!isAndroid()) return
@@ -152,6 +178,18 @@ export function ReminderPanel({ snapshot, food, home }: Props) {
           Cierre semanal
         </label>
         <small>Domingo a las 5:00 p. m. Revisa el próximo plan en Progreso.</small>
+        {age >= 18 && <>
+          <label className="row">
+            <input type="checkbox" checked={!!draft.weight} onChange={e => edit({ ...draft, weight: e.target.checked })} />
+            Peso semanal
+          </label>
+          <small>Domingo a las 9:00 a. m. si aún no lo registraste esta semana.</small>
+          <label className="row">
+            <input type="checkbox" checked={!!draft.measures} onChange={e => edit({ ...draft, measures: e.target.checked })} />
+            Medidas mensuales
+          </label>
+          <small>Primer domingo a las 9:15 a. m. si no tienes medidas de este mes.</small>
+        </>}
         {slots.map((slot, i) => {
           const time = draft.mealTimes[slot]
           return <div key={slot}>

@@ -138,3 +138,7 @@ El tablón de laboratorio admite hasta 30 segundos de adelanto del reloj local y
 ### Android 0.7.0 · código 7
 
 Incluye la línea de tiempo y [recordatorios locales opcionales](../src/reminders/README.md#android-desde-070) al salir de la aplicación. Usar la base de Gradle de esta versión para empaquetar. La base anterior carece del complemento nativo. Pendientes la entrega física de los avisos y las pruebas de actualización. Web e iPhone conservan los avisos internos mientras HomeGym está visible. La IA y el piloto siguen separados.
+
+Avance posterior al corte Android a11d919. En Mis recordatorios, solo los adultos pueden solicitar por separado peso semanal y medidas mensuales. Ambos están desactivados inicialmente. Horarios de prueba en la semana activa según hora local, domingo a las 09:00 y primer domingo del mes a las 09:15. Se omite el aviso si el registro de adulto correspondiente ya existe. El control de fotos mensuales queda pendiente del flujo privado. En la web los avisos solo aparecen con la aplicación visible.
+
+Base Android [a11d919 en Actions](https://github.com/rseguranot/HomeGym/actions/runs/50056675821). El paquete local de depuración 0.7.0 tiene el certificado de 0.6.0. Se verificaron las firmas v2 y v3, el registro del complemento nativo y 88 archivos web. El aviso de seguimiento corporal se agregó después de este corte y requiere una compilación posterior.

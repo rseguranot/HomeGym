@@ -196,3 +196,27 @@ describe('Cambios de agenda', () => {
     expect(() => planReminders(input)).toThrow(/perfil/)
   })
 })
+
+describe('Seguimiento voluntario de adultos', () => {
+  const input = { ...setup(), now: { date: '2024-01-05', time: '08:00' } }
+  const journal = { profileId: 'ana', age: 22, weight: true, measures: true, records: [] }
+  function check(prefs?: ReminderInput['journal']) {
+    return planReminders({ ...input, journal: prefs }).filter(r => ['weight', 'measures'].includes(r.kind))
+  }
+  it('solo recuerda al titular adulto que lo pidió', () => {
+    expect(check()).toEqual([])
+    expect(check({ ...journal, age: 17 })).toEqual([])
+    expect(check({ ...journal, profileId: 'otro' })).toEqual([])
+    expect(check(journal).map(r => [r.date, r.time])).toEqual([['2024-01-07', '09:00'], ['2024-01-07', '09:15']])
+  })
+  it('omite cada registro ya completado y conserva los pendientes', () => {
+    const record = { date: '2024-01-02', adult: true, weight: { value: 75, unit: 'kg' } }
+    expect(check({ ...journal, records: [record] }).map(r => r.kind)).toEqual(['measures'])
+    expect(check({ ...journal, records: [{ ...record, measures: { arms: 32 } }] })).toEqual([])
+    expect(check({ ...journal, records: [{ ...record, adult: false }] })).toHaveLength(2)
+  })
+  it('omite el mensual el segundo domingo', () => {
+    const notices = planReminders({ ...setup({}, new Date(2024, 0, 8, 12)), journal })
+    expect(notices.some(item => item.kind === 'measures')).toBe(false)
+  })
+})

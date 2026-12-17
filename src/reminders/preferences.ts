@@ -3,6 +3,8 @@ import { validateTime } from './local'
 
 export type Preferences = {
   background?: boolean
+  weight?: boolean
+  measures?: boolean
   workout: boolean
   weekly?: boolean
   mealTimes: Record<string, string>
@@ -27,6 +29,8 @@ function preferences(value: unknown, mode: 'read' | 'write'): Preferences {
   const result: Preferences = { workout: typeof workout === 'boolean' ? workout : true, mealTimes: {} }
   if (typeof weekly === 'boolean') result.weekly = weekly
   if (background === true) result.background = true
+  if (record(value) && value.weight === true) result.weight = true
+  if (record(value) && value.measures === true) result.measures = true
   if (!validMeals) return result
 
   // Un turno dañado no debe reactivar los entrenamientos ni borrar los demás horarios.

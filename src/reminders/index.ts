@@ -6,7 +6,7 @@ export type { LocalTime } from './local'
 export interface Reminder extends LocalTime {
   readonly key: string
   readonly profileId: Plan['profileId']
-  readonly kind: 'workout' | 'weekly' | 'meal'
+  readonly kind: 'workout' | 'weekly' | 'meal' | 'weight' | 'measures'
   readonly title: string
   readonly body: string
 }
@@ -17,6 +17,10 @@ export interface ReminderInput {
   readonly enabled: boolean
   /** Habilitar solo cuando esté listo el plan que comienza el lunes siguiente. */
   readonly nextWeekReady?: boolean
+  readonly journal?: {
+    profileId: string; age: number; weight?: boolean; measures?: boolean
+    records: readonly { date: string; adult: boolean; weight?: unknown; measures?: object }[]
+  }
   readonly sundayTime?: string
   /** Cada franja se activa al indicar su hora. Omitirla para desactivar su aviso. */
   readonly mealTimes?: Readonly<Partial<Record<Meal['slot'], string>>>
@@ -61,6 +65,17 @@ export function planReminders(input: ReminderInput): Reminder[] {
       if (time === undefined || confirmed.has(key(date, meal.slot))) continue
       validateTime(time)
       add('meal', [date, meal.slot], { date, time }, meal.slot, meal.title)
+    }
+  }
+  const journal = input.journal
+  if (journal?.profileId === profile.id && Number.isInteger(journal.age) && journal.age >= 18 && journal.age <= 110) {
+    const recorded = journal.records.filter(r => r.adult && r.date <= input.now.date && r.date <= sunday)
+    if (journal.weight && !recorded.some(r => r.date >= active.monday && r.weight)) {
+      add('weight', [sunday], { date: sunday, time: '09:00' }, 'Registro semanal', 'Si quieres, registra tu peso en Progreso.')
+    }
+    if (journal.measures && civilDate(sunday).getUTCDate() <= 7 &&
+        !recorded.some(r => r.date.slice(0, 7) === sunday.slice(0, 7) && Object.keys(r.measures ?? {}).length)) {
+      add('measures', [sunday], { date: sunday, time: '09:15' }, 'Registro mensual', 'Puedes actualizar tus medidas en Progreso.')
     }
   }
   if (input.nextWeekReady) {
