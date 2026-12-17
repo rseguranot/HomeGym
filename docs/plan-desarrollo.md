@@ -381,3 +381,9 @@ Para la simulación se usan rondas de 24 segundos de ejercicio y 36 de descanso 
 El coach del simulador reconoce peticiones de piernas, abdomen o tren superior con una duración de 10, 15, 20, 30, 45 o 60 minutos hasta el máximo programado. Puede solicitarse sin equipo. El motor filtra por nivel y restricciones, mantiene el horario y los descansos de la semana suave. Si se menciona hoy, la fecha seleccionada debe coincidir. El coach no reemplaza una sesión ya iniciada ni convierte descansos en entrenamientos.
 
 La vista previa es temporal. Al empezar se conserva el identificador original y se guarda la rutina adaptada con la sesión. El ajuste manual por zona se comparte con cuentas. Las solicitudes por texto son locales de la demo y no requieren IA. Quedan pendientes la conversación del piloto y la validación física en una APK posterior a 0.11.0.
+
+### Android y simulador 0.12.0
+
+La APK de prueba incorpora memoria local, ajuste de esfuerzo para la próxima semana y rutinas a pedido. Se verificaron los SHA-256 del artefacto y la base de GitHub Actions, el certificado de depuración anterior, las firmas v2 y v3 y los 159 recursos web frente a dist. SHA-256 de la copia local 498EAB90A93D37AB165435C2539013952DB8B2AA3957CD86399670AC715E9ED9.
+
+Chromium y WebKit conservaron los datos ficticios al migrar entre los recursos extraídos de las APK 0.11.0 y 0.12.0. Ambos verificaron la rutina a pedido en CloudFront. El piloto real y la verificación de instalación y apertura sin conexión en un teléfono siguen pendientes. [Guía de verificación](android-operacion.md#verificar-la-migración-a-0120).

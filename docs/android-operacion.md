@@ -139,3 +139,17 @@ Copy-Item -LiteralPath private/HomeGym-debug.apk -Destination $new
 ```
 
 La migración web compara el borrador de Juan y el horario ajustado de Ana en el mismo origen. Luego comprueba las consultas sobre entrenamiento, merienda y receta del desayuno con una porción. Para la prueba física, usa un único dispositivo Android autorizado con el paquete de depuración anterior. Revisa adb devices, instala con adb install -r y abre sin conexión. Si hay conflicto de firma, conserva la instalación y comprueba el certificado. Verifica el borrador, el plan, la lectura del coach y un recordatorio antes de dar por validado el dispositivo.
+
+## Verificar la migración a 0.12.0
+
+Usa la base del [flujo de compilación de GitHub Actions](https://github.com/rseguranot/HomeGym/actions/runs/50113877768) y conserva la APK local 0.11.0. Tras verificar el SHA-256 del artefacto y su manifiesto, coloca la base y su SHA256SUMS en private/ci, sincroniza Android y empaqueta con la identidad local de depuración.
+
+```powershell
+npm.cmd run android:sync
+if ($LASTEXITCODE) { throw 'Falló la sincronización de Android.' }
+./scripts/android-empaquetar.ps1 -Variante Debug -CodigoAnterior 11
+Copy-Item -LiteralPath private/HomeGym-debug.apk -Destination private/HomeGym-0.12.0-debug.apk
+./scripts/comprobar-migracion.ps1 -Anterior private/HomeGym-0.11.0-debug.apk -Actual private/HomeGym-0.12.0-debug.apk
+```
+
+La prueba comprueba el certificado de depuración, los recursos web y la continuidad del cuestionario y de la semana aceptada. Incluye una solicitud de rutina de piernas. La instalación sobre una versión anterior y la apertura sin conexión se verifican en Android físico.

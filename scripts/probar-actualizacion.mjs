@@ -1,7 +1,8 @@
 // node scripts/probar-actualizacion.mjs private/web07 private/web08
 // node scripts/probar-actualizacion.mjs private/web08 private/web09 --desde-08
 // node scripts/probar-actualizacion.mjs private/web09 private/web10 --desde-09
-// node scripts/probar-actualizacion.mjs private/web10 dist --desde-10
+// node scripts/probar-actualizacion.mjs private/web10 private/web11 --desde-10
+// node scripts/probar-actualizacion.mjs private/web11 dist --desde-11
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -15,9 +16,10 @@ const routes = new Map([
   ['--desde-08', { source: '0.8.0', targets: ['0.9.0'] }],
   ['--desde-09', { source: '0.9.0', targets: ['0.10.0'] }],
   ['--desde-10', { source: '0.10.0', targets: ['0.11.0'] }],
+  ['--desde-11', { source: '0.11.0', targets: ['0.12.0'] }],
 ])
 assert(args.length >= 2 && args.length <= 3 && routes.has(args[2]),
-  'Uso: node scripts/probar-actualizacion.mjs origen destino [--desde-08|--desde-09|--desde-10]')
+  'Uso: node scripts/probar-actualizacion.mjs origen destino [--desde-08|--desde-09|--desde-10|--desde-11]')
 const { source, targets } = routes.get(args[2])
 const cards = source !== '0.7.0'
 
@@ -91,7 +93,7 @@ async function verify(page, origin, replace) {
     assert(version, 'Se esperaba HomeGym ' + versions.join(' o ') + ' y se encontró ' + actual)
     return version
   }
-  async function checkCoach(target) {
+  async function checkCoach(minor) {
     await button('Hablar con Sofía').click()
     const chat = page.getByRole('dialog')
     const question = chat.getByLabel('Pregunta sobre tu plan')
@@ -104,7 +106,7 @@ async function verify(page, origin, replace) {
     await button('Consultar').click()
     await expect(reply).toContainText(/martes\D+15\b.*Merienda de la tarde · \S/i)
     await expect(reply).not.toContainText('Merienda de la mañana')
-    if (target === '0.11.0') {
+    if (minor >= 11) {
       await button('Cerrar').click()
       await button('Alimentación').click()
       await page.getByLabel('Porciones por persona', { exact: true }).fill('1')
@@ -115,6 +117,23 @@ async function verify(page, origin, replace) {
       await button('Consultar').click()
       await expect(reply).toContainText(/Desayuno del lunes\D+14\b/i)
       await expect(reply).toContainText('Ingredientes para 1 porción')
+    }
+    if (minor >= 12) {
+      // checkPlan dejó seleccionado el miércoles. La rutina de hoy corresponde al lunes ajustado.
+      await button('Cerrar').click()
+      await button('Inicio').click()
+      const monday = button(/^lunes\D+14\b/i)
+      await monday.click()
+      await button('Hablar con Sofía').click()
+      await question.fill('Hoy quiero piernas veinte minutos sin equipo')
+      await button('Consultar').click()
+      await expect(reply).toContainText(/Enfoque en piernas.*lunes\D+14\b.*20 minutos sin equipo/i)
+      await button('Revisar en Entrenamiento').click()
+      await expect(button('Entrenamiento')).toHaveAttribute('aria-current', 'page')
+      await expect(monday).toHaveAttribute('aria-pressed', 'true')
+      await expect(page.getByText('Enfoque en piernas', { exact: true })).toBeVisible()
+      await expect(page.getByText(/^20 minutos · 18:35 · /)).toBeVisible()
+      await expect(button('Empezar entrenamiento')).toBeEnabled()
     }
   }
 
@@ -184,9 +203,10 @@ async function verify(page, origin, replace) {
   await button('Entrar como Ana').click()
   await checkPlan()
   const target = await checkVersion(targets)
-  if (target === '0.10.0' || target === '0.11.0') {
+  const minor = Number(target.split('.')[1])
+  if (minor >= 10) {
     await button('Cerrar').click()
-    await checkCoach(target)
+    await checkCoach(minor)
   }
   return target
 }

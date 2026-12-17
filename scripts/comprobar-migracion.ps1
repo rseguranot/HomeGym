@@ -10,20 +10,20 @@ Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
 $verify = Join-Path $PSScriptRoot 'android-verificar.ps1'
 $old = & $verify -Variante Debug -Apk $Anterior -ReferenciaAnterior
-$historical = @{ 7 = @(8,9); 8 = @(9); 9 = @(10) }
-if (($old.VersionCode -ne 10 -and !$historical.ContainsKey($old.VersionCode)) -or $old.Version -cne "0.$($old.VersionCode).0") {
-    throw 'Se esperaba una APK de origen 0.7.0 (7), 0.8.0 (8), 0.9.0 (9) o 0.10.0 (10).'
+$historical = @{ 7 = @(8,9); 8 = @(9); 9 = @(10); 10 = @(11) }
+if (($old.VersionCode -ne 11 -and !$historical.ContainsKey($old.VersionCode)) -or $old.Version -cne "0.$($old.VersionCode).0") {
+    throw 'Se esperaba una APK de origen 0.7.0 (7), 0.8.0 (8), 0.9.0 (9), 0.10.0 (10) o 0.11.0 (11).'
 }
-if ($old.VersionCode -eq 10) {
+if ($old.VersionCode -eq 11) {
     $new = & $verify -Variante Debug -Apk $Actual -CodigoAnterior $old.VersionCode -CertificadoSHA256 $old.CertificadoSHA256 -CompararWeb
-    if ($new.VersionCode -ne 11 -or $new.Version -cne '0.11.0') {
-        throw 'Para actualizar desde 0.10.0 se requiere HomeGym 0.11.0 (11).'
+    if ($new.VersionCode -ne 12 -or $new.Version -cne '0.12.0') {
+        throw 'Para actualizar desde 0.11.0 se requiere HomeGym 0.12.0 (12).'
     }
 } else {
-    # Las dos APK históricas deben compartir certificado. El dist actual corresponde a 0.11.0.
+    # Las dos APK históricas deben compartir certificado. El dist actual corresponde a 0.12.0.
     $new = & $verify -Variante Debug -Apk $Actual -CertificadoSHA256 $old.CertificadoSHA256 -ReferenciaAnterior
     if ($new.VersionCode -notin $historical[$old.VersionCode] -or $new.Version -cne "0.$($new.VersionCode).0") {
-        throw 'Las rutas históricas admitidas son 0.7.0 a 0.8.0 o 0.9.0, 0.8.0 a 0.9.0 y 0.9.0 a 0.10.0.'
+        throw 'Las rutas históricas admitidas son 0.7.0 a 0.8.0 o 0.9.0, 0.8.0 a 0.9.0, 0.9.0 a 0.10.0 y 0.10.0 a 0.11.0.'
     }
 }
 
@@ -59,6 +59,7 @@ $options = @(switch ($old.VersionCode) {
     8 { '--desde-08' }
     9 { '--desde-09' }
     10 { '--desde-10' }
+    11 { '--desde-11' }
 })
 & node (Join-Path $PSScriptRoot 'probar-actualizacion.mjs') $previous $current @options
 if ($LASTEXITCODE) { throw 'No se pudo comprobar la continuidad de los datos.' }
