@@ -157,3 +157,9 @@ Usa únicamente ejemplos ficticios. Cualquier persona con acceso al mismo navega
 ## Probar más descanso
 
 Con el ejemplo de Ana, termina dos sesiones de la semana y elige «Muy difícil» y «No» cuando te pregunten si te faltó tiempo. En Progreso abre Preparar próxima semana. Prueba más descanso y vuelve al ritmo habitual para comparar. Activa la opción que prefieras. Con más descanso, una ronda completa usa 24 segundos de ejercicio y 36 de descanso. La próxima propuesta vuelve al ritmo habitual, salvo que vuelvas a elegir un cambio.
+
+## Probar una rutina a pedido
+
+Abre el ejemplo con Ana, acepta su plan y elige un lunes con sesión pendiente. Pregunta a Sofía «Quiero piernas 20 minutos sin equipo». Pulsa **Revisar en Entrenamiento**. Comprueba los ejercicios y prueba **Volver a la rutina original**. También puedes elegir la zona en **Ajustar solo esta sesión**.
+
+Repite el pedido, empieza, pausa y guarda. Recarga y abre el mismo día para reanudar. Comprueba que el miércoles mantiene su rutina. Para elegir otra fecha evita decir «hoy» en la solicitud.

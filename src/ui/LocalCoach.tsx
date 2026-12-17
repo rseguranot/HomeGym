@@ -1,3 +1,8 @@
+import { routineRequest } from '../coach/routine-request'
+import { prepareWorkout } from '../integration/prepare'
+import { trainingStore, type Today } from '../training'
+import type { Snapshot } from '../contracts'
+import { dateLabel } from '../coach/plan-date'
 import { MemoryPanel } from './MemoryPanel'
 import { useDemoMemory } from './useDemoMemory'
 import { CoachReply } from './CoachReply'
@@ -18,9 +23,9 @@ import { foodLine, useTrainingWeek } from './weekSummary'
 import { iso } from './Shared'
 import type { useMeals } from './FoodScreen'
 
-type Props = { plan: Plan; breaks?: readonly TrainingBreak[]; date: string; meals: ReturnType<typeof useMeals>; age?: number; minutes?: number }
+type Props = { snapshot?: Snapshot; review?: (options: Today) => void; plan: Plan; breaks?: readonly TrainingBreak[]; date: string; meals: ReturnType<typeof useMeals>; age?: number; minutes?: number }
 
-export function LocalCoach({ plan, breaks, date, meals, age = 0, minutes = 0 }: Props) {
+export function LocalCoach({ snapshot, review, plan, breaks, date, meals, age = 0, minutes = 0 }: Props) {
   const { memory, brief, save, busy, issue } = useDemoMemory(plan.profileId)
   const [question, ask] = useState('')
   const [query, submit] = useState({ text: '' })
@@ -56,8 +61,56 @@ export function LocalCoach({ plan, breaks, date, meals, age = 0, minutes = 0 }: 
     }
   }, [query, adult, age, plan.profileId, intent])
 
+  const [offer, setOffer] = useState<{
+    query: typeof query; snapshot: Snapshot; date: string; reply: string; options?: Today
+  }>()
+  const current = offer && offer.query === query && offer.snapshot === snapshot && offer.date === date ? offer : undefined
+  const canReview = Boolean(review)
+  const requested = intent !== 'pain' && snapshot && review && routineRequest(submitted)
+  useEffect(() => {
+    if (!snapshot || !canReview || intent === 'pain') return
+    const options = routineRequest(query.text)
+    if (!options) return
+    const base = { query, snapshot, date }
+    if (requestedDate(query.text, plan, iso(new Date()), date) !== date) {
+      setOffer({ ...base, reply: 'Selecciona el día de hoy en Inicio o pídeme la rutina sin decir «hoy» para usar el día seleccionado.' })
+      return
+    }
+    const workout = plan.days.find(day => day.date === date)?.workout
+    if (!workout) {
+      setOffer({ ...base, reply: 'El ' + dateLabel(date) + ' es de descanso. Elige un día de entrenamiento en Inicio y vuelve a pedirme la rutina.' })
+      return
+    }
+    if (options.minutes > workout.minutes) {
+      setOffer({ ...base, reply: 'Tienes ' + workout.minutes + ' minutos en el plan. Pídeme una rutina de esa duración o menos.' })
+      return
+    }
+    let active = true
+    void trainingStore.read(plan.profileId, workout.id).then(saved => {
+      if (!active) return
+      if (saved) {
+        setOffer({ ...base, reply: 'Ya empezaste esta sesión. Puedes revisarla en Entrenamiento.' })
+        return
+      }
+      try {
+        const preview = prepareWorkout(snapshot, plan.profileId, date, options)
+        const exercises = new Set(preview.blocks.flatMap(b => b.kind === 'work' || b.kind === 'hold' ? [b.exercise] : []))
+        const reply = preview.title + ' · ' + dateLabel(date) + ' · ' + preview.minutes + ' minutos' +
+          (options.equipment ? ' sin equipo' : '') + '. ' + [...exercises].join(', ') +
+          '. Solo cambia esta sesión si decides empezar.'
+        setOffer({ ...base, reply, options })
+      } catch {
+        setOffer({ ...base, reply: 'No pude preparar esa rutina con tus restricciones y el equipo disponible. Prueba otra zona.' })
+      }
+    }, () => {
+      if (active) setOffer({ ...base, reply: 'No pude verificar tu sesión. Inténtalo de nuevo.' })
+    })
+    return () => { active = false }
+  }, [query, snapshot, date, plan, intent, canReview])
+
   function answer() {
     if (!submitted) return ''
+    if (requested) return current?.reply ?? 'Revisando tu sesión…'
     if (intent === 'diary') {
       return result?.query === query && result.profileId === plan.profileId ? result.reply : 'Consultando tu diario…'
     }
@@ -66,7 +119,7 @@ export function LocalCoach({ plan, breaks, date, meals, age = 0, minutes = 0 }: 
       return result?.query === query && result.profileId === plan.profileId ? result.reply : 'Consultando tu bitácora…'
     }
     if (intent === 'pain') return discomfortReply
-    if (intent === 'help') return 'Puedes preguntarme «¿Cómo voy esta semana?», «¿Qué me toca hoy?», «¿Qué hay de cena?», «¿Qué me falta comprar?» o «¿Qué comí hoy?».' +
+    if (intent === 'help') return 'Puedes pedirme «Quiero piernas 15 minutos sin equipo» para el día seleccionado. Puedes preguntarme «¿Cómo voy esta semana?», «¿Qué me toca hoy?», «¿Qué hay de cena?», «¿Qué me falta comprar?» o «¿Qué comí hoy?».' +
       (adult ? ' También puedes consultar «¿Cómo van mis medidas?».' : '')
     if (intent === 'progress' && dailyProgress(submitted)) {
       if (!sessions) return error ?? 'Consultando tu entrenamiento…'
@@ -109,6 +162,10 @@ export function LocalCoach({ plan, breaks, date, meals, age = 0, minutes = 0 }: 
       <button className="large primary" disabled={!question.trim()}>Consultar</button>
     </form>
     <CoachReply reply={reply} />
+    {current?.options && review && question.trim() === submitted &&
+      <button type="button" className="large secondary" onClick={() => review(current.options!)}>
+        Revisar en Entrenamiento
+      </button>}
     {issue && <p role="alert">{issue}</p>}
     {memory && <MemoryPanel key={plan.profileId} memory={memory} busy={busy} save={save} />}
   </>

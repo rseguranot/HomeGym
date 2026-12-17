@@ -141,6 +141,7 @@ const commands = z.discriminatedUnion('type', [
       minutes: z.number().int().min(1).max(60),
       location: answers.shape.location,
       equipment: answers.shape.equipment.min(1),
+      focus: z.enum(['piernas', 'abdomen', 'superior']).optional(),
       sets: z
         .array(
           z.strictObject({

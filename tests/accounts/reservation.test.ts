@@ -142,9 +142,9 @@ describe('Descansos sobre entrenamientos reservados, iniciados o cerrados', () =
     }
   }
 
-  function closeMonday(view: AccountView, partial: boolean) {
+  function closeMonday(view: AccountView, partial: boolean, focus?: 'abdomen') {
     const { profileId, monday } = view.snapshot!.active!
-    const plan = prepareAccountWorkout(view, monday, { minutes: 2 })
+    const plan = prepareAccountWorkout(view, monday, { minutes: focus ? 4 : 2, focus })
     const atMs = start + (partial ? 40_000 : plan.durationMs)
     let session = startSession(profileId, plan, start)
     if (partial) {
@@ -159,6 +159,22 @@ describe('Descansos sobre entrenamientos reservados, iniciados o cerrados', () =
     const idempotencyKey = 'cierre-prueba'
     return { type: 'recordWorkout', idempotencyKey, report: workoutReport(profileId, { session, idempotencyKey }) }
   }
+
+  it('reconstruye el circuito abdominal con plancha al sincronizar sin alterar la agenda', async () => {
+    const { send, first } = await setup()
+    await send(owner, reserve(first, phone))
+    const close = closeMonday(first, false, 'abdomen')
+    expect(close.report.focus).toBe('abdomen')
+    expect(close.report.sets).toHaveLength(2)
+    const elapsed = close.report.endedAtMs - start
+    await expect(send(owner, { ...close, report: { ...close.report, focus: 'otra' } }, elapsed))
+      .rejects.toMatchObject({ status: 400 })
+    await send(owner, close, elapsed)
+    await send(owner, close, elapsed)
+    expect((await send(owner, { type: 'weeklyFeedback' }, elapsed)).weeklyFeedback)
+      .toMatchObject([{ workoutId: close.report.workoutId, complete: true }])
+    expect((await send(owner, { type: 'view' }, elapsed)).view.snapshot).toEqual(first.snapshot)
+  })
 
   it('exige la fecha programada al iniciar y deja libre el día si se rechaza el inicio', async () => {
     const { send, first } = await setup()

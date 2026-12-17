@@ -8,7 +8,7 @@ import { choices, type Plan, type Snapshot, type Workout } from '../contracts'
 import { AccountRejection, type AccountView } from '../contracts/accounts'
 import { beginDeviceWorkout } from '../integration/device-workout'
 import { prepareWorkout } from '../integration/prepare'
-import { trainingStore, type Command, type Session } from '../training'
+import { trainingStore, type Command, type Today, type Session } from '../training'
 import { SessionPlayer } from './SessionPlayer'
 import { iso, label } from './Shared'
 import { shorterToday } from '../training/time-suggestion'
@@ -22,7 +22,9 @@ export function Training({
   remote,
   date,
   workout,
+  request,
 }: {
+  request?: Today
   snapshot: Snapshot
   account?: AccountView
   remote?: Remote
@@ -41,10 +43,11 @@ export function Training({
       saved.mode.endedAtMs === row.endedAtMs && saved.activeMs === row.activeMs &&
       saved.sets.reduce((sum, set) => sum + (set.corrected ?? set.coached), 0) === row.recordedReps
   }
-  const [minutes, duration] = useState(String(workout.minutes))
+  const [minutes, duration] = useState(String(request?.minutes ?? workout.minutes))
+  const [focus, setFocus] = useState(request?.focus)
   const [suggested, suggest] = useState<number>()
   const [location, place] = useState(snapshot.answers.location)
-  const [equipment, equip] = useState(snapshot.answers.equipment ?? [])
+  const [equipment, equip] = useState([...(request?.equipment ?? snapshot.answers.equipment ?? [])])
   const [error, fail] = useState('')
   const [notice, notify] = useState('')
   const [busy, setBusy] = useState(false)
@@ -77,7 +80,7 @@ export function Training({
     }).catch(() => { /* Un historial no disponible no impide entrenar. */ })
     return () => { active = false }
   }, [saved, profileId, workout, date])
-  const today = { minutes: Number(minutes), location, equipment }
+  const today = { minutes: Number(minutes), location, equipment, focus }
   let preview = saved?.plan
   if (saved === null) {
     try {
@@ -205,6 +208,13 @@ export function Training({
         {preview?.minutes ?? workout.minutes} minutos · {workout.time} ·{' '}
         {preview?.location ?? location}
       </p>
+      {preview?.focus && <p>{preview.title}</p>}
+      {focus && saved === null && <button className="row" type="button" disabled={busy} onClick={() => {
+        setFocus(undefined)
+        duration(String(workout.minutes))
+        equip([...(snapshot.answers.equipment ?? [])])
+        place(snapshot.answers.location)
+      }}>Volver a la rutina original</button>}
       {workout.gentle && preview && preview.minutes > 1 &&
         <p>Más descanso · 24 s de ejercicio y 36 s de descanso</p>}
       {[...exercises].map((name, i) => (
@@ -224,6 +234,14 @@ export function Training({
       {saved === null && (
         <details>
           <summary className="row">Ajustar solo esta sesión</summary>
+          <fieldset>
+            <legend>Zona de trabajo</legend>
+            {(['piernas', 'abdomen', 'superior'] as const).map(zone =>
+              <button type="button" key={zone} className="row" aria-pressed={focus === zone}
+                onClick={() => setFocus(focus === zone ? undefined : zone)}>
+                {zone === 'superior' ? 'Tren superior' : zone === 'piernas' ? 'Piernas' : 'Abdomen'}
+              </button>)}
+          </fieldset>
           <label>
             Minutos disponibles
             <input
@@ -276,7 +294,7 @@ export function Training({
         </details>
       )}
       {saved === null && !preview && (
-        <p role="alert">Elige entre 1 y {workout.minutes} minutos y revisa el equipo.</p>
+        <p role="alert">Elige entre 1 y {workout.minutes} minutos y revisa el equipo.{focus && ' Si esa zona no es compatible con tus restricciones, elige otra.'}</p>
       )}
       {error && !player.current && <p role="alert">{error}</p>}
       <button className="large primary" disabled={!preview || busy} onClick={() => void begin()}>

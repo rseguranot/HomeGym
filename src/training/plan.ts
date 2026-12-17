@@ -1,7 +1,17 @@
 import { choices, type Answers, type Coach, type Workout } from '../contracts'
 
-export type TrainingProfile = Pick<Answers, 'gender' | 'goal' | 'equipment' | 'location' | 'limitations'>
+const focusTitles = {
+  piernas: 'Enfoque en piernas',
+  abdomen: 'Enfoque en abdomen',
+  superior: 'Enfoque en tren superior',
+}
+type Focus = keyof typeof focusTitles
+
+export type TrainingProfile = Pick<Answers, 'gender' | 'goal' | 'equipment' | 'location' | 'limitations'> & {
+  level?: string
+}
 export interface Today {
+  readonly focus?: Focus
   readonly minutes?: number
   readonly location?: string
   readonly equipment?: readonly string[]
@@ -22,6 +32,7 @@ interface Conditions {
 
 export interface SessionPlan extends Conditions {
   readonly workoutId: string
+  readonly focus?: Focus
   readonly title: string
   readonly time: string
   readonly goal: string
@@ -70,7 +81,7 @@ const movements: readonly Movement[] = [
   { name: 'Elevación de piernas', group: 'abdomen', floor: true, minLevel: 3 },
   { name: 'Giro ruso sin peso', group: 'abdomen', floor: true, minLevel: 3 },
   { name: 'Plancha de rodillas', group: 'plancha', floor: true },
-  { name: 'Plancha frontal', group: 'plancha', floor: true },
+  { name: 'Plancha frontal', group: 'plancha', floor: true, minLevel: 2 },
 ]
 
 function movement(name: string) {
@@ -81,6 +92,19 @@ function compatible(item: Movement, today: Conditions) {
   return (!item.equipment || today.equipment.includes(item.equipment)) &&
     (!item.floor || !today.limitations.includes('Sin ejercicios de piso')) &&
     (!item.jumps || !today.limitations.includes('Sin saltos'))
+}
+
+function focusedExercises(focus: Focus, today: Conditions, level = 'Principiante') {
+  const rank = choices.level.findIndex(value => value === level) + 1
+  if (typeof focus !== 'string' || !Object.hasOwn(focusTitles, focus) || !rank) {
+    throw new Error('Revisa la zona y el nivel de entrenamiento.')
+  }
+  const selected = movements.filter(item =>
+    (item.group === focus || (focus === 'abdomen' && item.group === 'plancha')) &&
+    (item.minLevel ?? 1) <= rank && compatible(item, today))
+  if (!selected.length) throw new Error('Esta zona no tiene ejercicios compatibles con tus limitaciones.')
+  const warmup = focus === 'superior' ? 'Movilidad de hombros' : 'Marcha en el sitio'
+  return [warmup, ...selected.map(item => item.name), 'Vuelta a la calma']
 }
 
 export function alternativeFor(name: string, today: Conditions, avoid: readonly string[] = []) {
@@ -114,7 +138,8 @@ export function planSession(workout: Workout, profile: TrainingProfile, today: T
     throw new Error('Revisa la sesión y los minutos disponibles hoy.')
   }
   const context = conditions(profile, today)
-  const circuit = [...workout.exercises]
+  const { focus } = today
+  const circuit = focus === undefined ? [...workout.exercises] : focusedExercises(focus, context, profile.level)
   const warmup = ['Marcha en el sitio', 'Movilidad de hombros'].includes(circuit[0]) && circuit.shift()
   const cooldown = circuit.at(-1) === 'Vuelta a la calma' && circuit.pop()
   if (!circuit.length) throw new Error('La rutina necesita al menos un ejercicio.')
@@ -147,7 +172,8 @@ export function planSession(workout: Workout, profile: TrainingProfile, today: T
   }
   if (cooldown) blocks.push({ kind: 'cooldown', exercise: cooldown, durationMs: edgeMs })
   return {
-    ...context, workoutId: workout.id, title: workout.title, time: workout.time,
+    ...context, workoutId: workout.id, time: workout.time,
+    ...(focus === undefined ? { title: workout.title } : { focus, title: focusTitles[focus] }),
     goal: profile.goal, coach: profile.gender === 'Femenino' ? 'Sofía' : 'Leo',
     originalMinutes: workout.minutes, minutes, blocks,
     durationMs: blocks.reduce((total, block) => total + block.durationMs, 0),

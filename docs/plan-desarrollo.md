@@ -375,3 +375,9 @@ Se reutiliza el panel del laboratorio en la demo web después del corte Android 
 Con dos o más cierres de rutinas distintas calificados como muy difíciles y ninguno con falta de tiempo, el coach propone más descanso. Se puede probar, deshacer y activar desde la vista previa. La preferencia solo se guarda en las rutinas de esa semana, incluidas las que se reactiven después de un descanso. Se mantienen el objetivo, los horarios, la duración y las comidas. Sin cambio del perfil ni efectos automáticos sobre otra semana.
 
 Para la simulación se usan rondas de 24 segundos de ejercicio y 36 de descanso a ritmo normal. Esto equivale a ocho repeticiones o a una plancha de 24 segundos. Si solo queda una fracción de minuto se ajusta la ronda. Los patrones mixtos con falta de tiempo mantienen la sugerencia de reducir un escalón la duración. El servidor rechaza la combinación de ambos ajustes. El archivo de semanas conserva el ritmo aceptado.
+
+## Rutinas a pedido para una sola sesión
+
+El coach del simulador reconoce peticiones de piernas, abdomen o tren superior con una duración de 10, 15, 20, 30, 45 o 60 minutos hasta el máximo programado. Puede solicitarse sin equipo. El motor filtra por nivel y restricciones, mantiene el horario y los descansos de la semana suave. Si se menciona hoy, la fecha seleccionada debe coincidir. El coach no reemplaza una sesión ya iniciada ni convierte descansos en entrenamientos.
+
+La vista previa es temporal. Al empezar se conserva el identificador original y se guarda la rutina adaptada con la sesión. El ajuste manual por zona se comparte con cuentas. Las solicitudes por texto son locales de la demo y no requieren IA. Quedan pendientes la conversación del piloto y la validación física en una APK posterior a 0.11.0.

@@ -6,11 +6,11 @@ import { planSession, type SessionPlan, type Today, type TrainingProfile } from 
 
 function trainingProfile(snapshot: Snapshot): TrainingProfile {
   // La validación pura de E1 también comprueba las exclusiones y la meta por edad.
-  const { gender, goal, equipment, location, limitations } = saveAnswers({}, snapshot.answers, snapshot.step)
+  const { gender, goal, equipment, location, limitations, level } = saveAnswers({}, snapshot.answers, snapshot.step)
   if (!gender || !goal || !equipment || !location || !limitations) {
     throw new Error('Faltan respuestas del perfil para preparar el entrenamiento.')
   }
-  return { gender, goal, equipment, location, limitations }
+  return { gender, goal, equipment, location, limitations, level }
 }
 
 /** La fecha civil la aporta el controlador. Los ajustes se aplican a esta sesión únicamente. */

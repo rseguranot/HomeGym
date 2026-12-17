@@ -24,6 +24,7 @@ export function workoutReport(profileId: string, { session }: PendingSession): W
     minutes: plan.minutes,
     location: plan.location,
     equipment: [...plan.equipment],
+    ...(plan.focus && { focus: plan.focus }),
     sets: sets.map(({ coached, corrected }) => ({ coached, corrected })),
     feedback: mode.feedback,
   }

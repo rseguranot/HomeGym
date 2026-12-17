@@ -46,6 +46,7 @@ function validate(view: AccountView, report: WorkoutReport): StoredWorkout {
       minutes: report.minutes,
       location: report.location,
       equipment: report.equipment,
+      focus: report.focus,
     })
   } catch {
     throw invalid()

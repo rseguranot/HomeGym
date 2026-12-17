@@ -12,6 +12,7 @@ export interface WorkoutReport {
   minutes: number
   location: string
   equipment: string[]
+  focus?: import('../training/plan').Today['focus']
   blockIndex: number
   sets: { coached: number; corrected: number | null }[]
   feedback: Feedback
