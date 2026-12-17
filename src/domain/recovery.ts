@@ -41,11 +41,19 @@ function usesFloor(workout?: Workout) {
   return workout?.exercises.some(name => guides[name]?.floor)
 }
 
+// La demo conserva el reloj del dispositivo. Las cuentas reciben la hora civil
+// del servidor en la zona del tablón, sin depender de la zona del proceso.
+type Clock = Date | { today: string; time: string }
+function todayOf(now: Clock) {
+  if (now instanceof Date) return Number.isFinite(now.getTime()) ? localDay(now) : undefined
+  return validDate(now.today) && /^([01]\d|2[0-3]):[0-5]\d$/.test(now.time) ? now.today : undefined
+}
+
 function suggest({ active, days, trainingBreaks }: NonNullable<ReturnType<typeof week>>,
-  from: string, now: Date): Recovery | undefined {
+  from: string, now: Clock): Recovery | undefined {
   const workout = days.get(from)?.workout
-  if (!workout || pausedOn(trainingBreaks, from) || !Number.isFinite(now.getTime())) return
-  const today = localDay(now)
+  const today = todayOf(now)
+  if (!workout || !today || pausedOn(trainingBreaks, from)) return
   if (from >= today || start(today, 'week') !== active.monday) return
   const { id: workoutId, time } = workout
   try { validateTime(time) } catch { return }
@@ -60,29 +68,32 @@ function suggest({ active, days, trainingBreaks }: NonNullable<ReturnType<typeof
     const to = shift(active.monday, index)
     const day = days.get(to)
     if (to < today || !day || day.workout || day.pausedWorkout || pausedOn(trainingBreaks, to)) continue
-    const at = new Date(to + 'T' + time + ':00')
-    // Descartar también horas inexistentes que el reloj local normaliza al adelantar la hora.
-    if (at <= now || localDay(at) !== to || at.toTimeString().slice(0, 5) !== time) continue
+    if (now instanceof Date) {
+      const at = new Date(to + 'T' + time + ':00')
+      // Descartar también horas inexistentes al adelantar el reloj local.
+      if (at <= now || localDay(at) !== to || at.toTimeString().slice(0, 5) !== time) continue
+    } else if (to === today && time <= now.time) continue
     if (floor && (floorOn(shift(to, -1)) || floorOn(shift(to, 1)))) continue
     return { type: 'recoverWorkout', workoutId, from, to, time }
   }
 }
 
 /** La existencia de actividad previa se comprueba en el adaptador de almacenamiento. */
-export function recovery(snapshot: Snapshot, from: string, now: Date): Recovery | undefined {
+export function recovery(snapshot: Snapshot, from: string, now: Clock): Recovery | undefined {
   const current = week(snapshot)
   return current && suggest(current, from, now)
 }
 
-export function recover(snapshot: Snapshot, expected: number, action: Recovery, now: Date): Snapshot {
+export function recover(snapshot: Snapshot, expected: number, action: Recovery, now: Clock): Snapshot {
   const current = week(snapshot)
   if (!current) throw new PlannerError('Revisa el plan activo de tu perfil.')
   const { active, days } = current
   const { from, to, workoutId, time } = action
   const source = days.get(from)
   const target = days.get(to)
+  const today = todayOf(now)
   if (action.type !== 'recoverWorkout' || !source || !target || from >= to ||
-      !Number.isFinite(now.getTime()) || from >= localDay(now)) {
+      !today || from >= today) {
     throw new PlannerError('La sesión y las fechas deben pertenecer a tu semana activa.')
   }
 

@@ -95,7 +95,17 @@ const commands = z.discriminatedUnion('type', [
     support: z.enum(['👏', '💪', '❤️', '¡Buen trabajo!', '¡Vamos, tú puedes!']),
   }),
   z.strictObject({
-    type: z.literal('reserveWorkout'), workoutId: z.string().min(1).max(512),
+    type: z.literal('workoutOptions'), revision: z.int().nonnegative(),
+  }),
+  z.strictObject({
+    type: z.literal('reschedule'), revision: z.int().nonnegative(), confirm: z.literal(true),
+    proposal: z.strictObject({
+      type: z.literal('recoverWorkout'), workoutId: z.string().min(1).max(512),
+      from: z.iso.date(), to: z.iso.date(), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    }),
+  }),
+  z.strictObject({
+    type: z.literal('reserveWorkout'), scheduledDate: z.iso.date().optional(), workoutId: z.string().min(1).max(512),
     revision: z.number().int().nonnegative(), device: z.uuidv4(),
   }),
   z.strictObject({ type: z.literal('weeklyFeedback') }),
@@ -199,6 +209,8 @@ export function parseCommand(body: string): AccountCommand {
       throw new Denied('Revisa las opciones del menú, las cantidades y las unidades.', 400)
     if (value.type === 'saveMeal' || value.type === 'removeMeal' || value.type === 'readDiary')
       throw new Denied('Revisa los datos de la comida y confirma la porción.', 400)
+    if (value.type === 'workoutOptions' || value.type === 'reschedule')
+      throw new Denied('Revisa la fecha y confirma el cambio de entrenamiento.', 400)
     if (value.type === 'recordWorkout') throw new Denied('Revisa los datos del entrenamiento.', 400)
     if (value.type === 'transferAdmin')
       throw new Denied('Elige un integrante y confirma la transferencia.', 400)

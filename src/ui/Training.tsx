@@ -96,7 +96,7 @@ export function Training({
         localStorage.setItem(key, device)
       }
       rows = await fetchWeeklyResults(snapshot.active, remote, {
-        type: 'reserveWorkout', revision: snapshot.active.revision, workoutId: workout.id, device,
+        type: 'reserveWorkout', scheduledDate: date, revision: snapshot.active.revision, workoutId: workout.id, device,
       })
     } catch (reason) {
       // Una sesión ya iniciada sigue disponible si se pierde la red.
@@ -143,7 +143,7 @@ export function Training({
         return
       }
       player.current = device
-      if (!account) window.dispatchEvent(new Event('homegym:training-started'))
+      window.dispatchEvent(new Event('homegym:training-started'))
       render(device.session)
       dialog.current!.showModal()
       dialog.current!.scrollTop = 0

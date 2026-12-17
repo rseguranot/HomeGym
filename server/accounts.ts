@@ -11,6 +11,7 @@ import { eraseWorkouts, readWorkouts, recordWorkout } from './accounts/workouts'
 import { detachKitchen, eraseKitchen, kitchen, ownKitchen } from './accounts/kitchen'
 import { eraseProfileMemory, exportProfileMemory } from '../src/coach/memory'
 import type { AccountCommand, AccountResult, AccountView } from '../src/contracts/accounts'
+import { recover, recovery } from '../src/domain/recovery'
 import { transition } from '../src/domain/actions'
 import { PlannerError } from '../src/domain/questionnaire'
 import { Denied, type Access, type Tx } from './port'
@@ -250,6 +251,46 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
         tx.put(accountKey(actor.snapshot.profile.id), actor)
       }
       break
+    case 'workoutOptions':
+    case 'reschedule': {
+      const own = await view(tx, access, actor)
+      const { snapshot } = actor
+      const { active, profile } = snapshot
+      if (!own.family || actor.status !== 'active' || !active || active.profileId !== profile.id)
+        throw new Denied('Necesitas una semana activa para recuperar una sesión.')
+      const parts = new Intl.DateTimeFormat('en', {
+        timeZone: 'America/Santo_Domingo', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+      }).formatToParts(access.now)
+      const part = (name: string) => parts.find(p => p.type === name)!.value
+      const clock = { today: [part('year'), part('month'), part('day')].join('-'), time: part('hour') + ':' + part('minute') }
+      const unavailable = new Set((await readWorkouts(tx, profile.id)).map(row => row.workoutId))
+      for (const item of actor.reservations ?? []) {
+        if (item.expiresAt > access.now) unavailable.add(item.workoutId)
+      }
+      if (cmd.type === 'workoutOptions') {
+        if (snapshot.revision !== cmd.revision) throw new Denied('El calendario cambió. Recarga tu semana.', 409)
+        const recoveries = active.days.flatMap(day => {
+          const option = recovery(snapshot, day.date, clock)
+          return option && !unavailable.has(option.workoutId) ? [option] : []
+        })
+        return { view: own, recoveries }
+      }
+      if (!cmd.confirm) throw new Denied('Confirma el cambio de fecha.', 400)
+      let next
+      try {
+        next = recover(snapshot, cmd.revision, cmd.proposal, clock)
+      } catch (error) {
+        if (error instanceof PlannerError) throw new Denied(error.message, 409)
+        throw error
+      }
+      if (next === snapshot) return { view: own }
+      if (unavailable.has(cmd.proposal.workoutId))
+        throw new Denied('Esta rutina ya tiene actividad o está reservada en otro equipo. Conservamos su fecha.', 409)
+      actor.snapshot = next
+      tx.put(accountKey(profile.id), actor)
+      break
+    }
     case 'readFood':
     case 'changeFood':
     case 'saveStock': {
@@ -345,7 +386,8 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
         })
         if (cmd.type === 'weeklyFeedback') return { view: own, weeklyFeedback }
         if (!active || active.profileId !== profile.id || active.revision !== cmd.revision ||
-            !active.days.some(day => day.workout?.id === cmd.workoutId))
+            !active.days.some(day => day.workout?.id === cmd.workoutId &&
+              (cmd.scheduledDate ? day.date === cmd.scheduledDate : cmd.workoutId.endsWith(day.date + '-w'))))
           throw new Denied('El calendario cambió. Recarga para ver la sesión actual.', 409)
         if (existing.some(row => row.workoutId === cmd.workoutId)) return { view: own, weeklyFeedback }
 
@@ -405,7 +447,7 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       throw new Denied('La acción no está disponible.', 400)
   }
   const result: AccountResult = { view: await view(tx, access, actor) }
-  if ((cmd.type === 'planner' || cmd.type === 'advanceWeek') &&
+  if ((cmd.type === 'planner' || cmd.type === 'advanceWeek' || cmd.type === 'reschedule') &&
       actor.snapshot.active && actor.snapshot.active !== priorPlan) {
     await publishSchedule(tx, result.view, access.now)
   }

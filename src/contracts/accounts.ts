@@ -43,7 +43,9 @@ export type AccountCommand =
   | { type: 'familyBoard' }
   | { type: 'support'; targetId: string; support: Support }
   | { type: 'recordWorkout'; idempotencyKey: string; report: WorkoutReport }
-  | { type: 'reserveWorkout'; workoutId: string; revision: number; device: string }
+  | { type: 'workoutOptions'; revision: number }
+  | { type: 'reschedule'; revision: number; proposal: import('../domain/recovery').Recovery; confirm: true }
+  | { type: 'reserveWorkout'; scheduledDate?: string; workoutId: string; revision: number; device: string }
   | { type: 'weeklyFeedback' }
   | { type: 'workoutHistory' }
   | { type: 'readJournal' }
@@ -94,6 +96,7 @@ export interface AccountResult {
   kitchen?: KitchenResult
   view: AccountView
   deletedProfileId?: string
+  recoveries?: import('../domain/recovery').Recovery[]
   workoutReserved?: true
   weeklyFeedback?: WeeklyResult[]
   workouts?: StoredWorkout[]

@@ -342,9 +342,9 @@ export function Dashboard({
       {pages.indexOf(page) < 2 && (
         <BreakControl key={date} date={date} snapshot={snapshot} apply={apply} busy={busy} />
       )}
-      {!account && recover && pages.indexOf(page) < 2 && (
+      {(!account || journalRemote) && recover && pages.indexOf(page) < 2 && (
         <RecoveryControl key={date + ':' + snapshot.revision} snapshot={snapshot} date={date}
-          apply={recover} select={select} busy={busy} />
+          remote={account ? journalRemote : undefined} apply={recover} select={select} busy={busy} />
       )}
       {!account && <ReminderPanel key={plan.profileId} snapshot={snapshot} food={meals.food} home={page === 'Inicio'} />}
       {!day && paused && pages.indexOf(page) < 2 && (

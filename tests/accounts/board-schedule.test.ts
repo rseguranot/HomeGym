@@ -48,6 +48,21 @@ async function setup() {
 }
 
 describe('Agenda del tablón familiar sin sesiones registradas', () => {
+  it('sustituye la fecha de la rutina recuperada sin duplicarla en el tablón', async () => {
+    const { prepare, send, check } = await setup()
+    const view = await (await prepare(owner))()
+    const revision = view.snapshot!.revision
+    const today = '2027-01-26'
+    const { recoveries } = await send(owner, { type: 'workoutOptions', revision }, today)
+    const proposal = recoveries![0]
+    const rows = schedule(view)
+    await check(rows)
+    const move = { type: 'reschedule', proposal, revision, confirm: true } as const
+    await send(owner, move, today)
+    await send(owner, move, today)
+    await check([{ ...rows[0], date: proposal.to }, ...rows.slice(1)])
+  })
+
   it('guarda solo familia, perfil, fecha e identificador al aceptar el plan, incluso al reintentar', async () => {
     const { prepare, read, check } = await setup()
     const accept = await prepare(owner)

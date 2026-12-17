@@ -59,7 +59,7 @@ it('avisa si el otro teléfono tomó la reserva y reintenta con el mismo identif
   fireEvent.click(await screen.findByText('Empezar entrenamiento'))
   expect(await screen.findByText(/Ya hay una sesión/)).toBeVisible()
   expect(remote).toHaveBeenLastCalledWith({
-    type: 'reserveWorkout', workoutId: workout!.id, revision: active.revision, device: expect.any(String),
+    type: 'reserveWorkout', scheduledDate: date, workoutId: workout!.id, revision: active.revision, device: expect.any(String),
   })
   remote.mockResolvedValueOnce(synced)
   fireEvent.click(screen.getByText('Empezar entrenamiento'))

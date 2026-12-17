@@ -16,6 +16,7 @@ import {
 } from '../data/accountClient'
 import { AccountPanel } from './accounts/AccountPanel'
 import { Brand, Portrait, Modal, label } from './Shared'
+import { withUnstarted } from '../data/planner'
 import { Dashboard, Preview } from './Week'
 import Questionnaire from './questionnaire/Questionnaire'
 import { Updates } from '../updates/Updates'
@@ -305,6 +306,9 @@ export default function AccountApp() {
         <Dashboard
           journalRemote={journalRemote}
           key={snapshot.profile.id + snapshot.active.monday}
+          recover={proposal => withUnstarted(snapshot, proposal, async () => {
+            await send({ type: 'reschedule', proposal, revision: snapshot.revision, confirm: true })
+          })}
           advance={async action => {
             await send({ ...action, revision: snapshot.revision })
           }}

@@ -52,19 +52,23 @@ export type DemoSnapshot = Snapshot & { history?: Plan[] }
 
 async function moveUnstarted(snapshot: Snapshot, action: Recovery) {
   const { id } = snapshot.profile
+  return withUnstarted(snapshot, action, () => transact('readwrite', async tx => {
+    const store = tx.objectStore('profiles')
+    const state = await store.get(id)
+    if (!state || state.profile.id !== id || await tx.objectStore('session').get('current') !== id)
+      throw new PlannerError('La sesión cambió. Vuelve a ingresar.')
+    const next = recover(state, snapshot.revision, action, new Date())
+    if (next !== state) await store.put(next, id)
+    return next
+  }))
+}
+
+export async function withUnstarted<T>(snapshot: Snapshot, action: Recovery, commit: () => Promise<T>) {
   async function move() {
-    if (await trainingStore.read(id, action.workoutId) !== null) {
+    if (await trainingStore.read(snapshot.profile.id, action.workoutId) !== null) {
       throw new PlannerError('Esta sesión ya tiene actividad. Conservamos su fecha.')
     }
-    return transact('readwrite', async tx => {
-      const store = tx.objectStore('profiles')
-      const state = await store.get(id)
-      if (!state || state.profile.id !== id || await tx.objectStore('session').get('current') !== id)
-        throw new PlannerError('La sesión cambió. Vuelve a ingresar.')
-      const next = recover(state, snapshot.revision, action, new Date())
-      if (next !== state) await store.put(next, id)
-      return next
-    })
+    return commit()
   }
   // Compartir el bloqueo del reproductor sin esperar a que termine una sesión.
   const locks = globalThis.navigator?.locks
