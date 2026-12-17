@@ -2,12 +2,14 @@
 # Ensayo de distribución con una clave efímera y valores ficticios.
 param(
     [ValidatePattern('\Aemulator-[0-9]+\z')][string]$SerialEmulador,
-    [switch]$ProbarSelector
+    [switch]$ProbarSelector,
+    [switch]$ProbarInstalador
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if ($ProbarSelector -and !$SerialEmulador) { throw 'El selector requiere un emulador desechable.' }
+if ($ProbarInstalador -and !$ProbarSelector) { throw 'El instalador requiere el ensayo del selector.' }
 $root = Split-Path -Parent $PSScriptRoot
 $sdk = $env:ANDROID_HOME ?? $env:ANDROID_SDK_ROOT
 if (!$sdk -or !$env:JAVA_HOME) { throw 'Configura el SDK Android y JAVA_HOME.' }
@@ -149,7 +151,8 @@ try {
     }
     Write-Output 'Dos APK firmadas con una identidad efímera y la configuración de CDK se verificaron.'
     if ($SerialEmulador) {
-        & "$PSScriptRoot/probar-actualizacion-emulador.ps1" -Anterior $priorApk -Actual $currentApk -Serial $SerialEmulador -ProbarSelector:$ProbarSelector
+        & "$PSScriptRoot/probar-actualizacion-emulador.ps1" -Anterior $priorApk -Actual $currentApk -Serial $SerialEmulador `
+            -ProbarSelector:$ProbarSelector -ProbarInstalador:$ProbarInstalador
     }
 } finally {
     $env:HG_FIXTURE_SIGNING_PASSWORD = $oldPassword

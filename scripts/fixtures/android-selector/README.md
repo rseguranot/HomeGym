@@ -16,4 +16,17 @@ node scripts/probar-selector-android.mjs --anterior $priorApk --actual $currentA
 if ($LASTEXITCODE -ne 0) { throw 'Falló el ensayo del selector Android.' }
 ```
 
-El arnés comprueba la cancelación y la verificación de la APK seleccionada desde Descargas. Confirma que el botón de instalación se habilita y que la versión instalada sigue siendo la anterior. Retira el archivo que copió a Descargas y la captura de accesibilidad. El ensayo de migración puede continuar con el reemplazo por ADB. La descarga del portal, TLS, el permiso y la confirmación del instalador quedan como comprobaciones separadas.
+El arnés comprueba la cancelación y la verificación de la APK seleccionada desde Descargas. Confirma que el botón de instalación se habilita y que la versión instalada sigue siendo la anterior. Retira el archivo que copió a Descargas y la captura de accesibilidad. El ensayo de migración puede continuar con el reemplazo por ADB.
+
+## Ensayo opcional del permiso y del instalador
+
+En un AVD desechable, con la instalación desde HomeGym desactivada, ejecutar este paso inmediatamente después del selector. Mantener HomeGym en primer plano y conservar la misma sesión verificada.
+
+```powershell
+node scripts/probar-instalador-android.mjs --anterior $priorApk --actual $currentApk --serial $SerialEmulador
+if ($LASTEXITCODE -ne 0) { throw 'Falló el ensayo del instalador Android.' }
+```
+
+El arnés toca Instalar actualización, exige el aviso de permiso y comprueba que HomeGym siga en primer plano con la misma versión. Después abre Ajustes como acción explícita de prueba y toca el interruptor de la fuente HomeGym. Vuelve a la app, reintenta con la verificación existente y toca la confirmación del instalador del sistema. El código y la versión se comprueban antes y después de confirmar.
+
+Para ejecutar juntas la firma efímera, el selector y la actualización desde la app, invocar `scripts/verificar-release-ci.ps1 -SerialEmulador $SerialEmulador -ProbarSelector -ProbarInstalador`. En ese recorrido el instalador sustituye `adb install -r` y se conservan las comprobaciones posteriores del plan de Ana. La descarga desde el portal y TLS quedan fuera de este ensayo.

@@ -7,11 +7,13 @@ param(
     [Parameter(Mandatory)][ValidatePattern('\Aemulator-[0-9]+\z')][string]$Serial,
     [string]$Adb,
     [string]$Aapt,
-    [switch]$ProbarSelector
+    [switch]$ProbarSelector,
+    [switch]$ProbarInstalador
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+if ($ProbarInstalador -and !$ProbarSelector) { throw 'El instalador requiere el ensayo del selector.' }
 $packageId = 'com.rseguranot.homegym'
 $sdk = $env:ANDROID_HOME ?? $env:ANDROID_SDK_ROOT
 $extension = if ($IsWindows) { '.exe' } else { '' }
@@ -229,8 +231,14 @@ try {
     }
     $week = Get-SavedWeek
     Write-Host "Actualizando a $($new.Version) sobre el mismo perfil."
-    $null = Invoke-EmulatorAdb @('shell', 'am', 'force-stop', $packageId)
-    if ((Invoke-EmulatorAdb @('install', '-r', $newFile) 90) -notmatch '(?m)^Success\s*$') { throw 'Falló la actualización de la APK.' }
+    if ($ProbarInstalador) {
+        Select-UiLabel 'Inicio'
+        & node "$PSScriptRoot/probar-instalador-android.mjs" --serial $Serial --anterior $oldFile --actual $newFile --adb $Adb --aapt $Aapt
+        if ($LASTEXITCODE -ne 0) { throw 'Falló el ensayo del instalador del sistema.' }
+    } else {
+        $null = Invoke-EmulatorAdb @('shell', 'am', 'force-stop', $packageId)
+        if ((Invoke-EmulatorAdb @('install', '-r', $newFile) 90) -notmatch '(?m)^Success\s*$') { throw 'Falló la actualización de la APK.' }
+    }
     Assert-InstalledFixture $new
     Start-FixtureApp
     Assert-FixtureProfileVersion $new.Version
