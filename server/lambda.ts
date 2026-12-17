@@ -1,4 +1,5 @@
-import { createApi } from './api'
+import { createApi, createAndroidDownloadApi } from './api'
+import { createAndroidRelease } from './android-release'
 import { execute } from './accounts'
 import { dynamoStore } from './store'
 import { accountVerifier, googleIdentity } from './identity'
@@ -7,15 +8,17 @@ const { USER_POOL_ID, CLIENT_ID, APP_ORIGIN, OWNER_SUB, TABLE_NAME, ALLOW_TEENS 
 if (!USER_POOL_ID || !CLIENT_ID || !TABLE_NAME || !OWNER_SUB || !APP_ORIGIN)
   throw new Error('Falta configurar el entorno.')
 const verifier = accountVerifier(USER_POOL_ID, CLIENT_ID)
-const api = createApi({
+const settings = {
   origin: APP_ORIGIN,
   ownerSub: OWNER_SUB,
   allowTeens: ALLOW_TEENS === 'true',
   store: dynamoStore(TABLE_NAME),
-  execute,
-  authenticate: async (token) => googleIdentity(await verifier.verify(token)),
-})
+  authenticate: async (token: string) => googleIdentity(await verifier.verify(token)),
+}
+const api = createApi({ ...settings, execute })
+const androidDownload = createAndroidDownloadApi(settings, createAndroidRelease(process.env))
 interface Event {
+  rawPath?: string
   requestContext: { http: { method: string } }
   headers: Record<string, string | undefined>
   body?: string
@@ -23,7 +26,8 @@ interface Event {
 }
 export function handler(event: Event) {
   const body = event.body ?? ''
-  return api({
+  const route = event.rawPath === '/account/android-download' ? androidDownload : api
+  return route({
     method: event.requestContext.http.method,
     headers: event.headers,
     body: event.isBase64Encoded ? Buffer.from(body, 'base64').toString('utf8') : body,

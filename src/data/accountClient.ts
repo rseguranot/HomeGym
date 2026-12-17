@@ -1,5 +1,6 @@
 import type { AccountCommand, AccountResult } from '../contracts/accounts'
 import { AccountRejection } from '../contracts/accounts'
+import { readAndroidDownload } from '../contracts/android-download'
 import type { UserManager } from 'oidc-client-ts'
 
 export const laboratory = import.meta.env.MODE === 'lab'
@@ -39,7 +40,7 @@ function config() {
     !/^https:\/\/[a-z0-9-]+\.auth\.[a-z0-9-]+\.amazoncognito\.com$/.test(domain)
   )
     throw new Error('El acceso con Google aún no está configurado.')
-  return { domain, authority, client_id }
+  return { domain, authority, client_id, endpoint }
 }
 async function manager() {
   if (import.meta.env.MODE === 'lab') throw new Error('Google está disponible en el piloto privado.')
@@ -250,6 +251,34 @@ export async function sendCommand(
   }
   return data
 }
+export async function requestAndroidDownload(signal: AbortSignal) {
+  if (import.meta.env.MODE !== 'pilot') throw new Error('La descarga está disponible en el piloto familiar.')
+  const request = requestSignal(signal)
+  const token = await key()
+  request.throwIfAborted()
+  if (!token) throw new Expired('Vuelve a iniciar sesión.')
+  const url = new URL(config().endpoint)
+  if (url.username || url.password || url.search || url.hash)
+    throw new Error('La dirección de descarga del piloto no es válida.')
+  url.pathname = url.pathname.replace(/\/$/, '') + '/android-download'
+  const response = await fetch(url, {
+    method: 'POST',
+    cache: 'no-store',
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
+    headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
+    body: '{}',
+    signal: request,
+  })
+  if (response.status === 404) throw new Error('Todavía no hay una APK familiar disponible.')
+  const data = await responseData(response, token, request, true, 'No se pudo preparar la descarga.')
+  request.throwIfAborted()
+  if (await key() !== token) changedSession()
+  request.throwIfAborted()
+  return readAndroidDownload(data)
+}
+
 // En producción el coach de prueba no tiene ruta ni credenciales.
 export async function sendLabCoach(
   command: import('../contracts/coach').CoachCommand,

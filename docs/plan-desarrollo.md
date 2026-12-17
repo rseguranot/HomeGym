@@ -419,3 +419,7 @@ Se conservaron el borrador de Juan y el horario de Ana. También se probó la vi
 El verificador comprueba SHA-256, paquete, versión anunciada, código de versión superior y firmantes actuales. Seleccionar el archivo y abrir el instalador son acciones separadas. La APK local con el complemento conserva el certificado de 0.13.0. Se verificaron las firmas v2 y v3 y los 157 archivos web frente a dist. La migración con recursos de ambas APK conservó los datos de prueba en Chromium y WebKit. SHA-256 de la copia local 57253751073617ECF02B467BEAED1B7F5D83745C3413CCDB79171B044779A26E.
 
 Quedan por verificar en Android físico el selector de archivos, el permiso y la instalación de una actualización posterior. El portal de descarga autenticada y el anuncio de una APK familiar siguen pendientes. [Guía de actualización](actualizaciones-android.md#integración-desde-react).
+
+### Portal del piloto para APK de Android
+
+El piloto ofrece preparar la descarga desde Mi perfil. La ruta comprueba la identidad de Google, la membresía activa, el hogar y el rol vigentes y la familia habilitada por el servidor. Emite un enlace de dos minutos para una sola versión del objeto en un bucket privado. La infraestructura se puede preparar sin publicar la ruta. Las pruebas usan un archivo ficticio y una cuenta invitada, y mantienen apagada la distribución familiar real. [Configuración del portal](actualizaciones-android.md#portal-de-descarga-del-piloto).

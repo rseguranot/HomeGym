@@ -57,8 +57,10 @@ async function verifyFiles(outDir, { mode, simulator }) {
   assert.ok(files.some(file => file.endsWith('.js')), mode + ' debe incluir los módulos compilados.')
 
   const seen = new Set()
+  let androidPortal = false
   for (const file of files) {
     const contents = await readFile(file)
+    if (file.endsWith('.js') && contents.includes('Preparar APK de Android')) androidPortal = true
     if (mode === 'pilot') {
       for (const fixture of ['ana@example.test', 'juan@example.test', 'lab-alex', 'Entrar al laboratorio']) {
         assert.ok(!contents.includes(fixture), 'El piloto incluye perfiles de muestra en ' + relative(outDir, file) + '.')
@@ -72,6 +74,7 @@ async function verifyFiles(outDir, { mode, simulator }) {
       if (file.endsWith('.js')) seen.add(name)
     }
   }
+  assert.equal(androidPortal, mode === 'pilot', mode + ' tiene una entrada inesperada al portal de Android.')
   if (mode === 'pilot') {
     for (const name of Object.keys(required)) {
       assert.ok(seen.has(name), 'El JavaScript del piloto no contiene ' + name + '.')

@@ -8,6 +8,88 @@ import {
 } from 'aws-cdk-lib'
 import type { Construct } from 'constructs'
 
+interface AndroidDownload {
+  key: string
+  objectVersion: string
+  version: string
+  versionCode: number
+  sha256: string
+  families: string[]
+}
+
+function androidDownloadContext(value: unknown): AndroidDownload | 'prepare' | undefined {
+  if (value === undefined || value === false || value === 'prepare') {
+    return value === 'prepare' ? value : undefined
+  }
+
+  const invalid = () => new Error('El contexto androidDownload requiere una APK versionada y familias válidas.')
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid()
+  const { key, objectVersion, version, versionCode, sha256, families } = value as Partial<AndroidDownload>
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+  if (
+    Object.keys(value).length !== 6 ||
+    typeof key !== 'string' || key.length > 1024 || !/^[A-Za-z0-9][A-Za-z0-9._/-]*\.apk$/.test(key) ||
+    key.split('/').some(part => !part || part === '.' || part === '..') ||
+    typeof objectVersion !== 'string' || objectVersion === 'null' || !/^[A-Za-z0-9._~+=/-]{1,1024}$/.test(objectVersion) ||
+    typeof version !== 'string' || !/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(version) ||
+    typeof versionCode !== 'number' || !Number.isSafeInteger(versionCode) || versionCode <= 0 ||
+    typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(sha256) ||
+    !Array.isArray(families) || !families.length || !families.every(id => typeof id === 'string' && uuid.test(id)) ||
+    new Set(families).size !== families.length
+  ) throw invalid()
+
+  return { key, objectVersion, version, versionCode, sha256: sha256.toLowerCase(), families }
+}
+
+function configureAndroidDownload(
+  stack: Stack, handler: lambda.Function, role: iam.IRole,
+  api: http.HttpApi, integration: http.CfnIntegration, release: AndroidDownload | 'prepare' | undefined,
+) {
+  if (!release) return
+  const bucket = new s3.Bucket(stack, 'AndroidReleases', {
+    blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+    objectOwnership: s3.ObjectOwnership.BUCKET_OWNER_ENFORCED,
+    encryption: s3.BucketEncryption.S3_MANAGED,
+    enforceSSL: true,
+    versioned: true,
+    removalPolicy: RemovalPolicy.RETAIN,
+  })
+  bucket.policy?.applyRemovalPolicy(RemovalPolicy.RETAIN)
+  new CfnOutput(stack, 'AndroidReleaseBucketName', {
+    description: 'Bucket privado para las versiones de Android del piloto.',
+    value: bucket.bucketName,
+  })
+
+  // Permite cargar la APK y conocer su VersionId antes de habilitar la ruta.
+  if (release === 'prepare') return
+
+  role.addToPrincipalPolicy(new iam.PolicyStatement({
+    actions: ['s3:GetObjectVersion'],
+    resources: [bucket.arnForObjects(release.key)],
+    conditions: { StringEquals: { 's3:VersionId': release.objectVersion } },
+  }))
+  const environment = {
+    ANDROID_APK_BUCKET: bucket.bucketName,
+    ANDROID_APK_KEY: release.key,
+    ANDROID_APK_VERSION_ID: release.objectVersion,
+    ANDROID_APK_VERSION: release.version,
+    ANDROID_APK_VERSION_CODE: String(release.versionCode),
+    ANDROID_APK_SHA256: release.sha256,
+    ANDROID_APK_FAMILIES: JSON.stringify(release.families),
+  }
+  for (const [key, value] of Object.entries(environment)) handler.addEnvironment(key, value)
+
+  const path = '/account/android-download'
+  new http.CfnRoute(stack, 'AndroidDownloadPost', {
+    apiId: api.apiId, routeKey: 'POST ' + path, authorizationType: 'NONE',
+    target: `integrations/${integration.ref}`,
+  })
+  handler.addPermission('InvokeAndroidDownload', {
+    principal: new iam.ServicePrincipal('apigateway.amazonaws.com'),
+    sourceArn: api.arnForExecuteApi('POST', path, '$default'),
+  })
+}
+
 function configureProgressPhotos(stack: Stack, handler: lambda.Function, executionRole: iam.IRole) {
   const bucket = new s3.Bucket(stack, 'ProgressPhotos', {
     blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
@@ -61,6 +143,7 @@ function configureProgressPhotos(stack: Stack, handler: lambda.Function, executi
 export class AccountStack extends Stack {
   constructor(scope: Construct, id: string, backendDir: string) {
     super(scope, id, { terminationProtection: true })
+    const androidDownload = androidDownloadContext(this.node.tryGetContext('androidDownload'))
     const bundle = lstatSync(join(backendDir, 'index.js'), { throwIfNoEntry: false })
     if (!bundle?.isFile() || !bundle.size) {
       throw new Error('Falta private/backend/index.js. Ejecuta npm run api:build en la raíz.')
@@ -169,6 +252,7 @@ export class AccountStack extends Stack {
       principal: new iam.ServicePrincipal('apigateway.amazonaws.com'),
       sourceArn: api.arnForExecuteApi('POST', '/account', '$default'),
     })
+    configureAndroidDownload(this, handler, role, api, integration, androidDownload)
     const login = `https://${domain.ref}.auth.${this.region}.amazoncognito.com`
     const outputs = {
       AppOriginUrl: origin, AccountEndpoint: `${api.apiEndpoint}/account`,

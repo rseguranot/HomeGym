@@ -17,6 +17,7 @@ const testConfig = {
   VITE_COGNITO_CLIENT_ID: 'testpublicclient',
   VITE_COGNITO_DOMAIN: cognito,
 }
+const downloadEndpoint = testConfig.VITE_ACCOUNT_API + '/android-download'
 const outDir = 'private/check-oauth'
 Object.assign(process.env, testConfig)
 await build({
@@ -44,17 +45,35 @@ async function authenticate(browser, fixture, account, { invite = false, invalid
   const page = await browser.newPage({ serviceWorkers: 'block' })
   const requests = []
   const unexpected = []
+  const downloads = []
+  let issuedDownload
   let authorization
   let exchanges = 0
   const identityToken = fixture.issueIdToken(account)
-  await page.route('**/*', async route => {
+  await page.context().route('**/*', async route => {
     const request = route.request()
     const url = new URL(request.url())
     if (url.origin === cognito && url.pathname === '/oauth2/authorize' && request.method() === 'GET') {
       authorization = url
       return route.fulfill({ body: 'Acceso de prueba', contentType: 'text/html' })
     }
-    if (url.href === cognito + '/oauth2/token' || url.href === testConfig.VITE_ACCOUNT_API) {
+    if (url.origin === fixture.androidArtifact.origin && url.pathname === fixture.androidArtifact.path) {
+      if (request.method() !== 'GET' || url.href !== issuedDownload) {
+        unexpected.push(url.origin)
+        return route.abort()
+      }
+      downloads.push(await request.allHeaders())
+      return route.fulfill({
+        headers: {
+          'access-control-allow-origin': base,
+          'content-type': 'application/octet-stream',
+          'content-disposition': 'attachment; filename="' + fixture.androidArtifact.filename + '"',
+        },
+        body: fixture.androidArtifact.bytes,
+      })
+    }
+    if (url.href === cognito + '/oauth2/token' || url.href === testConfig.VITE_ACCOUNT_API ||
+        url.href === downloadEndpoint) {
       if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
       if (url.origin === cognito) {
         const body = new URLSearchParams(request.postData())
@@ -70,12 +89,17 @@ async function authenticate(browser, fixture, account, { invite = false, invalid
       }
       const headers = await request.allHeaders()
       const body = request.postData() ?? ''
-      const result = await fixture.api({ method: request.method(), headers, body })
+      const isDownload = url.href === downloadEndpoint
+      const dispatch = isDownload ? fixture.downloadApi : fixture.api
+      const result = await dispatch({ method: request.method(), headers, body })
       const command = JSON.parse(body)
+      const response = JSON.parse(result.body)
+      if (isDownload && result.statusCode === 200) issuedDownload = response.url
       requests.push({
-        type: command.type,
+        type: isDownload ? 'android-download' : command.type,
         status: result.statusCode,
-        result: JSON.parse(result.body),
+        result: response,
+        ...(isDownload && { command, method: request.method() }),
         receivedToken: headers.authorization === 'Bearer ' + identityToken,
         withCookie: Object.hasOwn(headers, 'cookie'),
         containsInvite: body.includes(fixture.invitationToken),
@@ -130,7 +154,7 @@ async function authenticate(browser, fixture, account, { invite = false, invalid
   await page.goto(base + '/?code=prueba&state=' + encodeURIComponent(args.get('state')))
   await expect.poll(() => requests.find(record => record.type === 'view')?.status).toBe(200)
   assert.equal(exchanges, 1)
-  return { page, login, requests, unexpected }
+  return { page, login, requests, unexpected, downloads, identityToken }
 }
 
 function verifyMembership(view, fixture, profileId) {
@@ -163,6 +187,71 @@ function verifyTransport(session) {
   }
 }
 
+async function verifyAndroidPortal(session, fixture) {
+  const { page, requests, downloads } = session
+  await page.getByRole('button', { name: 'Mi perfil', exact: true }).click()
+  const profile = page.getByRole('dialog', { name: 'Mi perfil', exact: true })
+  const prepare = profile.getByRole('button', { name: 'Preparar APK de Android', exact: true })
+  const link = profile.getByRole('link', { name: 'Descargar HomeGym 0.15.0', exact: true })
+  await expect(prepare).toBeEnabled()
+  await expect(link).toHaveCount(0)
+  assert(!requests.some(request => request.type === 'android-download'))
+
+  const startedAt = Date.now()
+  await prepare.click()
+  await expect(link).toBeVisible()
+  const prepared = requests.filter(request => request.type === 'android-download')
+  assert.equal(prepared.length, 1)
+  assert.equal(prepared[0].method, 'POST')
+  assert.deepEqual(prepared[0].command, {})
+  assert.equal(prepared[0].status, 200)
+  const { url, version, versionCode, expiresAt, sha256 } = prepared[0].result
+  assert.equal(version, '0.15.0')
+  assert.equal(versionCode, 15)
+  assert.equal(sha256, createHash('sha256').update(fixture.androidArtifact.bytes).digest('hex'))
+  assert(expiresAt >= startedAt + 120000 && expiresAt <= Date.now() + 120000)
+  const signed = new URL(url)
+  assert.equal(signed.origin, fixture.androidArtifact.origin)
+  assert.equal(signed.pathname, fixture.androidArtifact.path)
+  assert.equal(signed.searchParams.get('X-Amz-Expires'), '120')
+  assert.equal(signed.searchParams.get('X-Amz-Algorithm'), 'AWS4-HMAC-SHA256')
+  assert.match(signed.searchParams.get('X-Amz-Signature') ?? '', /^[0-9a-f]{64}$/)
+  await expect(link).toHaveAttribute('href', url)
+  await expect(link).toHaveAttribute('target', '_blank')
+  await expect(link).toHaveAttribute('rel', /\bnoreferrer\b/)
+  await expect(page).toHaveURL(base + '/')
+  assert.equal(downloads.length, 0)
+
+  // WebKit no emite el evento de descarga para este adjunto interceptado.
+  // Verifica los bytes con una petición explícita después de comprobar el enlace.
+  let bytes
+  if (page.context().browser()?.browserType().name() === 'webkit') {
+    const data = await page.evaluate(async href => {
+      const response = await fetch(href, { credentials: 'omit', referrerPolicy: 'no-referrer' })
+      if (!response.ok) throw new Error('No se pudo leer el archivo ficticio.')
+      return Array.from(new Uint8Array(await response.arrayBuffer()))
+    }, url)
+    bytes = Buffer.from(data)
+  } else {
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 10000 }),
+      link.click(),
+    ])
+    assert.equal(download.suggestedFilename(), fixture.androidArtifact.filename)
+    bytes = await readFile(await download.path())
+  }
+  assert.deepEqual(bytes, fixture.androidArtifact.bytes)
+  assert.equal(downloads.length, 1)
+  assert.equal(downloads[0].authorization, undefined)
+  assert.equal(downloads[0].cookie, undefined)
+  assert.equal(downloads[0].referer, undefined)
+  await page.clock.fastForward(121_000)
+  await expect(link).toHaveCount(0)
+  await expect(prepare).toBeEnabled()
+  assert.equal(downloads.length, 1)
+  await profile.getByRole('button', { name: 'Cerrar', exact: true }).click()
+}
+
 async function run(name, engine) {
   const fixture = await createOAuthFixture({
     origin: base, userPoolId: pool, clientId: testConfig.VITE_COGNITO_CLIENT_ID,
@@ -176,6 +265,19 @@ async function run(name, engine) {
     assert.equal(wrong.requests[0].result.view.status, 'invitedOnly')
     assert.equal(wrong.requests[0].result.view.family, undefined)
     assert.equal(wrong.requests[0].result.view.snapshot, undefined)
+    await expect(wrong.page.getByRole('button', { name: 'Preparar APK de Android' })).toHaveCount(0)
+    const denied = await wrong.page.evaluate(async ({ endpoint, token }) => {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        credentials: 'omit',
+        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+        body: '{}',
+      })
+      return { status: response.status, body: await response.json() }
+    }, { endpoint: downloadEndpoint, token: wrong.identityToken })
+    assert.equal(denied.status, 403)
+    assert.equal(denied.body.url, undefined)
+    assert.equal(wrong.downloads.length, 0)
     verifyTransport(wrong)
     await wrong.page.close()
 
@@ -203,6 +305,7 @@ async function run(name, engine) {
     verifyMembership(restored.result.view, fixture, profileId)
     assert.deepEqual(restored.result.view.snapshot, saved)
     await expect(correct.page.getByRole('button', { name: 'Aceptar invitación' })).toHaveCount(0)
+    await verifyAndroidPortal(correct, fixture)
 
     const replay = await fixture.api({
       method: 'POST',
@@ -226,7 +329,7 @@ async function run(name, engine) {
     await expect(correct.login).toBeVisible()
     await expect(form).toHaveCount(0)
     verifyTransport(correct)
-    console.log(name + ' · PKCE, correo de invitación, membresía, borrador y vencimiento verificados sin red externa.')
+    console.log(name + ' · PKCE, invitación, membresía, borrador, descarga privada y vencimiento verificados sin red externa.')
   } finally {
     await browser.close()
   }

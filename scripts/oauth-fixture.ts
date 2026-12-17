@@ -1,11 +1,14 @@
-import { generateKeyPairSync, randomUUID, sign } from 'node:crypto'
+import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto'
 import { execute } from '../server/accounts'
-import { createApi } from '../server/api'
+import { authorizeAndroidDownload } from '../server/accounts/android-download'
+import { createAndroidDownloadApi, createApi } from '../server/api'
 import { accountVerifier, googleIdentity } from '../server/identity'
 import { memoryStore } from '../server/store'
 import type { AccountCommand, AccountResult, Identity } from '../src/contracts/accounts'
+import type { AndroidDownload } from '../src/contracts/android-download'
 
 const tokenExpiresInSeconds = 300
+const downloadExpiresInSeconds = 120
 const keyId = 'oauth-fixture'
 
 function encode(value: object) {
@@ -29,15 +32,15 @@ export async function createOAuthFixture({ origin, userPoolId, clientId }: {
 
   const verifier = accountVerifier(userPoolId, clientId)
   verifier.cacheJwks({ keys: [{ kty, n, e, kid: keyId, alg: 'RS256', use: 'sig' }] })
-  const api = createApi({
+  const settings = {
     origin,
     ownerSub: identities.owner.sub,
     allowTeens: false,
     store: memoryStore(),
-    execute,
     // verifySync solo usa las claves precargadas, incluso si el kid es desconocido.
-    authenticate: async token => googleIdentity(verifier.verifySync(token)),
-  })
+    authenticate: async (token: string) => googleIdentity(verifier.verifySync(token)),
+  }
+  const api = createApi({ ...settings, execute })
 
   function issueIdToken(account: keyof typeof identities) {
     const iat = Math.floor(Date.now() / 1000)
@@ -78,5 +81,33 @@ export async function createOAuthFixture({ origin, userPoolId, clientId }: {
   })
   if (!invitationToken) throw new Error('Falta el enlace de invitación de prueba.')
 
-  return { api, issueIdToken, tokenExpiresInSeconds, identities, invitationToken, familyId, householdId }
+  const bytes = Buffer.from('Archivo ficticio de HomeGym 0.15.0')
+  const version = '0.15.0'
+  const sha256 = createHash('sha256').update(bytes).digest('hex')
+  const androidArtifact = {
+    bytes,
+    filename: 'HomeGym-0.15.0-fixture.apk',
+    origin: 'https://homegym-fixture.s3.us-east-1.amazonaws.com',
+    path: '/privado/HomeGym-0.15.0-fixture.apk',
+  }
+  const allowedFamilies = new Set([familyId])
+  const downloadApi = createAndroidDownloadApi(settings, async (store, access): Promise<AndroidDownload> => {
+    await store.run(tx => authorizeAndroidDownload(tx, access, allowedFamilies))
+    const url = new URL(androidArtifact.path, androidArtifact.origin)
+    const utc = new Date(access.now).toISOString().replace(/[-:]|\.\d{3}/g, '')
+    url.search = new URLSearchParams({
+      'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
+      'X-Amz-Credential': 'FIXTURE/' + utc.slice(0, 8) + '/us-east-1/s3/aws4_request',
+      'X-Amz-Date': utc,
+      'X-Amz-Expires': String(downloadExpiresInSeconds),
+      'X-Amz-SignedHeaders': 'host',
+      'X-Amz-Signature': '0'.repeat(64),
+    }).toString()
+    return { version, versionCode: 15, sha256, url: url.href, expiresAt: access.now + downloadExpiresInSeconds * 1000 }
+  })
+
+  return {
+    api, issueIdToken, tokenExpiresInSeconds, identities, invitationToken, familyId, householdId,
+    downloadApi, androidArtifact,
+  }
 }

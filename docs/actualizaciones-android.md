@@ -39,7 +39,26 @@ La consulta valida los metadatos. En los paquetes Android con el complemento ins
 
 Solo después de verificar, **Instalar actualización** abre el instalador del sistema para que la persona confirme. Si Android requiere permiso para instalar desde HomeGym, la app indica cómo habilitarlo desde Ajustes y espera un nuevo toque. La copia de trabajo queda en almacenamiento privado. El instalador recibe acceso temporal únicamente a esa copia. Las APK se entregan como archivos únicos firmados y con la misma clave que la instalación anterior.
 
-## Publicación privada propuesta
+## Portal de descarga del piloto
+
+El anuncio apunta a la raíz del piloto por HTTPS. Después de entrar con Google y completar la invitación, abre **Mi perfil** y elige **Preparar APK de Android**. La API vuelve a comprobar la membresía en una de las familias habilitadas. El enlace permite descargar una versión exacta del objeto durante dos minutos. La baja de una cuenta impide emitir enlaces nuevos. Un enlace ya emitido sigue funcionando hasta vencer si se comparte. [Vigencia y acceso mediante enlaces prefirmados de S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html)
+
+Para preparar el bucket sin abrir la ruta de descarga, indica a CDK un archivo JSON local mediante `HOMEGYM_ANDROID_RELEASE_CONFIG` con el contenido `"prepare"`. El bucket privado aparece como `AndroidReleaseBucketName`. Al configurar la entrega, sustituye el contenido por este formato con los datos de la APK firmada y las familias autorizadas.
+
+```json
+{
+  "key": "releases/HomeGym-0.15.0.apk",
+  "objectVersion": "VersionIdFicticio",
+  "version": "0.15.0",
+  "versionCode": 15,
+  "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "families": ["00000000-0000-4000-8000-000000000001"]
+}
+```
+
+Guarda el archivo de configuración fuera del repositorio. La función del piloto puede leer solo ese objeto con ese ID de versión. Para retirar la entrega, vuelve a `"prepare"` y retira el anuncio. El bucket y sus archivos se conservan. [Permisos para leer una versión concreta de un objeto de S3](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html)
+
+## Publicación privada
 
 1. Coordinar `version` en `package.json` con `versionName` en `android/app/build.gradle`. Incrementar `versionCode` respecto de la entrega instalada y sincronizar el contenido web según la [guía de compilación](compilacion-pruebas.md).
 2. Generar la variante de distribución con el mismo identificador `com.rseguranot.homegym` y la misma clave de firma de la entrega privada anterior. Mantener la clave y su respaldo fuera del repositorio. Reservar `com.rseguranot.homegym.debug` para las pruebas independientes.
