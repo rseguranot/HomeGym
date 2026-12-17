@@ -313,3 +313,9 @@ La demo lee solo el dispositivo. El laboratorio usa la semana activa del titular
 El coach comparte con Alimentación los platos y las cantidades de las meriendas. «Mañana por la mañana» consulta el día siguiente y filtra la primera merienda. Sin fecha, el simulador conserva el día seleccionado y el laboratorio consulta hoy en Santo Domingo. Una pregunta sin turno muestra el menú del día. El diario de lo consumido sigue separado. La cuenta consulta sus cambios y exclusiones dentro de la misma transacción autorizada. El piloto con IA permanece apagado.
 
 Pruebas de referencia en tests/simulator/coach.spec.ts y tests/coach/lab-journal.test.ts. El verificador de CloudFront comprueba también la merienda del martes por la tarde.
+
+### Resultados diarios de entrenamiento en el coach
+
+«¿Cómo me fue el lunes?» consulta la fecha de la semana activa. Si no hay cierre, el coach lo indica sin asumir una ausencia. Una rutina terminada informa si se completó o terminó antes, las repeticiones corregidas y el tiempo con descansos. Las notas privadas quedan fuera. Si la sesión sigue abierta o falta la valoración, la demo local orienta al usuario a Entrenamiento. La consulta no inicia, reinicia ni reprograma nada.
+
+Progreso y el coach usan la misma selección de cierres por perfil, rutina y fecha programada. Las cuentas del laboratorio consultan los cierres sincronizados. Una sesión abierta sin sincronizar sigue en el dispositivo original. El simulador público solo lee datos locales ficticios. Ver tests/coach/workout-answer.test.ts, tests/progress/local-week.test.ts, tests/simulator/coach-week.spec.ts y tests/accounts-mobile/next-week.spec.ts. La APK local 0.9.0 es anterior a estas consultas.

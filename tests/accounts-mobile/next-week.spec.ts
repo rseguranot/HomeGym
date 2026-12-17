@@ -107,14 +107,21 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
   await button('Hablar con Sofía').click()
   const firstChat = page.getByRole('dialog')
   await ask(firstChat, weeklyQuestion)
-  const summary = firstChat.getByRole('status')
+  const firstReply = firstChat.getByRole('status')
   for (const detail of [
     '0 de 3 sesiones completadas', '2 parciales', '20 repeticiones', '2 min 0 s',
     '0 de 35 comidas registradas', '15 minutos',
   ]) {
-    await expect(summary).toContainText(detail)
+    await expect(firstReply).toContainText(detail)
   }
-  await expect(summary).not.toContainText(privateNote)
+  await expect(firstReply).not.toContainText(privateNote)
+  await ask(firstChat, '¿Qué rutina me toca el lunes?')
+  await expect(firstReply).toContainText(/\blunes\b/i)
+  await expect(firstReply).toContainText('Cierre anticipado')
+  await expect(firstReply).toContainText(/\b10 repeticiones\b/)
+  await expect(firstReply).toContainText(/\b1 min 0 s\b/)
+  await expect(firstReply).not.toContainText(privateNote)
+  await expect(firstReply).not.toContainText('Empiezas con')
   await firstChat.getByRole('button', { name: 'Cerrar', exact: true }).click()
   await checkProgress(previous.monday, 2)
   await page.reload()

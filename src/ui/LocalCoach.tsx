@@ -1,6 +1,8 @@
 import { CoachReply } from './CoachReply'
 import { useEffect, useState } from 'react'
-import { menuAnswer, requestedDate } from '../coach/menu-answer'
+import { requestedDate } from '../coach/plan-date'
+import { dailyProgress, restAnswer, workoutAnswer } from '../coach/workout-answer'
+import { menuAnswer } from '../coach/menu-answer'
 import type { Plan } from '../contracts'
 import { diaryStore } from '../food/diary-store'
 import { diaryAnswer } from '../coach/diary-answer'
@@ -9,7 +11,7 @@ import { discomfortReply, journalAnswer, privateMeasurements } from '../coach/jo
 import { readJournal, readUnit, unitEvent } from '../progress/journal'
 import { weekAnswer } from '../coach/week-answer'
 import { foodLine, useTrainingWeek } from './weekSummary'
-import { iso, label } from './Shared'
+import { iso } from './Shared'
 import type { useMeals } from './FoodScreen'
 
 type Props = { plan: Plan; date: string; meals: ReturnType<typeof useMeals>; age?: number; minutes?: number }
@@ -61,28 +63,23 @@ export function LocalCoach({ plan, date, meals, age = 0, minutes = 0 }: Props) {
     if (intent === 'pain') return discomfortReply
     if (intent === 'help') return 'Puedes preguntarme «¿Cómo voy esta semana?», «¿Qué me toca hoy?», «¿Qué hay de cena?» o «¿Qué comí hoy?».' +
       (adult ? ' También puedes consultar «¿Cómo van mis medidas?».' : '')
+    if (intent === 'progress' && dailyProgress(submitted)) {
+      if (!sessions) return error ?? 'Consultando tu entrenamiento…'
+      return workoutAnswer(plan, requestedDate(submitted, plan, iso(new Date())), sessions, [], { history: true })
+    }
     if (intent === 'progress') {
       if (!summary) return error ?? 'Consultando tu semana…'
       return weekAnswer(plan, summary, foodLine(plan, meals.food, meals.error), minutes, sessions ?? [], [])
     }
     const target = requestedDate(submitted, plan, iso(new Date()), date)
-    const day = plan.days.find(d => d.date === target)
-    const when = label(target)
     if (intent === 'food') {
       if (!meals.food) return meals.error ? 'No pude leer tu menú.' : 'Consultando el menú…'
       return menuAnswer(submitted, target, meals.food.plan,
         meals.food.status === 'ready' ? meals.food.diary : undefined)
     }
-    if (intent === 'rest') {
-      const free = plan.days.filter(d => !d.workout).map(d => label(d.date))
-      return (free.length ? 'Días libres de esta semana · ' + free.join(', ') + '.' : 'Tu plan tiene actividad todos los días.') +
-        ' Para cambiarlo, elige la fecha en Inicio y toca Programar descanso o Editar descanso.'
-    }
-    if (!day) return 'El ' + when + ' queda fuera de tu semana activa. Vuelve a tu plan desde Inicio.'
-    if (!day.workout) return 'El ' + when + ' es día de descanso. Tu menú se mantiene.'
-    const w = day.workout
-    return 'El ' + when + ' tienes ' + w.title + ' a las ' + w.time + ' (' + w.minutes + ' min). ' +
-      'Empiezas con ' + w.exercises[0].toLowerCase() + '. Puedes ajustar la duración en Entrenamiento.'
+    if (intent === 'rest') return restAnswer(plan)
+    if (!sessions) return error ?? 'Consultando tu entrenamiento…'
+    return workoutAnswer(plan, target, sessions, [])
   }
 
   const reply = answer()

@@ -9,7 +9,8 @@ type WeekRow = {
   complete?: boolean
   recordedReps?: number
 }
-type Result = Pick<WeeklyResult, 'complete' | 'activeMs' | 'recordedReps'> & {
+type DayResult = Pick<WeeklyResult, 'complete' | 'recordedReps' | 'activeMs'>
+type Result = DayResult & {
   feedback: WeeklyResult['feedback'] | null
 }
 type Slot = { date: string; planned: boolean }
@@ -83,6 +84,7 @@ export function combinedWeek(plan: Plan, sessions: readonly Session[], synced: r
 
   const rows: WeekRow[] = []
   const results: Result[] = []
+  const daily = new Map<string, DayResult>()
   let planned = 0, completed = 0, reps = 0, activeMs = 0
   for (const [id, slot] of slots) {
     if (slot.planned) planned++
@@ -94,6 +96,7 @@ export function combinedWeek(plan: Plan, sessions: readonly Session[], synced: r
     }
     rows.push({ date: slot.date, status: 'finished', complete: result.complete, recordedReps: result.recordedReps })
     if (!slot.planned) continue
+    daily.set(slot.date, { complete: result.complete, recordedReps: result.recordedReps, activeMs: result.activeMs })
     results.push(result)
     if (result.complete) completed++
     reps += result.recordedReps
@@ -104,7 +107,8 @@ export function combinedWeek(plan: Plan, sessions: readonly Session[], synced: r
     reps, activeMs, percent: planned ? Math.round(100 * completed / planned) : null,
     feedback: weeklyFeedback(planned, completed, results),
   }
-  return { summary, rows: rows.sort(byDate) }
+  const resultsByDate: ReadonlyMap<string, DayResult> = daily
+  return { summary, rows: rows.sort(byDate), resultsByDate }
 }
 
 export function localWeek(plan: Plan, sessions: readonly Session[]) {

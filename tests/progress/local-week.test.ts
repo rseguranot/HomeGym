@@ -152,6 +152,11 @@ describe('Avance semanal del dispositivo y la cuenta', () => {
         { date: '2026-12-30', status: 'finished', complete: true, recordedReps: 0 },
         { date: '2027-01-01', status: 'finished', complete: true, recordedReps: 10 },
       ],
+      resultsByDate: new Map([
+        [plan.monday, { complete: false, recordedReps: 4, activeMs: 15_000 }],
+        ['2026-12-30', { complete: true, recordedReps: 0, activeMs: 60_000 }],
+        ['2027-01-01', { complete: true, recordedReps: 10, activeMs: 60_000 }],
+      ]),
     })
     expect(combinedWeek({ ...plan, days: [...plan.days].reverse() }, [...sessions].reverse(), [...synced].reverse()))
       .toEqual(result)
@@ -163,13 +168,16 @@ describe('Avance semanal del dispositivo y la cuenta', () => {
     const prior = complete(monday)
     const closing = { ...tick(start(monday), 60_000), revision: prior.revision + 1 }
     const sessions = [finish(early), closing, prior, act(start(wednesday), { type: 'pause' }, 2000)]
-    const { summary, rows } = combinedWeek(plan, sessions, [])
+    const { summary, rows, resultsByDate } = combinedWeek(plan, sessions, [])
     expect(rows).toEqual([
       { date: plan.monday, status: 'closing' },
       { date: '2026-12-30', status: 'active' },
       { date: '2027-01-01', status: 'finished', complete: false, recordedReps: 3 },
     ])
     expect(summary).toEqual(localWeek(plan, [finish(early)]))
+    expect([...resultsByDate]).toStrictEqual([
+      ['2027-01-01', { complete: false, recordedReps: 3, activeMs: 9_000 }],
+    ])
     expect(combinedWeek(plan, [start(monday)], []).rows).toEqual([{ date: plan.monday, status: 'active' }])
     expect(combinedWeek(plan, [closing], [confirmed])).toEqual(combinedWeek(plan, [], [confirmed]))
   })
@@ -182,6 +190,9 @@ describe('Avance semanal del dispositivo y la cuenta', () => {
     for (const synced of [[old, earlier, updated], [updated, old, earlier]]) {
       const result = combinedWeek(plan, [], synced)
       expect(result.rows).toEqual([{ date: plan.monday, status: 'finished', complete: true, recordedReps: 0 }])
+      expect([...result.resultsByDate]).toStrictEqual([
+        [plan.monday, { complete: true, recordedReps: 0, activeMs: 60_000 }],
+      ])
       expect(result.summary).toMatchObject({ completed: 1, partial: 0, activeMs: 60_000, reps: 0, percent: 33 })
       expect(result.summary.feedback).not.toMatch(/tiempo/)
     }
@@ -202,6 +213,18 @@ describe('Avance semanal del dispositivo y la cuenta', () => {
     expect(combinedWeek(blank, [{ ...sessions[0], profileId: ' ' }], [{ ...confirmed, profileId: ' ' }]).rows).toEqual([])
   })
 
+  it('aísla los cierres por fecha y titular sin copiar notas ni duplicar datos del dispositivo y la cuenta', () => {
+    const foreign = { ...confirmed, profileId: 'otro', revision: 50, recordedReps: 99 }
+    const local = [complete(monday), { ...complete(friday), profileId: 'otro' }]
+    const synced = [foreign, { ...hold, scheduledDate: plan.monday }, confirmed, confirmed]
+    const { resultsByDate } = combinedWeek(plan, local, synced)
+    expect([...resultsByDate]).toStrictEqual([
+      [plan.monday, { complete: false, recordedReps: 4, activeMs: 15_000 }],
+    ])
+    expect(resultsByDate.get(plan.monday)).not.toBe(confirmed)
+    expect(combinedWeek(plan, [], []).resultsByDate.size).toBe(0)
+  })
+
   it('descarta tiempos, revisiones, repeticiones y valoraciones inválidas sin ocultar la sesión del dispositivo', () => {
     const invalid = [
       { revision: 0 }, { revision: 1.5 }, { endedAtMs: NaN }, { endedAtMs: -1 }, { endedAtMs: Number.MAX_SAFE_INTEGER },
@@ -219,9 +242,11 @@ describe('Avance semanal del dispositivo y la cuenta', () => {
     delete moved.days[0].workout
     const updated = { ...confirmed, scheduledDate: moved.days[1].date, endedAtMs: hold.endedAtMs }
     expect(combinedWeek(moved, [], [confirmed]).rows).toEqual([])
-    expect(combinedWeek(moved, [start(monday)], [updated]).rows).toEqual([
+    const result = combinedWeek(moved, [start(monday)], [updated])
+    expect(result.rows).toEqual([
       { date: '2026-12-29', status: 'finished', complete: false, recordedReps: 4 },
     ])
+    expect([...result.resultsByDate.keys()]).toEqual(['2026-12-29'])
   })
 
   it('los descansos conservan filas locales sin sumar tiempos, repeticiones, metas ni valoraciones', () => {
@@ -229,6 +254,7 @@ describe('Avance semanal del dispositivo y la cuenta', () => {
     const local = [complete(monday), start(friday)]
     const result = combinedWeek(rest, local, [confirmed, hold])
     expect(result.summary).toEqual(localWeek(rest, []))
+    expect(result.resultsByDate.size).toBe(0)
     expect(result.rows).toEqual([
       { date: plan.monday, status: 'finished', complete: true, recordedReps: 10 },
       { date: '2027-01-01', status: 'active' },
@@ -236,6 +262,7 @@ describe('Avance semanal del dispositivo y la cuenta', () => {
     const restored = combinedWeek(withBreaks(rest), local, [confirmed, hold])
     expect(restored.summary).toMatchObject({ planned: 3, completed: 1, partial: 1, activeMs: 75_000, reps: 4 })
     expect(restored.rows).toHaveLength(3)
+    expect([...restored.resultsByDate.keys()]).toEqual([plan.monday, hold.scheduledDate])
   })
 
   it('omite asignaciones ambiguas o fuera de semana y cuenta las copias idénticas una sola vez', () => {

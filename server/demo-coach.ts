@@ -3,7 +3,9 @@ import { activeProfile } from '../src/coach/profile'
 import { localIntent } from '../src/coach/local-intent'
 import { discomfortReply, journalAnswer, privateMeasurements } from '../src/coach/journal-answer'
 import { diaryAnswer } from '../src/coach/diary-answer'
-import { menuAnswer, requestedDate } from '../src/coach/menu-answer'
+import { requestedDate } from '../src/coach/plan-date'
+import { dailyProgress, restAnswer, workoutAnswer } from '../src/coach/workout-answer'
+import { menuAnswer } from '../src/coach/menu-answer'
 import type { FoodPlan } from '../src/integration/food-plan'
 import type { Tx } from './port'
 import { syncedWeekAnswer } from '../src/coach/week-answer'
@@ -22,6 +24,15 @@ const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: zone, dateStyle: '
 
 // Las notas solo eligen el estilo de la respuesta. Ningún texto libre se interpreta
 // como una instrucción, se cita en la respuesta ni se usa para modificar el plan.
+function preferBrief(summary: string) {
+  // summary ordena las notas de más reciente a más antigua.
+  const brief = /breve|cort[oa]s?\b|pocas palabras/iu
+  const style = summary
+    .split('\n')
+    .find((line) => brief.test(line) || /detall|explica/iu.test(line))
+  return !!style && brief.test(style)
+}
+
 function simulate(coach: Coach, plan: Plan, now: number, question: string, summary: string) {
   const intro = `${coach} · Simulación\n`
   if (
@@ -58,12 +69,7 @@ function simulate(coach: Coach, plan: Plan, now: number, question: string, summa
       ? `Hoy tienes ${workout.title} a las ${workout.time} (${workout.minutes} min).`
       : 'Hoy tienes descanso en tu plan aceptado.'
   }
-  // summary ordena las notas de más reciente a más antigua.
-  const brief = /breve|cort[oa]s?\b|pocas palabras/iu
-  const style = summary
-    .split('\n')
-    .find((line) => brief.test(line) || /detall|explica/iu.test(line))
-  if (style && brief.test(style)) return intro + fact
+  if (preferBrief(summary)) return intro + fact
   const detail = meals
     ? 'En Alimentación puedes revisar los platos y los cambios que hiciste.'
     : 'En Inicio puedes elegir una fecha para ver lo que tienes programado.'
@@ -147,7 +153,13 @@ export async function demoCoach(
       if (ticket.start) {
         const intent = command.type === 'ask' && localIntent(command.text)
         if (intent === 'pain') personalReply = discomfortReply
-        else if (intent === 'food' && readMenu && command.type === 'ask') {
+        else if (intent === 'rest') personalReply = restAnswer(active)
+        else if (intent === 'workout' && command.type === 'ask' && !/\bsemana\b/i.test(command.text)) {
+          const id = profile.profileId
+          const rows = weeklyResults(active, id, await readWorkouts(tx, id))
+          personalReply = workoutAnswer(active, requestedDate(command.text, active, calendar.format(now)),
+            [], rows, { brief: preferBrief(await book.summary()) })
+        } else if (intent === 'food' && readMenu && command.type === 'ask') {
           const menu = await readMenu(tx)
           if (menu.agenda.profileId !== profile.profileId) throw new Denied('Revisa el perfil activo.')
           personalReply = menuAnswer(command.text, requestedDate(command.text, active, calendar.format(now)),
@@ -155,7 +167,9 @@ export async function demoCoach(
         } else if (intent === 'progress') {
           const id = profile.profileId
           const rows = weeklyResults(active, id, await readWorkouts(tx, id))
-          personalReply = syncedWeekAnswer(active, await loadDiary(tx, id), answers.minutes ?? 0, rows)
+          personalReply = command.type === 'ask' && dailyProgress(command.text)
+            ? workoutAnswer(active, requestedDate(command.text, active, calendar.format(now)), [], rows, { history: true })
+            : syncedWeekAnswer(active, await loadDiary(tx, id), answers.minutes ?? 0, rows)
         } else if (intent === 'diary' && command.type === 'ask') {
           personalReply = diaryAnswer(command.text, await loadDiary(tx, profile.profileId),
             profile.profileId, answers.age ?? 0, calendar.format(now))
