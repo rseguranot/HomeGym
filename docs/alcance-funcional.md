@@ -6,6 +6,8 @@ Se prioriza definir el recorrido completo. La prueba de una serie en el teléfon
 
 ## Una semana de uso
 
+En preferencias, alternar entre libras y kilogramos sin crear mediciones nuevas, comprobar que el modo automático sigue al teléfono y verificar que cambiar la foto de perfil no afecta las fotos privadas de progreso.
+
 En Progreso, comprobar que la línea de tiempo permita consultar desde el primer registro hasta el más reciente y que cambiar el período de las gráficas conserve el historial.
 
 **Propuesta para Alimentación.** Mostrar las cinco comidas con imagen y accesos para cambiar el plato, registrar el consumo y consultar las compras. Al abrir una receta, mostrar ingredientes, cantidades, calorías estimadas y pasos. El tiempo de preparación y la dificultad están confirmados como datos opcionales dentro de cada receta.
