@@ -45,7 +45,6 @@ export async function exampleWeek() {
       })
     }
   } else {
-    if (import.meta.env.VITE_ACCOUNT_API) return false
     const { planner } = await import('../src/data/planner')
     if (await planner.restore()) return false
     const state = await planner.open('ana', 'ana@example.test')

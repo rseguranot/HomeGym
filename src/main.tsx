@@ -183,9 +183,11 @@ function App() {
     </main>
   )
 }
-const Accounts = lazy(() => import('./ui/AccountApp'))
+declare const __HOMEGYM_TARGET__: 'demo' | 'lab' | 'pilot'
+
 const root = createRoot(document.getElementById('root')!)
-if (import.meta.env.MODE === 'lab' || import.meta.env.VITE_ACCOUNT_API) {
+if (__HOMEGYM_TARGET__ !== 'demo') {
+  const Accounts = lazy(() => import('./ui/AccountApp'))
   root.render(
     <Suspense fallback={<p>Cargando HomeGym…</p>}>
       <Accounts />

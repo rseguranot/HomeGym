@@ -1,10 +1,14 @@
 import { defineConfig, mergeConfig } from 'vite'
-import base from './vite.config'
+import { homeGymConfig } from './vite.config'
 
-// El contenedor de escritorio se excluye de la APK y de la aplicación pública.
-export default mergeConfig(
-  base,
-  defineConfig({
-    build: { rolldownOptions: { input: ['index.html', 'simulador/index.html'] } },
-  }),
-)
+export default defineConfig(({ mode }) => {
+  if (mode !== 'lab' && mode !== 'simulator') {
+    throw new Error('La configuración del simulador requiere el modo lab o simulator.')
+  }
+  return mergeConfig(homeGymConfig(mode === 'lab' ? 'lab' : 'demo'), {
+    build: {
+      outDir: mode === 'lab' ? 'private/lab' : 'private/sim-tests',
+      rolldownOptions: { input: ['index.html', 'simulador/index.html'] },
+    },
+  })
+})

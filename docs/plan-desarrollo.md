@@ -397,3 +397,9 @@ El coach del laboratorio prepara una rutina para el día seleccionado según las
 El laboratorio comprueba el perfil, el grupo, el hogar y el rol al recuperar el foco y tras una denegación de acceso. Si el servidor confirma un cambio de ámbito, vuelve a montar la vista con los datos vigentes. Si la cuenta salió del grupo, muestra la pantalla de historial conservado. Una denegación funcional con membresía vigente conserva la sesión. Un fallo de conexión al retomar sin indicios de revocación permite seguir con la copia local. Si la verificación falla después de una denegación, los datos privados quedan ocultos hasta poder comprobar el acceso.
 
 El recorrido con dos contextos verifica el cambio de hogar y la salida del grupo en Chromium y WebKit con datos ficticios. La retirada de avisos en segundo plano sigue sujeta a que Android vuelva a ejecutar la app. La validación en un teléfono y con Google/Cognito queda pendiente.
+
+### Compilaciones separadas para demo, laboratorio y piloto
+
+`npm run build` genera la demo en dist. `npm run android:sync` toma esa compilación para Android. El simulador público conserva su URL y se compila en modo simulator. El laboratorio usa su compilación propia en private/lab y sus cuentas ficticias.
+
+`npm run pilot:build` genera la web privada en private/pilot. Este modo exige la URL HTTPS de la API, el dominio y emisor de Cognito y el identificador público del cliente. El piloto usa su propia carpeta y conserva el retorno de Google en la raíz de su origen HTTPS. La configuración de Vite evita que un modo de cuentas use dist. La prueba de aislamiento compila con valores ficticios y verifica los módulos y archivos emitidos. La prueba OAuth usa ese mismo modo con un proveedor simulado.

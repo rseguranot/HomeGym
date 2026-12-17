@@ -10,10 +10,9 @@ import { foodLine } from './weekSummary'
 import { BreakControl } from './BreakControl'
 import { ReminderPanel } from './ReminderPanel'
 import { pausedOn } from '../domain/breaks'
-import { LabCoach } from './LabCoach'
 import type { Today } from '../training'
 import { LocalCoach } from './LocalCoach'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import {
   ArrowRight,
   CalendarDays,
@@ -41,6 +40,10 @@ import type { AccountCommand, AccountResult, AccountView } from '../contracts/ac
 import { Modal, Portrait, iso, local, label } from './Shared'
 import { DishPhoto } from './DishPhoto'
 import { FoodScreen, useMeals, mealRows } from './FoodScreen'
+const LabCoach = import.meta.env.MODE === 'lab' ? lazy(() => import('./LabCoach').then(
+  ({ LabCoach }) => ({ default: LabCoach }),
+)) : null
+
 type Base = { snapshot: Snapshot; plan: Plan; coach: Coach }
 type PreviewProps = Base & { apply: (action: Action) => Promise<void>; busy: boolean }
 
@@ -305,7 +308,7 @@ export function Dashboard({
   busy,
 }: PreviewProps & { family?: import('react').ReactNode; account?: AccountView
   archive?: import('react').ReactNode
-  journalRemote?: (cmd: AccountCommand) => Promise<AccountResult>
+  journalRemote?: (cmd: AccountCommand, signal?: AbortSignal) => Promise<AccountResult>
   advance?: (action: WeekChange) => Promise<void>; recover?: (action: Recovery) => Promise<void> }) {
   const [date, setDate] = useState(() =>
     plan.days.some((d) => d.date === iso(new Date())) ? iso(new Date()) : plan.monday,
@@ -314,7 +317,7 @@ export function Dashboard({
   const [request, setRequest] = useState<{ key: string; options: Today; sequence: number }>()
   const [chat, show] = useState(false)
   const day = plan.days.find((d) => d.date === date)
-  const meals = useMeals(snapshot, account)
+  const meals = useMeals(snapshot, account, false, journalRemote)
   const rows = meals.food ? mealRows(meals.food, date) : undefined
   const mealCount = page === 'Progreso' ? foodLine(plan, meals.food, meals.error) : ''
   const mealComment = page === 'Progreso' && meals.food?.status === 'ready'
@@ -446,7 +449,7 @@ export function Dashboard({
         </button>
       )}
       {page === 'Alimentación' && (
-        <FoodScreen key={date} {...meals} account={account} date={date} select={select} />
+        <FoodScreen key={date} {...meals} account={account} remote={journalRemote} date={date} select={select} />
       )}
       {page === 'Progreso' && (
         <div className="panel">
@@ -476,13 +479,13 @@ export function Dashboard({
         <Modal title={coach + ' · Demo'} close={() => show(false)}>
           {!account && <LocalCoach snapshot={snapshot} review={options => go('Entrenamiento', options)} breaks={snapshot.trainingBreaks} minutes={snapshot.answers.minutes} key={plan.profileId} plan={plan} date={date} meals={meals} age={snapshot.answers.age} />}
           <p>{plan.reason}</p>
-          {account && import.meta.env.MODE === 'lab' && <LabCoach
+          {account && LabCoach && <Suspense fallback={<p role="status">Cargando el coach…</p>}><LabCoach
             key={JSON.stringify([sessionKey, snapshot.revision])}
             routine={{
               profileId: snapshot.profile.id, date, revision: snapshot.revision, workoutId: w?.id,
               review: options => go('Entrenamiento', options),
             }}
-          />}
+          /></Suspense>}
           <button className="row" onClick={() => go('Entrenamiento')}>
             Consultar entrenamiento <ChevronRight />
           </button>

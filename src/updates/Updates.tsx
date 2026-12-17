@@ -26,7 +26,7 @@ export function Updates({ busy }: { busy: boolean }) {
       window.addEventListener('focus', poll)
       return () => window.removeEventListener('focus', poll)
     }
-    if (!import.meta.env.PROD || import.meta.env.MODE === 'lab') return
+    if (!import.meta.env.PROD || import.meta.env.MODE === 'lab' || import.meta.env.MODE === 'pilot') return
     if (import.meta.env.MODE === 'simulator') return watchSimulator(setRefresh)
     if (!('serviceWorker' in navigator)) return
     let disposed = false

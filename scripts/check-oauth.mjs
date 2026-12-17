@@ -15,14 +15,12 @@ const testConfig = {
   VITE_COGNITO_DOMAIN: cognito,
 }
 const outDir = 'private/check-oauth'
+// Usar el mismo modo y la misma validación de configuración que el piloto.
+Object.assign(process.env, testConfig)
 await build({
-  mode: 'oauth-test',
-  envFile: false,
+  mode: 'pilot',
   logLevel: 'error',
   build: { outDir, emptyOutDir: true },
-  define: Object.fromEntries(
-    Object.entries(testConfig).map(([k, v]) => ['import.meta.env.' + k, JSON.stringify(v)]),
-  ),
 })
 const browser = await chromium.launch()
 try {

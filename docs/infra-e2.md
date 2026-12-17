@@ -59,7 +59,7 @@ La ruta no lleva un segundo autorizador. [El servidor](../server/api.ts) valida 
 
 ## Conexión del frontend
 
-Usar únicamente las siguientes salidas públicas para compilar la variante web conectada. Mantener la demostración ficticia y el modo de laboratorio separados.
+Configura estas salidas públicas en el ambiente de compilación o en `.env.pilot.local` y ejecuta `npm run pilot:build`. El resultado queda en `private/pilot`, con la aplicación en la raíz de su origen privado HTTPS. Conserva `dist` para la demo de Android y publica la demo web con el modo simulator.
 
 | Salida del stack | Variable del frontend |
 | --- | --- |

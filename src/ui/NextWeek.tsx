@@ -79,7 +79,7 @@ export function NextWeek({ snapshot, account, apply, busy, remote }: {
             try { preview(answers, choice) }
             catch { fail('No se pudo ajustar la semana. Conservamos la propuesta anterior.') }
           }} /> : <p>La próxima semana queda libre de entrenamientos. Conservamos las comidas y tus preferencias.</p>}
-        <ReviewedWeek proposed={proposed} account={account} busy={busy} activate={() => {
+        <ReviewedWeek proposed={proposed} account={account} remote={remote} busy={busy} activate={() => {
           void apply({ type: 'advanceWeek', monday: plan.monday, answers: answers as Answers,
             ...(adjustment === 'gentle' ? { weekGentle: true } : { weekMinutes: adjustment }) })
             .catch(() => fail('No se pudo activar la semana. Recarga y revisa tu plan.'))
@@ -131,12 +131,13 @@ function WeekAdvice({ current, proposal, usual, selected, enabled, choose, remot
   </>
 }
 
-function ReviewedWeek({ proposed, account, busy, activate, edit }: {
+function ReviewedWeek({ proposed, account, remote, busy, activate, edit }: {
   account?: AccountView
+  remote?: Remote
   proposed: Snapshot; busy: boolean; activate: () => void; edit: () => void
 }) {
   const review = useMemo(() => account && { ...account, snapshot: proposed }, [account, proposed])
-  const { food, error, refresh } = useMeals(proposed, review, true)
+  const { food, error, refresh } = useMeals(proposed, review, true, remote)
   const plan = proposed.active!
   return <>
         {error && <><p role="alert">{error}</p><button className="row" onClick={refresh}>Reintentar menú</button></>}

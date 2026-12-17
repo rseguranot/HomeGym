@@ -170,12 +170,12 @@ export default function AccountApp() {
   }, [revalidate])
 
   // Consultar la bitácora no debe reemplazar la vista del plan con una respuesta vieja.
-  const journalRemote = useCallback(async (command: AccountCommand) => {
+  const journalRemote = useCallback(async (command: AccountCommand, signal?: AbortSignal) => {
     const current = generation.current
     if (!holder || currentHolder.current !== holder) throw new Error('Revisa tu sesión.')
     try {
-      const response = await sendCommand(command)
-      if (current !== generation.current || currentHolder.current !== holder) throw new Error('Cambió la sesión.')
+      const response = await sendCommand(command, signal)
+      if (signal?.aborted || current !== generation.current || currentHolder.current !== holder) throw new Error('Cambió la sesión.')
       const incoming = classifyAccountView(response.view)
       if (!scope || incoming.kind !== 'confirmed' || !sameAccountScope(scope, incoming.scope)) {
         revalidate(true)
@@ -183,7 +183,7 @@ export default function AccountApp() {
       }
       return response
     } catch (error) {
-      if (error instanceof Expired && current === generation.current && currentHolder.current === holder) {
+      if (error instanceof Expired && !signal?.aborted && current === generation.current && currentHolder.current === holder) {
         generation.current++
         open(false)
         publishView(null)
@@ -220,7 +220,7 @@ export default function AccountApp() {
       setPendingSync,
     )
   }, [scopeKey, holder, revalidate, publishView])
-  const [identity, choose] = useState(labProfiles[0].sub)
+  const [identity, choose] = useState(() => import.meta.env.MODE === 'lab' ? labProfiles[0].sub : '')
   const authenticated = Boolean(view)
   useEffect(() => {
     if (!authenticated) return
@@ -414,7 +414,7 @@ export default function AccountApp() {
           <section className="panel welcome">
             <p className="eyebrow">{token ? 'Invitación recibida' : 'Acceso privado'}</p>
             <h2>{laboratory ? 'Cuentas de prueba' : 'Bienvenido a HomeGym'}</h2>
-            {laboratory ? (
+            {import.meta.env.MODE === 'lab' ? (
               <>
                 <p>
                   Solo datos ficticios. Alex administra HomeGym. Los demás perfiles necesitan su

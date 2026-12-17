@@ -42,6 +42,7 @@ function config() {
   return { domain, authority, client_id }
 }
 async function manager() {
+  if (import.meta.env.MODE === 'lab') throw new Error('Google está disponible en el piloto privado.')
   if (oidc) return oidc
   const { domain, authority, client_id } = config()
   const { UserManager, WebStorageStateStore } = await import('oidc-client-ts')

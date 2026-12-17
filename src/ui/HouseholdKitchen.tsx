@@ -1,19 +1,20 @@
 import { useCallback, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { AccountRejection, type AccountView } from '../contracts/accounts'
 import type { KitchenCommand, KitchenResult, KitchenShare, KitchenTurn } from '../contracts/kitchen'
-import { Expired, sendCommand } from '../data/accountClient'
 import { menuWeek, type Amount, type Menu } from '../food'
 import { menuDates, type MenuPeriod } from '../food/calendar'
 import type { ReadyFood } from '../integration/food'
 import { kitchenShare } from '../integration/kitchen'
+import type { AccountTransport } from '../integration/sync'
 import { label, local, Modal } from './Shared'
 import './household-kitchen.css'
 
-type Props = { food: ReadyFood; account: AccountView; close: () => void }
+type Props = { food: ReadyFood; account: AccountView; remote: AccountTransport; close: () => void }
 type Combined = NonNullable<KitchenResult['combined']>
 type Permission = Extract<KitchenCommand, { type: 'shareKitchen' }>
 type Member = { id: string; name: string }
 type Household = { name: string; members: Member[]; kitchen: KitchenResult; current: boolean }
+class KitchenScopeError extends Error {}
 
 const dates = new Intl.DateTimeFormat('es-DO', { day: 'numeric', month: 'short', year: 'numeric' })
 const numbers = new Intl.NumberFormat('es-DO', { maximumSignificantDigits: 12 })
@@ -48,9 +49,9 @@ function household(view: AccountView, food: ReadyFood) {
     active.revision !== revision ||
     food.inventory.stock.householdId !== householdId
   )
-    throw new Expired()
+    throw new KitchenScopeError()
   const members = family.members.filter((m) => m.householdId === householdId)
-  if (!members.some((m) => m.id === profileId && m.role === view.role)) throw new Expired()
+  if (!members.some((m) => m.id === profileId && m.role === view.role)) throw new KitchenScopeError()
   return { name: home.name, members: members.map(({ id, name }) => ({ id, name })) }
 }
 
@@ -297,7 +298,7 @@ function JointList({ combined, menu }: { combined: Combined; menu: Menu }) {
   )
 }
 
-export function HouseholdKitchen({ food, account, close }: Props) {
+export function HouseholdKitchen({ food, account, remote, close }: Props) {
   // No renderizar ni un turno del permiso anterior con fechas o miembros de otro contexto.
   const { agenda, period } = food.plan
   const scope = JSON.stringify([
@@ -310,10 +311,10 @@ export function HouseholdKitchen({ food, account, close }: Props) {
     agenda.revision,
     period,
   ])
-  return <Kitchen key={scope} food={food} account={account} close={close} />
+  return <Kitchen key={scope} food={food} account={account} remote={remote} close={close} />
 }
 
-function Kitchen({ food, account, close }: Props) {
+function Kitchen({ food, account, remote, close }: Props) {
   const [home, setHome] = useState<Household>()
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(true)
@@ -335,10 +336,10 @@ function Kitchen({ food, account, close }: Props) {
         food.acceptedWeek()
         const request = async (cmd: KitchenCommand): Promise<Household> => {
           signal.throwIfAborted()
-          const { kitchen, view } = await sendCommand(cmd, signal)
+          const { kitchen, view } = await remote(cmd, signal)
           signal.throwIfAborted()
           food.acceptedWeek()
-          if (!kitchen || view.family?.id !== account.family?.id) throw new Expired()
+          if (!kitchen || view.family?.id !== account.family?.id) throw new KitchenScopeError()
           const group = household(view, food)
           if (
             kitchen.share &&
@@ -346,7 +347,7 @@ function Kitchen({ food, account, close }: Props) {
               !kitchen.share.profileIds.includes(food.plan.agenda.profileId) ||
               kitchen.share.profileIds.some((id) => !group.members.some((m) => m.id === id)))
           )
-            throw new Expired()
+            throw new KitchenScopeError()
           const current = !!kitchen.share && currentMenu(food, kitchen.share)
           if (current && kitchen.combined) {
             const period = kitchen.combined.period ?? { start: kitchen.combined.monday, days: 7 }
@@ -354,7 +355,7 @@ function Kitchen({ food, account, close }: Props) {
               kitchen.combined.monday !== food.plan.agenda.monday ||
               menuDates(period).join() !== menuDates(food.plan.period).join()
             )
-              throw new Expired()
+              throw new KitchenScopeError()
           }
           return { ...group, kitchen, current }
         }
@@ -392,7 +393,7 @@ function Kitchen({ food, account, close }: Props) {
         if (signal.aborted) return
         setHome(undefined)
         setError(
-          cause instanceof Expired
+          cause instanceof KitchenScopeError
             ? 'Cambió tu sesión o tu hogar. Vuelve a entrar.'
             : cause instanceof AccountRejection && cause.status === 409
               ? 'Cambió el acuerdo o tu plan. Actualiza la lista antes de confirmar.'
@@ -405,7 +406,7 @@ function Kitchen({ food, account, close }: Props) {
         }
       }
     },
-    [food, account],
+    [food, account, remote],
   )
 
   useLayoutEffect(() => {

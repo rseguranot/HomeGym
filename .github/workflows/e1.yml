@@ -27,6 +27,7 @@ jobs:
       - run: npm --prefix infra run synth
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:accounts
+      - run: node scripts/check-build-isolation.mjs
       - run: node scripts/check-oauth.mjs
   verify:
     runs-on: ubuntu-latest

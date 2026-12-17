@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { sendCommand } from '../data/accountClient'
 import type { Snapshot } from '../contracts'
 import type { AccountView } from '../contracts/accounts'
 import {
@@ -15,6 +14,7 @@ import { menuDates, mondayOf, sundayOf } from '../food/calendar'
 import { exclusionOptions, exclusionsOn } from '../food/catalog'
 import { recipeGuide } from '../food/recipes'
 import { menuRows } from '../integration/menu-rows'
+import type { AccountTransport } from '../integration/sync'
 import type { Exclusion, MealDraft } from '../food'
 import { Modal, label, iso, local } from './Shared'
 import { FoodDay } from './FoodDay'
@@ -29,37 +29,41 @@ const errorText = (e: unknown) =>
 
 // Mantener una sola copia de la selección para Inicio y Alimentación.
 // Una promesa tardía nunca debe sustituir el menú de otra cuenta.
-export function useMeals(snapshot: Snapshot, account?: AccountView, preview = false) {
-  const source = useMemo<FoodSource>(
-    () => (account ? { mode: 'account', view: account } : { mode: 'demo', snapshot }),
-    [snapshot, account],
+export function useMeals(snapshot: Snapshot, account?: AccountView, preview = false, remote?: AccountTransport) {
+  const transport = account ? remote : undefined
+  const request = useMemo(
+    () => ({
+      source: (account ? { mode: 'account', view: account } : { mode: 'demo', snapshot }) satisfies FoodSource,
+      transport,
+      preview,
+    }),
+    [snapshot, account, transport, preview],
   )
   const [attempt, setAttempt] = useState(0)
-  const [state, set] = useState<{ source: FoodSource; food?: FoodState; error?: string }>()
+  const [state, set] = useState<{ request: typeof request; food?: FoodState; error?: string }>()
   useEffect(() => {
     let active = true
-    const sync = account && (import.meta.env.MODE === 'lab' || import.meta.env.VITE_ACCOUNT_API)
-    loadFood(source, sync ? sendCommand : undefined, preview).then(
+    loadFood(request.source, request.transport, request.preview).then(
       (food) => {
-        if (active) set({ source, food })
+        if (active) set({ request, food })
       },
       (e) => {
-        if (active) set({ source, error: errorText(e) })
+        if (active) set({ request, error: errorText(e) })
       },
     )
     return () => {
       active = false
     }
-  }, [source, attempt, preview])
+  }, [request, attempt])
   return {
-    food: state?.source === source ? state.food : undefined,
-    error: state?.source === source ? state.error : undefined,
+    food: state?.request === request ? state.food : undefined,
+    error: state?.request === request ? state.error : undefined,
     refresh: () => {
       set(undefined)
       setAttempt((x) => x + 1)
     },
     saved: (food: FoodState) =>
-      set((previous) => (previous?.source === source ? { source, food } : previous)),
+      set((previous) => (previous?.request === request ? { request, food } : previous)),
   }
 }
 
@@ -69,6 +73,7 @@ export function mealRows(food: FoodState, date: string) {
 
 type Props = ReturnType<typeof useMeals> & {
   account?: AccountView
+  remote?: AccountTransport
   date: string
   select: (date: string) => void
 }
@@ -222,7 +227,7 @@ function Portions({ initial, busy, change }: { initial: number; busy: boolean; c
   )
 }
 
-export function FoodScreen({ food, error, saved, refresh, account, date, select }: Props) {
+export function FoodScreen({ food, error, saved, refresh, account, remote, date, select }: Props) {
   const [panel, open] = useState<Panel | null>(null)
   const [problem, report] = useState('')
   const [busy, setBusy] = useState(false)
@@ -439,11 +444,11 @@ export function FoodScreen({ food, error, saved, refresh, account, date, select 
               food={food}
               onSaved={saved}
               close={close}
-              onHousehold={account ? () => open({ kind: 'household' }) : undefined}
+              onHousehold={account && remote ? () => open({ kind: 'household' }) : undefined}
             />
           )}
-          {panel.kind === 'household' && account && (
-            <HouseholdKitchen food={food} account={account} close={close} />
+          {panel.kind === 'household' && account && remote && (
+            <HouseholdKitchen food={food} account={account} remote={remote} close={close} />
           )}
           {panel.kind === 'next' && <NextWeek food={food} close={close} />}
         </>

@@ -8,7 +8,7 @@ import type { Planner, Profile, Snapshot, Action, Plan, Answers } from '../contr
 import { alternatives, transition } from '../domain/actions'
 import { PlannerError } from '../domain/questionnaire'
 
-const profiles: Profile[] = [
+const profiles: Profile[] = import.meta.env.MODE === 'pilot' ? [] : [
   { id: 'ana', name: 'Ana', email: 'ana@example.test' },
   { id: 'juan', name: 'Juan', email: 'juan@example.test' },
 ]

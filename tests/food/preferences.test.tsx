@@ -3,14 +3,17 @@ import '@testing-library/jest-dom/vitest'
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { useState } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Answers } from '../../src/contracts'
+import type { AccountView } from '../../src/contracts/accounts'
 import { generatePlan } from '../../src/domain/plan'
 import { exclusionOptions, exclusionsOn, type Exclusion } from '../../src/food/catalog'
 import { sundayOf } from '../../src/food/calendar'
 import { loadFood, type FoodSource, type FoodState, type ReadyFood } from '../../src/integration/food'
-import { FoodScreen } from '../../src/ui/FoodScreen'
+import type { AccountTransport } from '../../src/integration/sync'
+import { FoodScreen, useMeals } from '../../src/ui/FoodScreen'
+import { HouseholdKitchen } from '../../src/ui/HouseholdKitchen'
 import { example } from '../domain/example'
 import { first } from './fixtures'
 
@@ -41,10 +44,22 @@ const next = '2027-01-04'
 const pause: Exclusion = { kind: 'ingredient', name: 'huevo', from: wednesday, duration: 'week' }
 const permanent: Exclusion = { kind: 'dish', name: 'Casabe con aguacate', from: monday, duration: 'permanent' }
 
-function source(answers: Answers = example, date = monday): FoodSource {
+function source(answers: Answers = example, date = monday): Extract<FoodSource, { mode: 'demo' }> {
   const profile = { id: 'demo', name: 'Perfil ficticio', email: 'demo@example.test' }
   const active = generatePlan(profile.id, answers, 1, new Date(date + 'T12:00:00'))
   return { mode: 'demo', snapshot: { profile, active, answers, revision: 2, step: 0 } }
+}
+
+function kitchenAccount(): AccountView & { snapshot: NonNullable<AccountView['snapshot']> } {
+  const { snapshot } = source()
+  const { name, email, id } = snapshot.profile
+  return {
+    status: 'active', role: 'member', name, email, snapshot,
+    family: {
+      id: 'ceibas', name: 'Ceibas', households: [{ id: 'casa', name: 'Casa' }],
+      members: [{ id, name, householdId: 'casa', role: 'member' }],
+    },
+  }
 }
 
 function ready(food: FoodState): ReadyFood {
@@ -74,6 +89,39 @@ const click = (name: string | RegExp) =>
 const choose = (name: string, value: string) =>
   fireEvent.change(screen.getByLabelText(name), { target: { value } })
 const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+describe('Transporte inyectado en Alimentación', () => {
+  it('usa el transporte de la cuenta incluso en vista previa', async () => {
+    const account = kitchenAccount()
+    const remote = vi.fn<AccountTransport>().mockRejectedValue(new Error('Consulta ficticia rechazada.'))
+    const { result } = renderHook(() => useMeals(account.snapshot, account, true, remote))
+    await waitFor(() => expect(result.current.error).toBe('Consulta ficticia rechazada.'))
+    expect(remote.mock.calls).toEqual(expect.arrayContaining([
+      [{ type: 'readFood' }], [{ type: 'readDiary' }],
+    ]))
+  })
+
+  it('carga la demo local aunque se le entregue un transporte', async () => {
+    const account = kitchenAccount()
+    const remote = vi.fn<AccountTransport>()
+    const { result } = renderHook(() => useMeals(account.snapshot, undefined, false, remote))
+    await waitFor(() => expect(result.current.food).toBeDefined())
+    expect(remote).not.toHaveBeenCalled()
+  })
+
+  it('usa el transporte de Cocina compartida y cancela la consulta al salir', async () => {
+    const account = kitchenAccount()
+    const food = await start({ mode: 'account', view: account })
+    const remote = vi.fn<AccountTransport>().mockImplementation(() => new Promise(() => {}))
+    const view = render(<HouseholdKitchen food={food} account={account} remote={remote} close={vi.fn()} />)
+    await waitFor(() => expect(remote).toHaveBeenCalledOnce())
+    const [command, signal] = remote.mock.calls[0]
+    expect(command).toEqual({ type: 'kitchen' })
+    expect(signal?.aborted).toBe(false)
+    view.unmount()
+    expect(signal?.aborted).toBe(true)
+  })
+})
 
 describe('Preferencias de comidas de la demo', () => {
   it('distingue las fechas de inicio y fin y deja de pausar el lunes, incluso al cambiar de año', () => {
