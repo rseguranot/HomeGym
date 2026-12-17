@@ -1,0 +1,19 @@
+# Ensayo Android del selector de APK
+
+El ensayo usa las APK Release efímeras de CI y el perfil ficticio de Ana. Conserva el plugin nativo, el puente Capacitor y la interfaz de actualización. La única simulación es la respuesta del manifiesto. La compilación normal no importa estos archivos.
+
+1. Firmar la APK actual. Compilar la web anterior con su propia versión y `VITE_ANDROID_UPDATE_URL=https://android-selector.example.test/updates/version.json`.
+2. Antes de empaquetar la APK anterior, generar la copia de `index.html` para sus recursos nativos. Pasar la APK posterior ya firmada y su versión. El inyector lee sus bytes, calcula el SHA-256 y escribe el HTML por salida estándar. Incorporar ese HTML solo en la APK anterior del ensayo.
+
+```powershell
+node scripts/fixtures/android-selector/manifest.mjs $indexAnterior $currentApk $versionActual
+```
+
+3. En el ensayo de migración, después de guardar el plan de Ana y antes de ejecutar `adb install -r`, llamar al arnés. Puede partir de Inicio o Progreso. El emulador debe tener instalada la APK anterior con Ana activa.
+
+```powershell
+node scripts/probar-selector-android.mjs --anterior $priorApk --actual $currentApk --serial $SerialEmulador
+if ($LASTEXITCODE -ne 0) { throw 'Falló el ensayo del selector Android.' }
+```
+
+El arnés comprueba la cancelación y la verificación de la APK seleccionada desde Descargas. Confirma que el botón de instalación se habilita y que la versión instalada sigue siendo la anterior. Retira el archivo que copió a Descargas y la captura de accesibilidad. El ensayo de migración puede continuar con el reemplazo por ADB. La descarga del portal, TLS, el permiso y la confirmación del instalador quedan como comprobaciones separadas.

@@ -6,7 +6,8 @@ param(
     [Parameter(Mandatory)][string]$Actual,
     [Parameter(Mandatory)][ValidatePattern('\Aemulator-[0-9]+\z')][string]$Serial,
     [string]$Adb,
-    [string]$Aapt
+    [string]$Aapt,
+    [switch]$ProbarSelector
 )
 
 $ErrorActionPreference = 'Stop'
@@ -218,6 +219,10 @@ try {
     Select-UiLabel 'Aceptar mi plan'
     $week = Get-SavedWeek
 
+    if ($ProbarSelector) {
+        & node "$PSScriptRoot/probar-selector-android.mjs" --serial $Serial --anterior $oldFile --actual $newFile --adb $Adb --aapt $Aapt
+        if ($LASTEXITCODE -ne 0) { throw 'Falló el ensayo del selector de APK.' }
+    }
     Write-Host "Actualizando a $($new.Version) sobre el mismo perfil."
     $null = Invoke-EmulatorAdb @('shell', 'am', 'force-stop', $packageId)
     if ((Invoke-EmulatorAdb @('install', '-r', $newFile) 90) -notmatch '(?m)^Success\s*$') { throw 'Falló la actualización de la APK.' }

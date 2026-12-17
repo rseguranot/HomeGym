@@ -1,9 +1,13 @@
 #Requires -Version 7.2
 # Ensayo de distribución con una clave efímera y valores ficticios.
-param([ValidatePattern('\Aemulator-[0-9]+\z')][string]$SerialEmulador)
+param(
+    [ValidatePattern('\Aemulator-[0-9]+\z')][string]$SerialEmulador,
+    [switch]$ProbarSelector
+)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+if ($ProbarSelector -and !$SerialEmulador) { throw 'El selector requiere un emulador desechable.' }
 $root = Split-Path -Parent $PSScriptRoot
 $sdk = $env:ANDROID_HOME ?? $env:ANDROID_SDK_ROOT
 if (!$sdk -or !$env:JAVA_HOME) { throw 'Configura el SDK Android y JAVA_HOME.' }
@@ -77,23 +81,38 @@ try {
     $fingerprint = (Get-FileHash -LiteralPath $cert -Algorithm SHA256).Hash
     $priorApk = Join-Path $fixture 'anterior.apk'
     $currentApk = Join-Path $fixture 'actual.apk'
+    if ($SerialEmulador) {
+        $env:VITE_ANDROID_UPDATE_URL = ''
+        Invoke-HomeGymFixtureTool $npm @('run', 'android:sync')
+    }
+    Build-HomeGymFixtureRelease $currentApk
     $priorConfig = $original -replace '(?m)^(\s*versionCode\s+)[0-9]+', { $_.Groups[1].Value + ($code - 1) }
     $priorConfig = $priorConfig -replace '(?m)^(\s*versionName\s+)"[^"]+"', { $_.Groups[1].Value + '"' + $previous + '"' }
     try {
         [IO.File]::WriteAllText($gradle, $priorConfig)
         if ($SerialEmulador) {
-            $env:VITE_ANDROID_UPDATE_URL = ''
+            if ($ProbarSelector) {
+                $env:VITE_ANDROID_UPDATE_URL = 'https://android-selector.example.test/updates/version.json'
+            }
             $priorManifest = $originalManifest -replace '(?m)^([ ]*"version": ")[^"]+"', { $_.Groups[1].Value + $previous + '"' }
             [IO.File]::WriteAllText($manifest, $priorManifest)
             Invoke-HomeGymFixtureTool $npm @('run', 'android:sync')
+            if ($ProbarSelector) {
+                $index = Join-Path $root 'android/app/src/main/assets/public/index.html'
+                $fixtureIndex = & node "$PSScriptRoot/fixtures/android-selector/manifest.mjs" $index $currentApk $current.ToString(3)
+                if ($LASTEXITCODE -ne 0 -or !$fixtureIndex) { throw 'No se pudo generar el anuncio de ensayo.' }
+                [IO.File]::WriteAllText($index, ($fixtureIndex -join "`n"))
+            }
         }
         Build-HomeGymFixtureRelease $priorApk
     } finally {
         [IO.File]::WriteAllText($gradle, $original)
         if ($SerialEmulador) { [IO.File]::WriteAllText($manifest, $originalManifest) }
     }
-    if ($SerialEmulador) { Invoke-HomeGymFixtureTool $npm @('run', 'android:sync') }
-    Build-HomeGymFixtureRelease $currentApk
+    if ($SerialEmulador) {
+        $env:VITE_ANDROID_UPDATE_URL = ''
+        Invoke-HomeGymFixtureTool $npm @('run', 'android:sync')
+    }
     $wrongCertificateRejected = $false
     try {
         & "$PSScriptRoot/android-verificar.ps1" -Variante Release -Apk $currentApk -CertificadoSHA256 ('0' * 64) | Out-Null
@@ -130,7 +149,7 @@ try {
     }
     Write-Output 'Dos APK firmadas con una identidad efímera y la configuración de CDK se verificaron.'
     if ($SerialEmulador) {
-        & "$PSScriptRoot/probar-actualizacion-emulador.ps1" -Anterior $priorApk -Actual $currentApk -Serial $SerialEmulador
+        & "$PSScriptRoot/probar-actualizacion-emulador.ps1" -Anterior $priorApk -Actual $currentApk -Serial $SerialEmulador -ProbarSelector:$ProbarSelector
     }
 } finally {
     $env:HG_FIXTURE_SIGNING_PASSWORD = $oldPassword

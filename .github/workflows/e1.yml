@@ -93,7 +93,7 @@ jobs:
           "$adb" -s "$serial" shell input keyevent KEYCODE_WAKEUP
           "$adb" -s "$serial" shell wm dismiss-keyguard
           "$adb" -s "$serial" shell cmd connectivity airplane-mode enable
-          pwsh -NoProfile -File scripts/verificar-release-ci.ps1 -SerialEmulador "$serial"
+          pwsh -NoProfile -File scripts/verificar-release-ci.ps1 -SerialEmulador "$serial" -ProbarSelector
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 25

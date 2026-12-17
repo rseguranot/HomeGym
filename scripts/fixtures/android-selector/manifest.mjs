@@ -1,0 +1,47 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
+
+export const endpoint = 'https://android-selector.example.test/updates/version.json'
+const portal = 'https://android-selector.example.test/'
+
+export function renderFixtureIndex(html, apk, version) {
+  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version) || !apk.length) {
+    throw new Error('Se requieren la versión de ensayo y los bytes de la APK firmada.')
+  }
+  if (html.includes('id="homegym-android-selector-fixture"') || !/<head(?:\s[^>]*)?>/i.test(html)) {
+    throw new Error('Se requiere un index.html sin el manifiesto de ensayo.')
+  }
+  const manifest = JSON.stringify({
+    version,
+    url: portal,
+    sha256: createHash('sha256').update(apk).digest('hex'),
+  })
+  // Interceptar solo el anuncio. El puente y el plugin de Android siguen activos.
+  const script = [
+    '<script id="homegym-android-selector-fixture">',
+    '{',
+    'const endpoint = ' + JSON.stringify(endpoint),
+    'const manifest = ' + JSON.stringify(manifest),
+    'const fetchFromNetwork = window.fetch.bind(window)',
+    'window.fetch = (input, options) => {',
+    '  const url = input instanceof Request ? input.url : String(input)',
+    "  const method = options?.method ?? (input instanceof Request ? input.method : 'GET')",
+    "  if (url !== endpoint || method.toUpperCase() !== 'GET') return fetchFromNetwork(input, options)",
+    '  const signal = options?.signal ?? (input instanceof Request ? input.signal : undefined)',
+    '  if (signal?.aborted) return Promise.reject(signal.reason)',
+    "  return Promise.resolve(new Response(manifest, { headers: { 'Content-Type': 'application/json' } }))",
+    '}',
+    '}',
+    '</script>',
+  ].join('\n')
+  return html.replace(/<head(?:\s[^>]*)?>/i, head => head + script)
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [index, apk, version, ...extra] = process.argv.slice(2)
+  if (!index || !apk || !version || extra.length) {
+    throw new Error('Uso: node manifest.mjs <index.html anterior> <APK posterior firmada> <versión posterior>')
+  }
+  process.stdout.write(renderFixtureIndex(readFileSync(index, 'utf8'), readFileSync(apk), version))
+}
