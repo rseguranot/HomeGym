@@ -435,3 +435,7 @@ La [ejecución de GitHub Actions](https://github.com/rseguranot/HomeGym/actions/
 El adaptador autenticado comprueba la titularidad y la reserva antes de normalizar la foto. La prueba del piloto en navegador usa dos adultos ficticios del mismo hogar y transporte de objetos en memoria. Cada titular ve y borra sus propias fotos. El simulador público sigue usando datos ficticios.
 
 Quedan por conectar la interfaz de Progreso, la exportación privada y el transporte con limpieza programada. La ruta en AWS sigue deshabilitada. [Contrato y pruebas de fotos](piloto-fotos.md).
+
+### Actualización de Android en emulador
+
+Se añadió al trabajo `release-fixture` el recorrido de reemplazo de dos APK Release firmadas con la misma clave de ensayo. Usa una semana aceptada y datos ficticios de Ana. La aceptación requiere confirmar versiones, perfil y semana después de actualizar. [Procedimiento de Android](android-operacion.md#ensayo-de-actualización-en-el-emulador-de-ci).

@@ -1,5 +1,7 @@
 #Requires -Version 7.2
 # Ensayo de distribución con una clave efímera y valores ficticios.
+param([ValidatePattern('\Aemulator-[0-9]+\z')][string]$SerialEmulador)
+
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
@@ -43,7 +45,10 @@ $keyStore = Join-Path $fixture 'firma-efimera.p12'
 $cert = Join-Path $fixture 'firma-efimera.der'
 $gradle = Join-Path $root 'android/app/build.gradle'
 $original = [IO.File]::ReadAllText($gradle)
-$current = [version]((Get-Content -LiteralPath "$root/package.json" -Raw | ConvertFrom-Json).version)
+$manifest = Join-Path $root 'package.json'
+$originalManifest = [IO.File]::ReadAllText($manifest)
+$current = [version](ConvertFrom-Json $originalManifest).version
+$npm = if ($IsWindows) { 'npm.cmd' } else { 'npm' }
 $codeMatch = [regex]::Match($original, '(?m)^\s*versionCode\s+([0-9]+)\s*$')
 if (!$codeMatch.Success -or [int]$codeMatch.Groups[1].Value -lt 2 -or $current -eq [version]'0.0.0') {
     throw 'El ensayo requiere una versión con una predecesora.'
@@ -61,6 +66,7 @@ Push-Location $root
 $oldPassword = $env:HG_FIXTURE_SIGNING_PASSWORD
 $oldConfig = $env:HOMEGYM_ANDROID_RELEASE_CONFIG
 $oldCdkOut = $env:CDK_OUTDIR
+$oldUpdateUrl = $env:VITE_ANDROID_UPDATE_URL
 $env:HG_FIXTURE_SIGNING_PASSWORD = [guid]::NewGuid().ToString('N')
 try {
     Invoke-HomeGymFixtureTool $keytool @('-genkeypair', '-keystore', $keyStore, '-storetype', 'PKCS12',
@@ -75,10 +81,18 @@ try {
     $priorConfig = $priorConfig -replace '(?m)^(\s*versionName\s+)"[^"]+"', { $_.Groups[1].Value + '"' + $previous + '"' }
     try {
         [IO.File]::WriteAllText($gradle, $priorConfig)
+        if ($SerialEmulador) {
+            $env:VITE_ANDROID_UPDATE_URL = ''
+            $priorManifest = $originalManifest -replace '(?m)^([ ]*"version": ")[^"]+"', { $_.Groups[1].Value + $previous + '"' }
+            [IO.File]::WriteAllText($manifest, $priorManifest)
+            Invoke-HomeGymFixtureTool $npm @('run', 'android:sync')
+        }
         Build-HomeGymFixtureRelease $priorApk
     } finally {
         [IO.File]::WriteAllText($gradle, $original)
+        if ($SerialEmulador) { [IO.File]::WriteAllText($manifest, $originalManifest) }
     }
+    if ($SerialEmulador) { Invoke-HomeGymFixtureTool $npm @('run', 'android:sync') }
     Build-HomeGymFixtureRelease $currentApk
     $wrongCertificateRejected = $false
     try {
@@ -107,7 +121,6 @@ try {
 
     $env:HOMEGYM_ANDROID_RELEASE_CONFIG = Join-Path $out 'release-config.json'
     $env:CDK_OUTDIR = Join-Path $fixture 'cdk'
-    $npm = if ($IsWindows) { 'npm.cmd' } else { 'npm' }
     Invoke-HomeGymFixtureTool $npm @('--prefix', 'infra', 'run', 'synth')
     $template = Get-Content -LiteralPath "$env:CDK_OUTDIR/HomeGymAccounts.template.json" -Raw | ConvertFrom-Json -AsHashtable
     if (!($template.Resources.Values | Where-Object {
@@ -116,10 +129,14 @@ try {
         throw 'CDK no generó la ruta con la configuración verificada.'
     }
     Write-Output 'Dos APK firmadas con una identidad efímera y la configuración de CDK se verificaron.'
+    if ($SerialEmulador) {
+        & "$PSScriptRoot/probar-actualizacion-emulador.ps1" -Anterior $priorApk -Actual $currentApk -Serial $SerialEmulador
+    }
 } finally {
     $env:HG_FIXTURE_SIGNING_PASSWORD = $oldPassword
     $env:HOMEGYM_ANDROID_RELEASE_CONFIG = $oldConfig
     $env:CDK_OUTDIR = $oldCdkOut
+    $env:VITE_ANDROID_UPDATE_URL = $oldUpdateUrl
     foreach ($file in @($keyStore, $cert)) {
         if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file }
     }

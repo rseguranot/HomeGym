@@ -181,3 +181,9 @@ Copy-Item -LiteralPath private/HomeGym-debug.apk -Destination private/HomeGym-0.
 ```
 
 La 0.14.0 incorpora el selector y verificador del archivo para anuncios posteriores. La [prueba física de actualización](actualizaciones-android.md#prueba-local) requiere un anuncio de prueba y una APK posterior con el mismo identificador y certificado.
+
+## Ensayo de actualización en el emulador de CI
+
+El trabajo `release-fixture` de GitHub Actions prepara un emulador Android 36 desechable. Compila dos APK de demostración Release con versiones web y nativas consecutivas, una misma firma efímera y un manifiesto de actualización desactivado. Instala la primera, acepta una semana con la cuenta ficticia de Ana y aplica la segunda con `adb install -r`. Comprueba la versión instalada y la conservación del perfil y de la semana. Las APK y la clave del ensayo quedan en el runner. [Herramientas del emulador](https://developer.android.com/studio/run/emulator-commandline) · [Comandos de instalación ADB](https://developer.android.com/tools/adb).
+
+Este ensayo comprueba la continuidad de datos con el reemplazo de APK. La descarga desde el piloto, la selección de archivo, el permiso por origen y la aprobación del instalador se verifican por separado. La instalación en un teléfono con la firma de distribución sigue pendiente.
