@@ -28,8 +28,12 @@ function requireOwner(access: Owner) {
 }
 
 function amount(value: number) {
-  if (!Number.isSafeInteger(value) || value < 0) throw new RangeError('Importe entero no negativo requerido.')
+  if (!validAmount(value)) throw new RangeError('Importe entero no negativo requerido.')
   return value
+}
+
+function validAmount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
 
 function scopeKey(scope: BudgetScope) {
@@ -37,14 +41,29 @@ function scopeKey(scope: BudgetScope) {
 }
 const limitKey = (scope: BudgetScope) => 'coach:limit:' + scopeKey(scope)
 const usageKey = (scope: BudgetScope, period: string) => 'coach:usage:' + period + ':' + scopeKey(scope)
+const pendingKey = (scope: BudgetScope) => 'coach:pending:' + scopeKey(scope)
 const ticketKey = (id: string) => 'coach:request:' + validId(id)
-const available = (usage: Usage) => Math.max(0, usage.limit - usage.spent - usage.held)
 
-async function readUsage(tx: Tx, scope: BudgetScope, period: string): Promise<Usage> {
+type Balance = { usage: Usage; pending: number }
+
+function available({ usage, pending }: Balance) {
+  return Math.max(0, usage.limit - usage.spent - pending)
+}
+
+async function readBalance(tx: Tx, scope: BudgetScope, period: string): Promise<Balance | null> {
   const stored = await tx.get<Usage>(usageKey(scope, period))
-  if (stored) return stored
-  const limit = await tx.get<number>(limitKey(scope)) ?? 0
-  return { limit, held: 0, spent: 0 }
+  const baseline = await tx.get<number>(limitKey(scope))
+  const pending = await tx.get<number>(pendingKey(scope))
+  // El primer límite establece el contador. Un límite anterior sin contador
+  // puede tener reservas de cualquier mes y requiere revisión explícita.
+  if (baseline === undefined && pending === undefined && stored === undefined) {
+    return { usage: { limit: 0, held: 0, spent: 0 }, pending: 0 }
+  }
+  if (!validAmount(baseline) || !validAmount(pending)) return null
+  const usage = stored === undefined ? { limit: baseline, held: 0, spent: 0 } : stored
+  if (!usage || !validAmount(usage.limit) || !validAmount(usage.spent) ||
+      !validAmount(usage.held) || pending < usage.held) return null
+  return { usage, pending }
 }
 
 function save(tx: Tx, scope: BudgetScope, period: string, usage: Usage) {
@@ -56,40 +75,54 @@ function save(tx: Tx, scope: BudgetScope, period: string, usage: Usage) {
 }
 
 async function both(tx: Tx, familyId: string, period: string) {
-  const global = await readUsage(tx, 'global', period)
-  const family = await readUsage(tx, { familyId }, period)
+  const global = await readBalance(tx, 'global', period)
+  const family = await readBalance(tx, { familyId }, period)
+  if (!global || !family || global.usage.held < family.usage.held ||
+      global.pending - global.usage.held < family.pending - family.usage.held) return null
   return { global, family }
+}
+
+function summarize(balance: Balance) {
+  return { ...balance.usage, carriedHeld: balance.pending - balance.usage.held,
+    available: available(balance) }
+}
+
+function adjust(tx: Tx, scope: BudgetScope, period: string, balance: Balance, held: number, spent = 0) {
+  tx.put(pendingKey(scope), balance.pending + held)
+  save(tx, scope, period, { ...balance.usage, held: balance.usage.held + held,
+    spent: balance.usage.spent + spent })
 }
 
 /** Todos los importes son microdólares enteros. Solo el servidor liquida o libera solicitudes. */
 export function coachBudget(store: Store, clock: () => number = Date.now) {
   const current = () => new Date(clock()).toISOString().slice(0, 7)
 
+  async function checked<T>(fn: (tx: Tx) => Promise<T | null>): Promise<T> {
+    // Store debe validar las revisiones antes de confirmar un descuadre.
+    const result = await store.run(fn)
+    if (result === null) throw new Error('Los contadores de reservas no coinciden con los saldos retenidos.')
+    return result
+  }
+
   async function finish(id: string, actual?: number) {
     const key = ticketKey(id)
     const state = actual === undefined ? 'released' : 'settled'
     const paid = amount(actual ?? 0)
-    const result = await store.run(async tx => {
+    return checked(async tx => {
       const ticket = await tx.get<Ticket>(key)
       if (!ticket || ticket.state === 'denied') throw new Error('La solicitud no tiene reserva.')
       if (ticket.state === state && ticket.actual === actual) return { changed: false }
       if (ticket.state !== 'held') throw new Error('La reserva ya se cerró con otro resultado.')
       if (paid > ticket.maximum) throw new RangeError('El consumo excede el máximo reservado.')
       const { period, familyId } = ticket
-      const { global, family } = await both(tx, familyId, period)
-      // Dejar validar las revisiones antes de declarar un descuadre ante un cierre simultáneo.
-      if (global.held < ticket.maximum || family.held < ticket.maximum) return null
-      for (const usage of [global, family]) {
-        usage.held -= ticket.maximum
-        usage.spent += paid
-      }
-      save(tx, 'global', period, global)
-      save(tx, { familyId }, period, family)
+      const balances = await both(tx, familyId, period)
+      if (!balances || balances.global.usage.held < ticket.maximum ||
+          balances.family.usage.held < ticket.maximum) return null
+      adjust(tx, 'global', period, balances.global, -ticket.maximum, paid)
+      adjust(tx, { familyId }, period, balances.family, -ticket.maximum, paid)
       tx.put(key, { ...ticket, state, actual })
       return { changed: true }
     })
-    if (!result) throw new Error('La reserva no coincide con los saldos retenidos.')
-    return result
   }
 
   return {
@@ -97,20 +130,22 @@ export function coachBudget(store: Store, clock: () => number = Date.now) {
       requireOwner(access)
       amount(limit)
       const period = current()
-      return store.run(async tx => {
-        const usage = await readUsage(tx, scope, period)
+      return checked(async tx => {
+        const balance = await readBalance(tx, scope, period)
+        if (!balance) return null
         tx.put(limitKey(scope), limit)
-        save(tx, scope, period, { ...usage, limit })
+        tx.put(pendingKey(scope), balance.pending)
+        save(tx, scope, period, { ...balance.usage, limit })
       })
     },
 
     usage(access: Owner, familyId: string) {
       requireOwner(access)
       const period = current()
-      return store.run(async tx => {
-        const { global, family } = await both(tx, familyId, period)
-        return { period, global: { ...global, available: available(global) },
-          family: { ...family, available: available(family) } }
+      return checked(async tx => {
+        const balances = await both(tx, familyId, period)
+        if (!balances) return null
+        return { period, global: summarize(balances.global), family: summarize(balances.family) }
       })
     },
 
@@ -120,8 +155,8 @@ export function coachBudget(store: Store, clock: () => number = Date.now) {
       return store.run(async tx => {
         const alerts: BudgetAlert[] = []
         for (const scope of ['global', { familyId }] as const) {
-          const usage = await readUsage(tx, scope, period)
-          if (usage.alert && !usage.delivered) {
+          const usage = await tx.get<Usage>(usageKey(scope, period))
+          if (usage?.alert && !usage.delivered) {
             alerts.push(usage.alert)
             tx.put(usageKey(scope, period), { ...usage, delivered: true })
           }
@@ -133,9 +168,10 @@ export function coachBudget(store: Store, clock: () => number = Date.now) {
     availability(account: CoachAccount) {
       const { familyId } = activeProfile(account)
       const period = current()
-      return store.run(async tx => {
-        const { global, family } = await both(tx, familyId, period)
-        const enabled = available(global) > 0 && available(family) > 0
+      return checked(async tx => {
+        const balances = await both(tx, familyId, period)
+        if (!balances) return null
+        const enabled = available(balances.global) > 0 && available(balances.family) > 0
         return { text: enabled, voice: enabled, savedPlans: true as const }
       })
     },
@@ -148,7 +184,7 @@ export function coachBudget(store: Store, clock: () => number = Date.now) {
         throw new RangeError('Se requiere un máximo positivo para texto o voz.')
       }
       const period = current()
-      return store.run<Reservation>(async tx => {
+      return checked<Reservation>(async tx => {
         const prior = await tx.get<Ticket>(key)
         if (prior) {
           if (prior.familyId !== familyId || prior.profileId !== profileId ||
@@ -157,11 +193,13 @@ export function coachBudget(store: Store, clock: () => number = Date.now) {
           }
           return { start: false, state: prior.state, period: prior.period }
         }
-        const { global, family } = await both(tx, familyId, period)
+        const balances = await both(tx, familyId, period)
+        if (!balances) return null
+        const { global, family } = balances
         const start = maximum <= available(global) && maximum <= available(family)
         if (start) {
-          save(tx, 'global', period, { ...global, held: global.held + maximum })
-          save(tx, { familyId }, period, { ...family, held: family.held + maximum })
+          adjust(tx, 'global', period, global, maximum)
+          adjust(tx, { familyId }, period, family, maximum)
         }
         const state = start ? 'held' : 'denied'
         tx.put(key, { id, profileId, familyId, channel, maximum, period, state } satisfies Ticket)

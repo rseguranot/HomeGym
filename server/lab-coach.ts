@@ -16,11 +16,11 @@ const limits = { global: 2000, family: 1000 }
 
 // El aviso visible refleja el límite vigente. No retirar los avisos de entrega
 // única ni exponer sus identificadores al abrir el panel.
-function balance({ limit, spent, held, available }: Omit<LabBalance, 'threshold'>): LabBalance {
+function balance({ limit, spent, held, carriedHeld, available }: Omit<LabBalance, 'threshold'> & { carriedHeld: number }): LabBalance {
   let threshold: LabBalance['threshold'] = null
   if (limit > 0 && spent >= limit) threshold = 100
   else if (limit > 0 && BigInt(spent) * 5n >= BigInt(limit) * 4n) threshold = 80
-  return { limit, spent, held, available, threshold }
+  return { limit, spent, held: held + carriedHeld, available, threshold }
 }
 
 async function panel(store: Store, access: Access, familyId: string): Promise<LabBudget> {

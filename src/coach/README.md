@@ -28,7 +28,7 @@ Las funciones abren transacciones propias. Evitar envolverlas en otro `Store.run
 
 ## Presupuesto
 
-Crear `const budget = coachBudget(store)`. Para pruebas se puede inyectar un reloj que devuelve milisegundos desde la época Unix. Las cantidades se expresan en microdólares enteros. El mes contable es UTC. Ambas son convenciones de implementación propuestas.
+Crear `const budget = coachBudget(store)`. Para pruebas se puede inyectar un reloj que devuelve milisegundos desde la época Unix. Las cantidades se expresan en microdólares enteros. El mes contable es UTC. El saldo disponible descuenta las reservas abiertas de todos los meses hasta que se cierran. El gasto confirmado se registra en el mes de la reserva.
 
 | Operación | Resultado |
 | --- | --- |
@@ -42,7 +42,7 @@ Crear `const budget = coachBudget(store)`. Para pruebas se puede inyectar un rel
 
 Generar un identificador global por intento lógico, por ejemplo un UUID, y conservarlo durante los reintentos. Una respuesta repetida nunca vuelve a autorizar la llamada. Cambiar perfil, grupo, canal o máximo con el mismo identificador produce un conflicto. Un nuevo intento después de una denegación requiere otro identificador. Repetir la misma liquidación o liberación devuelve `changed: false`. Los resultados incompatibles se rechazan.
 
-El máximo debe cubrir toda la solicitud, incluidos los límites efectivos de salida y tiempo de voz. Para voz prolongada, reservar previamente cada segmento acotado. Si se desconoce el costo tras una interrupción, conservar la reserva y conciliarla con el proveedor. No liberar automáticamente una llamada que pueda haberse cobrado. El cálculo de tarifas, la conciliación de solicitudes pendientes y la retención de comprobantes siguen pendientes. Los registros de solicitud contienen identificadores y cantidades, sin mensajes.
+El máximo debe cubrir toda la solicitud, incluidos los límites efectivos de salida y tiempo de voz. Para voz prolongada, reservar previamente cada segmento acotado. Si se desconoce el costo tras una interrupción, conservar la reserva y conciliarla con el proveedor. No liberar automáticamente una llamada que pueda haberse cobrado. La conciliación con un recibo del proveedor, el cálculo de tarifas reales y la retención de comprobantes siguen pendientes. Para iniciar el piloto, inicializa los límites global y familiar en un almacén sin filas de presupuesto previas. Una configuración anterior con límites y sin contadores de reservas requiere revisión antes de abrir nuevas consultas. Los registros de solicitud contienen identificadores y cantidades, sin mensajes.
 
 Los avisos se generan al alcanzar o superar el 80 % del gasto confirmado en cada ámbito y mes. Una reserva puede agotar temporalmente el saldo sin producir un aviso. El retiro del aviso es único en el almacén. La entrega externa fiable requerirá confirmación de recepción o una cola persistente. El límite general y los familiares se aplican a texto y voz. Sigue abierta la política de fotos y planes nuevos.
 

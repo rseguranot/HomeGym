@@ -457,3 +457,7 @@ En el simulador, abrir un perfil adulto ficticio y entrar a Progreso → Fotos d
 ### Ensayo aislado de permisos de fotos
 
 La entrada de CDK `HomeGymPhotoIamLab` prepara una tabla y un bucket propios, una función para las fotos y un limpiador. La prueba está prevista para invocaciones manuales por IAM con cuentas e imágenes ficticias. La síntesis deja el horario apagado y conserva la configuración de cuentas existente. Falta ejecutar el ensayo en AWS con un pool de Cognito de laboratorio. [Preparación y comprobaciones](piloto-fotos.md#laboratorio-de-permisos-de-fotos).
+
+### Reservas de IA al cambiar el mes
+
+Las reservas inciertas mantienen su efecto sobre el saldo global y familiar al cambiar el mes UTC. La liquidación conserva el mes original y libera los contadores en la misma transacción. Las pruebas usan importes ficticios y cubren concurrencia, reinicio y cierre repetido. El piloto necesita una fuente de comprobantes que permita conciliar una solicitud después de un fallo de transporte. El proveedor de pago sigue apagado. [Reglas de presupuesto](../src/coach/README.md).
