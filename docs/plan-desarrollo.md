@@ -157,3 +157,11 @@ En Progreso, «Preparar próxima semana» revisa las valoraciones de las sesione
 Regla provisional de ejecución. Dos sesiones distintas con «Muy difícil» o falta de tiempo permiten probar un nivel menos de duración, con mínimo de diez minutos. Marcar las dos causas en una sesión cuenta una vez. La aplicación no deduce dificultad de una ausencia ni aumenta la carga automáticamente. La vista previa muestra día, hora y minutos. Solo al activar se guarda el ajuste de esa semana. La siguiente propuesta usa la duración habitual del cuestionario.
 
 Verificación con Ana en el simulador. Dos cierres por falta de tiempo ofrecen 15 minutos en lugar de 20. Deshacer, volver a aplicar y activar. Al recargar se conservan los 15 minutos y la propuesta posterior vuelve a 20. Una semana entera de viaje conserva las 35 comidas y evita ofrecer sesiones. El piloto autenticado sigue separado.
+
+### Recuperación de una sesión perdida
+
+En Inicio y Entrenamiento se consulta el día elegido. Al mirar hoy, la demo busca también la sesión pendiente más reciente de días anteriores de esta semana. La propuesta usa la hora de esa rutina en el primer día libre que aún la admite dentro de la misma semana. Respeta los descansos, los otros entrenamientos y la separación entre sesiones de piso dentro de la semana. Si no hay hueco, se conserva la agenda.
+
+«Omitir» o cerrar deja la sesión donde estaba y permite volver a consultarla. «Confirmar cambio» mueve la misma rutina una sola vez y selecciona el destino. Se mantiene el identificador aunque contenga la fecha original. El calendario, las comidas y los avisos se consultan por fecha del día del plan. Se incrementa la revisión del estado y se conserva la del plan aceptado para mantener los registros de comida. No se cambia el cuestionario.
+
+Se revisa la actividad local al ofrecer y confirmar, incluso inicios con cero segundos. La demo usa el bloqueo compartido del reproductor donde existe Web Locks. Una pestaña anterior comprueba la fecha antes de iniciar. Sin Web Locks las bases locales de agenda y sesiones no tienen una transacción común. El piloto requiere además verificar la actividad remota y resolver la concurrencia entre dispositivos antes de habilitar el cambio.

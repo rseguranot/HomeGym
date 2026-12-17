@@ -22,6 +22,7 @@ for (const engine of [chromium, webkit]) {
   const browser = await engine.launch()
   try {
     const page = await browser.newPage()
+    await page.clock.setFixedTime(new Date(2026, 11, 15, 6))
     page.setDefaultTimeout(25000)
     page.on('pageerror', e => console.error(e.message))
     page.on('response', r => { if (r.status() >= 400) console.log(r.status(),new URL(r.url()).pathname) })
@@ -97,7 +98,12 @@ for (const engine of [chromium, webkit]) {
       images.filter(img => img.naturalWidth > 0).length), {timeout:15000}).toBeGreaterThan(0)
     await page.goto(origin + '/')
     await page.getByRole('button', { name:'Entrenamiento', exact:true }).waitFor()
-    console.log(engine.name(), 'semana, comidas, fotos y vista directa verificadas', url)
+    await page.getByRole('button', { name:'Recuperar sesión', exact:true }).click()
+    const recovery = page.getByRole('dialog', { name:'Recuperar sesión' })
+    await expect(recovery).toContainText(/domingo\D+20\b.*07:30/i)
+    await recovery.getByRole('button', { name:'Confirmar cambio' }).click()
+    await expect(page.getByRole('button', { name:/^domingo\D+20\b/i })).toHaveAttribute('aria-pressed','true')
+    console.log(engine.name(), 'semana, comidas, fotos, recuperación y vista directa verificadas', url)
   } finally {
     await browser.close()
   }

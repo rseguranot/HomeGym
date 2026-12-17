@@ -9,6 +9,7 @@ import { trainingStore, sessionSummary, type Command, type Session } from '../tr
 import { SessionPlayer } from './SessionPlayer'
 import { iso, label } from './Shared'
 import { shorterToday } from '../training/time-suggestion'
+import { planner } from '../data/planner'
 
 type Device = Awaited<ReturnType<typeof beginDeviceWorkout>>
 
@@ -78,7 +79,13 @@ export function Training({
       const device = await beginDeviceWorkout({
         ...(account
           ? ({ mode: 'account', view: account } as const)
-          : ({ mode: 'demo', snapshot, profileId } as const)),
+          : ({ mode: 'demo', snapshot, profileId, checkCalendar: async () => {
+            const current = await planner.restore()
+            if (current?.profile.id !== profileId ||
+                current.active?.days.find(day => day.date === date)?.workout?.id !== workout.id) {
+              throw new Error('El calendario cambió. Recarga para ver la sesión actual.')
+            }
+          } } as const)),
         deviceId: 'local',
         date,
         today: saved ? undefined : today,
@@ -91,6 +98,7 @@ export function Training({
         return
       }
       player.current = device
+      if (!account) window.dispatchEvent(new Event('homegym:training-started'))
       render(device.session)
       dialog.current!.showModal()
       dialog.current!.scrollTop = 0
@@ -98,7 +106,7 @@ export function Training({
       if (player.current) await player.current.close().catch(() => {})
       player.current = null
       fail(
-        reason instanceof Error && reason.message.startsWith('Ya hay')
+        reason instanceof Error && /^(Ya hay|El calendario cambió)/.test(reason.message)
           ? reason.message
           : 'No se pudo abrir la sesión. Revisa tu perfil y el almacenamiento local.',
       )

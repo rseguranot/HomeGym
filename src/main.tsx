@@ -8,6 +8,7 @@ import '@fontsource/barlow-condensed/latin-800-italic.css'
 import './style.css'
 import type { Action, Snapshot } from './contracts'
 import { planner, type WeekChange } from './data/planner'
+import type { Recovery } from './domain/recovery'
 import Questionnaire from './ui/questionnaire/Questionnaire'
 import { Preview, Dashboard } from './ui/Week'
 import { Modal, Portrait, Brand } from './ui/Shared'
@@ -84,7 +85,7 @@ function App() {
       lock(false)
     }
   }
-  const apply = (action: Action | WeekChange) => run(() => planner.apply(state!, action))
+  const apply = (action: Action | WeekChange | Recovery) => run(() => planner.apply(state!, action))
   const exit = () => {
     show(false)
     void run(async () => {

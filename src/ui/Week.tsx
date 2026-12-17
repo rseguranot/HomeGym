@@ -1,6 +1,8 @@
 import { BodyJournal } from './BodyJournal'
 import { ExerciseLibrary } from './ExerciseLibrary'
 import { NextWeek } from './NextWeek'
+import { RecoveryControl } from './RecoveryControl'
+import type { Recovery } from '../domain/recovery'
 import type { WeekChange } from '../data/planner'
 import { DemoFamily } from './DemoFamily'
 import { foodLine } from './weekSummary'
@@ -296,7 +298,7 @@ export function Dashboard({
   account,
   apply,
   busy,
-}: PreviewProps & { family?: import('react').ReactNode; account?: AccountView; advance?: (action: WeekChange) => Promise<void> }) {
+}: PreviewProps & { family?: import('react').ReactNode; account?: AccountView; advance?: (action: WeekChange | Recovery) => Promise<void> }) {
   const [date, select] = useState(() =>
     plan.days.some((d) => d.date === iso(new Date())) ? iso(new Date()) : plan.monday,
   )
@@ -333,6 +335,10 @@ export function Dashboard({
       {pages.indexOf(page) < 3 && <Calendar date={date} onSelect={select} plan={plan} />}
       {pages.indexOf(page) < 2 && (
         <BreakControl key={date} date={date} snapshot={snapshot} apply={apply} busy={busy} />
+      )}
+      {!account && advance && pages.indexOf(page) < 2 && (
+        <RecoveryControl key={date + ':' + snapshot.revision} snapshot={snapshot} date={date}
+          apply={advance} select={select} busy={busy} />
       )}
       {!account && <ReminderPanel key={plan.profileId} snapshot={snapshot} food={meals.food} home={page === 'Inicio'} />}
       {!day && paused && pages.indexOf(page) < 2 && (

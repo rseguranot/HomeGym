@@ -1,5 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb'
 import { advanceWeek } from '../domain/next-week'
+import { recover, type Recovery } from '../domain/recovery'
+import { trainingStore } from '../training/storage'
 import { shorterDuration } from '../contracts'
 import type { Planner, Profile, Snapshot, Action, Plan, Answers } from '../contracts'
 import { alternatives, transition } from '../domain/actions'
@@ -48,6 +50,31 @@ async function transact<M extends Mode, T>(mode: M, run: (tx: Transaction<M>) =>
 export type WeekChange = { type: 'advanceWeek'; monday: string; answers: Answers; weekMinutes?: number }
 export type DemoSnapshot = Snapshot & { history?: Plan[] }
 
+async function moveUnstarted(snapshot: Snapshot, action: Recovery) {
+  const { id } = snapshot.profile
+  async function move() {
+    if (await trainingStore.read(id, action.workoutId) !== null) {
+      throw new PlannerError('Esta sesión ya tiene actividad. Conservamos su fecha.')
+    }
+    return transact('readwrite', async tx => {
+      const store = tx.objectStore('profiles')
+      const state = await store.get(id)
+      if (!state || state.profile.id !== id || await tx.objectStore('session').get('current') !== id)
+        throw new PlannerError('La sesión cambió. Vuelve a ingresar.')
+      const next = recover(state, snapshot.revision, action, new Date())
+      if (next !== state) await store.put(next, id)
+      return next
+    })
+  }
+  // Compartir el bloqueo del reproductor sin esperar a que termine una sesión.
+  const locks = globalThis.navigator?.locks
+  if (!locks) return move()
+  return locks.request('homegym-workout', { ifAvailable: true }, lock => {
+    if (!lock) throw new PlannerError('Hay un entrenamiento abierto. Ciérralo antes de cambiar la fecha.')
+    return move()
+  })
+}
+
 function answersForWeek({ answers, weekMinutes }: WeekChange): Answers {
   if (weekMinutes === undefined) return answers
   if (weekMinutes !== shorterDuration(answers.minutes)) {
@@ -57,7 +84,7 @@ function answersForWeek({ answers, weekMinutes }: WeekChange): Answers {
 }
 
 export const planner: Omit<Planner, 'apply'> & {
-  apply(snapshot: Snapshot, action: Action | WeekChange): Promise<Snapshot>
+  apply(snapshot: Snapshot, action: Action | WeekChange | Recovery): Promise<Snapshot>
 } = {
   profiles: profiles.map(profile => ({ ...profile })),
 
@@ -91,6 +118,7 @@ export const planner: Omit<Planner, 'apply'> & {
   },
 
   apply(snapshot, action) {
+    if (action.type === 'recoverWorkout') return moveUnstarted(snapshot, action)
     const { profile: { id }, revision } = snapshot
     return transact('readwrite', async tx => {
       const current = await tx.objectStore('session').get('current')

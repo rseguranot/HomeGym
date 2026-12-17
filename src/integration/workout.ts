@@ -35,6 +35,7 @@ type Options = {
   // El reloj de ensayo permite avanzar sin esperas ni sonidos durante las pruebas.
   clock?: () => number
   manual?: boolean
+  checkCalendar?: () => Promise<void>
 }
 
 /** Abrir tras la acción explícita de empezar. Cada operación queda persistida antes de anunciarla. */
@@ -81,6 +82,7 @@ function openExclusive(options: Runtime, plan: SessionPlan) {
   })
 }
 async function createController(options: Runtime, plan: SessionPlan, release: () => void) {
+  await options.checkCalendar?.()
   const { profileId, deviceId, music, voiceURI, render, onError } = options
   const epoch = Date.now() - performance.now()
   const clock = options.clock ?? (() => Math.round(epoch + performance.now()))
