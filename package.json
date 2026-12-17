@@ -1,7 +1,7 @@
 {
   "name": "homegym",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "scripts": {
     "api:build": "node scripts/build-api.mjs",
