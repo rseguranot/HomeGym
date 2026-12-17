@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { lstat, open, readFile, readdir, realpath } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { join, relative, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { compileFunction } from 'node:vm'
 
@@ -120,7 +120,14 @@ export async function checkPhotoApiPackage(directory, normalizerSource) {
   }
   const requireSharp = createRequire(await resolveLocal('sharp'))
   for (const dependency of ['@img/colour', 'detect-libc', 'semver']) await resolveLocal(dependency, requireSharp)
-  const addon = await resolveLocal('@img/sharp-linux-x64/sharp.node')
+  const nativePackage = await resolveLocal('@img/sharp-linux-x64/package', requireSharp)
+  // La exportación sharp.node es un cargador CommonJS. El ELF está en lib/.
+  const loader = await resolveLocal('@img/sharp-linux-x64/sharp.node', requireSharp)
+  assert.equal(dirname(loader), dirname(nativePackage))
+  const bindingDir = join(dirname(nativePackage), 'lib')
+  const bindings = (await readdir(bindingDir)).filter(name => name.endsWith('.node'))
+  assert.equal(bindings.length, 1, 'Se esperaba un único binario nativo de Sharp para Linux x64.')
+  const addon = await realpath(join(bindingDir, bindings[0]))
   await checkElf(addon)
   const vipsDir = join(dir, 'node_modules/@img/sharp-libvips-linux-x64/lib')
   const libraries = (await readdir(vipsDir)).filter(name => /\.so(?:\.\d+)*$/.test(name))
@@ -128,7 +135,7 @@ export async function checkPhotoApiPackage(directory, normalizerSource) {
   for (const file of libraries) await checkElf(join(vipsDir, file))
   await checkHandler(requireAsset)
   await checkNormalization(dir, requireAsset, normalizerSource)
-  assert.ok(requireAsset.cache[addon], 'Sharp debe cargar el binario comprobado del paquete.')
+  assert.ok(requireAsset.cache[addon]?.loaded, 'Sharp debe cargar el binario comprobado del paquete.')
   console.log('Paquete de fotos verificado en Linux x64, Node.js 24.', { bytes })
   return bytes
 }
