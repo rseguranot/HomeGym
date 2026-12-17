@@ -15,6 +15,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.Log;
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
@@ -40,6 +41,7 @@ import org.xmlpull.v1.XmlPullParserException;
 
 @CapacitorPlugin(name = "AndroidUpdate")
 public class AndroidUpdatePlugin extends Plugin {
+    private static final String LOG_TAG = "HomeGymAndroidUpdate";
     private static final String ANDROID_NS = "http://schemas.android.com/apk/res/android";
     private static final long MAX_BYTES = 100L * 1024 * 1024;
     private static final long RETENTION_MS = 15L * 60 * 1000;
@@ -52,6 +54,29 @@ public class AndroidUpdatePlugin extends Plugin {
     private Verified verified;
 
     private record Verified(File file, String ticket, long expiresAt) {}
+
+    private enum VerificationStage {
+        PICKER_RESULT, PRIVATE_STORAGE, DOCUMENT_COPY, DOCUMENT_SIZE, DIGEST,
+        PACKAGE_READ, PACKAGE_ID, VERSION_NAME, VERSION_CODE, SIGNERS,
+        MANIFEST_READ, MANIFEST_ID, SPLIT
+    }
+
+    private static final class RejectedApk extends IOException {
+        private final VerificationStage stage;
+
+        private RejectedApk(VerificationStage stage) {
+            this.stage = stage;
+        }
+    }
+
+    private static void rejectVerification(PluginCall call, String message, String code, VerificationStage stage) {
+        // Solo se registra el nombre fijo de la etapa. Las excepciones de Android
+        // y de los proveedores pueden incluir rutas o URI y no se propagan.
+        Log.w(LOG_TAG, "rejected stage=" + stage.name());
+        JSObject details = new JSObject();
+        details.put("stage", stage.name());
+        call.reject(message, code, details);
+    }
 
     @PluginMethod
     public void selectAndVerify(PluginCall call) {
@@ -98,7 +123,7 @@ public class AndroidUpdatePlugin extends Plugin {
         if (result.getResultCode() != Activity.RESULT_OK || uri == null
                 || !"content".equals(uri.getScheme())) {
             selecting = false;
-            call.reject("No se recibió un documento válido.", "INVALID_DOCUMENT");
+            rejectVerification(call, "No se recibió un documento válido.", "INVALID_DOCUMENT", VerificationStage.PICKER_RESULT);
             return;
         }
         Context context = getContext().getApplicationContext();
@@ -107,6 +132,7 @@ public class AndroidUpdatePlugin extends Plugin {
 
     private void verifySelection(Context context, Uri uri, PluginCall call) {
         File copy = null;
+        VerificationStage stage = VerificationStage.PRIVATE_STORAGE;
         try {
             File directory = new File(context.getFilesDir(), "verified-updates");
             if (!directory.isDirectory() && !directory.mkdir()) throw new IOException("Directorio");
@@ -121,8 +147,10 @@ public class AndroidUpdatePlugin extends Plugin {
             if (retained >= MAX_COPIES) throw new IOException("Copias pendientes");
             copy = new File(directory, UUID.randomUUID() + ".apk");
             if (!copy.createNewFile()) throw new IOException("Destino");
+            stage = VerificationStage.DOCUMENT_COPY;
             byte[] expected = decodeDigest(call.getString("sha256"));
             copyAndCheckDigest(context, uri, copy, expected);
+            stage = VerificationStage.PACKAGE_READ;
             checkPackage(context, copy, call.getString("version"));
             Verified next = new Verified(copy, UUID.randomUUID().toString(), SystemClock.elapsedRealtime() + RETENTION_MS);
             main.post(() -> {
@@ -139,12 +167,13 @@ public class AndroidUpdatePlugin extends Plugin {
                 response.put("ticket", next.ticket());
                 call.resolve(response);
             });
-        } catch (IOException | PackageManager.NameNotFoundException | NoSuchAlgorithmException
-                | XmlPullParserException | RuntimeException error) {
+        } catch (IOException | PackageManager.NameNotFoundException | NoSuchAlgorithmException | RuntimeException error) {
             if (copy != null) copy.delete();
+            VerificationStage failure = error instanceof RejectedApk rejected ? rejected.stage : stage;
             main.post(() -> {
                 selecting = false;
-                if (!destroyed) call.reject("La APK no cumple la verificación de actualización.", "VERIFICATION_FAILED");
+                if (!destroyed) rejectVerification(call, "La APK no cumple la verificación de actualización.",
+                        "VERIFICATION_FAILED", failure);
             });
         }
     }
@@ -168,39 +197,40 @@ public class AndroidUpdatePlugin extends Plugin {
             int count;
             while ((count = input.read(buffer)) != -1) {
                 total += count;
-                if (total > MAX_BYTES || Thread.currentThread().isInterrupted()) throw new IOException("Límite");
+                if (total > MAX_BYTES) throw new RejectedApk(VerificationStage.DOCUMENT_SIZE);
+                if (Thread.currentThread().isInterrupted()) throw new IOException("Copia interrumpida");
                 digest.update(buffer, 0, count);
                 output.write(buffer, 0, count);
             }
         }
-        if (total == 0 || !MessageDigest.isEqual(digest.digest(), expected)) throw new IOException("SHA-256");
+        if (total == 0) throw new RejectedApk(VerificationStage.DOCUMENT_SIZE);
+        if (!MessageDigest.isEqual(digest.digest(), expected)) throw new RejectedApk(VerificationStage.DIGEST);
     }
 
     @SuppressWarnings("deprecation")
     private static void checkPackage(Context context, File copy, String version)
-            throws IOException, PackageManager.NameNotFoundException, XmlPullParserException {
+            throws RejectedApk, PackageManager.NameNotFoundException {
         PackageManager manager = context.getPackageManager();
         int flags = Build.VERSION.SDK_INT >= 28
                 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
         PackageInfo candidate = manager.getPackageArchiveInfo(copy.getPath(), flags | PackageManager.GET_META_DATA);
         PackageInfo installed = manager.getPackageInfo(context.getPackageName(), flags);
-        if (candidate == null || candidate.applicationInfo == null
-                || !installed.packageName.equals(candidate.packageName) || !version.equals(candidate.versionName)
-                || versionCode(candidate) <= versionCode(installed)
-                || (candidate.splitNames != null && candidate.splitNames.length > 0)
-                || !sameSigners(currentSigners(installed), currentSigners(candidate))) {
-            throw new IOException("Paquete");
-        }
+        if (candidate == null || candidate.applicationInfo == null) throw new RejectedApk(VerificationStage.PACKAGE_READ);
+        if (!installed.packageName.equals(candidate.packageName)) throw new RejectedApk(VerificationStage.PACKAGE_ID);
+        if (!version.equals(candidate.versionName)) throw new RejectedApk(VerificationStage.VERSION_NAME);
+        if (versionCode(candidate) <= versionCode(installed)) throw new RejectedApk(VerificationStage.VERSION_CODE);
+        if (candidate.splitNames != null && candidate.splitNames.length > 0) throw new RejectedApk(VerificationStage.SPLIT);
+        if (!sameSigners(currentSigners(installed), currentSigners(candidate))) throw new RejectedApk(VerificationStage.SIGNERS);
         checkStandaloneManifest(manager, candidate, copy);
     }
 
     private static void checkStandaloneManifest(PackageManager manager, PackageInfo candidate, File copy)
-            throws IOException, PackageManager.NameNotFoundException, XmlPullParserException {
+            throws RejectedApk {
         candidate.applicationInfo.sourceDir = copy.getPath();
         candidate.applicationInfo.publicSourceDir = copy.getPath();
         if (candidate.applicationInfo.metaData != null
                 && candidate.applicationInfo.metaData.getBoolean("com.android.vending.splits.required")) {
-            throw new IOException("Split");
+            throw new RejectedApk(VerificationStage.SPLIT);
         }
         try (XmlResourceParser xml = manager.getResourcesForApplication(candidate.applicationInfo)
                 .getAssets().openXmlResourceParser("AndroidManifest.xml")) {
@@ -208,18 +238,26 @@ public class AndroidUpdatePlugin extends Plugin {
             do {
                 event = xml.next();
             } while (event != XmlPullParser.START_TAG && event != XmlPullParser.END_DOCUMENT);
-            if (event != XmlPullParser.START_TAG || !"manifest".equals(xml.getName())
-                    || !candidate.packageName.equals(xml.getAttributeValue(null, "package"))
-                    || xml.getAttributeValue(null, "split") != null) throw new IOException("Manifiesto");
+            if (event != XmlPullParser.START_TAG || !"manifest".equals(xml.getName())) {
+                throw new RejectedApk(VerificationStage.MANIFEST_READ);
+            }
+            if (!candidate.packageName.equals(xml.getAttributeValue(null, "package"))) {
+                throw new RejectedApk(VerificationStage.MANIFEST_ID);
+            }
+            if (xml.getAttributeValue(null, "split") != null) throw new RejectedApk(VerificationStage.SPLIT);
 
             while (event != XmlPullParser.END_DOCUMENT) {
                 if (event == XmlPullParser.START_TAG && ("uses-split".equals(xml.getName())
                         || xml.getAttributeBooleanValue(ANDROID_NS, "isSplitRequired", false)
                         || xml.getAttributeValue(ANDROID_NS, "requiredSplitTypes") != null)) {
-                    throw new IOException("Split requerido");
+                    throw new RejectedApk(VerificationStage.SPLIT);
                 }
                 event = xml.next();
             }
+        } catch (RejectedApk error) {
+            throw error;
+        } catch (IOException | PackageManager.NameNotFoundException | XmlPullParserException | RuntimeException error) {
+            throw new RejectedApk(VerificationStage.MANIFEST_READ);
         }
     }
 

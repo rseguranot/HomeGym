@@ -118,6 +118,18 @@ function describeScreen(nodes) {
   })
 }
 
+function rejectionStage() {
+  try {
+    const pid = device(['shell', 'pidof', '-s', appId])
+    if (!/^\d+$/.test(pid)) return ''
+    const log = device(['logcat', '-d', '--pid=' + pid, '-s', 'HomeGymAndroidUpdate:W', '*:S'], 12000)
+    const stages = Array.from(log.matchAll(/\brejected stage=([A-Z_]{3,32})\s*$/gm), match => match[1])
+    return stages.length ? ' Etapa del verificador: ' + stages.at(-1) + '.' : ''
+  } catch {
+    return ''
+  }
+}
+
 function scrollApp(nodes, direction) {
   const surface = nodes.find(node => isApp(node) && node.className === 'android.webkit.WebView')
   const bounds = /^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/.exec(surface?.bounds ?? '')
@@ -152,7 +164,7 @@ async function expectVerifiedSelection() {
       if (history.length > 4) history.shift()
     }
     const fail = message => { throw new Error(message + ' Últimas pantallas: ' + history.join(' → ')) }
-    if (last.some(rejectedNotice)) fail('HomeGym rechazó la APK después de la selección.')
+    if (last.some(rejectedNotice)) fail('HomeGym rechazó la APK después de la selección.' + rejectionStage())
     if (last.some(cancelledNotice)) fail('Android devolvió la segunda selección como cancelada.')
     if (last.some(systemFailure)) fail('Android mostró un error externo al verificar la selección.')
     if (last.some(verifiedNotice) && last.some(node => node.enabled && installButton(node))) {
