@@ -423,3 +423,9 @@ Quedan por verificar en Android físico el selector de archivos, el permiso y la
 ### Portal del piloto para APK de Android
 
 El piloto ofrece preparar la descarga desde Mi perfil. La ruta comprueba la identidad de Google, la membresía activa, el hogar y el rol vigentes y la familia habilitada por el servidor. Emite un enlace de dos minutos para una sola versión del objeto en un bucket privado. La infraestructura se puede preparar sin publicar la ruta. Las pruebas usan un archivo ficticio y una cuenta invitada, y mantienen apagada la distribución familiar real. [Configuración del portal](actualizaciones-android.md#portal-de-descarga-del-piloto).
+
+### Generación del anuncio desde la APK de distribución
+
+`preparar-publicacion-android.ps1` usa el reporte de verificación de Release para producir el manifiesto y la configuración privada de CDK. Comprueba el certificado esperado, la versión y el código anteriores cuando existe una entrega previa, el origen HTTPS y el objeto versionado. Rechaza APK de depuración y conserva las salidas existentes.
+
+La [ejecución de GitHub Actions](https://github.com/rseguranot/HomeGym/actions/runs/50125791447) pasó 16 casos de rechazo, compiló y firmó dos APK de ensayo con una identidad efímera, comparó los JSON con el archivo final y verificó la ruta privada en la síntesis de CDK. El ensayo usa contenido ficticio y no publica una APK, un anuncio ni recursos del piloto.
