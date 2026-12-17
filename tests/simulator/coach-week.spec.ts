@@ -1,0 +1,75 @@
+import { expect, test } from '@playwright/test'
+
+test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
+
+test('Ana acorta una sola semana tras cerrar dos entrenamientos por falta de tiempo', async ({ page }) => {
+  // Silenciar la música y la voz sin sustituir el reproductor ni su almacenamiento.
+  await page.addInitScript(() => {
+    for (const key of ['AudioContext', 'webkitAudioContext', 'speechSynthesis', 'SpeechSynthesisUtterance']) {
+      Object.defineProperty(window, key, { value: undefined })
+    }
+  })
+  await page.clock.install({ time: new Date('2026-12-14T08:00:00-04:00') })
+  await page.goto('/simulador/')
+  const app = page.frameLocator('iframe[title="HomeGym"]')
+  const button = (name: string | RegExp) => app.getByRole('button', { name, exact: true })
+  const player = app.getByRole('dialog', { name: 'Entrenamiento guiado' })
+  const duration = app.getByText(/^\d+ minutos · \d{2}:\d{2} · /)
+  const preview = app.getByRole('dialog', { name: 'Próxima semana' })
+  const sessions = (minutes: number) => preview.locator('summary').filter({ hasText: '· ' + minutes + ' min ·' })
+
+  async function finishEarly() {
+    await button('Empezar entrenamiento').click()
+    await expect(button('Pausar')).toBeVisible()
+    await page.clock.fastForward(60_000)
+    await button('Terminar entrenamiento').click()
+    await button('Confirmar').click()
+    await player.getByLabel('¿Cómo te sentiste?').fill('Bien, pero tuve que salir.')
+    await player.getByRole('radio', { name: 'Adecuada' }).check()
+    await player.getByRole('group', { name: /Te faltó tiempo/ }).getByRole('radio', { name: 'Sí' }).check()
+    await button('Guardar valoración').click()
+    await button('Cerrar resumen').click()
+    await expect(button('Ver resultado')).toBeVisible()
+  }
+
+  await page.getByRole('button', { name: 'Abrir ejemplo con Ana' }).click()
+  await button('Aceptar mi plan').click()
+  await button('Entrenamiento').click()
+  await expect(button(/^lunes\D+14\b/i)).toHaveAttribute('aria-pressed', 'true')
+  const usual = Number.parseInt(await duration.innerText(), 10)
+  await finishEarly()
+  await page.clock.setSystemTime(new Date('2026-12-16T08:00:00-04:00'))
+  await button(/^miércoles\D+16\b/i).click()
+  await finishEarly()
+
+  await button('Progreso').click()
+  await expect(app.getByText(/2 con cierre anticipado/)).toBeVisible()
+  await button('Preparar próxima semana').click()
+  const offer = preview.getByRole('button', { name: /Probar \d+ minutos esta semana/ })
+  await expect(offer).toBeVisible()
+  await expect(sessions(usual)).toHaveCount(3)
+  const shorter = Number((await offer.innerText()).match(/\d+/)?.[0])
+  expect(shorter).toBeGreaterThan(0)
+  expect(shorter).toBeLessThan(usual)
+  await offer.click()
+  const undo = preview.getByRole('button', { name: /Volver a \d+ minutos/ })
+  await expect(undo).toBeVisible()
+  await expect(undo).toHaveText('Volver a ' + usual + ' minutos')
+  await expect(sessions(shorter)).toHaveCount(3)
+  await undo.click()
+  await expect(sessions(usual)).toHaveCount(3)
+  await offer.click()
+  await expect(sessions(shorter)).toHaveCount(3)
+  await button('Activar próxima semana').click()
+  await expect(button('Mis recordatorios')).toBeVisible()
+
+  await page.reload()
+  await button('Entrenamiento').click()
+  await expect(button(/^lunes\D+21\b/i)).toHaveAttribute('aria-pressed', 'true')
+  await expect(duration).toHaveText(new RegExp('^' + shorter + ' minutos · '))
+  await button('Progreso').click()
+  await button('Preparar próxima semana').click()
+  await expect(preview).toContainText(/lunes\D+28\b/i)
+  await expect(sessions(usual)).toHaveCount(3)
+  await expect(sessions(shorter)).toHaveCount(0)
+})

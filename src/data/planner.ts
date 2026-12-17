@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb'
 import { advanceWeek } from '../domain/next-week'
+import { shorterDuration } from '../contracts'
 import type { Planner, Profile, Snapshot, Action, Plan, Answers } from '../contracts'
 import { alternatives, transition } from '../domain/actions'
 import { PlannerError } from '../domain/questionnaire'
@@ -44,8 +45,16 @@ async function transact<M extends Mode, T>(mode: M, run: (tx: Transaction<M>) =>
   }
 }
 
-export type WeekChange = { type: 'advanceWeek'; monday: string; answers: Answers }
+export type WeekChange = { type: 'advanceWeek'; monday: string; answers: Answers; weekMinutes?: number }
 export type DemoSnapshot = Snapshot & { history?: Plan[] }
+
+function answersForWeek({ answers, weekMinutes }: WeekChange): Answers {
+  if (weekMinutes === undefined) return answers
+  if (weekMinutes !== shorterDuration(answers.minutes)) {
+    throw new PlannerError('Solo puedes reducir la duración habitual un nivel esta semana. El mínimo es de 10 minutos.')
+  }
+  return { ...answers, minutes: weekMinutes }
+}
 
 export const planner: Omit<Planner, 'apply'> & {
   apply(snapshot: Snapshot, action: Action | WeekChange): Promise<Snapshot>
@@ -90,10 +99,13 @@ export const planner: Omit<Planner, 'apply'> & {
       const state = await store.get(id)
       if (!state) throw new PlannerError('No se encontró el perfil de ejemplo. Vuelve a ingresar.')
       if (action.type === 'advanceWeek') {
+        const answers = answersForWeek(action)
         if (action.monday === state.active?.monday) return advanceWeek(state, revision, action.monday)
-        const next = advanceWeek({ ...state, answers: action.answers }, revision, action.monday)
+        const next = advanceWeek({ ...state, answers }, revision, action.monday)
         const archived: DemoSnapshot = {
-          ...next, history: [...((state as DemoSnapshot).history ?? []), state.active!],
+          ...next,
+          answers: action.answers,
+          history: [...((state as DemoSnapshot).history ?? []), state.active!],
         }
         await store.put(archived, id)
         return archived

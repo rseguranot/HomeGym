@@ -149,3 +149,11 @@ En la demo, un adulto puede consultar «¿Cómo va mi peso?» o «¿Cómo ha cam
 
 En Entrenamiento se ofrece una versión corta únicamente antes de iniciar la sesión de hoy. Criterio provisional de prueba para sesiones de al menos diez minutos, dos respuestas explícitas de falta de tiempo entre los últimos tres cierres de los últimos 21 días. Se propone la mitad de los minutos redondeada hacia abajo, hasta 15 minutos. El cambio se puede deshacer y conserva el horario semanal. Estas funciones locales no llaman a Bedrock.
 Si se consultan varias medidas por nombre, el coach responde solo por esas medidas, en orden de mención. Indica cuál falta sin sustituirla por otra ni mostrar el peso si no se solicitó.
+
+### Adaptación de la próxima semana en la demo
+
+En Progreso, «Preparar próxima semana» revisa las valoraciones de las sesiones previstas y cerradas, incluso las parciales. La propuesta se puede escuchar con la voz local en español, si está disponible. No se usan los comentarios personales en la explicación. Se conserva el plan habitual al cerrar sin activar.
+
+Regla provisional de ejecución. Dos sesiones distintas con «Muy difícil» o falta de tiempo permiten probar un nivel menos de duración, con mínimo de diez minutos. Marcar las dos causas en una sesión cuenta una vez. La aplicación no deduce dificultad de una ausencia ni aumenta la carga automáticamente. La vista previa muestra día, hora y minutos. Solo al activar se guarda el ajuste de esa semana. La siguiente propuesta usa la duración habitual del cuestionario.
+
+Verificación con Ana en el simulador. Dos cierres por falta de tiempo ofrecen 15 minutos en lugar de 20. Deshacer, volver a aplicar y activar. Al recargar se conservan los 15 minutos y la propuesta posterior vuelve a 20. Una semana entera de viaje conserva las 35 comidas y evita ofrecer sesiones. El piloto autenticado sigue separado.

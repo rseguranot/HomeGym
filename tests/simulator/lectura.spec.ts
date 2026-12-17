@@ -33,5 +33,16 @@ for (const local of [true, false]) {
       await expect(app.getByText('0 de 35 comidas registradas')).toBeVisible()
     }
     await expect(body).not.toHaveAttribute('data-speech')
+    if (local) await button('Progreso').click()
+    await button('Preparar próxima semana').click()
+    const preview = app.getByRole('dialog', { name: 'Próxima semana' })
+    await preview.getByRole('button', { name: 'Escuchar resumen' }).click()
+    if (local) {
+      await expect(body).toHaveAttribute('data-speech', /no hay valoraciones.*3 sesiones de 20 minutos/)
+    } else {
+      await expect(preview.getByText(/No se pudo leer el resumen/)).toBeVisible()
+    }
+    await preview.getByRole('button', { name: 'Cerrar', exact: true }).click()
+    await expect(body).not.toHaveAttribute('data-speech')
   })
 }

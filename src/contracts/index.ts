@@ -2,6 +2,12 @@
 export type ISODate = string // YYYY-MM-DD en la zona local del dispositivo
 export type Page = 'Inicio' | 'Entrenamiento' | 'Alimentación' | 'Progreso' | 'Familia'
 export type Coach = 'Leo' | 'Sofía'
+export const durations: readonly number[] = Object.freeze([10, 15, 20, 30, 45, 60])
+
+export function shorterDuration(minutes: number): number | undefined {
+  const index = durations.indexOf(minutes)
+  return index > 0 ? durations[index - 1] : undefined
+}
 export interface Profile { id: string; name: string; email: string }
 export interface Answers {
   age: number

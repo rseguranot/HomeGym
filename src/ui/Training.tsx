@@ -242,9 +242,9 @@ export function Training({
   )
 }
 
-export function WeeklyActivity({ plan, mealsText }: { plan: Plan; mealsText?: string }) {
+export function WeeklyActivity({ plan, mealsText, children }: { plan: Plan; mealsText?: string; children?: React.ReactNode }) {
   const { sessions: history, error, summary } = useTrainingWeek(plan)
-  if (error) return <p role="alert">{error}</p>
+  if (error) return <><p role="alert">{error}</p>{children}</>
   if (!history || !summary) return <p>Consultando sesiones…</p>
   const seconds = Math.floor(summary.activeMs / 1000)
   const spoken = [
@@ -286,6 +286,7 @@ export function WeeklyActivity({ plan, mealsText }: { plan: Plan; mealsText?: st
           </p>
         )
       })}
+      {children}
     </>
   )
 }

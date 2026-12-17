@@ -1,8 +1,7 @@
-import { choices, type Answers } from '../contracts'
+import { choices, durations, type Answers } from '../contracts'
 
 export class PlannerError extends Error {}
 
-const durations = [10, 15, 20, 30, 45, 60]
 const required = {
   age: 'la edad',
   gender: 'el género',

@@ -1,4 +1,4 @@
-import { choices, weekdays, type Answers } from '../../contracts'
+import { choices, durations, weekdays, type Answers } from '../../contracts'
 
 export const prompts = {
   age: '¿Cuántos años tiene el perfil de prueba?',
@@ -39,7 +39,7 @@ export function optionsFor(field: Field, answers: Partial<Answers>): readonly (s
     case 'days':
       return weekdays.map((_, day) => day)
     case 'minutes':
-      return [10, 15, 20, 30, 45, 60]
+      return durations
     case 'goal':
       return choices.goal.filter(goal => goal !== 'Bajar de peso' || (answers.age ?? 0) >= 18)
     case 'equipment':

@@ -1,6 +1,8 @@
 import { mealRows, useMeals } from './FoodScreen'
 import { useMemo, useState } from 'react'
 import type { Answers, Snapshot, Action, Plan } from '../contracts'
+import { weeklyReview } from '../training/weekly-review'
+import { ListenWeek } from './ListenWeek'
 import { nextWeek } from '../domain/next-week'
 import type { DemoSnapshot, WeekChange } from '../data/planner'
 import Questionnaire from './questionnaire/Questionnaire'
@@ -21,14 +23,16 @@ export function NextWeek({ snapshot, apply, busy }: {
 }) {
   const [plan, show] = useState<Plan>()
   const [edit, change] = useState<Snapshot>()
+  const [weekMinutes, adjust] = useState<number>()
   const [answers, save] = useState(snapshot.answers)
   const [error, fail] = useState('')
   const proposed = useMemo(() => plan
     ? { ...snapshot, active: plan, answers, revision: plan.revision }
     : undefined, [plan, snapshot, answers])
-  function preview(values: Partial<Answers>) {
+  function preview(values: Partial<Answers>, minutes?: number) {
     fail('')
-    const next = nextWeek({ ...snapshot, answers: values })
+    const next = nextWeek({ ...snapshot, answers: minutes === undefined ? values : { ...values, minutes } })
+    adjust(minutes)
     save(values)
     show(next)
     change(undefined)
@@ -39,6 +43,7 @@ export function NextWeek({ snapshot, apply, busy }: {
     } else if (action.type === 'generate') preview(action.answers)
   }
   function close() {
+    adjust(undefined)
     show(undefined)
     change(undefined)
     save(snapshot.answers)
@@ -53,9 +58,14 @@ export function NextWeek({ snapshot, apply, busy }: {
     {plan && proposed && <Modal title="Próxima semana" close={close}>
       {edit ? <Questionnaire snapshot={edit} onAction={update} busy={busy} onExit={() => change(undefined)} /> : <>
         <h3>Del {label(plan.monday)} al {label(plan.days[6].date)}</h3>
-        <p>{plan.reason}</p>
+        {plan.days.some(day => day.workout) ? <WeekAdvice current={snapshot.active!} proposal={plan} usual={answers.minutes!} selected={weekMinutes}
+          enabled={!busy} choose={minutes => {
+            try { preview(answers, minutes) }
+            catch { fail('No se pudo ajustar la duración. Conservamos la propuesta anterior.') }
+          }} /> : <p>La próxima semana queda libre de entrenamientos. Conservamos las comidas y tus preferencias.</p>}
         <ReviewedWeek proposed={proposed} busy={busy} activate={() => {
-          void apply({ type: 'advanceWeek', monday: plan.monday, answers: answers as Answers })
+          void apply({ type: 'advanceWeek', monday: plan.monday, answers: answers as Answers,
+            ...(weekMinutes !== undefined && { weekMinutes }) })
             .catch(() => fail('No se pudo activar la semana. Recarga y revisa tu plan.'))
         }} edit={() => change({ ...snapshot, answers, step: 0 })} />
         {error && <p role="alert">{error}</p>}
@@ -69,6 +79,34 @@ export function NextWeek({ snapshot, apply, busy }: {
   </>
 }
 
+function WeekAdvice({ current, proposal, usual, selected, enabled, choose }: {
+  current: Plan; proposal: Plan; usual: number; selected?: number; enabled: boolean; choose: (minutes?: number) => void
+}) {
+  const { sessions, error } = useTrainingWeek(current)
+  const count = proposal.days.filter(day => day.workout).length
+  const reason = proposal.days.some(day => day.pausedWorkout)
+    ? 'Con tus descansos programados, ' + (count === 1 ? 'queda una sesión' : 'quedan ' + count + ' sesiones') +
+      ' de ' + (selected ?? usual) + ' minutos. El menú sigue disponible todos los días.'
+    : proposal.reason
+  if (error) return <><p>{error} Puedes revisar el plan habitual.</p><p>{reason}</p></>
+  if (!sessions) return <><p>Revisando tus sesiones…</p><p>{reason}</p></>
+  const { message, suggested } = weeklyReview(current, sessions, usual)
+  const advice = selected === undefined ? message :
+    'Al activar, entrenarás ' + selected + ' minutos por sesión. Después volverás a tus ' + usual + ' minutos habituales.'
+  const spoken = advice + ' ' + reason
+  return <>
+    <p>{advice}</p>
+    <ListenWeek key={spoken} text={spoken} />
+    {suggested !== undefined && enabled && <>
+      <p>El ajuste solo aplica a la semana que estás preparando. Tus días y horas se mantienen.</p>
+      <button type="button" className="row" onClick={() => choose(selected === undefined ? suggested : undefined)}>
+        {selected === undefined ? 'Probar ' + suggested + ' minutos esta semana' : 'Volver a ' + usual + ' minutos'}
+      </button>
+    </>}
+    <p aria-live="polite">{reason}</p>
+  </>
+}
+
 function ReviewedWeek({ proposed, busy, activate, edit }: {
   proposed: Snapshot; busy: boolean; activate: () => void; edit: () => void
 }) {
@@ -78,7 +116,7 @@ function ReviewedWeek({ proposed, busy, activate, edit }: {
         {error && <><p role="alert">{error}</p><button className="row" onClick={refresh}>Reintentar menú</button></>}
         {!food && !error && <p role="status">Revisando tus preferencias de alimentación…</p>}
         {plan.days.map(day => <details key={day.date}>
-          <summary className="row">{label(day.date)} · {day.workout ? day.workout.time + ' · ' + day.workout.title : 'Descanso'}</summary>
+          <summary className="row">{label(day.date)} · {day.workout ? day.workout.time + ' · ' + day.workout.minutes + ' min · ' + day.workout.title : 'Descanso'}</summary>
           {food && mealRows(food, day.date)?.map(meal => <p key={meal.slot}>{meal.slot} · {meal.title}</p>)}
         </details>)}
         <button className="row" disabled={busy} onClick={edit}>
