@@ -209,6 +209,10 @@ Con ese ajuste el emulador mostró el anuncio de 0.14.0 y confirmó los tres dí
 
 En otra ejecución, UI Automator siguió mostrando «Continuar» habilitado después de los toques. En API 24 el guion primero intenta tocar y después puede recorrer el formulario con el teclado. Solo pulsa Enter si la captura confirma que «Continuar» tiene el foco en la pregunta de días. El campo de hora sigue siendo la evidencia de avance. [Ensayo con toques](https://github.com/rseguranot/HomeGym/actions/runs/50173616226/job/154727861362).
 
+El recorrido con el teclado confirmó la transición al horario tras tres tabulaciones y un Enter. Llegó a «Tu primera semana» y mostró el anuncio de la APK 0.14.0. El guion se detuvo en la propuesta porque WebView no expuso el resumen de Sofía con la cantidad y duración de las sesiones. El selector y la persistencia tras la actualización siguen pendientes en API 24. [Recorrido con teclado](https://github.com/rseguranot/HomeGym/actions/runs/50175478770/job/154734348881).
+
+En API 24 el ensayo ahora comprueba las siete tarjetas de la propuesta, con entrenamiento el lunes, miércoles y viernes. Después de aceptar, abre esos tres días en Inicio y exige que las rutinas duren 20 minutos. La comprobación del resumen de Sofía se conserva para API 36.
+
 El trabajo web de CI comprueba el arranque y el cuestionario a partir de `dist` generado por `android:sync`. Antes de cargar la app, la prueba retira las API que faltan en Chrome 69. Comprueba la clonación de datos, las operaciones de listas y la generación de UUID. El recorrido nativo sigue en el emulador. [Prueba de compatibilidad](../scripts/check-android-compat.mjs).
 
 Para compilar los recursos de una APK Release, `npm run android:sync:release` usa el modo `android-release`. El canal de actualizaciones queda apagado cuando falta `VITE_ANDROID_UPDATE_URL`. El ensayo verifica que una URL de prueba explícita llegue a la APK y que el canal de depuración quede fuera de los recursos Release. [Validación de compilaciones](../scripts/check-build-isolation.mjs).

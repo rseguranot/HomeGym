@@ -621,6 +621,119 @@ function Get-SavedWeek {
     [pscustomobject]@{ Week = $week; Sessions = $count; Meals = $meals }
 }
 
+function Get-FixtureAppLabels($Tree) {
+    foreach ($node in $Tree.SelectNodes('//node')) {
+        if ($node.GetAttribute('package') -cne $packageId) { continue }
+        $labels = @((Get-UiLabel $node), ($node.GetAttribute('content-desc') -replace '\s+', ' ').Trim())
+        $labels | Where-Object { $_ } | Select-Object -Unique
+    }
+}
+
+function Get-FixtureProposalCards([string[]]$Labels, [string[]]$Titles) {
+    $day = ''
+    $dateLabel = ''
+    $dayPattern = '^(?<day>' + ($weekdays -join '|') + '),\s*\d{1,2}\s+\p{L}+\.?$'
+    $titlePattern = '^(?<title>' + (($Titles | ForEach-Object { [regex]::Escape($_) }) -join '|') +
+        ')(?:\s*(?:·\s*)?\d{1,2}:\d{2}(?:\s*[ap]\.?\s*m\.?)?)?$'
+    foreach ($label in $Labels) {
+        if ($label -match $dayPattern) {
+            $day = $Matches['day']
+            $dateLabel = $label
+        } elseif ($day -and $label -match $titlePattern) {
+            [pscustomobject]@{ Day = $day; DateLabel = $dateLabel; Title = $Matches['title'] }
+            $day = ''
+        }
+    }
+}
+
+function Assert-FixtureProposalCards {
+    $expected = [ordered]@{
+        'Lunes' = 'Fuerza de cuerpo completo'; 'Martes' = 'Descanso'
+        'Miércoles' = 'Piernas y estabilidad'; 'Jueves' = 'Descanso'
+        'Viernes' = 'Fuerza y postura'; 'Sábado' = 'Descanso'; 'Domingo' = 'Descanso'
+    }
+    $null = Find-UiNode '^Tu primera semana$' -ScrollBack
+    $cards = @{}
+    for ($attempt = 0; $attempt -lt 11; $attempt++) {
+        $tree = Get-EmulatorScreen
+        $labels = @(Get-FixtureAppLabels $tree)
+        foreach ($card in Get-FixtureProposalCards $labels @($expected.Values | Select-Object -Unique)) {
+            $day = $card.Day
+            if ($card.Title -ne $expected[$day]) {
+                throw "La propuesta no muestra la rutina o el descanso esperado para $day."
+            }
+            if ($cards.ContainsKey($day) -and $cards[$day].DateLabel -ne $card.DateLabel) {
+                throw "La propuesta muestra más de una fecha para $day."
+            }
+            $cards[$day] = $card
+        }
+        if ($cards.Count -eq $expected.Count) {
+            Write-Host 'Propuesta confirmada por tarjetas: siete días, con rutina lunes, miércoles y viernes.'
+            return ($fixtureDays | ForEach-Object { $cards[$_] })
+        }
+        $viewport = Get-UiBounds ($tree.SelectSingleNode('/hierarchy/node'))
+        if ($null -ne $viewport -and $attempt -lt 10) {
+            # Conservar solape para asociar cada encabezado con su propia rutina.
+            $height = $viewport.Bottom - $viewport.Top
+            $from = $viewport.Top + [int]($height * 0.70)
+            $to = $viewport.Top + [int]($height * 0.36)
+            $null = Invoke-EmulatorAdb @('shell','input','swipe',"$($viewport.CenterX)","$from","$($viewport.CenterX)","$to",'350')
+        }
+    }
+    $missing = @($weekdays | Where-Object { !$cards.ContainsKey($_) }) -join ', '
+    throw "No se pudieron verificar las siete tarjetas de la propuesta. Días sin comprobar: $missing."
+}
+
+function Test-FixtureHomeWorkoutDuration([string[]]$Labels, [string]$Title) {
+    $escaped = [regex]::Escape($Title)
+    for ($index = 0; $index -lt $Labels.Count; $index++) {
+        $label = $Labels[$index]
+        if ($label -match ("^$escaped\s+20\s+min\s*·\s*\d{1,2}:\d{2}")) { return $true }
+        if ($label -ne $Title) { continue }
+        for ($offset = 1; $offset -le 3 -and $index + $offset -lt $Labels.Count; $offset++) {
+            $next = $Labels[$index + $offset]
+            if ($next -eq $Title) { continue }
+            # La tarjeta de Inicio expone título, «20 min · HH:mm» y «Ver rutina».
+            if ($next -match '^20\s+min\s*·\s*\d{1,2}:\d{2}') { return $true }
+            break
+        }
+    }
+    $false
+}
+
+function Assert-FixtureHomeWorkoutDurations($Cards) {
+    Select-UiLabel 'Inicio'
+    foreach ($card in $Cards) {
+        $datePattern = '^' + [regex]::Escape($card.DateLabel) + '$'
+        Send-UiTap (Find-UiNode $datePattern -ScrollBack)
+        # Desplazar hasta la rutina seleccionada y comprobar título y duración
+        # en la misma captura de Inicio, tanto si el botón combina su texto como si no.
+        $titlePattern = '^' + [regex]::Escape($card.Title) + '(?:\s|$)'
+        $null = Find-UiNode $titlePattern -Scroll
+        $confirmed = $false
+        for ($attempt = 0; $attempt -lt 4; $attempt++) {
+            $tree = Get-EmulatorScreen
+            if (Test-FixtureHomeWorkoutDuration @(Get-FixtureAppLabels $tree) $card.Title) {
+                $confirmed = $true
+                break
+            }
+            if ($attempt -eq 0) {
+                $viewport = Get-UiBounds ($tree.SelectSingleNode('/hierarchy/node'))
+                if ($null -ne $viewport) {
+                    $height = $viewport.Bottom - $viewport.Top
+                    $from = $viewport.Top + [int]($height * 0.65)
+                    $to = $viewport.Top + [int]($height * 0.45)
+                    $null = Invoke-EmulatorAdb @('shell','input','swipe',"$($viewport.CenterX)","$from","$($viewport.CenterX)","$to",'350')
+                }
+            }
+            Start-Sleep -Milliseconds 400
+        }
+        if (!$confirmed) { throw "Inicio no mostró 20 minutos en la rutina de $($card.Day)." }
+    }
+    $null = Find-UiNode '^(?:Hola,\s*)?Ana$' -ScrollBack
+    Write-Host 'Inicio confirmó 20 minutos en cada una de las tres rutinas.'
+}
+
 $old = Get-FixtureApk $oldFile
 $new = Get-FixtureApk $newFile
 if ($new.Code -le $old.Code -or [version]$new.Version -le [version]$old.Version) {
@@ -689,8 +802,10 @@ try {
     Skip-Question '¿Qué alimentos prefieres evitar?'
     Select-QuestionAnswer 'Dame ánimo'
     Skip-Question '¿Cómo más puedo motivarte?' 'Ver mi plan'
-    $null = Find-UiNode '\bpreparé 3 sesiones de 20 minutos\b' -Scroll
+    if ($legacyTrainingKeyboard) { $proposalCards = @(Assert-FixtureProposalCards) }
+    else { $null = Find-UiNode '\bpreparé 3 sesiones de 20 minutos\b' -Scroll }
     Select-UiLabel 'Aceptar mi plan'
+    if ($legacyTrainingKeyboard) { Assert-FixtureHomeWorkoutDurations $proposalCards }
 
     if ($ProbarSelector) {
         & node "$PSScriptRoot/probar-selector-android.mjs" --serial $Serial --anterior $oldFile --actual $newFile --adb $Adb --aapt $Aapt
