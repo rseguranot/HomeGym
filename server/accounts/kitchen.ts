@@ -6,8 +6,8 @@ import type {
   KitchenShare,
   KitchenTurn,
 } from '../../src/contracts/kitchen'
-import { acceptedFoodAgenda, recipeAmounts, shoppingList } from '../../src/food'
-import { profileRules } from '../../src/food/catalog'
+import { recipeAmounts, shoppingList, type MenuPeriod } from '../../src/food'
+import { buildFoodPlan } from '../../src/integration/food-plan'
 import { Denied, type Tx } from '../port'
 import { accountKey, familyOf, type Account, type Family, validateAge } from './model'
 import { projectHouseholdFood } from './household-food'
@@ -17,6 +17,8 @@ const kitchenKey = (id: string) => 'kitchen:' + id
 const turnId = (turn: KitchenTurn) => turn.date + '/' + turn.slot
 const invalid = () => new Denied('Revisa los platos, las porciones y los turnos de tu semana.', 400)
 const membership = () => new Denied('Comprueba la membresía y el hogar de quienes compran juntos.')
+const periodOf = (share: KitchenShare): MenuPeriod =>
+  share.period ?? { start: share.monday, days: 7 }
 
 async function read(tx: Tx, id: string): Promise<RecordState> {
   return (await tx.get<RecordState>(kitchenKey(id))) ?? { revision: 0, share: null }
@@ -99,40 +101,56 @@ function cook(account: Account, family: Family, share: KitchenShare, allowTeens:
     exclusions: share.exclusions,
     portionsByMeal,
   }
-  const rules = profileRules(profile)
+  const current = buildFoodPlan(
+    {
+      mode: 'account',
+      view,
+      restrictions: {
+        intolerances: share.intolerances,
+        professionalAvoid: share.professionalAvoid,
+      },
+    },
+    {
+      period: periodOf(share),
+      portions: share.portions,
+      changes: Object.fromEntries(
+        share.meals.map(({ id, title, portions }) => [id, { title, portions }]),
+      ),
+    },
+    share.exclusions,
+  )
+  if (current.status !== 'ready') throw invalid()
   const meals = new Map(share.meals.map((item) => [item.id, item]))
   const turns = new Set<string>()
-  if (share.meals.length !== 35 || meals.size !== 35) throw invalid()
-  for (const day of active.days) {
-    day.meals = day.meals.map((meal, index) => {
-      turns.add(turnId({ date: day.date, slot: meal.slot }))
-      const item = meals.get(meal.id)
-      const choice = rules
-        .options(index, day.date, 0)
-        .find((option) => option.title === item?.title)
+  if (meals.size !== share.meals.length || meals.size !== current.menu.days.length * 5)
+    throw invalid()
+  // Si el motor sustituyó un plato no permitido, no se autoriza en silencio.
+  for (const day of current.menu.days) {
+    for (const dish of day.dishes) {
+      turns.add(turnId({ date: day.date, slot: dish.slot }))
+      const serving = dish.servings[0]
+      const item = meals.get(serving.mealId)
       if (
         !item ||
-        !choice ||
-        recipeAmounts(choice, item.portions).some((line) => line.quantity <= 0)
+        dish.title !== item.title ||
+        serving.portions !== item.portions ||
+        recipeAmounts(dish, item.portions).some((line) => line.quantity <= 0)
       )
         throw invalid()
-      portionsByMeal[meal.id] = item.portions
-      return { ...meal, title: choice.title, ingredients: [...choice.ingredients] }
-    })
+      portionsByMeal[item.id] = item.portions
+    }
   }
   for (const schedule of [share.shared, share.absences]) {
     const keys = schedule.map(turnId)
     if (keys.some((key) => !turns.has(key)) || new Set(keys).size !== keys.length) throw invalid()
   }
-  const agenda = acceptedFoodAgenda(view, profile)
   if (
-    agenda.status !== 'ready' ||
-    shoppingList(agenda.menu, { householdId: share.householdId }).general.some(
+    shoppingList(current.menu, { householdId: share.householdId }).general.some(
       (item) => !Number.isSafeInteger(Math.trunc(item.quantity)),
     )
   )
     throw invalid()
-  return { view, profile }
+  return { view, profile, menu: current.menu }
 }
 
 function validatedCook(...args: Parameters<typeof cook>) {
@@ -182,6 +200,7 @@ export async function kitchen(
       !other ||
       other.householdId !== share.householdId ||
       other.monday !== share.monday ||
+      !isDeepStrictEqual(periodOf(other), periodOf(share)) ||
       other.profileIds.length !== share.profileIds.length ||
       !share.profileIds.every((key) => other.profileIds.includes(key))
     )
@@ -213,6 +232,7 @@ export async function kitchen(
     person.share.absences.map((turn) => ({ ...turn, profileId: person.id })),
   )
   const combined = projectHouseholdFood({
+    period: share.period,
     holder,
     participants,
     shared,

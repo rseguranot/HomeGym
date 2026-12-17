@@ -107,18 +107,34 @@ const commands = z.discriminatedUnion('type', [
     timeZone: z.string().min(1).max(96).optional(),
   }),
 ])
+const regularBytes = 16 * 1024
+export const kitchenBytes = 64 * 1024
+// Solo el menú extendido necesita enviar más de 35 platos en una misma confirmación.
+// El esquema estricto completo se sigue aplicando a todos los comandos.
+const extendedKitchen = z.object({
+  type: z.literal('shareKitchen'),
+  share: z.object({
+    period: z.union([z.object({ month: z.string() }), z.object({ days: z.literal(14) })]),
+  }),
+})
 export function parseCommand(body: string): AccountCommand {
-  if (Buffer.byteLength(body) > 16384) throw new Denied('Solicitud demasiado grande.', 413)
+  const bytes = Buffer.byteLength(body)
+  if (bytes > kitchenBytes) throw new Denied('Solicitud demasiado grande.', 413)
   let value: unknown
   try {
     value = JSON.parse(body)
   } catch {
+    if (bytes > regularBytes) throw new Denied('Solicitud demasiado grande.', 413)
     throw new Denied('Solicitud incompleta.', 400)
+  }
+  if (bytes > regularBytes && !extendedKitchen.safeParse(value).success) {
+    throw new Denied('Solicitud demasiado grande.', 413)
   }
   const result = commands.safeParse(value)
   if (!result.success && typeof value === 'object' && value !== null && 'type' in value) {
     if (value.type === 'recordWorkout') throw new Denied('Revisa los datos del entrenamiento.', 400)
-    if (value.type === 'transferAdmin') throw new Denied('Elige un integrante y confirma la transferencia.', 400)
+    if (value.type === 'transferAdmin')
+      throw new Denied('Elige un integrante y confirma la transferencia.', 400)
   }
   if (!result.success)
     throw new Denied('Revisa los datos de la solicitud. La edad mínima es de 15 años.', 400)

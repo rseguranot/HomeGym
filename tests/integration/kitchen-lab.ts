@@ -49,6 +49,37 @@ export async function projection() {
   return (await sendCommand({ type: 'kitchen' })).kitchen!.combined
 }
 
+export async function extend(kind: 'month' | 'fortnight') {
+  const { view, kitchen } = await sendCommand({ type: 'kitchen' })
+  const personal = await loadFood({ mode: 'account', view })
+  const monday = personal.plan.agenda.monday
+  const period =
+    kind === 'month' ? { month: monday.slice(0, 7) } : { start: monday, days: 14 as const }
+  const next = await personal.change({ type: 'period', period })
+  if (next.status !== 'ready') throw new Error('Faltan porciones')
+  const days = next.plan.menu.days
+  const shared = days.flatMap((day) => day.dishes.map((d) => ({ date: day.date, slot: d.slot })))
+  const share = kitchenShare(next, {
+    period,
+    profileIds: view.family!.members.map((m) => m.id),
+    shared,
+    absences: next.plan.profile.portions === 1 ? [] : [shared[4]],
+  })
+  const command = { type: 'shareKitchen', revision: kitchen!.revision, share } as const
+  const sent = await sendCommand(command)
+  const repeated = await sendCommand(command)
+  return {
+    days: days.length,
+    first: days[0].date,
+    last: days.at(-1)!.date,
+    bytes: new TextEncoder().encode(JSON.stringify(command)).length,
+    revision: sent.kitchen!.revision,
+    retry: repeated.kitchen!.revision,
+  }
+}
+
 export async function withdraw() {
-  return (await sendCommand({ type: 'shareKitchen', revision: 1, share: null })).kitchen!.revision
+  const { kitchen } = await sendCommand({ type: 'kitchen' })
+  return (await sendCommand({ type: 'shareKitchen', revision: kitchen!.revision, share: null }))
+    .kitchen!.revision
 }

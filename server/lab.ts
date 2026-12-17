@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { extname, relative, join } from 'node:path'
 import { createApi, headers } from './api'
+import { kitchenBytes } from './commands'
 import { memoryStore } from './store'
 import { execute } from './accounts'
 import type { Identity } from '../src/contracts/accounts'
@@ -71,7 +72,7 @@ const server = createServer(async (req, res) => {
     let length = 0
     for await (const chunk of req) {
       length += chunk.length
-      if (length > 16384) return fail(413)
+      if (length > (path === '/account' ? kitchenBytes : 16384)) return fail(413)
       chunks.push(chunk)
     }
     const body = Buffer.concat(chunks).toString()

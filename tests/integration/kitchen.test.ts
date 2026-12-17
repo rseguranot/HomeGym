@@ -29,12 +29,12 @@ const dinner = { date: monday, slot: 'Cena' }
 const lunch = { date: sunday, slot: 'Almuerzo' }
 const choices: KitchenChoices = { profileIds: ['p2', 'p1'], shared: [dinner], absences: [lunch] }
 
-function account() {
+function account(today = new Date(2026, 11, 31, 12)) {
   const profile = { id: 'p1', name: 'Eva', email: 'eva@example.test' }
   const initial: Snapshot = { profile, revision: 0, step: 0, answers: {} }
   const draft = transition(initial, 0, {
     type: 'generate', answers: { ...example, allergies: ['Nueces'] },
-  }, new Date(2026, 11, 31, 12))
+  }, today)
   const snapshot = transition(draft, draft.revision, { type: 'accept' })
   return {
     mode: 'account',
@@ -174,6 +174,144 @@ describe('Propuesta explícita de cocina para la semana aceptada', () => {
     expect(() => kitchenShare(fraction, choices)).toThrow(/porciones/)
     const oversized = ready(await fraction.change({ type: 'portions', portions: 101 }))
     expect(() => kitchenShare(oversized, choices)).toThrow(/porciones/)
+  })
+})
+
+describe('Elección explícita del período de cocina', () => {
+  const week = { start: monday, days: 7 } as const
+  const fortnight = { start: monday, days: 14 } as const
+  const january = { month: '2027-01' }
+  const december = { month: '2026-12' }
+
+  it('acepta solo el período visible exacto y conserva el formato semanal al omitirlo', async () => {
+    let food = await start()
+    const base = kitchenShare(food, choices)
+    expect(base).not.toHaveProperty('period')
+    expect(kitchenShare(food, { ...choices, period: week })).toStrictEqual({ ...base, period: week })
+    for (const period of [fortnight, december, { ...week, start: next }]) {
+      expect(() => kitchenShare(food, { ...choices, period })).toThrow(/visible/)
+    }
+    food = ready(await food.change({ type: 'period', period: fortnight }))
+    expect(() => kitchenShare(food, { ...choices, period: week })).toThrow(/visible/)
+    expect(kitchenShare(food, choices)).toStrictEqual(base)
+    food = ready(await food.change({ type: 'period', period: december }))
+    for (const period of [week, january, { ...december, ...fortnight }]) {
+      expect(() => kitchenShare(food, { ...choices, period, absences: [] })).toThrow(/visible/)
+    }
+    expect(kitchenShare(food, choices)).toStrictEqual(base)
+  })
+
+  it('envía los 70 turnos y los cambios de la segunda semana solo si se eligen los 14 días', async () => {
+    const source = account()
+    let food = await start(source)
+    food = ready(await food.change({ type: 'period', period: fortnight }))
+    const mealId = food.day(next).planned[0].id
+    const title = food.alternatives(mealId)[0].title
+    food = ready(await food.change({ type: 'replace', mealId, title }))
+    await food.change({ type: 'portion', mealId, portions: 0.625 })
+    food = ready(await loadFood(source))
+    const selection = {
+      ...choices, shared: [dinner, { date: next, slot: 'Desayuno' }],
+      absences: [{ date: '2027-01-10', slot: 'Cena' }],
+    }
+    const expected = food.plan.menu.days.flatMap(day =>
+      food.day(day.date).planned.map(({ id, title, portions }) => ({ id, title, portions })))
+    Object.defineProperties(food, {
+      diary: { get() { throw new Error('Diario privado') } },
+      inventory: { get() { throw new Error('Despensa privada') } },
+      day: { get() { throw new Error('Consumos privados') } },
+    })
+    const share = kitchenShare(food, { ...selection, period: fortnight })
+    expect(share).toMatchObject({ ...selection, period: fortnight, monday, meals: expected })
+    expect(share.period).not.toBe(fortnight)
+    expect(share.meals).toHaveLength(70)
+    expect(share.meals[35]).toEqual({ id: mealId, title, portions: 0.625 })
+    expect(kitchenCommands[0].parse({ type: 'shareKitchen', revision: 0, share }).share).toEqual(share)
+    expect(() => kitchenShare(food, selection)).toThrow(/turno/)
+    expect(kitchenShare(food, choices).meals).toEqual(expected.slice(0, 35))
+  })
+
+  it('limita el mes a sus fechas e incluye la pausa de la semana que empezó en diciembre', async () => {
+    const source = account()
+    source.view.snapshot.active!.days[6].meals[0].id = 'importado-enero'
+    let food = await start(source)
+    const permanent = { kind: 'ingredient', name: 'tomate', from: '2026-12-20', duration: 'permanent' } as const
+    const expired = { kind: 'dish', name: 'Chía con mango', from: '2026-12-27', duration: 'week' } as const
+    const overlapping = { ...expired, from: '2026-12-30' }
+    const last = { ...expired, from: '2027-01-31' }
+    food = ready(await food.change({ type: 'period', period: december }))
+    for (const rule of [permanent, expired, overlapping]) {
+      food = ready(await food.change({ type: 'exclude', rule }))
+    }
+    food = ready(await food.change({ type: 'period', period: january }))
+    food = ready(await food.change({ type: 'exclude', rule: last }))
+    const selection = {
+      ...choices, period: january, shared: [{ ...lunch, date: '2027-01-01' }],
+      absences: [{ ...dinner, date: last.from }],
+    }
+    const share = kitchenShare(food, selection)
+    expect(share).toMatchObject({ ...selection, monday, exclusions: [permanent, overlapping, last] })
+    expect(share.meals).toHaveLength(155)
+    expect(share.meals[0].id).toBe('p1-2027-01-01-m0')
+    expect(share.meals[10].id).toBe('importado-enero')
+    expect(share.meals.at(-1)?.id).toBe('p1-2027-01-31-m4')
+    expect(kitchenCommands[0].parse({ type: 'shareKitchen', revision: 0, share }).share).toEqual(share)
+    expect(kitchenShare(food, choices).exclusions).toEqual([permanent, overlapping])
+    expect(() => kitchenShare(food, { ...selection, shared: [dinner] })).toThrow(/turno/)
+    food = ready(await food.change({ type: 'period', period: december }))
+    const previous = kitchenShare(food, { ...choices, period: december, absences: [] })
+    expect(previous.meals[0].id).toBe('p1-2026-12-01-m0')
+    expect(previous.exclusions).toEqual([permanent, expired, overlapping])
+  })
+
+  it('incluye el 29 de febrero de un año bisiesto y deja fuera el 1 de marzo de la misma semana', async () => {
+    const initial = await start(account(new Date(2028, 1, 29, 12)))
+    const period = { month: '2028-02' }
+    const food = ready(await initial.change({ type: 'period', period }))
+    const selection = { ...choices, period, shared: [], absences: [{ ...dinner, date: '2028-02-29' }] }
+    const share = kitchenShare(food, selection)
+    expect(share.meals).toHaveLength(145)
+    expect(share.meals.at(-1)?.id).toBe('p1-2028-02-29-m4')
+    expect(() => kitchenShare(food, { ...selection, absences: [{ ...dinner, date: '2028-03-01' }] }))
+      .toThrow(/turno/)
+  })
+
+  it('rechaza turnos ajenos o incompletos, IDs alterados, porciones inválidas y cambios de hogar', async () => {
+    const initial = await start()
+    const food = ready(await initial.change({ type: 'period', period: fortnight }))
+    const selection = { ...choices, period: fortnight }
+    for (const patch of [
+      { mealId: 'opaco' }, { mealId: 'p2-' + next + '-m0' }, { mealId: 'p1-' + next + '-m1' },
+      { mealId: 'p1-' + sunday + '-m0' }, { profileId: 'p2' }, { portions: 0.0001 },
+    ]) {
+      const plan = structuredClone(food.plan)
+      Object.assign(plan.menu.days[7].dishes[0].servings[0], patch)
+      expect(() => kitchenShare({ ...food, plan }, selection)).toThrow(/perfil|platos/)
+    }
+    const plan = structuredClone(food.plan)
+    Object.assign(plan.menu, { days: plan.menu.days.slice(0, 13) })
+    expect(() => kitchenShare({ ...food, plan }, selection)).toThrow(/período/)
+    notifyMembershipChange('p1')
+    expect(() => kitchenShare(food, selection)).toThrow(/cambió/)
+  })
+
+  it('coteja el titular, el hogar y los identificadores importados durante el cruce de mes', async () => {
+    const source = account()
+    source.view.snapshot.active!.days[4].meals[0].id = 'original'
+    const initial = await start(source)
+    const food = ready(await initial.change({ type: 'period', period: january }))
+    const selection = { ...choices, period: january, shared: [lunch] }
+    const plan = structuredClone(food.plan)
+    Object.assign(plan.menu.days[0].dishes[0].servings[0], { mealId: 'otro-importado' })
+    expect(() => kitchenShare({ ...food, plan }, selection)).toThrow(/platos/)
+    const week = food.acceptedWeek()
+    week[4].meals[0].id = 'otro-importado'
+    expect(() => kitchenShare({ ...food, acceptedWeek: () => week }, selection)).toThrow(/platos/)
+    for (const patch of [{ householdId: 'otro' }, { profileIds: ['p2'] }]) {
+      const plan = structuredClone(food.plan)
+      Object.assign(plan.agenda.menu!, patch)
+      expect(() => kitchenShare({ ...food, plan }, selection)).toThrow(/hogar/)
+    }
   })
 })
 

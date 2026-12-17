@@ -8,10 +8,14 @@ export interface SharedMeals {
   readonly slots: readonly string[]
 }
 
+export interface DatedMeals extends Omit<SharedMeals, 'weekdays'> {
+  readonly dates: readonly ISODate[]
+}
+
 export interface MenuRequest {
   readonly period: MenuPeriod
   readonly profiles: readonly FoodProfile[]
-  readonly shared?: readonly SharedMeals[]
+  readonly shared?: readonly (SharedMeals | DatedMeals)[]
 }
 
 interface Serving {
@@ -44,17 +48,32 @@ function household(profiles: readonly FoodProfile[], householdId: string) {
   return new Map(profiles.map(profile => [profile.id, profileRules(profile)]))
 }
 
-function schedule(request: MenuRequest, ids: readonly string[]) {
+function schedule(request: MenuRequest, ids: readonly string[], dates: readonly ISODate[]) {
   const groups = new Map<string, readonly string[]>()
   for (const rule of request.shared ?? []) {
     if (rule.profileIds.length < 2 || rule.profileIds.some(id => !ids.includes(id)) ||
-        !rule.slots.length || !rule.weekdays.length) throw new Error('Revisa los participantes y las comidas.')
-    for (const day of rule.weekdays) {
+        !rule.slots.length) throw new Error('Revisa los participantes y las comidas.')
+    // Expandir las recurrencias para detectar también cruces con fechas puntuales.
+    let selected: readonly ISODate[]
+    if ('weekdays' in rule) {
+      const days = rule.weekdays
+      if ('dates' in rule || !days.length || new Set(days).size !== days.length ||
+          days.some(day => !Number.isInteger(day) || day < 0 || day > 6)) {
+        throw new Error('Revisa los días de la semana.')
+      }
+      selected = dates.filter(date => days.includes(weekday(date)))
+    } else {
+      selected = rule.dates
+    }
+    if (!selected?.length || selected.some(date => !dates.includes(date))) {
+      throw new Error('Revisa las fechas del menú compartido.')
+    }
+    for (const date of selected) {
       for (const slot of rule.slots) {
         const position = slots.indexOf(slot)
-        if (!Number.isInteger(day) || day < 0 || day > 6 || position < 0) throw new Error('Día o comida inválida.')
+        if (position < 0) throw new Error('Comida inválida.')
         for (const id of rule.profileIds) {
-          const key = `${day}:${position}:${id}`
+          const key = `${date}:${position}:${id}`
           if (groups.has(key)) throw new Error('Una persona no puede compartir la misma comida dos veces.')
           groups.set(key, rule.profileIds)
         }
@@ -79,14 +98,14 @@ export function planMenu(request: MenuRequest, previous?: Menu): Menu {
   const profiles = household(request.profiles, householdId)
   if (previous && previous.householdId !== householdId) throw new Error('El menú pertenece a otro hogar.')
   const profileIds = [...profiles.keys()]
-  const groups = schedule(request, profileIds)
-  const days = menuDates(request.period).map((date, index) => {
+  const dates = menuDates(request.period)
+  const groups = schedule(request, profileIds, dates)
+  const days = dates.map((date, index) => {
     const old = previous?.days.find(day => day.date === date)?.dishes ?? []
-    const day = weekday(date)
     const dishes: KitchenDish[] = []
     for (const [position, slot] of slots.entries()) {
       for (const id of profileIds) {
-        const ids = groups.get(`${day}:${position}:${id}`) ?? [id]
+        const ids = groups.get(`${date}:${position}:${id}`) ?? [id]
         if (id !== ids[0]) continue
         const options = ids.map(member => profiles.get(member)!.options(position, date, index))
         const compatible = common(options)

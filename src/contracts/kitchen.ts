@@ -1,12 +1,13 @@
-import type { Amount, Exclusion, KitchenDish, profileMenu, shoppingList } from '../food'
+import type { Amount, Exclusion, KitchenDish, MenuPeriod, profileMenu, shoppingList } from '../food'
 
 export interface KitchenTurn {
   date: string
   slot: string
 }
 
-/** Cada cuenta autoriza solo su semana y un grupo exacto. La lista incluye al titular. */
+/** El período omitido es la semana aceptada. La lista incluye al titular. */
 export interface KitchenShare {
+  period?: MenuPeriod
   householdId: string
   monday: string
   planRevision: number
@@ -28,6 +29,7 @@ export interface KitchenResult {
   revision: number
   share: KitchenShare | null
   combined?: {
+    period?: MenuPeriod
     monday: string
     personal: ReturnType<typeof profileMenu>
     cooking: (KitchenTurn & {
