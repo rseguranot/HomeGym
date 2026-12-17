@@ -10,9 +10,10 @@ import {
   type ReadyFood,
 } from '../integration/food'
 import { weeklyFood } from '../integration/food-week'
-import { menuDates, mondayOf } from '../food/calendar'
+import { menuDates, mondayOf, sundayOf } from '../food/calendar'
+import { exclusionOptions, exclusionsOn } from '../food/catalog'
 import { recipeGuide } from '../food/recipes'
-import { profileMenu, recipeAmounts, type MealDraft } from '../food'
+import { profileMenu, recipeAmounts, type Exclusion, type MealDraft } from '../food'
 import { Modal, label, iso, local } from './Shared'
 import { FoodDay } from './FoodDay'
 import { DishPhoto } from './DishPhoto'
@@ -89,8 +90,119 @@ type Panel =
   | { kind: 'add' }
   | { kind: 'dish'; id: string }
   | { kind: 'editor'; draft: MealDraft; editing: boolean }
-  | { kind: 'shop' | 'household' | 'next' }
+  | { kind: 'shop' | 'household' | 'next' | 'exclude' }
 type Change = (action: FoodChange) => Promise<void>
+
+const preferenceDate = (date: string) =>
+  local(date).toLocaleDateString('es-DO', { day: 'numeric', month: 'short', year: 'numeric' })
+
+function ExclusionList({ rules, date, busy, change }: {
+  rules: readonly Exclusion[]
+  date: string
+  busy: boolean
+  change?: Change
+}) {
+  const { active, scheduled, expired } = exclusionsOn(rules, date)
+  function rows(items: Exclusion[], action: string) {
+    return items.map(rule => {
+      const kind = rule.kind === 'dish' ? 'Plato' : 'Ingrediente'
+      const from = preferenceDate(rule.from)
+      const duration = rule.duration === 'week'
+        ? 'Del ' + from + ' al ' + preferenceDate(sundayOf(rule.from))
+        : 'No me gusta · Desde el ' + from
+      const id = [rule.kind, rule.name, rule.from, rule.duration].join('/')
+      const content = (
+        <span>
+          {change && action + ' '}{rule.name}
+          <small>{kind} · {duration}</small>
+        </span>
+      )
+      return change ? (
+        <button type="button" className="row" key={id} disabled={busy}
+          onClick={() => void change({ type: 'allow', rule })}>
+          {content}
+        </button>
+      ) : <div className="row" key={id}>{content}</div>
+    })
+  }
+  return (
+    <section aria-label="Exclusiones del menú">
+      <h3>Exclusiones del menú</h3>
+      <p>Para el {preferenceDate(date)} · {active.length} {active.length === 1 ? 'activa' : 'activas'}</p>
+      {rows(active, 'Volver a incluir')}
+      {scheduled.length > 0 && (
+        <>
+          <h3>Programadas</h3>
+          {rows(scheduled, 'Cancelar exclusión de')}
+        </>
+      )}
+      {expired.length > 0 && (
+        <details>
+          <summary>Pausas terminadas ({expired.length})</summary>
+          <p>Ya se pueden sugerir de nuevo si las demás preferencias lo permiten.</p>
+          {rows(expired, 'Quitar pausa anterior de')}
+        </details>
+      )}
+      {rules.length > 0 && (
+        <p>{change
+          ? 'Al quitar una exclusión, se recalculan las sugerencias y las compras de esas fechas. Tus registros y las demás restricciones se mantienen.'
+          : 'Confirma las porciones para modificar estas preferencias.'}</p>
+      )}
+    </section>
+  )
+}
+
+type ExclusionProps = { date: string; busy: boolean; change: Change }
+
+function ExclusionActions({ date, kind, name, busy, change }: ExclusionProps & Pick<Exclusion, 'kind' | 'name'>) {
+  function exclude(duration: Exclusion['duration']) {
+    if (name) void change({ type: 'exclude', rule: { kind, name, from: date, duration } })
+  }
+  return (
+    <>
+      <p>{kind === 'dish'
+        ? 'Se excluirá solo este plato. Sus ingredientes podrán aparecer en otras recetas.'
+        : 'Se excluirán todas las recetas que lleven este ingrediente.'}</p>
+      <p>Desde el {preferenceDate(date)}. Lo que registraste se conserva.</p>
+      <button type="button" className="large secondary" disabled={!name || busy} onClick={() => exclude('week')}>
+        Esta semana no
+      </button>
+      <small>Hasta el domingo {preferenceDate(sundayOf(date))}, inclusive.</small>
+      <button type="button" className="large secondary" disabled={!name || busy} onClick={() => exclude('permanent')}>
+        No me gusta
+      </button>
+      <small>Hasta que lo vuelvas a incluir en «Porciones y preferencias».</small>
+    </>
+  )
+}
+
+function ExclusionPicker({ food, date, busy, change }: ExclusionProps & { food: ReadyFood }) {
+  const [kind, setKind] = useState<Exclusion['kind']>('ingredient')
+  const [name, setName] = useState('')
+  const options = useMemo(() => exclusionOptions(food.plan.profile, date), [food, date])
+  return (
+    <>
+      <label>
+        Dejar de sugerir
+        <select value={kind} disabled={busy} onChange={event => {
+          setKind(event.target.value === 'ingredient' ? 'ingredient' : 'dish')
+          setName('')
+        }}>
+          <option value="ingredient">Un ingrediente</option>
+          <option value="dish">Un plato completo</option>
+        </select>
+      </label>
+      <label>
+        {kind === 'ingredient' ? 'Ingrediente' : 'Plato'}
+        <select value={name} disabled={busy} onChange={event => setName(event.target.value)}>
+          <option value="">Selecciona una opción</option>
+          {options[kind].map(item => <option key={item}>{item}</option>)}
+        </select>
+      </label>
+      <ExclusionActions date={date} kind={kind} name={name} busy={busy} change={change} />
+    </>
+  )
+}
 
 function Portions({ initial, busy, change }: { initial: number; busy: boolean; change: Change }) {
   const [value, set] = useState(String(initial || 1))
@@ -241,6 +353,7 @@ export function FoodScreen({ food, error, saved, refresh, account, date, select 
           <>
             <h2>Confirma tus porciones</h2>
             {!panel && portions}
+            {exclusions.length > 0 && <ExclusionList rules={exclusions} date={date} busy={busy} />}
           </>
         ) : (
           <>
@@ -279,19 +392,13 @@ export function FoodScreen({ food, error, saved, refresh, account, date, select 
             <details>
               <summary>Porciones y preferencias</summary>
               {portions}
-              {exclusions.map((rule, index) => (
-                <button
-                  key={index}
-                  disabled={busy}
-                  className="row"
-                  onClick={() => void change({ type: 'allow', rule })}
-                >
-                  Volver a incluir {rule.name} ·{' '}
-                  {rule.duration === 'week'
-                    ? 'Semana del ' + label(mondayOf(rule.from))
-                    : 'No me gusta'}
+              <ExclusionList rules={exclusions} date={date} busy={busy} change={change} />
+              {rows && (
+                <button type="button" className="row" disabled={busy} onClick={() => open({ kind: 'exclude' })}>
+                  Excluir plato o ingrediente
+                  <ChevronRight size={18} />
                 </button>
-              ))}
+              )}
             </details>
             <button className="row" onClick={() => open({ kind: 'next' })}>
               Ver próxima semana
@@ -312,6 +419,12 @@ export function FoodScreen({ food, error, saved, refresh, account, date, select 
       )}
       {food.status === 'ready' && panel && (
         <>
+          {panel.kind === 'exclude' && (
+            <Modal title="Excluir del menú" close={close}>
+              <ExclusionPicker food={food} date={date} busy={busy} change={change} />
+              {issue}
+            </Modal>
+          )}
           {panel.kind === 'dish' && (
             <Dish
               food={food}
@@ -407,17 +520,6 @@ function Dish({
   const guide = recipeGuide(draft.title)
   const alternatives = food.alternatives(id)
   const entries = food.day(date).entries.filter((entry) => entry.slot === draft.slot)
-  function exclude(duration: 'week' | 'permanent') {
-    void change({
-      type: 'exclude',
-      rule: {
-        kind: ingredient ? 'ingredient' : 'dish',
-        name: ingredient || draft.title,
-        from: date,
-        duration,
-      },
-    })
-  }
   return (
     <Modal title={draft.title} close={close}>
       <div className="recipe-body">
@@ -527,26 +629,20 @@ function Dish({
           <>
             <label>
               Dejar de sugerir
-              <select value={ingredient} onChange={(e) => avoid(e.target.value)}>
+              <select value={ingredient} disabled={busy} onChange={(e) => avoid(e.target.value)}>
                 <option value="">El plato completo</option>
                 {draft.ingredients.map((item) => (
                   <option key={item.ingredient}>{item.ingredient}</option>
                 ))}
               </select>
             </label>
-            <p>
-              Se ajustarán las sugerencias desde el {label(date)}. Lo que registraste se conserva.
-            </p>
-            <button className="large secondary" disabled={busy} onClick={() => exclude('week')}>
-              Esta semana no
-            </button>
-            <button
-              className="large secondary"
-              disabled={busy}
-              onClick={() => exclude('permanent')}
-            >
-              No me gusta
-            </button>
+            <ExclusionActions
+              kind={ingredient ? 'ingredient' : 'dish'}
+              name={ingredient || draft.title}
+              date={date}
+              busy={busy}
+              change={change}
+            />
           </>
         )}
         {mode !== 'recipe' && (

@@ -1,7 +1,7 @@
 import type { Answers, ISODate, Meal } from '../contracts'
 import { dailyMeals, mealAlternatives } from '../domain/menu'
 import { saveAnswers } from '../domain/questionnaire'
-import { mondayOf } from './calendar'
+import { sundayOf } from './calendar'
 import { previousRecipes } from './legacy'
 
 export interface Exclusion {
@@ -82,6 +82,30 @@ export function profileRules(profile: FoodProfile) {
   return { portions: profile.portions, ...dietaryRules(profile) }
 }
 
+// El estado se refiere al día seleccionado en el calendario, incluso al revisar otro mes.
+export function exclusionsOn(rules: readonly Exclusion[], date: ISODate) {
+  const groups: Record<'active' | 'scheduled' | 'expired', Exclusion[]> = {
+    active: [], scheduled: [], expired: [],
+  }
+  for (const rule of rules) {
+    if (date < rule.from) groups.scheduled.push(rule)
+    else if (rule.duration === 'week' && date > sundayOf(rule.from)) groups.expired.push(rule)
+    else groups.active.push(rule)
+  }
+  return groups
+}
+
+// Incluir alternativas del catálogo aunque no aparezcan en los cinco turnos visibles.
+export function exclusionOptions(profile: FoodProfile, date: ISODate) {
+  const rules = profileRules(profile)
+  const recipes = slots.flatMap((_, i) => rules.options(i, date, 0))
+  const sorted = (names: string[]) => [...new Set(names)].sort((a, b) => a.localeCompare(b, 'es-DO'))
+  return {
+    dish: sorted(recipes.map(recipe => recipe.title)),
+    ingredient: sorted(recipes.flatMap(recipe => recipe.ingredients)),
+  }
+}
+
 // El plan aceptado de E1 permite comprobar restricciones antes de conocer la porción.
 export function dietaryRules(profile: Omit<FoodProfile, 'portions'>) {
   const { id, householdId, diet } = profile
@@ -96,20 +120,20 @@ export function dietaryRules(profile: Omit<FoodProfile, 'portions'>) {
     ...(profile.professionalAvoid ?? []),
   ].flatMap(expand))
   const exclusions = (profile.exclusions ?? []).map(rule => {
-    const monday = mondayOf(rule.from)
+    const sunday = sundayOf(rule.from)
     if ((rule.duration !== 'week' && rule.duration !== 'permanent') ||
         (rule.kind !== 'dish' && rule.kind !== 'ingredient') ||
         (rule.kind === 'dish' && !titles.has(key(rule.name)))) {
       throw new Error('Revisa la exclusión del menú.')
     }
     const blocked = rule.kind === 'ingredient' ? expand(rule.name) : []
-    return { ...rule, monday, blocked }
+    return { ...rule, sunday, blocked }
   })
   const options = catalog(diet, allergies)
   function allowed(recipe: Recipe, date: ISODate) {
     return !recipe.ingredients.some(name => avoid.has(name)) &&
       !exclusions.some(rule => date >= rule.from &&
-        (rule.duration === 'permanent' || rule.monday === mondayOf(date)) &&
+        (rule.duration === 'permanent' || date <= rule.sunday) &&
         (rule.kind === 'dish' ? key(recipe.title) === key(rule.name)
           : recipe.ingredients.some(name => rule.blocked.includes(name))))
   }

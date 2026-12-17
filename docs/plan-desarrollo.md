@@ -116,3 +116,5 @@ Entrega 2. El chat 02 guarda un ánimo por perfil, semana y destinatario en el n
 ## Versión familiar · codex/version-familiar
 
 00 coordina publicaciones del simulador abierto con ejemplos. 01 mantiene preferencias, 02 la continuidad semanal, 03 empaquetado Android, 04 la biblioteca, 05 exclusiones y 06 bitácora corporal. 07 prepara almacenamiento privado, 08 integra el proveedor detrás de controles desactivados y 09 comprueba aislamiento. El piloto real permanece separado hasta validar Google, permisos, presupuesto, notificaciones y dispositivos. Las decisiones visuales nuevas se presentan con tres alternativas antes de implementarlas.
+
+Demo 0.5.0. Progreso incorpora bitácora privada con tendencias para adultos. Se incluyen preferencias de menú, lectura local del cuestionario y de las guías. Falta validar voz física. Los recursos del piloto permanecen separados del simulador.

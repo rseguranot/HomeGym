@@ -1,0 +1,226 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest'
+import 'fake-indexeddb/auto'
+import { IDBFactory } from 'fake-indexeddb'
+import { useState } from 'react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Answers } from '../../src/contracts'
+import { generatePlan } from '../../src/domain/plan'
+import { exclusionOptions, exclusionsOn, type Exclusion } from '../../src/food/catalog'
+import { sundayOf } from '../../src/food/calendar'
+import { loadFood, type FoodSource, type FoodState, type ReadyFood } from '../../src/integration/food'
+import { FoodScreen } from '../../src/ui/FoodScreen'
+import { example } from '../domain/example'
+import { first } from './fixtures'
+
+const dialog = HTMLDialogElement.prototype
+const needsDialog = !dialog.showModal
+beforeAll(() => {
+  if (needsDialog) {
+    dialog.showModal = function () { this.open = true }
+    dialog.close = function () { this.open = false }
+  }
+})
+afterAll(() => {
+  if (needsDialog) {
+    Reflect.deleteProperty(dialog, 'showModal')
+    Reflect.deleteProperty(dialog, 'close')
+  }
+})
+beforeEach(() => vi.stubGlobal('indexedDB', new IDBFactory()))
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const monday = '2026-12-28'
+const wednesday = '2026-12-30'
+const sunday = '2027-01-03'
+const next = '2027-01-04'
+const pause: Exclusion = { kind: 'ingredient', name: 'huevo', from: wednesday, duration: 'week' }
+const permanent: Exclusion = { kind: 'dish', name: 'Casabe con aguacate', from: monday, duration: 'permanent' }
+
+function source(answers: Answers = example, date = monday): FoodSource {
+  const profile = { id: 'demo', name: 'Perfil ficticio', email: 'demo@example.test' }
+  const active = generatePlan(profile.id, answers, 1, new Date(date + 'T12:00:00'))
+  return { mode: 'demo', snapshot: { profile, active, answers, revision: 2, step: 0 } }
+}
+
+function ready(food: FoodState): ReadyFood {
+  if (food.status !== 'ready') throw new Error('Faltan las porciones.')
+  return food
+}
+
+async function start(input: FoodSource) {
+  const initial = await loadFood(input)
+  const week = await initial.change({ type: 'portions', portions: 1 })
+  return ready(await week.change({ type: 'period', period: { start: monday, days: 14 } }))
+}
+
+function show(initial: FoodState, date: string) {
+  function Demo() {
+    const [food, saved] = useState(initial)
+    return <FoodScreen food={food} date={date} saved={saved} error={undefined}
+      refresh={vi.fn()} select={vi.fn()} />
+  }
+  const view = render(<Demo />)
+  if (initial.status === 'ready') fireEvent.click(screen.getByText('Porciones y preferencias'))
+  return view
+}
+
+const click = (name: string | RegExp) =>
+  fireEvent.click(screen.getByRole('button', { name }))
+const choose = (name: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(name), { target: { value } })
+const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+describe('Preferencias de comidas de la demo', () => {
+  it('distingue las fechas de inicio y fin y deja de pausar el lunes, incluso al cambiar de año', () => {
+    const rules = [pause, permanent]
+    expect(exclusionsOn(rules, monday)).toEqual({ active: [permanent], scheduled: [pause], expired: [] })
+    expect(exclusionsOn(rules, wednesday).active).toEqual(rules)
+    expect(exclusionsOn(rules, sunday).active).toEqual(rules)
+    expect(exclusionsOn(rules, next)).toEqual({ active: [permanent], scheduled: [], expired: [pause] })
+    expect(sundayOf(sunday)).toBe(sunday)
+    expect(sundayOf('2028-02-29')).toBe('2028-03-05')
+  })
+
+  it('ofrece solo platos e ingredientes compatibles, sin duplicar opciones ni reactivar una alergia', () => {
+    const profile = {
+      ...first, diet: 'Vegetariana', allergies: ['Gluten'], intolerances: ['leche'],
+      professionalAvoid: ['yuca'], exclusions: [pause, permanent],
+    }
+    const options = exclusionOptions(profile, sunday)
+    expect(options.ingredient).not.toContain('huevo')
+    expect(options.dish).not.toContain('Huevos con tomate')
+    expect(options.dish).toEqual([...new Set(options.dish)])
+    expect(options.ingredient).toEqual([...new Set(options.ingredient)])
+    const eligible = exclusionOptions(profile, next)
+    expect(eligible.dish).toContain('Huevos con tomate')
+    expect(eligible.ingredient).toContain('huevo')
+    for (const name of ['pollo', 'pescado', 'avena', 'pan de trigo', 'leche', 'yogur de leche', 'casabe']) {
+      expect(eligible.ingredient).not.toContain(name)
+    }
+  })
+
+  it('pausa un ingrediente fuera de los platos del día y permite revertir solo esa pausa sin tocar el diario', async () => {
+    const input = source()
+    const base = await start(input)
+    const menu = ready(await base.change({ type: 'exclude', rule: permanent }))
+    expect(menu.day(wednesday).planned.flatMap(m => m.ingredients)).not.toContain('huevo')
+    const draft = menu.draft(menu.day('2027-01-01').planned[0].id)
+    const review = menu.review({ ...draft, estimatedKcal: 75, ingredientsVerified: true })
+    const before = ready(await menu.confirm(review, true))
+    show(before, wednesday)
+    click('Excluir plato o ingrediente')
+    expect(screen.getByRole('button', { name: 'Esta semana no' })).toBeDisabled()
+    choose('Ingrediente', 'huevo')
+    expect(screen.getByText(/Hasta el domingo/)).toHaveTextContent(/3.*2027/)
+    click('Esta semana no')
+    await closed()
+    const updated = ready(await loadFood(input))
+    expect(updated.plan.exclusions).toEqual([permanent, pause])
+    expect(updated.day(monday).planned[0].ingredients).toContain('huevo')
+    for (const day of updated.plan.menu.days.slice(2, 7)) {
+      expect(day.dishes.flatMap(d => d.ingredients)).not.toContain('huevo')
+    }
+    expect(updated.diary).toEqual(before.diary)
+    expect(updated.purchases).not.toEqual(before.purchases)
+    click(/Volver a incluir huevo/)
+    await waitFor(() => expect(screen.queryByText(/Volver a incluir huevo/)).not.toBeInTheDocument())
+    const restored = ready(await loadFood(input))
+    expect(restored.plan.exclusions).toEqual([permanent])
+    expect(restored.diary).toEqual(before.diary)
+    expect(restored.purchases).toEqual(before.purchases)
+    expect(restored.plan.menu).toEqual(before.plan.menu)
+  })
+
+  it('retira un plato de las sugerencias futuras, conserva sus ingredientes y permite recuperarlo en otra semana', async () => {
+    const input = source()
+    show(await start(input), monday)
+    click('Excluir plato o ingrediente')
+    choose('Ingrediente', 'aguacate')
+    choose('Dejar de sugerir', 'dish')
+    expect(screen.getByRole('button', { name: 'No me gusta' })).toBeDisabled()
+    choose('Plato', permanent.name)
+    click('No me gusta')
+    await closed()
+    expect(screen.getByRole('button', { name: /Volver a incluir Casabe con aguacate/ }))
+      .toHaveTextContent(/Plato.*No me gusta/)
+    const stored = ready(await loadFood(input))
+    expect(stored.plan.exclusions).toEqual([permanent])
+    expect(stored.plan.menu.days.flatMap(d => d.dishes.map(m => m.title))).not.toContain(permanent.name)
+    expect(stored.purchases.general.map(item => item.ingredient)).toContain('aguacate')
+    cleanup()
+    const following = source(example, next)
+    const pending = await loadFood(following)
+    show(pending, next)
+    expect(screen.getByText(/Confirma las porciones para modificar/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: /Volver a incluir/ })).not.toBeInTheDocument()
+    cleanup()
+    show(await pending.change({ type: 'portions', portions: 1 }), next)
+    click(/Volver a incluir Casabe con aguacate/)
+    await waitFor(() => expect(screen.getByText(/0 activas/)).toBeVisible())
+    expect(ready(await loadFood(following)).plan.exclusions).toEqual([])
+  })
+
+  it('comparte las fechas entre receta y preferencias y separa pausas programadas y terminadas', async () => {
+    const input = source()
+    show(await start(input), wednesday)
+    click(/^Desayuno · Mangú con cebolla/)
+    click('Preferencias')
+    choose('Dejar de sugerir', 'cebolla')
+    click('Esta semana no')
+    await closed()
+    const saved = ready(await loadFood(input))
+    expect(saved.plan.exclusions).toEqual([{ ...pause, name: 'cebolla' }])
+    cleanup()
+    show(saved, next)
+    expect(screen.getByText(/0 activas/)).toBeVisible()
+    fireEvent.click(screen.getByText(/Pausas terminadas/))
+    expect(screen.getByRole('button', { name: /Quitar pausa anterior de cebolla/ })).toBeVisible()
+    cleanup()
+    show(saved, monday)
+    expect(screen.getByText('Programadas')).toBeVisible()
+    click(/Cancelar exclusión de cebolla/)
+    await waitFor(() => expect(screen.queryByText('Programadas')).not.toBeInTheDocument())
+    expect(ready(await loadFood(input)).plan.exclusions).toEqual([])
+  })
+
+  it.each([
+    ['dish', 'Manzana', 'Esta semana no', 'week'],
+    ['ingredient', 'manzana', 'No me gusta', 'permanent'],
+  ] as const)('distingue el plato Manzana del ingrediente en la avena al elegir %s', async (kind, name, action, duration) => {
+    const input = source()
+    show(await start(input), monday)
+    click(/^Merienda de la mañana · Manzana/)
+    click('Preferencias')
+    if (kind === 'ingredient') choose('Dejar de sugerir', name)
+    click(action)
+    await closed()
+    const changed = ready(await loadFood(input))
+    expect(changed.plan.exclusions).toEqual([{ kind, name, from: monday, duration }])
+    expect(changed.day(monday).planned[1].title).not.toBe('Manzana')
+    const breakfast = changed.day('2026-12-29').planned[0]
+    expect(breakfast.ingredients.includes('manzana')).toBe(kind === 'dish')
+    const snack = changed.day(next).planned[1]
+    const titles = [snack, ...changed.alternatives(snack.id)].map(item => item.title)
+    expect(titles.includes('Manzana')).toBe(duration === 'week')
+  })
+
+  it('no guarda una exclusión si deja la merienda sin opciones', async () => {
+    const input = source({ ...example, dislikedFoods: [
+      'guineo maduro', 'lechosa', 'mango', 'piña', 'melón', 'sandía', 'mandarina', 'uvas', 'naranja', 'pera',
+    ] })
+    const food = await start(input)
+    show(food, monday)
+    click('Excluir plato o ingrediente')
+    choose('Ingrediente', 'manzana')
+    click('No me gusta')
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(/Sin opciones compatibles/)
+    const restored = ready(await loadFood(input))
+    expect(restored.plan.exclusions).toEqual([])
+    expect(restored.plan.menu).toEqual(food.plan.menu)
+  })
+})

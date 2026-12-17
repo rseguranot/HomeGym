@@ -1,3 +1,4 @@
+import { BodyJournal } from './BodyJournal'
 import { ExerciseLibrary } from './ExerciseLibrary'
 import { NextWeek } from './NextWeek'
 import type { WeekChange } from '../data/planner'
@@ -427,6 +428,8 @@ export function Dashboard({
           <h2>Alimentación</h2>
           <p>{foodLine(plan, meals.food, meals.error)}</p>
           <small>Cada comida del día cuenta una sola vez, aunque agregues varios platos.</small>
+          {!account && snapshot.answers.age !== undefined &&
+            <BodyJournal key={plan.profileId} profileId={plan.profileId} age={snapshot.answers.age} />}
         </div>
       )}
       {page === 'Familia' &&

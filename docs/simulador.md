@@ -107,3 +107,7 @@ En Familia pulsa Animar a Luis o Animar a Carla y selecciona un mensaje o una re
 ## Perfil, biblioteca y semana siguiente
 
 En Mi perfil puedes elegir libras o kilogramos y guardar o quitar una foto ficticia en el navegador. Entrenamiento → Biblioteca de ejercicios permite buscar por músculo o ejercicio sin empezar una sesión. En Progreso → Preparar próxima semana puedes revisar cada día y modificar tus respuestas para la semana nueva. Al activar cambia de inmediato el plan visible y se archiva la semana anterior con sus sesiones. El historial está en Progreso → Semanas anteriores. El cierre automático del domingo y la sincronización entre cuentas requieren el piloto.
+
+## Bitácora y voz
+
+En Progreso → Registrar peso y medidas usa valores ficticios. Abre el historial para editar o eliminar. Los adultos pueden comparar registros. Cambiar la unidad en Mi perfil conserva la medición original. Los datos se guardan en el navegador. El cuestionario y las fichas de ejercicios ofrecen lectura opcional con una voz local en español. En Alimentación revisa Porciones y preferencias para administrar las exclusiones.

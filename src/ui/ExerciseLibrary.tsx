@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Square, Volume2 } from 'lucide-react'
 import { choices, type Answers } from '../contracts'
 import { libraryExercises, libraryLevels } from '../training/library'
+import { useNarration } from '../training/narration'
 import { Modal } from './Shared'
 
 type Props = { answers: Partial<Answers> }
@@ -59,15 +60,26 @@ function Catalog({ answers }: Props) {
       </fieldset>
       <p role="status">{results.length === 0 ? 'No encontramos ejercicios con esos filtros.'
         : results.length === 1 ? '1 ejercicio' : results.length + ' ejercicios'}</p>
-      {results.map(({ name, group, equipment, level, timed, cue }) => (
-        <details key={name}>
-          <summary className="row">{name}</summary>
-          <p>{level}{timed && ' · Por tiempo'}</p>
-          <p><strong>Músculos</strong> · {group}</p>
-          <p><strong>Equipo</strong> · {equipment}</p>
-          <p><strong>Técnica</strong> · {cue}</p>
-        </details>
-      ))}
+      {results.map(exercise => <ExerciseGuide key={exercise.name} exercise={exercise} />)}
     </>
+  )
+}
+
+function ExerciseGuide({ exercise }: { exercise: ReturnType<typeof libraryExercises>[number] }) {
+  const { name, group, equipment, level, timed, cue } = exercise
+  const { reading, error, toggle, stop } = useNarration(cue)
+  return (
+    <details onToggle={event => { if (!event.currentTarget.open) stop() }}>
+      <summary className="row">{name}</summary>
+      <p>{level}{timed && ' · Por tiempo'}</p>
+      <p><strong>Músculos</strong> · {group}</p>
+      <p><strong>Equipo</strong> · {equipment}</p>
+      <p><strong>Técnica</strong> · {cue}</p>
+      <button type="button" className="row" onClick={toggle}>
+        {reading ? <Square size={17} aria-hidden="true" /> : <Volume2 size={17} aria-hidden="true" />}
+        {reading ? 'Detener lectura' : 'Escuchar técnica'}
+      </button>
+      {error && <p role="status">No se pudo leer la técnica. Verifica que tengas una voz local en español disponible.</p>}
+    </details>
   )
 }

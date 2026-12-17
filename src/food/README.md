@@ -32,6 +32,12 @@ Se rechazan las cuentas inactivas, los borradores sin plan aceptado, las discrep
 7. Mantener un `emptyDiary(profileId)` por persona. Preparar `plannedDraft(menu, profileId, mealId)` o un `MealDraft` de foto, texto, voz o coach con un ID estable por ingesta. Revisar ingredientes y cantidades reales, establecer `ingredientsVerified` e indicar las porciones y `estimatedKcal` de **toda la ingesta**. Una foto dudosa mantiene `portionUncertain` hasta que la persona aclare la cantidad. `reviewMeal(diary, profile, draft)` devuelve las observaciones y el total proyectado cuando hay datos suficientes.
 8. Solo después de confirmar, aplicar `confirmMeal(diary, profile, review, true)`. Para corregir, conservar el ID, usar `reviewMeal(diary, profile, draft, 'edit')` y volver a confirmar. Eliminar con `removeMeal(diary, profileId, id)`. Leer `foodDay(diary, menu, date, referenceKcal?)` para las comidas previstas, los registros, el total estimado y las sugerencias pendientes por turno. El saldo solo se calcula con una referencia externa. La revisión permite detectar reintentos y descartar respuestas obsoletas.
 
+## Preferencias en la demo
+
+En Alimentación, selecciona una fecha y abre **Porciones y preferencias → Excluir plato o ingrediente**. Puedes elegir entre los platos e ingredientes compatibles con tu perfil, aunque no estén en el menú de ese día. También puedes abrir una receta y tocar **Preferencias**. Excluir el plato «Manzana» permite seguir sugiriendo avena con manzana. Excluir el ingrediente «manzana» retira las dos sugerencias.
+
+**Esta semana no** va desde el día seleccionado hasta el domingo inclusive. **No me gusta** se mantiene desde esa fecha hasta que retires la exclusión. La lista separa las exclusiones activas, las programadas y las pausas terminadas según la fecha que estás revisando. Antes de confirmar las porciones puedes consultar las preferencias guardadas. Al quitar una regla se recalculan el menú y la compra de las fechas afectadas. Se conservan el diario, las demás reglas y las restricciones del perfil.
+
 ## Supuestos de la demostración y pendientes
 
 - El catálogo reutiliza `dailyMeals` y `mealAlternatives`. Se comparan títulos e ingredientes del catálogo, con relaciones explícitas en `catalog.ts`. Un ingrediente desconocido requiere revisión. Una exclusión de gusto solo afecta las propuestas. Una restricción impide también confirmar el borrador incompatible. Falta validar recetas, alérgenos, medidas y datos nutricionales antes del uso real.

@@ -22,6 +22,12 @@ export function mondayOf(date: ISODate) {
   return value.toISOString().slice(0, 10)
 }
 
+export function sundayOf(date: ISODate) {
+  const value = civilDate(date)
+  value.setUTCDate(value.getUTCDate() + 6 - weekday(date))
+  return value.toISOString().slice(0, 10)
+}
+
 export function menuDates(period: MenuPeriod): ISODate[] {
   const start = civilDate('month' in period ? period.month + '-01' : period.start)
   let count: number

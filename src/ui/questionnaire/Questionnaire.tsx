@@ -1,6 +1,8 @@
 import { useLayoutEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { Square, Volume2 } from 'lucide-react'
 import { weekdays, type Action, type Answers, type Snapshot } from '../../contracts'
 import { PlannerError, recommendMinutes } from '../../domain/questionnaire'
+import { useNarration } from '../../training/narration'
 import { Personalization, type WeightUnitControl } from './Personalization'
 import {
   compatibleAnswers, draftAnswers, isComplete, isMultiple, measurementError,
@@ -41,6 +43,8 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, u
   const group = useRef<HTMLFieldSetElement>(null)
   const id = useId()
   const field = steps[current]!
+  const question = realAccount && field === 'age' ? '¿Cuántos años tienes?' : prompts[field]
+  const narration = useNarration(question)
   const suggestion = field === 'minutes' ? recommendMinutes(answers) : field === 'diet' ? 'Variada' : undefined
   const value = answers[field] ?? suggestion
   const coach = answers.gender === 'Femenino' ? 'Sofía' : 'Leo'
@@ -89,6 +93,7 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, u
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (disabled) return
+    narration.stop()
     // La sugerencia se confirma al continuar. Volver atrás no fija una respuesta automática.
     const next = compatibleAnswers({ ...answers, [field]: value })
     const problem = validationError(field, next)
@@ -108,6 +113,7 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, u
 
   function leave(exit: boolean) {
     if (disabled) return
+    narration.stop()
     // Retroceder o salir también es posible sin completar la pregunta actual.
     const next = draftAnswers(initial, answers, field)
     const changed = (Object.keys(next) as (keyof Answers)[]).some(name => next[name] !== initial[name])
@@ -143,9 +149,16 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, u
         <legend>
           <h1 ref={heading} tabIndex={-1}
             aria-describedby={current >= 2 ? `${id}-step ${id}-coach` : `${id}-step`}>
-            {realAccount && field === 'age' ? '¿Cuántos años tienes?' : prompts[field]}
+            {question}
           </h1>
         </legend>
+        <button type="button" className="row" onClick={narration.toggle}>
+          {narration.reading ? <Square size={17} aria-hidden /> : <Volume2 size={17} aria-hidden />}
+          {narration.reading ? 'Detener lectura' : 'Escuchar pregunta'}
+        </button>
+        {narration.error && (
+          <p role="status">No se pudo leer la pregunta. Puedes seguir en pantalla o probar con una voz local en español.</p>
+        )}
         {field === 'age' ? (
           <label className="questionnaire-input">
             {realAccount ? 'Edad en años' : 'Edad ficticia en años'}
