@@ -1,3 +1,4 @@
+import { FamilyBoard } from './FamilyBoard'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import type { AccountCommand, AccountResult, AccountView, Role } from '../../contracts/accounts'
 import { laboratory } from '../../data/accountClient'
@@ -199,6 +200,7 @@ function Panel({ view, send, logout, token }: Props) {
           <section className="panel">
             <h2>{family.name}</h2>
             <p>{family.members.length} de 5 cupos ocupados</p>
+            {status === 'active' && <FamilyBoard key={family.id + ':' + view.snapshot?.profile.id} view={view} send={send} />}
             {family.households.map(home => (
               <section key={home.id}>
                 <h3>{home.name}</h3>

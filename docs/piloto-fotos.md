@@ -1,6 +1,6 @@
 # Fotos privadas de progreso en el piloto
 
-**Estado de la entrega.** [AccountStack](../infra/stack.ts) prepara el almacenamiento. Por defecto, la política de S3 deniega todas las operaciones sobre los objetos. La [Lambda de cuentas](../server/lambda.ts) conserva las seis variables de [E2](infra-e2.md) y todavía no procesa fotos. La entrega se verificó con síntesis local y una función ficticia, sin despliegue.
+**Estado de la entrega.** [AccountStack](../infra/stack.ts) prepara el almacenamiento y [el índice privado](../server/photos/index.ts) funciona sobre `Store` con transporte inyectado. Se probaron localmente con síntesis de CDK y datos ficticios. Por defecto, la política de S3 deniega todas las operaciones sobre objetos. La [Lambda de cuentas](../server/lambda.ts) conserva las seis variables de [E2](infra-e2.md). No hay rutas de fotos, transporte real ni despliegue.
 
 **Alcance confirmado.** Solo la persona que guardó la foto puede consultarla o compararla. El administrador familiar y el propietario de HomeGym tampoco pueden consultar fotos ajenas. La foto de perfil, las consultas sobre comidas, el coach y el simulador público quedan fuera de este almacenamiento. Ver [casos de aceptación](alcance-funcional.md).
 
@@ -25,18 +25,43 @@ La integración es opcional. Solo el contexto CDK `progressPhotoAccess` con el v
 | `GetObject` | Entregar al titular la foto de su índice privado. Usar la misma autorización para la exportación personal. |
 | `DeleteObject` | Eliminar la clave comprobada al borrar una foto, sustituirla o completar el borrado de la cuenta. |
 
-**Pendiente en el backend.** Reservar la referencia en el índice privado antes de subir y marcarla como disponible al terminar. Registrar y reintentar la limpieza de cargas huérfanas y sustituciones. Al eliminar una cuenta, bloquear nuevas escrituras, resolver las pendientes y conservar el índice de borrado hasta confirmar todas las eliminaciones. S3 y DynamoDB requieren pasos separados. La regla de ciclo de vida no elimina una foto completa que haya quedado sin referencia.
+## Índice privado del servidor
+
+Crear `progressPhotos(store, transport)` sobre el [Store](../server/port.ts) principal. Cada operación del titular recibe un `Access` construido por el servidor tras autenticar la solicitud. El [índice](../server/photos/records.ts) verifica la cuenta, el perfil y su membresía activa en cada transacción. El piloto requiere una edad registrada entre 18 y 110 años, incluso si `allowTeens` habilita otros módulos. Una cuenta sin edad registrada tampoco puede acceder a fotos.
+
+| Operación interna | Resultado |
+| --- | --- |
+| `reserve(access, date, timeZone)` | Reserva una referencia de Progreso. La fecha civil se contrasta con el reloj del servidor. La zona predeterminada es `America/Santo_Domingo`. Una reserva repetida para el mismo día devuelve el mismo ID mientras siga vigente. |
+| `confirm(access, photoId, file)` | Recibe `{ format, bytes }`, reclama la reserva y llama a `put`. Verifica de nuevo al titular antes de publicar la referencia. Repetir la confirmación con los mismos bytes devuelve la referencia sin otra escritura. Al reemplazar una foto, la anterior sigue disponible hasta confirmar la nueva. |
+| `list(access)` y `read(access, photoId)` | La lista contiene una referencia confirmada por fecha. La lectura devuelve `{ entry, file }` tras comprobar la huella SHA-256 y volver a verificar el acceso y la vigencia de la foto. |
+| `exportPhotos(access)` | Iterador asíncrono que entrega una foto propia por vez, en orden de fecha. Si se revoca el acceso durante la descarga, se interrumpe. |
+| `remove(access, photoId)` y `eraseAll(access, true)` | Ocultan las referencias antes de borrar los objetos. Si devuelven `{ pending: true }`, quedan borrados por confirmar. El borrado completo bloquea nuevas reservas mientras tenga trabajo pendiente. |
+| `retryPending()` | Operación exclusiva del servidor. Revisa las reservas vencidas, las cargas interrumpidas y los borrados pendientes. Devuelve el número de perfiles que siguen en la cola, incluidas reservas vigentes. |
+
+El índice `photos:<profileId>` guarda referencias, estado, plazos y huellas. Los bytes solo pasan por el transporte. Se reutiliza el [validador local de contenedores](../server/providers/meal-photo.ts) para JPEG y PNG estáticos de hasta 2 MiB y 2048 píxeles por lado. Rechaza EXIF, comentarios y contenido adicional. No decodifica píxeles ni llama a un proveedor de IA. Antes de habilitar cargas reales, normalizar y quitar los metadatos con un decodificador de confianza.
+
+**Límites técnicos iniciales.** Cada índice admite 1000 filas, incluidas las pendientes. Las reservas duran 15 minutos. Una escritura dispone de 60 segundos desde que se reclama la reserva. El transporte debe respetar `deadline` en milisegundos Unix, confirmar `put` solo tras guardar, limitar el tamaño de `get` y tratar como éxito un `delete` de un objeto ya ausente. Una respuesta incierta conserva el trabajo hasta que se pueda descartar una escritura en curso. Una confirmación tardía vuelve a encolar la limpieza. Estos límites son decisiones del piloto.
+
+### Integración de la baja y los reintentos
+
+[execute](../server/accounts.ts) registra la eliminación de las fotos en la misma transacción que la baja autorizada. Una salida del grupo conserva el índice.
+
+La cola privada `photos:pending` conserva los identificadores con trabajo incluso después de eliminar la cuenta. Programar `retryPending()` fuera de la transacción y repetirlo periódicamente. Los reintentos de `Store.run` nunca ejecutan el transporte. El índice conserva los registros de borrado hasta que el transporte confirme cada eliminación. La regla de ciclo de vida del bucket no cubre fotos completas sin referencia.
+
+**Pendiente para activar el piloto.** Conectar el adaptador autenticado, la descarga privada, el transporte y el proceso de reintentos. Probar que el transporte real impida escrituras posteriores al plazo incluso si se interrumpe el servidor. Verificar en el entorno aislado la normalización, la autorización y la eliminación antes de habilitar el contexto CDK.
 
 ## Verificación
 
-Desde la raíz, con las dependencias de `infra` instaladas, ejecutar ambas suites de forma local. El script de prueba por sí solo incluye únicamente `stack.test.ts`.
+Desde la raíz, con las dependencias del proyecto y de `infra` instaladas, ejecutar las pruebas locales.
 
 ```powershell
+npm.cmd run typecheck
+npm.cmd test -- tests/photos tests/accounts tests/progress tests/providers/meal-photo.test.ts
 npm.cmd --prefix infra run typecheck
-npm.cmd --prefix infra test -- test/photos.test.ts
+npm.cmd --prefix infra test
 ```
 
-[Las pruebas de fotos](../infra/test/photos.test.ts) sintetizan las dos configuraciones con una función ficticia. Verifican políticas, alcance de las sesiones, ciclo de vida y separación del cliente público. No invocan AWS.
+[Las pruebas del índice](../tests/photos/index.test.ts) usan cuentas ficticias, un PNG sintético y transporte en memoria. Cubren aislamiento entre perfiles, cambios de cuenta, integridad, concurrencia, exportación y reintentos tras fallos parciales. [Las pruebas de infraestructura](../infra/test/photos.test.ts) sintetizan ambas configuraciones con una función ficticia. Verifican las políticas, el alcance de las sesiones, el ciclo de vida y la separación del cliente público.
 
 Antes de admitir fotos reales, probar en el piloto con material ficticio el acceso de dos titulares del mismo grupo y de otro grupo, el administrador, la salida, la recuperación, la exportación y el borrado. Verificar que fallen una sesión sin etiquetas, el cruce de perfiles o fotos, una acción distinta, el acceso directo desde la Lambda, una URL firmada y la sobrescritura. Revisar el borrado con una carga en curso y la recuperación tras un fallo parcial.
 

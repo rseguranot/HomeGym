@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { memoryLimits } from '../src/coach/memory'
-import type { CoachCommand } from '../src/contracts/coach'
+import { labBudgetStep, type CoachCommand } from '../src/contracts/coach'
 import { Denied } from './port'
 
 const text = z
@@ -15,8 +15,17 @@ const text = z
 
 const revision = z.number().int().nonnegative()
 const memoryId = z.number().int().positive()
+const limit = z.number().int().nonnegative().multipleOf(labBudgetStep)
 const commands = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('status') }),
+  z.strictObject({
+    type: z.literal('setBudget'),
+    period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    global: limit,
+    family: limit,
+    expectedGlobal: limit,
+    expectedFamily: limit,
+  }),
   z.strictObject({ type: z.literal('ask'), id: z.string().regex(/^[a-zA-Z0-9_-]{8,96}$/), text }),
   z.strictObject({
     type: z.literal('remember'),

@@ -12,8 +12,12 @@ const remember = {
 } as const
 const edit = { type: 'edit', revision: 1, id: 1, text: 'Prefiero las tardes.' } as const
 const forget = { type: 'forget', revision: 2, id: 1 } as const
+const budget = {
+  type: 'setBudget', period: '2026-12', global: 2500, family: 0, expectedGlobal: 2000, expectedFamily: 1000,
+} as const
 const valid: CoachCommand[] = [
   { type: 'status' },
+  budget,
   ask,
   remember,
   { ...remember, scope: 'profile' },
@@ -38,10 +42,22 @@ function reject(value: unknown) {
 }
 
 describe('parseCoachCommand', () => {
-  it('admite exactamente las cinco operaciones y ambos alcances de memoria', () => {
+  it('admite las seis operaciones y ambos alcances de memoria', () => {
     for (const command of valid) {
       expect(parseCoachCommand(JSON.stringify(command, null, 2))).toEqual(command)
     }
+  })
+
+  it('solo recibe límites enteros en consultas completas y el período que se revisó', () => {
+    for (const field of ['global', 'family', 'expectedGlobal', 'expectedFamily']) {
+      for (const amount of [null, '100', false, -100, 0.1, 99, 101, 1e16])
+        reject({ ...budget, [field]: amount })
+    }
+    for (const period of ['2026-00', '2026-13', '2026-2', '12/2026', 202612])
+      reject({ ...budget, period })
+    for (const field of ['spent', 'held', 'delivered', 'scope', 'now', 'threshold'])
+      reject({ ...budget, [field]: 100 })
+    denied(JSON.stringify(budget).replace('"global":2500', '"global":2500,"global":100'))
   })
 
   it('rechaza JSON incompleto, valores sin objeto y operaciones desconocidas', () => {

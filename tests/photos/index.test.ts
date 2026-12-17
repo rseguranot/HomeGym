@@ -1,0 +1,347 @@
+import { describe, expect, it, vi } from 'vitest'
+import { crc32 } from 'node:zlib'
+import { execute } from '../../server/accounts'
+import { accountKey, familyKey, type Account, type Family } from '../../server/accounts/model'
+import { progressPhotos, stagePhotoErasure, type PhotoFile, type PhotoTransport } from '../../server/photos'
+import type { Access } from '../../server/port'
+import { memoryStore } from '../../server/store'
+import type { AccountCommand } from '../../src/contracts/accounts'
+
+const now = Date.parse('2026-12-17T02:00:00Z')
+const day = '2026-12-16'
+const before = '2026-11-16'
+const identity = (sub: string): Access => ({
+  identity: { sub, email: sub + '@example.test', name: sub },
+  ownerSub: 'root', allowTeens: true, now,
+})
+const owner = identity('root'), admin = identity('manager'), member = identity('member')
+const other = identity('sibling'), teen = identity('teen')
+// PNG sintético de un píxel, sin datos de cámara.
+function file(): PhotoFile {
+  return { format: 'png', bytes: new Uint8Array(Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC',
+    'base64',
+  )) }
+}
+
+async function fixture() {
+  const store = memoryStore()
+  const run = (access: Access, command: AccountCommand) => store.run(tx => execute(tx, access, command))
+  async function join(manager: Access, person: Access, age = 24, role: 'member' | 'admin' = 'member') {
+    const { invitationToken } = await run(manager, { type: 'invite', email: person.identity.email, role })
+    return (await run(person, { type: 'acceptInvite', token: invitationToken!, age })).view
+  }
+  const create = { type: 'createFamily', name: 'Grupo', household: 'Hogar' } as const
+  const root = (await run(owner, create)).view
+  await join(owner, admin, 24, 'admin')
+  await run(admin, create)
+  const view = await join(admin, member)
+  await join(admin, other)
+  await join(admin, teen, 16)
+  const profileId = view.snapshot!.profile.id, familyId = view.family!.id
+  const objects = new Map<string, PhotoFile>()
+  const put = vi.fn<PhotoTransport['put']>(async request => {
+    if (objects.has(request.key)) throw new Error('Objeto duplicado')
+    objects.set(request.key, structuredClone(request.file))
+  })
+  const get = vi.fn<PhotoTransport['get']>(async request => structuredClone(objects.get(request.key)!))
+  const drop = vi.fn<PhotoTransport['delete']>(async request => { objects.delete(request.key) })
+  let time = now
+  const restart = () => progressPhotos(store, { put, get, delete: drop }, () => time)
+  const photos = restart()
+  async function upload(date = day, access = member) {
+    const row = await photos.reserve(access, date)
+    return photos.confirm(access, row.photoId, file())
+  }
+  return { photos, store, run, join, root, profileId, familyId, restart, upload, objects, put, get, drop,
+    advance: (ms: number) => { time += ms } }
+}
+
+describe('Índice privado de fotos', () => {
+  it('reserva una referencia por fecha y solo publica después de confirmar una carga privada', async () => {
+    const { photos, profileId, familyId, put, get, objects, store } = await fixture()
+    const [row, again] = await Promise.all([photos.reserve(member, day), photos.reserve(member, day)])
+    expect(again).toEqual(row)
+    const { photoId } = row
+    expect(photoId).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/)
+    expect(row).toEqual({ kind: 'photo', date: day, familyId, profileId, photoId })
+    expect(await photos.list(member)).toEqual([])
+    await expect(photos.read(member, photoId)).rejects.toMatchObject({ status: 404 })
+    expect(get).not.toHaveBeenCalled()
+    const source = file()
+    const request = photos.confirm(member, photoId, source)
+    source.bytes.fill(0)
+    expect(await request).toEqual(row)
+    expect(await photos.confirm(member, photoId, file())).toEqual(row)
+    expect(put).toHaveBeenCalledTimes(1)
+    const key = 'progress/v1/' + profileId + '/' + photoId
+    const tags = { hgProfileId: profileId, hgPhotoId: photoId }
+    expect(put).toHaveBeenCalledWith({
+      key, tags: { ...tags, hgAction: 'PutObject' }, IfNoneMatch: '*', ServerSideEncryption: 'AES256',
+      file: file(), deadline: now + 60_000,
+    })
+    const saved = await photos.read(member, photoId)
+    expect(saved).toEqual({ entry: row, file: file() })
+    expect(get).toHaveBeenCalledWith({ key, tags: { ...tags, hgAction: 'GetObject' } })
+    saved.file.bytes.fill(0)
+    expect(objects.get(key)).toEqual(file())
+    const raw = await store.run(tx => tx.get('photos:' + profileId))
+    expect(JSON.stringify(raw)).not.toMatch(/bytes|progress\/v1|@|example|URL/)
+    expect(await photos.list(member)).toEqual([row])
+  })
+
+  it('rechaza fechas futuras, fechas imposibles, identificadores ajenos, contenedores falsos y metadatos', async () => {
+    const { photos, put } = await fixture()
+    for (const date of ['2026-12-17', '2026-02-29', '2026-4-1']) {
+      await expect(photos.reserve(member, date)).rejects.toMatchObject({ status: 400 })
+    }
+    await expect(photos.reserve(member, day, 'zona-inventada')).rejects.toMatchObject({ status: 400 })
+    await expect(photos.confirm(member, '../perfil', file())).rejects.toMatchObject({ status: 404 })
+    const { photoId } = await photos.reserve(member, day)
+    for (const input of [
+      { ...file(), key: 'ajena' }, { ...file(), format: 'jpeg' as const },
+      { ...file(), bytes: new Uint8Array(2 * 1024 * 1024 + 1) },
+      { ...file(), bytes: new Uint8Array([...file().bytes, 1]) },
+    ]) await expect(photos.confirm(member, photoId, input)).rejects.toMatchObject({ status: 400 })
+    expect(put).not.toHaveBeenCalled()
+  })
+
+  it('no publica bytes distintos a los confirmados aunque sean de un contenedor válido', async () => {
+    const { photos, upload, put, get } = await fixture()
+    const { photoId } = await upload()
+    const bytes = Buffer.from(file().bytes)
+    const offset = bytes.indexOf('pHYs')
+    bytes.writeUInt32BE(100, offset + 4)
+    bytes.writeUInt32BE(crc32(bytes.subarray(offset, offset + 13)), offset + 13)
+    const modified = { format: 'png' as const, bytes }
+    await expect(photos.confirm(member, photoId, modified)).rejects.toMatchObject({ status: 409 })
+    expect(put).toHaveBeenCalledTimes(1)
+    get.mockResolvedValueOnce(modified)
+    await expect(photos.read(member, photoId)).rejects.toMatchObject({ status: 503 })
+  })
+
+  it('ni el rol propietario, ni un administrador, ni un familiar pueden leer, confirmar o borrar por otro', async () => {
+    const { photos, store, root, upload, get, put, drop } = await fixture()
+    const pk = accountKey(root.snapshot!.profile.id)
+    await store.run(async tx => {
+      const account = (await tx.get<Account>(pk))!
+      account.snapshot.answers.age = 25
+      tx.put(pk, account)
+    })
+    const { photoId } = await upload()
+    const draft = await photos.reserve(member, before)
+    for (const actor of [admin, other, owner]) {
+      expect(await photos.list(actor)).toEqual([])
+      await expect(photos.read(actor, photoId)).rejects.toMatchObject({ status: 404 })
+      await expect(photos.confirm(actor, draft.photoId, file())).rejects.toMatchObject({ status: 404 })
+      await expect(photos.remove(actor, photoId)).rejects.toMatchObject({ status: 404 })
+      expect(await photos.exportPhotos(actor).next()).toEqual({ done: true })
+    }
+    expect(put).toHaveBeenCalledTimes(1)
+    expect(get).not.toHaveBeenCalled()
+    expect(drop).not.toHaveBeenCalled()
+    expect(await photos.list(member)).toHaveLength(1)
+  })
+
+  it('exige una membresía vigente y una edad adulta incluso si allowTeens es true para cuentas', async () => {
+    const { photos, store, familyId, get, put, drop } = await fixture()
+    const impersonator = { ...other, identity: { ...other.identity, email: member.identity.email } }
+    for (const actor of [owner, teen, identity('guest'), impersonator]) {
+      for (const op of [
+        photos.reserve(actor, day), photos.list(actor), photos.read(actor, 'id'),
+        photos.confirm(actor, 'id', file()), photos.remove(actor, 'id'),
+        photos.eraseAll(actor, true), photos.exportPhotos(actor).next(),
+      ]) await expect(op).rejects.toMatchObject({ status: 403 })
+    }
+    await store.run(async tx => {
+      const group = (await tx.get<Family>(familyKey(familyId)))!
+      group.members = []
+      tx.put(familyKey(familyId), group)
+    })
+    await expect(photos.reserve(member, day)).rejects.toMatchObject({ status: 403 })
+    expect([put, get, drop].every(mock => !mock.mock.calls.length)).toBe(true)
+  })
+
+  it('exporta una foto confirmada a la vez y revalida la cuenta incluso durante la lectura', async () => {
+    const { photos, upload, run, get, objects, join } = await fixture()
+    const recent = await upload()
+    const first = await upload(before)
+    await photos.reserve(member, '2026-11-30')
+    await upload(day, other)
+    const exported = photos.exportPhotos(member)
+    expect((await exported.next()).value).toEqual({ entry: first, file: file() })
+    expect(get).toHaveBeenCalledTimes(1)
+    get.mockImplementationOnce(async ({ key }) => {
+      await run(member, { type: 'leave', confirm: true })
+      return objects.get(key)!
+    })
+    await expect(exported.next()).rejects.toMatchObject({ status: 403 })
+    await expect(photos.list(member)).rejects.toMatchObject({ status: 403 })
+    await join(admin, member)
+    expect(await photos.list(member)).toEqual([first, recent])
+    const recovered = identity('new-login')
+    await run(recovered, { type: 'requestRecovery', previousEmail: member.identity.email })
+    const [request] = (await run(owner, { type: 'view' })).view.recoveries!
+    await run(owner, { type: 'approveRecovery', requestId: request.id, identityChecked: true })
+    await expect(photos.list(member)).rejects.toMatchObject({ status: 403 })
+    expect((await photos.read(recovered, recent.photoId)).entry).toEqual(recent)
+  })
+})
+
+describe('Confirmación, concurrencia y eliminación definitiva', () => {
+  it('una reserva vencida desaparece sin intentar borrar un objeto que nunca se subió', async () => {
+    const { photos, restart, advance, drop, put } = await fixture()
+    const { photoId } = await photos.reserve(member, day)
+    advance(15 * 60_000)
+    await expect(photos.confirm(member, photoId, file())).rejects.toMatchObject({ status: 409 })
+    expect(await restart().retryPending()).toEqual({ pendingProfiles: 0 })
+    expect((await photos.reserve(member, day)).photoId).not.toBe(photoId)
+    expect(put).not.toHaveBeenCalled()
+    expect(drop).not.toHaveBeenCalled()
+  })
+
+  it('no reemplaza la foto anterior si se pierde la confirmación de escritura y elimina la huérfana', async () => {
+    const { photos, put, get, objects, restart, advance, upload } = await fixture()
+    const original = await upload()
+    const replacement = await photos.reserve(member, day)
+    put.mockImplementationOnce(async ({ key, file }) => {
+      objects.set(key, file)
+      throw new Error('Detalle privado del transporte ' + key)
+    })
+    await expect(photos.confirm(member, replacement.photoId, file())).rejects.toMatchObject({
+      status: 503, message: 'No se pudo completar la operación con la foto.',
+    })
+    expect(await photos.list(member)).toEqual([original])
+    expect(objects.size).toBe(2)
+    expect(await restart().retryPending()).toEqual({ pendingProfiles: 1 })
+    advance(60_000)
+    expect(await restart().retryPending()).toEqual({ pendingProfiles: 0 })
+    expect(objects.size).toBe(1)
+    expect((await photos.read(member, original.photoId)).entry).toEqual(original)
+    get.mockRejectedValueOnce(new Error('Detalle privado'))
+    await expect(photos.read(member, original.photoId)).rejects.toMatchObject({
+      status: 503, message: 'No se pudo completar la operación con la foto.',
+    })
+  })
+
+  it('protege la carga en curso ante otro envío y reintenta borrar solo la versión sustituida', async () => {
+    const { photos, put, drop, upload, restart, objects } = await fixture()
+    const original = await upload()
+    const replacement = await photos.reserve(member, day)
+    put.mockImplementationOnce(async ({ key, file }) => {
+      await expect(photos.confirm(member, replacement.photoId, file)).rejects.toMatchObject({ status: 409 })
+      expect(await photos.list(member)).toEqual([original])
+      objects.set(key, file)
+    })
+    drop.mockRejectedValueOnce(new Error('Fallo de borrado'))
+    expect(await photos.confirm(member, replacement.photoId, file())).toEqual(replacement)
+    expect(put).toHaveBeenCalledTimes(2)
+    expect(objects.size).toBe(2)
+    await expect(photos.read(member, original.photoId)).rejects.toMatchObject({ status: 404 })
+    expect(await photos.list(member)).toEqual([replacement])
+    expect(await restart().retryPending()).toEqual({ pendingProfiles: 0 })
+    expect(objects.size).toBe(1)
+    expect(drop).toHaveBeenCalledTimes(2)
+    expect(drop.mock.calls[1]).toEqual(drop.mock.calls[0])
+    expect(drop.mock.calls[1][0]).toEqual({
+      key: 'progress/v1/' + original.profileId + '/' + original.photoId,
+      tags: { hgAction: 'DeleteObject', hgProfileId: original.profileId, hgPhotoId: original.photoId },
+    })
+  })
+
+  it('bloquea la lectura antes del borrado y tolera una respuesta de eliminación perdida', async () => {
+    const { photos, upload, drop, objects, restart } = await fixture()
+    const row = await upload()
+    drop.mockImplementationOnce(async ({ key }) => {
+      objects.delete(key)
+      throw new Error('Respuesta perdida')
+    })
+    expect(await photos.remove(member, row.photoId)).toEqual({ pending: true })
+    await expect(photos.read(member, row.photoId)).rejects.toMatchObject({ status: 404 })
+    expect(await restart().remove(member, row.photoId)).toEqual({ pending: false })
+    expect(await restart().retryPending()).toEqual({ pendingProfiles: 0 })
+    expect(drop).toHaveBeenCalledTimes(2)
+    expect(await photos.list(member)).toEqual([])
+  })
+
+  it('bloquea nuevas altas durante el borrado completo y conserva intactas las fotos del otro perfil', async () => {
+    const { photos, upload, drop, restart, objects } = await fixture()
+    const sibling = await upload(day, other)
+    await upload()
+    await upload(before)
+    await photos.reserve(member, '2026-12-10')
+    drop.mockRejectedValueOnce(new Error('Servicio temporalmente indisponible'))
+    expect(await photos.eraseAll(member, true)).toEqual({ pending: true })
+    expect(drop).toHaveBeenCalledTimes(2)
+    expect(await photos.list(member)).toEqual([])
+    await expect(photos.reserve(member, day)).rejects.toMatchObject({ status: 409 })
+    expect(await restart().retryPending()).toEqual({ pendingProfiles: 0 })
+    expect(drop).toHaveBeenCalledTimes(3)
+    expect(objects.size).toBe(1)
+    expect((await photos.read(other, sibling.photoId)).entry).toEqual(sibling)
+    expect(await photos.eraseAll(member, true)).toEqual({ pending: false })
+    expect(await photos.reserve(member, day)).toMatchObject({ date: day })
+  })
+
+  it('encola la baja junto con la cuenta y termina el borrado aunque ya no haya sesión', async () => {
+    const { photos, upload, store, drop, restart, profileId, join, objects } = await fixture()
+    const original = await upload()
+    await expect(store.run(tx => stagePhotoErasure(tx, profileId))).rejects.toMatchObject({ status: 409 })
+    async function erase(rollback = false) {
+      return store.run(async tx => {
+        const result = await execute(tx, member, { type: 'delete', confirm: true })
+        expect(result.deletedProfileId).toBe(profileId)
+        if (rollback) throw new Error('Revertir')
+      })
+    }
+    await expect(erase(true)).rejects.toThrow('Revertir')
+    expect(await photos.list(member)).toEqual([original])
+    await erase()
+    expect(drop).not.toHaveBeenCalled()
+    await expect(photos.list(member)).rejects.toMatchObject({ status: 403 })
+    drop.mockRejectedValueOnce(new Error('Servicio interrumpido'))
+    expect(await restart().retryPending()).toEqual({ pendingProfiles: 1 })
+    const next = await join(admin, member)
+    expect(next.snapshot!.profile.id).not.toBe(profileId)
+    expect(await photos.list(member)).toEqual([])
+    const newPhoto = await upload()
+    expect(await restart().retryPending()).toEqual({ pendingProfiles: 0 })
+    expect(await store.run(tx => tx.get('photos:' + profileId))).toBeUndefined()
+    expect(await photos.list(member)).toEqual([newPhoto])
+    expect(objects.size).toBe(1)
+  })
+
+  it('no pierde una escritura en vuelo al borrar la cuenta entre la reserva y la confirmación', async () => {
+    const { photos, store, objects, put, restart, drop, profileId } = await fixture()
+    const draft = await photos.reserve(member, day)
+    put.mockImplementationOnce(async ({ key, file }) => {
+      await store.run(async tx => {
+        const result = await execute(tx, member, { type: 'delete', confirm: true })
+        expect(result.deletedProfileId).toBe(profileId)
+      })
+      expect(await restart().retryPending()).toEqual({ pendingProfiles: 1 })
+      expect(drop).not.toHaveBeenCalled()
+      objects.set(key, file)
+    })
+    await expect(photos.confirm(member, draft.photoId, file())).rejects.toMatchObject({ status: 403 })
+    expect(await restart().retryPending()).toEqual({ pendingProfiles: 0 })
+    expect(drop).toHaveBeenCalledTimes(1)
+    expect(objects.size).toBe(0)
+  })
+
+  it('vuelve a encolar una escritura tardía si el primer barrido terminó antes del transporte', async () => {
+    const { photos, advance, put, objects, drop, restart } = await fixture()
+    const draft = await photos.reserve(member, day)
+    put.mockImplementationOnce(async ({ key, file }) => {
+      advance(61_000)
+      expect(await restart().retryPending()).toEqual({ pendingProfiles: 0 })
+      objects.set(key, file)
+      drop.mockRejectedValueOnce(new Error('Interrupción'))
+    })
+    await expect(photos.confirm(member, draft.photoId, file())).rejects.toMatchObject({ status: 404 })
+    expect(await photos.list(member)).toEqual([])
+    expect(objects.size).toBe(1)
+    expect(await restart().retryPending()).toEqual({ pendingProfiles: 0 })
+    expect(objects.size).toBe(0)
+  })
+})

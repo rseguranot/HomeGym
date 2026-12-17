@@ -1,0 +1,166 @@
+import { useRef, useState, type SyntheticEvent } from 'react'
+import type { AccountCommand, AccountResult, AccountView } from '../../contracts/accounts'
+import type { MedalCategory, Support } from '../../progress'
+import { label, Modal } from '../Shared'
+
+type Props = { view: AccountView; send: (cmd: AccountCommand) => Promise<AccountResult> }
+type Board = NonNullable<AccountResult['board']>
+type Command = Extract<AccountCommand, { type: 'familyBoard' | 'support' }>
+
+// React propaga la cancelación del tablón al diálogo de Mi perfil.
+const dialogEvents = { onCancel: (event: SyntheticEvent) => event.stopPropagation() }
+const supportError = 'No pudimos confirmar tu reacción. Actualiza la actividad antes de volver a intentarlo.'
+
+const medals: Record<MedalCategory, string> = {
+  activity: 'Mayor actividad',
+  consistency: 'Constancia',
+  improvement: 'Superación personal',
+  goals: 'Metas cumplidas',
+  personOfMonth: 'Persona del mes',
+}
+const options: Record<Support, string> = {
+  '👏': 'Aplausos', '💪': 'Fuerza', '❤️': 'Corazón',
+  '¡Buen trabajo!': '¡Buen trabajo!', '¡Vamos, tú puedes!': '¡Vamos, tú puedes!',
+}
+
+function identity(view: AccountView) {
+  const profile = view.snapshot?.profile.id
+  const family = view.family
+  if (view.status !== 'active' || !family?.id || !profile || !family.members.some(m => m.id === profile) ||
+      new Set(family.members.map(m => m.id)).size !== family.members.length) return
+  return JSON.stringify([profile, family.id, view.email, view.role])
+}
+
+function sameMembers(view: AccountView, board: Board) {
+  const members = new Set(view.family?.members.map(member => member.id))
+  return members.size === board.members.length && board.members.every(member => members.delete(member.id))
+}
+
+function duration(minutes: number | null) {
+  if (minutes === null) return 'Tiempo sin registrar'
+  if (minutes > 0 && minutes < 1) return 'Menos de 1 min'
+  return minutes.toLocaleString('es-DO', { maximumFractionDigits: 1 }) + ' min'
+}
+
+export function FamilyBoard(props: Props) {
+  const scope = identity(props.view)
+  if (!scope) return null
+  return <Activity key={scope} {...props} />
+}
+
+function Activity({ view, send }: Props) {
+  const [open, setOpen] = useState(false)
+  const [board, setBoard] = useState<Board>()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const pending = useRef<symbol | null>(null)
+  const current = board && sameMembers(view, board) ? board : undefined
+
+  function close() {
+    pending.current = null
+    setOpen(false)
+    setBusy(false)
+    setBoard(undefined)
+  }
+
+  async function request(command: Command) {
+    if (pending.current) return
+    const id = Symbol()
+    pending.current = id
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const response = await send(command)
+      if (pending.current !== id) return
+      const data = response.board
+      if (!data || identity(response.view) !== identity(view) || !sameMembers(response.view, data)) {
+        setBoard(undefined)
+        setError('La actividad no está disponible para esta cuenta. Actualiza tu familia.')
+        return
+      }
+      const reactions = data.reactions.filter(item => item.familyId === view.family?.id &&
+        data.members.some(member => member.id === item.profileId) && Object.hasOwn(options, item.support))
+      setBoard({
+        ...data,
+        members: data.members.map(({ id, name, count, minutes, sessions, medals }) =>
+          ({ id, name, count, minutes, sessions, medals })),
+        reactions,
+      })
+      if (command.type === 'support') {
+        if (reactions.some(item => item.profileId === view.snapshot?.profile.id &&
+          item.targetId === command.targetId && item.support === command.support)) setNotice('Reacción enviada.')
+        else setError(supportError)
+      }
+    } catch {
+      if (pending.current !== id) return
+      setBoard(undefined)
+      setError(command.type === 'support' ? supportError
+        : 'No pudimos consultar la actividad familiar. Inténtalo de nuevo.')
+    } finally {
+      if (pending.current === id) {
+        pending.current = null
+        setBusy(false)
+      }
+    }
+  }
+
+  function reactions(targetId: string, title: string) {
+    if (!current) return null
+    const received = current.reactions.filter(item => item.targetId === targetId)
+    return (
+      <details key={targetId}>
+        <summary>{title} · Reacciones ({received.length})</summary>
+        {received.map(item => (
+          <p key={JSON.stringify([item.profileId, item.support])}>
+            {current.members.find(member => member.id === item.profileId)?.name} · {options[item.support]}
+          </p>
+        ))}
+        <p className="eyebrow">Enviar ánimo</p>
+        {(Object.keys(options) as Support[]).map(support => {
+          const sent = received.some(item => item.profileId === view.snapshot?.profile.id && item.support === support)
+          return (
+            <button key={support} type="button" className="row" aria-pressed={sent} disabled={busy || sent}
+              onClick={() => void request({ type: 'support', targetId, support })}>
+              {support !== options[support] && <span aria-hidden="true">{support}</span>}
+              {options[support]}
+            </button>
+          )
+        })}
+      </details>
+    )
+  }
+
+  return <div {...dialogEvents}>
+    <button type="button" className="row" aria-haspopup="dialog" onClick={() => {
+      setOpen(true)
+      void request({ type: 'familyBoard' })
+    }}>Ver actividad familiar</button>
+    {open && <Modal title="Actividad familiar" close={close}>
+      <button type="button" className="row" disabled={busy}
+        onClick={() => void request({ type: 'familyBoard' })}>Actualizar</button>
+      {busy && <p role="status">Actualizando la actividad familiar…</p>}
+      {error && <p role="alert">{error}</p>}
+      {board && !current && <p role="alert">Cambió tu familia. Actualiza la actividad.</p>}
+      {current && <>
+        {notice && <p role="status">{notice}</p>}
+        <p className="eyebrow">Semana del {label(current.monday)}</p>
+        {current.members.map(member => (
+          <section className="panel" key={member.id} aria-label={member.name}>
+            <h3>{member.name}</h3>
+            <p>{member.count
+              ? `${member.count} ${member.count === 1 ? 'sesión' : 'sesiones'} · ${duration(member.minutes)}`
+              : 'Sin sesiones esta semana.'}</p>
+            {current.leaders.sessions.includes(member.id) && <p>Más sesiones de la semana</p>}
+            {current.leaders.minutes.includes(member.id) && <p>Más minutos de la semana</p>}
+            {member.sessions.map(session => reactions(session.targetId,
+              `${session.title} · ${label(session.date)} · ${duration(session.minutes)}`))}
+            {member.medals.map(medal => reactions(medal.targetId,
+              `Medalla · ${medals[medal.category]} · ${label(medal.date)}`))}
+          </section>
+        ))}
+      </>}
+    </Modal>}
+  </div>
+}

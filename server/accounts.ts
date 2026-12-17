@@ -1,3 +1,5 @@
+import { board, detachBoard, publishWorkout } from './accounts/board'
+import { stagePhotoErasure } from './photos/records'
 import { randomUUID } from 'node:crypto'
 import { eraseWorkouts, readWorkouts, recordWorkout } from './accounts/workouts'
 import { detachKitchen, eraseKitchen, kitchen, ownKitchen } from './accounts/kitchen'
@@ -127,6 +129,7 @@ async function depart(tx: Tx, actor: Account, cmd: Extract<AccountCommand, { typ
   if (actor.familyId && (actor.status === 'active' || actor.role === 'admin')) {
     const family = await familyOf(tx, actor)
     await detachKitchen(tx, family, id)
+    await detachBoard(tx, family, id)
     family.members = family.members.filter(member => member.id !== id)
     if (actor.role === 'admin' && family.members.length) {
       throw new Denied('No puedes dejar al grupo sin administrador. Transfiere la administración a otro adulto antes de salir.', 409)
@@ -193,6 +196,7 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
   }
   if (cmd.type === 'leave' || cmd.type === 'delete') {
     const remaining = await depart(tx, actor, cmd, access.now)
+    if (cmd.type === 'delete') await stagePhotoErasure(tx, actor.snapshot.profile.id)
     return { view: await view(tx, access, remaining),
       ...(cmd.type === 'delete' ? { deletedProfileId: actor.snapshot.profile.id } : {}) }
   }
@@ -217,6 +221,12 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
   if (actor.status === 'active' && age !== undefined) validateAge(age, actor.role, access.allowTeens)
   let invitationToken: string | undefined
   switch (cmd.type) {
+    case 'familyBoard':
+    case 'support': {
+      if (actor.status !== 'active') throw new Denied('Se requiere una membresía activa.')
+      const own = await view(tx, access, actor)
+      return { view: own, board: await board(tx, own, access.now, cmd) }
+    }
     case 'kitchen':
     case 'shareKitchen':
       return { view: await view(tx, access, actor), kitchen: await kitchen(tx, actor, access.allowTeens, cmd) }
@@ -225,7 +235,12 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       if (actor.status !== 'active') throw new Denied('Se requiere una membresía activa.')
       const own = await view(tx, access, actor)
       if (cmd.type === 'workoutHistory') return {view:own,workouts:await readWorkouts(tx,actor.snapshot.profile.id)}
-      return {view:own,receipt:await recordWorkout(tx,own,cmd.idempotencyKey,cmd.report)}
+      const existing = await readWorkouts(tx, actor.snapshot.profile.id)
+      const receipt = await recordWorkout(tx, own, cmd.idempotencyKey, cmd.report)
+      if (!existing.some(row => row.workoutId === receipt.workoutId)) {
+        await publishWorkout(tx, own, cmd.report, access.now)
+      }
+      return { view: own, receipt }
     }
     case 'view':
       break

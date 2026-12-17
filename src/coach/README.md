@@ -4,14 +4,25 @@ Módulo de servidor en TypeScript. Usa [Store](../../server/port.ts) y no realiz
 
 ## Primer bloque integrado
 
-- `server/lab.ts` acepta únicamente solicitudes locales de la sesión de prueba en `POST /coach`. `server/coach-command.ts` limita el cuerpo a consultar estado, preguntar o administrar recuerdos. `server/lab-coach.ts` comprueba el perfil y la familia en la transacción y aplica la configuración local al crear un grupo.
+- `server/lab.ts` acepta únicamente solicitudes locales de la sesión de prueba en `POST /coach`. `server/coach-command.ts` limita el cuerpo a consultar estado, preguntar, administrar recuerdos o ajustar los límites de prueba. `server/lab-coach.ts` comprueba el perfil y la familia en la transacción y aplica la configuración local al crear un grupo.
 - `server/demo-coach.ts` simula una respuesta de Leo o Sofía sobre la semana aceptada. Puede adaptar la extensión de la respuesta según los recuerdos. La consulta queda identificada por un resumen criptográfico del perfil, familia e identificador de solicitud. Repetir una solicitud ya procesada devuelve un aviso y evita otro consumo. El servidor no conserva la conversación.
 - Se simulan 100 microdólares por pregunta y topes mensuales de 1000 por familia y 2000 en total. Equivalen a 10 y 20 consultas respectivamente. Son valores ficticios para probar los cortes. La aplicación no llama a un proveedor externo. El calendario de ejemplo y las notas diarias usan America/Santo_Domingo. La liquidación ficticia se completa dentro de la transacción. Las llamadas externas futuras deberán separarse de las transacciones que admiten reintento.
 - La memoria sigue disponible durante la pausa de consultas. El laboratorio usa un almacén volátil y las sesiones del navegador son locales. El envío real de notificaciones, la conciliación de cobros externos, la zona horaria por cuenta y la persistencia de producción siguen pendientes.
 
+## Probar el presupuesto del propietario
+
+1. En el [laboratorio de cuentas](../../docs/simulador.md#probar-el-coach-con-cuentas-de-laboratorio), entrar con Alex, crear el grupo y aceptar el plan de ejemplo. Abrir el coach y desplegar **Presupuesto del coach**. El panel solo muestra el total general y la familia de Alex. Los administradores familiares y los demás integrantes reciben únicamente la disponibilidad de las consultas.
+2. En un laboratorio recién iniciado, dejar el límite general en 2000 y cambiar el familiar a 500 microdólares ficticios. Pulsar **Guardar límites**. Se admiten cero y múltiplos enteros de 100 para que el saldo alcance para consultas completas.
+3. Hacer cuatro preguntas. El aviso del 80 % se ve incluso con el panel cerrado. La quinta respuesta sigue disponible y deja en pausa al grupo al alcanzar el 100 %. Un segundo grupo con saldo puede seguir preguntando. Con el límite general agotado se pausan todos los grupos. El plan y la memoria siguen disponibles.
+4. Subir el límite familiar y comprobar que se conserva el consumo. Cero pausa de inmediato el ámbito correspondiente. Tras cambios en otra sesión, usar **Actualizar presupuesto** o **Actualizar disponibilidad**. Reiniciar el servidor borra el estado de prueba.
+
+La respuesta del propietario incluye `budget` con `period`, `global` y `family`. Cada saldo contiene `limit`, `spent`, `held`, `available` y `threshold` (80, 100 o `null`). El aviso se calcula con el gasto confirmado y el límite vigente. Consultar el panel no retira avisos de `takeAlerts`.
+
+El comando `setBudget` envía los dos límites nuevos en `global` y `family`. Los campos `period`, `expectedGlobal` y `expectedFamily` describen el formulario que se revisó. El servidor usa su reloj UTC y la familia de la sesión. Si cambió el mes o alguno de los límites, devuelve 409 sin sobrescribir datos. Ambos cambios se guardan en una sola transacción y rigen los meses siguientes hasta otra edición. Esta operación es exclusiva del laboratorio y no conecta ningún proveedor de IA.
+
 ## Contrato de confianza
 
-El servidor debe verificar la identidad y resolver una cuenta activa antes de cada operación. Pasar la cuenta obtenida en el servidor como `CoachAccount`. El módulo usa `snapshot.profile.id` y `familyId` de esa cuenta. Nunca aceptar el rol, la cuenta, la familia, el reloj, los importes ni `ownerSub` desde el cuerpo enviado por un usuario. La administración exige que `access.identity.sub` coincida con el propietario configurado. El administrador familiar no obtiene esos permisos.
+El servidor debe verificar la identidad y resolver una cuenta activa antes de cada operación. Pasar la cuenta obtenida en el servidor como `CoachAccount`. El módulo usa `snapshot.profile.id` y `familyId` de esa cuenta. Nunca aceptar el rol, la cuenta, la identidad de la familia, el reloj, los importes de reserva o consumo ni `ownerSub` desde el cuerpo enviado por un usuario. La administración exige que `access.identity.sub` coincida con el propietario configurado. El administrador familiar no obtiene esos permisos.
 
 Las funciones abren transacciones propias. Evitar envolverlas en otro `Store.run` o invocar proveedores desde una transacción que pueda repetirse. La comprobación de membresía anterior debe mantenerse vigente hasta autorizar la operación. Al conectar las rutas, revisar la posible salida o baja de la cuenta durante una solicitud.
 

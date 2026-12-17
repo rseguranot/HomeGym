@@ -1,5 +1,6 @@
 // Solo el laboratorio local usa este proveedor y estas tarifas ficticias.
 import { coachBudget } from '../src/coach'
+import type { CoachResult, LabBalance, LabBudget } from '../src/contracts/coach'
 import { labProfiles } from '../src/contracts/lab'
 import { execute } from './accounts'
 import { familyOf, identify } from './accounts/model'
@@ -10,6 +11,21 @@ import { Denied, type Access, type Store, type Tx } from './port'
 
 export const labOwner = labProfiles[0]
 const limits = { global: 2000, family: 1000 }
+
+// El aviso visible refleja el límite vigente. No retirar los avisos de entrega
+// única ni exponer sus identificadores al abrir el panel.
+function balance({ limit, spent, held, available }: Omit<LabBalance, 'threshold'>): LabBalance {
+  let threshold: LabBalance['threshold'] = null
+  if (limit > 0 && spent >= limit) threshold = 100
+  else if (limit > 0 && BigInt(spent) * 5n >= BigInt(limit) * 4n) threshold = 80
+  return { limit, spent, held, available, threshold }
+}
+
+async function panel(store: Store, access: Access, familyId: string): Promise<LabBudget> {
+  const budget = coachBudget(store, () => access.now)
+  const { period, global, family } = await budget.usage(access, familyId)
+  return { period, global: balance(global), family: balance(family) }
+}
 
 export const labExecute: Execute = async (tx, access, cmd) => {
   const result = await execute(tx, access, cmd)
@@ -33,16 +49,20 @@ export async function labCoach(store: Store, access: Access, body: string, alive
     const account = await identify(tx, access)
     if (!account || account.status !== 'active') throw new Denied('Necesitas una cuenta activa.')
     const group = await familyOf(tx, account)
-    if (!group.members.some((member) => member.id === account.snapshot.profile.id))
+    if (!group.members.some((member) =>
+      member.id === account.snapshot.profile.id && member.role === account.role))
       throw new Denied('Ya no perteneces a ese grupo.')
-    return account
+    return { ...account, familyId: group.id }
   }
   const account = await store.run(resolve)
+  const owner = account.role === 'owner' && access.identity.sub === access.ownerSub &&
+    access.ownerSub === labOwner.sub
   const guarded: Store = {
     run: (fn) =>
       store.run(async (tx) => {
         const current = await resolve(tx)
         if (
+          current.role !== account.role ||
           current.familyId !== account.familyId ||
           current.snapshot.profile.id !== account.snapshot.profile.id ||
           current.snapshot.revision !== account.snapshot.revision
@@ -53,7 +73,31 @@ export async function labCoach(store: Store, access: Access, body: string, alive
         return result
       }),
   }
-  const result = await demoCoach(guarded, account, command, access.now)
+  let result: CoachResult
+  if (command.type === 'setBudget') {
+    if (!owner) throw new Denied('Solo el propietario puede cambiar los límites del laboratorio.')
+    result = await guarded.run(async (tx) => {
+      // Una sola transacción para comprobar la versión y guardar ambos límites.
+      const scoped: Store = { run: (fn) => fn(tx) }
+      const budget = coachBudget(scoped, () => access.now)
+      const current = await budget.usage(access, account.familyId)
+      if (command.period !== current.period || command.expectedGlobal !== current.global.limit ||
+          command.expectedFamily !== current.family.limit) {
+        throw new Denied('El presupuesto cambió. Actualiza antes de guardar.', 409)
+      }
+      await budget.setLimit(access, 'global', command.global)
+      await budget.setLimit(access, { familyId: account.familyId }, command.family)
+      const status = await demoCoach(scoped, account, { type: 'status' }, access.now)
+      return { ...status, budget: await panel(scoped, access, account.familyId) }
+    })
+  } else {
+    result = await demoCoach(guarded, account, command, access.now)
+    if (owner) {
+      const budget = await panel(guarded, access, account.familyId)
+      const available = budget.global.available > 0 && budget.family.available > 0
+      result = { ...result, budget, available }
+    }
+  }
   if (!alive()) throw new Denied('Se cerró la sesión.', 401)
   return result
 }
