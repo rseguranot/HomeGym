@@ -83,9 +83,7 @@ export function Updates({ busy }: { busy: boolean }) {
   const [release, offer] = useState<Release | null>(null)
   const [waiting, ready] = useState<ServiceWorker>()
   useEffect(() => {
-    const endpoint =
-      import.meta.env.VITE_ANDROID_UPDATE_URL ??
-      'https://raw.githubusercontent.com/rseguranot/HomeGym/refs/heads/codex/e1-homegym/updates/android-debug.json'
+    const endpoint = import.meta.env.VITE_ANDROID_UPDATE_URL
     if (Capacitor.isNativePlatform()) {
       if (!endpoint) return
       let sequence = 0

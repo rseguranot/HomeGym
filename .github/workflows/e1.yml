@@ -257,5 +257,6 @@ jobs:
           retention-days: 5
           if-no-files-found: error
       - run: npx playwright install --with-deps chromium webkit
+      - run: node scripts/check-android-compat.mjs
       - run: npm run test:e2e
       - run: npm run test:simulator

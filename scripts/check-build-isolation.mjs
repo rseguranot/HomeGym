@@ -14,17 +14,20 @@ const required = {
 }
 const unrelated = 'VITE_BUILD_ISOLATION_PROBE'
 const photosFlag = 'VITE_PROGRESS_PHOTOS'
+const androidUpdate = 'VITE_ANDROID_UPDATE_URL'
+const debugChannel = 'updates/android-debug.json'
 const markers = { ...required, [unrelated]: ['hgCheckUnrelated7421', 'hgCheckUnrelated7421'] }
 const modes = [
   { mode: 'demo', config: 'vite.config.ts', simulator: false },
   { mode: 'android', config: 'vite.config.ts', simulator: false },
+  { mode: 'android-release', config: 'vite.config.ts', simulator: false },
   { mode: 'lab', config: 'vite.simulator.config.ts', simulator: true },
   { mode: 'simulator', config: 'vite.simulator.config.ts', simulator: true },
   { mode: 'pilot', config: 'vite.config.ts', simulator: false },
 ]
 
 function assertPublicEnv({ mode, env, define, build }) {
-  if (mode === 'android') assert.equal(build.target, 'chrome69')
+  if (mode.startsWith('android')) assert.equal(build.target, 'chrome69')
   const configValues = JSON.stringify({ env, define })
   assert.equal(define?.['import.meta.env.' + photosFlag], mode === 'pilot' ? '"enabled"' : undefined,
     mode + ' expone el interruptor de fotos fuera del piloto.')
@@ -55,10 +58,10 @@ function checkModules(mode, bundle) {
         mode + ' incluye ' + id.slice(id.lastIndexOf('/src/') + 1) + ' en ' + output.fileName + '.')
     }
   }
-  assert.equal(nativeCompat, mode === 'android', mode + ' tiene una entrada de compatibilidad inesperada.')
+  assert.equal(nativeCompat, mode.startsWith('android'), mode + ' tiene una entrada de compatibilidad inesperada.')
 }
 
-async function verifyFiles(outDir, { mode, simulator }) {
+async function verifyFiles(outDir, { mode, simulator }, releaseEndpoint = mode === 'android-release' ? '' : undefined) {
   const files = (await readdir(outDir, { recursive: true, withFileTypes: true }))
     .filter(entry => entry.isFile())
     .map(entry => join(entry.parentPath, entry.name))
@@ -69,9 +72,14 @@ async function verifyFiles(outDir, { mode, simulator }) {
 
   const seen = new Set()
   let androidPortal = false
+  let includesReleaseEndpoint = false
   for (const file of files) {
     const contents = await readFile(file)
     if (file.endsWith('.js') && contents.includes('Preparar APK de Android')) androidPortal = true
+    if (releaseEndpoint !== undefined && file.endsWith('.js')) {
+      assert.ok(!contents.includes(debugChannel), mode + ' incluye el canal debug en la compilación Release.')
+      includesReleaseEndpoint ||= !!releaseEndpoint && contents.includes(releaseEndpoint)
+    }
     if (mode === 'pilot') {
       for (const fixture of ['ana@example.test', 'juan@example.test', 'lab-alex', 'Entrar al laboratorio']) {
         assert.ok(!contents.includes(fixture), 'El piloto incluye perfiles de muestra en ' + relative(outDir, file) + '.')
@@ -85,6 +93,7 @@ async function verifyFiles(outDir, { mode, simulator }) {
       if (file.endsWith('.js')) seen.add(name)
     }
   }
+  if (releaseEndpoint) assert.ok(includesReleaseEndpoint, mode + ' no emite la URL configurada para Release.')
   assert.equal(androidPortal, mode === 'pilot', mode + ' tiene una entrada inesperada al portal de Android.')
   if (mode === 'pilot') {
     for (const name of Object.keys(required)) {
@@ -94,7 +103,7 @@ async function verifyFiles(outDir, { mode, simulator }) {
 }
 
 const directory = await mkdtemp(join(tmpdir(), 'homegym-build-isolation-'))
-const previous = Object.fromEntries([...Object.keys(markers), photosFlag].map(name => [name, process.env[name]]))
+const previous = Object.fromEntries([...Object.keys(markers), photosFlag, androidUpdate].map(name => [name, process.env[name]]))
 function compile({ mode, config }, name = mode, inspect = false) {
   return build({
     root,
@@ -114,6 +123,7 @@ function compile({ mode, config }, name = mode, inspect = false) {
 try {
   for (const [name, [value]] of Object.entries(markers)) process.env[name] = value
   process.env[photosFlag] = 'enabled'
+  delete process.env[androidUpdate]
   for (const target of modes) {
     try {
       await compile(target, target.mode, true)
@@ -126,6 +136,17 @@ try {
       process.exitCode = 1
     }
   }
+
+  const android = modes.find(target => target.mode === 'android-release')
+  for (const [name, endpoint] of [
+    ['android-release-disabled', ''],
+    ['android-fixture', 'https://android-selector.example.test/updates/version.json'],
+  ]) {
+    process.env[androidUpdate] = endpoint
+    await compile(android, name, true)
+    await verifyFiles(join(directory, name), android, endpoint)
+  }
+  console.log('Android Release usa solo el canal configurado.')
 
   // Un valor vacío tiene prioridad sobre .env y equivale a una variable requerida ausente.
   const missing = 'VITE_COGNITO_CLIENT_ID'

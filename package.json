@@ -17,6 +17,7 @@
     "test:e2e": "playwright test",
     "preview": "vite preview",
     "android:sync": "npm run build -- --mode android && cap sync android",
+    "android:sync:release": "npm run build -- --mode android-release && cap sync android",
     "prebuild": "node scripts/media.mjs",
     "predev": "node scripts/media.mjs",
     "postbuild": "node scripts/service-worker.mjs",

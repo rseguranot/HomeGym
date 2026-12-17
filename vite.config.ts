@@ -8,7 +8,8 @@ import { buildEnvironment } from './scripts/build-target.mjs'
 type Destination = 'demo' | 'lab' | 'pilot'
 
 export function homeGymConfig(target: Destination, environment = process.env): ViteUserConfig {
-  const selected = buildEnvironment(target, environment)
+  const { VITE_ANDROID_UPDATE_URL, ...selected } = buildEnvironment(target, environment)
+  const debugUpdates = 'https://raw.githubusercontent.com/rseguranot/HomeGym/refs/heads/codex/e1-homegym/updates/android-debug.json'
   return {
     envDir: false,
     envPrefix: [],
@@ -23,6 +24,7 @@ export function homeGymConfig(target: Destination, environment = process.env): V
     define: {
       __VERSION__: JSON.stringify(pkg.version),
       __HOMEGYM_TARGET__: JSON.stringify(target),
+      'import.meta.env.VITE_ANDROID_UPDATE_URL': JSON.stringify(VITE_ANDROID_UPDATE_URL ?? (target === 'demo' ? debugUpdates : '')),
       ...Object.fromEntries(Object.entries(selected).map(([name, value]) =>
         ['import.meta.env.' + name, JSON.stringify(value)])),
     },
@@ -33,8 +35,10 @@ export function homeGymConfig(target: Destination, environment = process.env): V
 
 export default defineConfig(({ mode }) => {
   if (mode === 'pilot') return homeGymConfig('pilot', loadEnv(mode, process.cwd(), 'VITE_'))
-  if (mode === 'android') {
-    const config = homeGymConfig('demo')
+  if (mode === 'android' || mode === 'android-release') {
+    const config = mode === 'android-release'
+      ? homeGymConfig('demo', { ...process.env, VITE_ANDROID_UPDATE_URL: process.env.VITE_ANDROID_UPDATE_URL ?? '' })
+      : homeGymConfig('demo')
     return {
       ...config,
       build: { ...config.build, target: 'chrome69' },

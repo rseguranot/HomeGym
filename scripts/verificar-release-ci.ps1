@@ -85,7 +85,7 @@ try {
     $currentApk = Join-Path $fixture 'actual.apk'
     if ($SerialEmulador) {
         $env:VITE_ANDROID_UPDATE_URL = ''
-        Invoke-HomeGymFixtureTool $npm @('run', 'android:sync')
+        Invoke-HomeGymFixtureTool $npm @('run', 'android:sync:release')
     }
     Build-HomeGymFixtureRelease $currentApk
     $priorConfig = $original -replace '(?m)^(\s*versionCode\s+)[0-9]+', { $_.Groups[1].Value + ($code - 1) }
@@ -98,7 +98,7 @@ try {
             }
             $priorManifest = $originalManifest -replace '(?m)^([ ]*"version": ")[^"]+"', { $_.Groups[1].Value + $previous + '"' }
             [IO.File]::WriteAllText($manifest, $priorManifest)
-            Invoke-HomeGymFixtureTool $npm @('run', 'android:sync')
+            Invoke-HomeGymFixtureTool $npm @('run', 'android:sync:release')
             if ($ProbarSelector) {
                 $index = Join-Path $root 'android/app/src/main/assets/public/index.html'
                 $fixtureIndex = & node "$PSScriptRoot/fixtures/android-selector/manifest.mjs" $index $currentApk $current.ToString(3)
@@ -113,7 +113,7 @@ try {
     }
     if ($SerialEmulador) {
         $env:VITE_ANDROID_UPDATE_URL = ''
-        Invoke-HomeGymFixtureTool $npm @('run', 'android:sync')
+        Invoke-HomeGymFixtureTool $npm @('run', 'android:sync:release')
     }
     $wrongCertificateRejected = $false
     try {

@@ -51,15 +51,14 @@ $anterior = .\scripts\android-verificar.ps1 -Variante Debug -Apk .\private\HomeG
 
 ## 3. Preparar la versión privada
 
-Compilar la web para el destino acordado. Evitar el canal predeterminado `updates/android-debug.json`. Si aún no hay un canal privado autorizado, este ejemplo desactiva la consulta en una sesión nueva de PowerShell 7.5 o posterior, que conserva variables de entorno vacías. Un canal privado propio puede usar su URL HTTPS pública de metadatos. Nunca colocar secretos en variables `VITE_*`.
+Compilar la web con el modo de distribución. Sin `VITE_ANDROID_UPDATE_URL`, la APK Release omite la consulta de actualizaciones. Un canal autorizado puede usar su URL HTTPS de metadatos en esa variable. Los valores `VITE_*` quedan en la APK y son públicos.
 
 ```powershell
 $estado = .\scripts\android-verificar.ps1
 $env:JAVA_HOME = $estado.Jdk
 $env:ANDROID_HOME = $estado.Sdk
-$env:VITE_ANDROID_UPDATE_URL = ''
-if ($null -eq $env:VITE_ANDROID_UPDATE_URL) { throw 'La sesión no conservó el valor vacío.' }
-npm.cmd run android:sync
+Remove-Item Env:\VITE_ANDROID_UPDATE_URL -ErrorAction SilentlyContinue
+npm.cmd run android:sync:release
 if ($LASTEXITCODE -ne 0) { throw 'Falló la sincronización de Capacitor.' }
 .\android\gradlew.bat -p android :app:assembleRelease '-Pandroid.builder.sdkDownload=false' --no-daemon
 if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación nativa.' }
@@ -203,6 +202,10 @@ En las ramas `codex/verificacion-android-api34` y `codex/verificacion-android-ap
 Android 14 completó la cancelación y la verificación de la APK desde Descargas. El reemplazo 0.13.0 → 0.14.0 por ADB conservó el perfil de Ana, la semana y sus conteos. [Resultado de API 34](https://github.com/rseguranot/HomeGym/actions/runs/50160886564/job/154683194026).
 
 Android 7 confirmó el modo avión sin red predeterminada e instaló la APK de ensayo 0.13.0. La actividad de HomeGym quedó en primer plano con Chrome 69.0.3497.100 como proveedor y el guion se detuvo antes de encontrar **Entrar como Ana**. El modo `android` de Vite compila la demo para ese motor y carga las API de compatibilidad antes de iniciar la aplicación. Capacitor 8 advierte que el WebView del emulador queda en la versión de la imagen. Falta confirmar el recorrido nativo con esta compilación. [Diagnóstico de API 24](https://github.com/rseguranot/HomeGym/actions/runs/50165795450/job/154700527092). [Soporte de Android en Capacitor 8](https://capacitorjs.com/docs/v8/android#android-support).
+
+El trabajo web de CI comprueba el arranque y el cuestionario a partir de `dist` generado por `android:sync`. Antes de cargar la app, la prueba retira las API que faltan en Chrome 69. Comprueba la clonación de datos, las operaciones de listas y la generación de UUID. El recorrido nativo sigue en el emulador. [Prueba de compatibilidad](../scripts/check-android-compat.mjs).
+
+Para compilar los recursos de una APK Release, `npm run android:sync:release` usa el modo `android-release`. El canal de actualizaciones queda apagado cuando falta `VITE_ANDROID_UPDATE_URL`. El ensayo verifica que una URL de prueba explícita llegue a la APK y que el canal de depuración quede fuera de los recursos Release. [Validación de compilaciones](../scripts/check-build-isolation.mjs).
 
 ```powershell
 git push origin HEAD:refs/heads/codex/verificacion-android-api34
