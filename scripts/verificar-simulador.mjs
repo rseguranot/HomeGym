@@ -20,6 +20,7 @@ for (const path of ['/', '/simulador/', '/media/plato-60.webp', '/media/q-zonas-
 }
 assert.equal(await status('https://' + value('BucketName') + '.s3.us-east-1.amazonaws.com/site/index.html'), 403)
 assert.equal(await status(origin + '/private/simulador.txt'), 404)
+assert.equal(await status(origin + '/account/progress-photos'), 404)
 console.log('Demo sin contraseña, rutas ajenas bloqueadas y S3 privado')
 for (const engine of [chromium, webkit]) {
   const browser = await engine.launch()

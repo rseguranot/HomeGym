@@ -30,6 +30,27 @@ jobs:
       - run: npm run test:accounts
       - run: node scripts/check-build-isolation.mjs
       - run: node --import tsx scripts/check-oauth.mjs
+  photo-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      SHARP_IGNORE_GLOBAL_LIBVIPS: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --include=dev --include=optional
+      - run: node scripts/build-photo-api.mjs
+      - name: Comprobar Sharp y la API privada en Lambda Node 24
+        run: |
+          image='public.ecr.aws/lambda/nodejs@sha256:46fd691c1fb43a978ea727d59931dff572d61aae63657b6910f06af247f7ffd6'
+          docker run --rm --platform linux/amd64 --network none --entrypoint /var/lang/bin/node \
+            --mount "type=bind,src=$PWD/private/photo-api,dst=/var/task,readonly" \
+            --mount "type=bind,src=$PWD/scripts/check-photo-api-package.mjs,dst=/smoke/check-photo-api-package.mjs,readonly" \
+            --mount "type=bind,src=$PWD/private/photo-api-smoke.cjs,dst=/smoke/photo-api-smoke.cjs,readonly" \
+            "$image" /smoke/check-photo-api-package.mjs /var/task /smoke/photo-api-smoke.cjs
   release-fixture:
     runs-on: ubuntu-latest
     timeout-minutes: 28

@@ -54,7 +54,9 @@ Si el servidor pierde la respuesta de una carga, el índice mantiene la referenc
 
 [El adaptador](../server/photos/api.ts) reutiliza la autenticación, el origen exacto y la respuesta sin caché de cuentas. Acepta comandos POST con un cuerpo JSON estricto. Para confirmar una carga, comprueba al titular y su reserva antes de decodificar Base64 y normalizar la imagen. El índice vuelve a comprobar la reserva antes de escribir. Las lecturas entregan la referencia confirmada y el archivo al titular. La exportación personal de fotos sigue siendo una operación interna del índice.
 
-**Pendiente para activar el piloto.** Cablear la ruta y empaquetar el normalizador para el entorno de ejecución, integrar Progreso y la exportación, conectar el transporte de objetos y programar el proceso de reintentos. Probar que el transporte real impida escrituras posteriores al plazo incluso si se interrumpe el servidor. Verificar el aislamiento y la eliminación en el piloto con imágenes ficticias antes de habilitar el contexto CDK.
+La [función HTTP](../server/photo-lambda.ts) vigila la ruta exacta y la envoltura v2 de API Gateway. Se inicializa únicamente con `PROGRESS_PHOTOS_API=enabled`. Usa un paquete separado para Node 24 Linux x64 con Sharp y libvips de las versiones fijadas en el proyecto. El trabajo `photo-package` de CI comprueba la carga del paquete, la normalización de JPEG y PNG y el rechazo sin sesión en un contenedor de Lambda sin red. [Instalación de Sharp en Lambda](https://sharp.pixelplumbing.com/install/#aws-lambda).
+
+**Pendiente para activar el piloto.** Integrar el endpoint privado con API Gateway e IAM, conectar la interfaz de Progreso y la exportación y verificar el borrado programado con S3. Probar que el transporte real impida escrituras posteriores al plazo incluso si se interrumpe el servidor. Verificar el aislamiento y la eliminación en el piloto con imágenes ficticias antes de habilitar el contexto CDK.
 
 ## Verificación
 
