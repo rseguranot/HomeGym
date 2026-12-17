@@ -1,7 +1,9 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb'
 import { mondayOf } from './calendar'
 import { slots, validQuantity, type FoodProfile } from './catalog'
-import { confirmMeal, emptyDiary, removeMeal, type ConfirmedMeal, type FoodDiary, type MealReview } from './diary'
+import {
+  confirmMeal, emptyDiary, removeMeal, type ConfirmedMeal, type FoodDiary, type MealDraft, type MealReview,
+} from './diary'
 
 // Tras borrar un perfil solo se conserva la revisión, sin comidas ni datos del cuestionario.
 type Saved = FoodDiary | number
@@ -39,46 +41,59 @@ function validEntry(meal: ConfirmedMeal, profileId: string) {
   return true
 }
 
+// Usar los mismos campos y el mismo orden al confirmar y al sincronizar, sin adjuntos ni transcripciones.
+function copyMeal(draft: ConfirmedMeal): ConfirmedMeal
+function copyMeal(draft: MealDraft): MealDraft
+function copyMeal(draft: MealDraft): MealDraft {
+  const {
+    id, profileId, date, slot, source, title, ingredients, ingredientsVerified, portions, portionUncertain, estimatedKcal,
+  } = draft
+  return {
+    id, profileId, date, slot, source, title, ingredientsVerified, portions, estimatedKcal,
+    ...(portionUncertain !== undefined && { portionUncertain }),
+    ingredients: Array.from(ingredients, item => {
+      if (!validId(item?.ingredient)) throw new DiaryError('Revisa los ingredientes de la comida.')
+      return { ingredient: item.ingredient, unit: item.unit, quantity: item.quantity }
+    }),
+  }
+}
+
+function copyDiary(profileId: string, saved: FoodDiary): FoodDiary {
+  if (saved?.profileId !== profileId) throw new DiaryError('El diario guardado no coincide con el perfil.')
+  checkRevision(saved.revision)
+  const { entries } = saved
+  if (!Array.isArray(entries) || entries.length > saved.revision) throw new DiaryError('Diario inválido.')
+  const ids = new Set<string>()
+  const meals: ConfirmedMeal[] = []
+  for (const meal of entries) {
+    if (!validEntry(meal, profileId) || ids.has(meal.id)) throw new DiaryError('Revisa los registros del diario.')
+    ids.add(meal.id)
+    meals.push(copyMeal(meal))
+  }
+  return { profileId, revision: saved.revision, entries: meals }
+}
+
 function load(profileId: string, saved: Saved | undefined): FoodDiary {
   if (saved === undefined) return emptyDiary(profileId)
   if (typeof saved === 'number') {
     checkRevision(saved)
     return { ...emptyDiary(profileId), revision: saved }
   }
-  if (saved?.profileId !== profileId) throw new DiaryError('El diario guardado no coincide con el perfil.')
-  checkRevision(saved.revision)
-  const { entries } = saved
-  const ids = new Set<string>()
-  if (!Array.isArray(entries) || entries.length > saved.revision) throw new DiaryError('Diario inválido.')
-  for (const meal of entries) {
-    if (!validEntry(meal, profileId) || ids.has(meal.id)) throw new DiaryError('Revisa los registros del diario.')
-    ids.add(meal.id)
-  }
-  return saved
+  return copyDiary(profileId, saved)
 }
 
-// Capturar lo revisado antes de esperar a IndexedDB. No guardar adjuntos ni transcripciones.
+// Capturar lo revisado antes de esperar a IndexedDB.
 function copyReview(profileId: string, review: MealReview): MealReview {
   if (review?.draft?.profileId !== profileId) throw new DiaryError('La comida pertenece a otro perfil.')
   const { draft, mode, revision, issues } = review
-  const { id, date, slot, source, title, ingredients, ingredientsVerified, portions, portionUncertain, estimatedKcal } = draft
+  const { id, date, source, title, ingredients, portionUncertain } = draft
   checkRevision(revision)
   if ((mode !== 'add' && mode !== 'edit') || !Array.isArray(issues) || !validId(id) || !validId(title) ||
       typeof date !== 'string' || !sources.includes(source) ||
       !Array.isArray(ingredients) || (portionUncertain !== undefined && typeof portionUncertain !== 'boolean')) {
     throw new DiaryError('Revisa los datos de la comida.')
   }
-  return {
-    mode, revision, issues: [...issues], projectedKcal: review.projectedKcal,
-    draft: {
-      id, profileId, date, slot, source, title, ingredientsVerified, portions, estimatedKcal,
-      ...(portionUncertain !== undefined && { portionUncertain }),
-      ingredients: Array.from(ingredients, item => {
-        if (!validId(item?.ingredient)) throw new DiaryError('Revisa los ingredientes de la comida.')
-        return { ingredient: item.ingredient, unit: item.unit, quantity: item.quantity }
-      }),
-    },
-  }
+  return { mode, revision, issues: [...issues], projectedKcal: review.projectedKcal, draft: copyMeal(draft) }
 }
 
 type Mode = 'readonly' | 'readwrite'
@@ -125,6 +140,22 @@ export const diaryStore = {
   async read(profileId: string): Promise<FoodDiary> {
     checkProfile(profileId)
     return load(profileId, await transact('readonly', tx => tx.store.get(profileId)))
+  },
+
+  async reconcile(local: FoodDiary, remote: FoodDiary): Promise<FoodDiary> {
+    const profileId = local?.profileId
+    checkProfile(profileId)
+    const expected = copyDiary(profileId, local)
+    const { entries } = copyDiary(profileId, remote)
+    return update(profileId, current => {
+      const previous = JSON.stringify(current.entries)
+      if (current.revision !== expected.revision || previous !== JSON.stringify(expected.entries)) {
+        throw new DiaryError('El diario cambió. Vuelve a cargarlo antes de sincronizar.')
+      }
+      if (previous === JSON.stringify(entries)) return current
+      // Un lote importado puede tener más comidas que revisiones locales.
+      return { profileId, revision: Math.max(current.revision + 1, entries.length), entries }
+    })
   },
 
   async confirm(profile: FoodProfile, review: MealReview, confirmed: boolean): Promise<FoodDiary> {

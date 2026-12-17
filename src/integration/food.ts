@@ -12,6 +12,8 @@ import {
   type MealReview,
   type Stock,
 } from '../food'
+import { accountDiary, cacheKey, type DiarySend } from './account-diary'
+import { confirmMeal } from '../food/diary'
 import { diaryStore } from '../food/diary-store'
 import { stockStore } from '../food/stock-store'
 import { explainMeal, type IntakeContext } from './food-query'
@@ -113,23 +115,26 @@ async function forgetMenu(id: string) {
 }
 
 export async function deleteFoodProfile(id: string) {
-  await Promise.all([forgetMenu(id), diaryStore.deleteProfile(id), stockStore.deleteProfile(id)])
+  await Promise.all([forgetMenu(id), diaryStore.deleteProfile(id), diaryStore.deleteProfile(cacheKey(id)), stockStore.deleteProfile(id)])
 }
 
 /** El contexto de la pantalla se deriva de la sesión. Nunca importar IDs del formulario. */
-export async function loadFood(source: FoodSource) {
+export async function loadFood(source: FoodSource, send?: DiarySend) {
   const input = structuredClone(source)
   const [id, householdId] = foodKey(input)
   const check = input.mode === 'account' ? watchAccountRevision(id) : () => {}
-  const [{ revision, plan, settings }, diary, inventory] = await Promise.all([
+  const [{ revision, plan, settings }, channel, inventory] = await Promise.all([
     menuFor(input),
-    diaryStore.read(id),
+    input.mode === 'account' && send
+      ? accountDiary(id, send, check)
+      : diaryStore.read(id).then(diary => ({ diary, write: undefined, offline: false })),
     stockStore.read(id, householdId),
   ])
   check()
+  const { diary, write, offline } = channel
   const reload = () => {
     check()
-    return loadFood(input)
+    return loadFood(input, send)
   }
   const change = async (action: FoodChange) => {
     check()
@@ -144,7 +149,7 @@ export async function loadFood(source: FoodSource) {
     const confirmedMeals = diary.entries.filter(entry => dates.has(entry.date))
       .map(({ profileId, date, slot }) => ({ profileId, date, slot }))
     const recordedSlots = new Set(confirmedMeals.map(entry => entry.date + '/' + entry.slot)).size
-    return { status: 'review' as const, plan, change, recordedSlots, confirmedMeals }
+    return { status: 'review' as const, offline, plan, change, recordedSlots, confirmedMeals }
   }
   const { menu, profile } = structuredClone(plan)
   const purchases = shoppingList(menu, inventory.stock)
@@ -164,7 +169,7 @@ export async function loadFood(source: FoodSource) {
     return checked
   }
   return {
-    status: 'ready' as const,
+    status: 'ready' as const, offline,
     plan,
     change,
     diary,
@@ -238,12 +243,20 @@ export async function loadFood(source: FoodSource) {
         throw new Error('Cambió el menú. Vuelve a revisar la comida antes de confirmarla.')
       }
       check()
-      await diaryStore.confirm(profile, pending, confirmed)
+      if (write && confirmed) {
+        const next = confirmMeal(diary, profile, pending, true)
+        const saved = next.entries.find(item => item.id === pending.draft.id)
+        if (!saved) throw new Error('Vuelve a revisar la comida.')
+        const { profileId, ...meal } = saved
+        if (profileId !== id) throw new Error('Revisa el perfil de la comida.')
+        await write({ type: 'saveMeal', mode: pending.mode, confirmed: true, revision: diary.revision, meal })
+      } else if (!write) await diaryStore.confirm(profile, pending, confirmed)
       return reload()
     },
     async remove(entryId: string) {
       check()
-      await diaryStore.remove(id, entryId, diary.revision)
+      if (write) await write({ type: 'removeMeal', mealId: entryId, revision: diary.revision })
+      else await diaryStore.remove(id, entryId, diary.revision)
       return reload()
     },
     async saveStock(stock: Stock) {

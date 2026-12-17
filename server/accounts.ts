@@ -1,6 +1,7 @@
 import { board, detachBoard, publishSchedule, publishWorkout } from './accounts/board'
 import { advanceAccount } from './accounts/advance'
 import { exportWeeks, eraseWeeks } from './accounts/archive'
+import { accountDiary, eraseDiary, loadDiary } from './accounts/diary'
 import { accountJournal, eraseJournal, loadJournal } from './accounts/journal'
 import { accountTimeline } from '../src/progress/timeline'
 import { stagePhotoErasure } from './photos/records'
@@ -148,6 +149,7 @@ async function depart(tx: Tx, actor: Account, cmd: Extract<AccountCommand, { typ
     await clearRecoveries(tx, actor, now)
     eraseProfileMemory(tx, id)
     eraseWorkouts(tx, id)
+    eraseDiary(tx, id)
     eraseJournal(tx, id)
     await eraseWeeks(tx, id)
     eraseKitchen(tx, id)
@@ -219,10 +221,12 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       : await view(tx, access, actor)
     const memories = await exportProfileMemory(tx, snapshot.profile.id, access.now)
     const workouts = await readWorkouts(tx, snapshot.profile.id)
+    const diary = await loadDiary(tx, snapshot.profile.id)
     const journal = await loadJournal(tx, snapshot.profile.id)
     const weeks = await exportWeeks(tx, snapshot.profile.id)
     const kitchenShare = await ownKitchen(tx, snapshot.profile.id)
     return { view: own, exported: { role, status, snapshot, ...(weeks.length ? { weeks } : {}),
+      ...(diary.entries.length ? { diary } : {}),
       ...(journal.records.length ? { journal } : {}),
       ...(actor.weightUnit ? { weightUnit: actor.weightUnit } : {}),
       ...(memories.length ? { memories } : {}), ...(workouts.length ? { workouts } : {}), ...(kitchenShare ? { kitchenShare } : {}) } }
@@ -242,6 +246,12 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
         tx.put(accountKey(actor.snapshot.profile.id), actor)
       }
       break
+    case 'readDiary':
+    case 'saveMeal':
+    case 'removeMeal': {
+      const own = await view(tx, access, actor)
+      return { view: own, diary: await accountDiary(tx, own, cmd) }
+    }
     case 'readJournal':
     case 'saveJournal':
     case 'removeJournal': {

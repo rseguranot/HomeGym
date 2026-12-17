@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
+import { sendCommand } from '../data/accountClient'
 import type { Snapshot } from '../contracts'
 import type { AccountView } from '../contracts/accounts'
 import {
@@ -36,7 +37,8 @@ export function useMeals(snapshot: Snapshot, account?: AccountView) {
   const [state, set] = useState<{ source: FoodSource; food?: FoodState; error?: string }>()
   useEffect(() => {
     let active = true
-    loadFood(source).then(
+    const sync = account && (import.meta.env.MODE === 'lab' || import.meta.env.VITE_ACCOUNT_API)
+    loadFood(source, sync ? sendCommand : undefined).then(
       (food) => {
         if (active) set({ source, food })
       },
@@ -317,6 +319,7 @@ export function FoodScreen({ food, error, saved, refresh, account, date, select 
   )
   return (
     <>
+      {food.offline && <p role="status">Sin conexión. Solo puedes consultar las comidas guardadas en este dispositivo.</p>}
       {rows ? (
         <FoodDay
           meals={rows}

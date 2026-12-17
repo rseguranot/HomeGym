@@ -13,7 +13,13 @@ export interface Identity {
   email: string
   name: string
 }
+export type DiaryCommand =
+  | { type: 'readDiary' }
+  | { type: 'saveMeal'; revision: number; mode: 'add' | 'edit'; confirmed: true
+      meal: Omit<import('../food/diary').ConfirmedMeal, 'profileId'> }
+  | { type: 'removeMeal'; revision: number; mealId: string }
 export type AccountCommand =
+  | DiaryCommand
   | KitchenCommand
   | { type: 'familyBoard' }
   | { type: 'support'; targetId: string; support: Support }
@@ -61,6 +67,7 @@ export interface AccountView {
 }
 export interface AccountResult {
   timeline?: readonly TimelineItem[]
+  diary?: import('../food/diary').FoodDiary
   journal?: Journal
   weeks?: { monday: string; days: { date: string; title?: string; completed?: boolean }[] }[]
   board?: ReturnType<typeof familyBoard>

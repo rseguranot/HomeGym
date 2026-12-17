@@ -65,6 +65,21 @@ const journalDay = z.strictObject({
   }).optional(),
 })
 const commands = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('readDiary') }),
+  z.strictObject({ type: z.literal('removeMeal'), revision: z.int().nonnegative(), mealId: id }),
+  z.strictObject({
+    type: z.literal('saveMeal'), revision: z.int().nonnegative(), mode: z.enum(['add', 'edit']),
+    confirmed: z.literal(true),
+    meal: z.strictObject({
+      id, date: z.iso.date(), slot: label, title: z.string().trim().min(1).max(160),
+      source: z.enum(['menu', 'photo', 'voice', 'text', 'coach']),
+      ingredientsVerified: z.literal(true), portionUncertain: z.literal(false).optional(),
+      portions: z.number().positive(), estimatedKcal: z.number().nonnegative(),
+      ingredients: z.array(z.strictObject({
+        ingredient: z.string().trim().min(1).max(120), unit: z.enum(['g','ml','unidad']), quantity: z.number().positive(),
+      })).min(1).max(64),
+    }),
+  }),
   z.strictObject({ type: z.literal('readJournal') }),
   z.strictObject({ type: z.literal('progressTimeline') }),
   z.strictObject({ type: z.literal('setWeightUnit'), unit: z.enum(['kg', 'lb']) }),
@@ -179,6 +194,8 @@ export function parseCommand(body: string): AccountCommand {
     if (value.type === 'setWeightUnit') throw new Denied('Elige libras o kilogramos.', 400)
     if (value.type === 'readJournal' || value.type === 'saveJournal' || value.type === 'removeJournal')
       throw new Denied('Revisa los datos de la bitácora.', 400)
+    if (value.type === 'saveMeal' || value.type === 'removeMeal' || value.type === 'readDiary')
+      throw new Denied('Revisa los datos de la comida y confirma la porción.', 400)
     if (value.type === 'recordWorkout') throw new Denied('Revisa los datos del entrenamiento.', 400)
     if (value.type === 'transferAdmin')
       throw new Denied('Elige un integrante y confirma la transferencia.', 400)
