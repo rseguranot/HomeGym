@@ -429,3 +429,9 @@ El piloto ofrece preparar la descarga desde Mi perfil. La ruta comprueba la iden
 `preparar-publicacion-android.ps1` usa el reporte de verificación de Release para producir el manifiesto y la configuración privada de CDK. Comprueba el certificado esperado, la versión y el código anteriores cuando existe una entrega previa, el origen HTTPS y el objeto versionado. Rechaza APK de depuración y conserva las salidas existentes.
 
 La [ejecución de GitHub Actions](https://github.com/rseguranot/HomeGym/actions/runs/50125791447) pasó 16 casos de rechazo, compiló y firmó dos APK de ensayo con una identidad efímera, comparó los JSON con el archivo final y verificó la ruta privada en la síntesis de CDK. El ensayo usa contenido ficticio y no publica una APK, un anuncio ni recursos del piloto.
+
+### Fotos privadas de Progreso
+
+El adaptador autenticado comprueba la titularidad y la reserva antes de normalizar la foto. La prueba del piloto en navegador usa dos adultos ficticios del mismo hogar y transporte de objetos en memoria. Cada titular ve y borra sus propias fotos. El simulador público sigue usando datos ficticios.
+
+Quedan por conectar la interfaz de Progreso, la exportación privada y el transporte con limpieza programada. La ruta en AWS sigue deshabilitada. [Contrato y pruebas de fotos](piloto-fotos.md).

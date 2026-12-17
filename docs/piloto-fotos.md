@@ -1,6 +1,6 @@
 # Fotos privadas de progreso en el piloto
 
-**Estado de la entrega.** [AccountStack](../infra/stack.ts) prepara el almacenamiento y [el índice privado](../server/photos/index.ts) funciona sobre `Store` con transporte inyectado. Se probaron localmente con síntesis de CDK y datos ficticios. Por defecto, la política de S3 deniega todas las operaciones sobre objetos. La [Lambda de cuentas](../server/lambda.ts) conserva las seis variables de [E2](infra-e2.md). No hay rutas de fotos, transporte real ni despliegue.
+**Estado de la entrega.** El adaptador autenticado y la normalización están disponibles para pruebas locales con transporte en memoria. [AccountStack](../infra/stack.ts) prepara un bucket privado y su política deniega el acceso a objetos por defecto. La [Lambda de cuentas](../server/lambda.ts) y el simulador público siguen sin ruta de fotos.
 
 **Alcance confirmado.** Solo la persona que guardó la foto puede consultarla o compararla. El administrador familiar y el propietario de HomeGym tampoco pueden consultar fotos ajenas. La foto de perfil, las consultas sobre comidas, el coach y el simulador público quedan fuera de este almacenamiento. Ver [casos de aceptación](alcance-funcional.md).
 
@@ -38,7 +38,7 @@ Crear `progressPhotos(store, transport)` sobre el [Store](../server/port.ts) pri
 | `remove(access, photoId)` y `eraseAll(access, true)` | Ocultan las referencias antes de borrar los objetos. Si devuelven `{ pending: true }`, quedan borrados por confirmar. El borrado completo bloquea nuevas reservas mientras tenga trabajo pendiente. |
 | `retryPending()` | Operación exclusiva del servidor. Revisa las reservas vencidas, las cargas interrumpidas y los borrados pendientes. Devuelve el número de perfiles que siguen en la cola, incluidas reservas vigentes. |
 
-El índice `photos:<profileId>` guarda referencias, estado, plazos y huellas. Los bytes solo pasan por el transporte. Se reutiliza el [validador local de contenedores](../server/providers/meal-photo.ts) para JPEG y PNG estáticos de hasta 2 MiB y 2048 píxeles por lado. Rechaza EXIF, comentarios y contenido adicional. No decodifica píxeles ni llama a un proveedor de IA. Antes de habilitar cargas reales, normalizar y quitar los metadatos con un decodificador de confianza.
+El índice `photos:<profileId>` guarda referencias, estado, plazos y huellas. Los bytes solo pasan por el transporte. Se reutiliza el [validador local de contenedores](../server/providers/meal-photo.ts) para JPEG y PNG estáticos de hasta 2 MiB y 2048 píxeles por lado. Rechaza EXIF, comentarios y contenido adicional. No decodifica píxeles ni llama a un proveedor de IA. El [normalizador](../server/photos/normalize.ts) decodifica JPEG y PNG estáticos de hasta 2 MiB con Sharp, aplica la orientación, reduce dimensiones a un máximo de 2048 píxeles por lado y recodifica sin metadatos del usuario. El validador de contenedores comprueba la salida antes de guardarla.
 
 **Límites técnicos iniciales.** Cada índice admite 1000 filas, incluidas las pendientes. Las reservas duran 15 minutos. Una escritura dispone de 60 segundos desde que se reclama la reserva. El transporte debe respetar `deadline` en milisegundos Unix, confirmar `put` solo tras guardar, limitar el tamaño de `get` y tratar como éxito un `delete` de un objeto ya ausente. Una respuesta incierta conserva el trabajo hasta que se pueda descartar una escritura en curso. Una confirmación tardía vuelve a encolar la limpieza. Estos límites son decisiones del piloto.
 
@@ -48,7 +48,11 @@ El índice `photos:<profileId>` guarda referencias, estado, plazos y huellas. Lo
 
 La cola privada `photos:pending` conserva los identificadores con trabajo incluso después de eliminar la cuenta. Programar `retryPending()` fuera de la transacción y repetirlo periódicamente. Los reintentos de `Store.run` nunca ejecutan el transporte. El índice conserva los registros de borrado hasta que el transporte confirme cada eliminación. La regla de ciclo de vida del bucket no cubre fotos completas sin referencia.
 
-**Pendiente para activar el piloto.** Conectar el adaptador autenticado, la descarga privada, el transporte y el proceso de reintentos. Probar que el transporte real impida escrituras posteriores al plazo incluso si se interrumpe el servidor. Verificar en el entorno aislado la normalización, la autorización y la eliminación antes de habilitar el contexto CDK.
+## Adaptador HTTP privado
+
+[El adaptador](../server/photos/api.ts) reutiliza la autenticación, el origen exacto y la respuesta sin caché de cuentas. Acepta comandos POST con un cuerpo JSON estricto. Para confirmar una carga, comprueba al titular y su reserva antes de decodificar Base64 y normalizar la imagen. El índice vuelve a comprobar la reserva antes de escribir. Las lecturas entregan la referencia confirmada y el archivo al titular. La exportación personal de fotos sigue siendo una operación interna del índice.
+
+**Pendiente para activar el piloto.** Cablear la ruta y empaquetar el normalizador para el entorno de ejecución, integrar Progreso y la exportación, conectar el transporte de objetos y programar el proceso de reintentos. Probar que el transporte real impida escrituras posteriores al plazo incluso si se interrumpe el servidor. Verificar el aislamiento y la eliminación en el piloto con imágenes ficticias antes de habilitar el contexto CDK.
 
 ## Verificación
 
@@ -59,9 +63,10 @@ npm.cmd run typecheck
 npm.cmd test -- tests/photos tests/accounts tests/progress tests/providers/meal-photo.test.ts
 npm.cmd --prefix infra run typecheck
 npm.cmd --prefix infra test
+node --import tsx scripts/check-oauth.mjs
 ```
 
-[Las pruebas del índice](../tests/photos/index.test.ts) usan cuentas ficticias, un PNG sintético y transporte en memoria. Cubren aislamiento entre perfiles, cambios de cuenta, integridad, concurrencia, exportación y reintentos tras fallos parciales. [Las pruebas de infraestructura](../infra/test/photos.test.ts) sintetizan ambas configuraciones con una función ficticia. Verifican las políticas, el alcance de las sesiones, el ciclo de vida y la separación del cliente público.
+[Las pruebas del índice](../tests/photos/index.test.ts) usan cuentas ficticias, un PNG sintético y transporte en memoria. Cubren aislamiento entre perfiles, cambios de cuenta, integridad, concurrencia, exportación y reintentos tras fallos parciales. [Las pruebas de infraestructura](../infra/test/photos.test.ts) sintetizan ambas configuraciones con una función ficticia. Verifican las políticas, el alcance de las sesiones, el ciclo de vida y la separación del cliente público. El ensayo OAuth en Chromium y WebKit usa la ruta de prueba `/account/progress-photos`, interceptada en el navegador. Autentica dos integrantes adultos del mismo hogar, normaliza fotos ficticias y verifica que ambos puedan ver sus propias fotos, que se deniegue la lectura o el borrado cruzado y que eliminar una foto conserve la del otro titular.
 
 Antes de admitir fotos reales, probar en el piloto con material ficticio el acceso de dos titulares del mismo grupo y de otro grupo, el administrador, la salida, la recuperación, la exportación y el borrado. Verificar que fallen una sesión sin etiquetas, el cruce de perfiles o fotos, una acción distinta, el acceso directo desde la Lambda, una URL firmada y la sobrescritura. Revisar el borrado con una carga en curso y la recuperación tras un fallo parcial.
 

@@ -5,7 +5,7 @@ import { Denied, type Store, type Tx, type Access } from './port'
 import { parseCommand } from './commands'
 
 export type Execute = (tx: Tx, access: Access, cmd: AccountCommand) => Promise<AccountResult>
-interface AuthenticatedSettings {
+export interface AuthenticatedSettings {
   store: Store
   ownerSub: string
   allowTeens: boolean
@@ -25,7 +25,7 @@ export const headers = {
 function result(statusCode: number, data: unknown) {
   return { statusCode, headers, body: JSON.stringify(data) }
 }
-function authenticated({ origin, ownerSub, authenticate, allowTeens }: AuthenticatedSettings,
+export function authenticated({ origin, ownerSub, authenticate, allowTeens }: AuthenticatedSettings,
   run: (access: Access, body: string) => Promise<unknown>) {
   return async (r: RequestData) => {
     try {

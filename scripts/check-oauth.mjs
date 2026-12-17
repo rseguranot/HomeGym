@@ -18,6 +18,7 @@ const testConfig = {
   VITE_COGNITO_DOMAIN: cognito,
 }
 const downloadEndpoint = testConfig.VITE_ACCOUNT_API + '/android-download'
+const photoEndpoint = testConfig.VITE_ACCOUNT_API + '/progress-photos'
 const outDir = 'private/check-oauth'
 Object.assign(process.env, testConfig)
 await build({
@@ -42,6 +43,7 @@ const mediaTypes = {
 }
 
 async function authenticate(browser, fixture, account, { invite = false, invalidState = false } = {}) {
+  const invitation = typeof invite === 'string' ? invite : fixture.invitationToken
   const page = await browser.newPage({ serviceWorkers: 'block' })
   const requests = []
   const unexpected = []
@@ -73,7 +75,7 @@ async function authenticate(browser, fixture, account, { invite = false, invalid
       })
     }
     if (url.href === cognito + '/oauth2/token' || url.href === testConfig.VITE_ACCOUNT_API ||
-        url.href === downloadEndpoint) {
+        url.href === downloadEndpoint || url.href === photoEndpoint) {
       if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
       if (url.origin === cognito) {
         const body = new URLSearchParams(request.postData())
@@ -90,7 +92,8 @@ async function authenticate(browser, fixture, account, { invite = false, invalid
       const headers = await request.allHeaders()
       const body = request.postData() ?? ''
       const isDownload = url.href === downloadEndpoint
-      const dispatch = isDownload ? fixture.downloadApi : fixture.api
+      const isPhoto = url.href === photoEndpoint
+      const dispatch = isPhoto ? fixture.photoApi : isDownload ? fixture.downloadApi : fixture.api
       const result = await dispatch({ method: request.method(), headers, body })
       const command = JSON.parse(body)
       const response = JSON.parse(result.body)
@@ -102,7 +105,7 @@ async function authenticate(browser, fixture, account, { invite = false, invalid
         ...(isDownload && { command, method: request.method() }),
         receivedToken: headers.authorization === 'Bearer ' + identityToken,
         withCookie: Object.hasOwn(headers, 'cookie'),
-        containsInvite: body.includes(fixture.invitationToken),
+        containsInvite: body.includes(invitation),
       })
       return route.fulfill({ status: result.statusCode, headers: { ...result.headers, ...cors }, body: result.body })
     }
@@ -123,7 +126,7 @@ async function authenticate(browser, fixture, account, { invite = false, invalid
   })
 
   const login = page.getByRole('button', { name: 'Continuar con Google' })
-  await page.goto(base + '/' + (invite ? '#invite=' + fixture.invitationToken : ''))
+  await page.goto(base + '/' + (invite ? '#invite=' + invitation : ''))
   await expect(login).toBeVisible()
   assert.equal(page.url(), base + '/')
   assert.equal(await page.getByText('Entrar como Ana').count(), 0)
@@ -140,7 +143,7 @@ async function authenticate(browser, fixture, account, { invite = false, invalid
   })) assert.equal(args.get(key), value)
   assert(args.get('state')?.length >= 16)
   assert.equal(args.get('code_challenge')?.length, 43)
-  assert(!authorization.href.includes(fixture.invitationToken))
+  assert(!authorization.href.includes(invitation))
   assert(!args.has('code_verifier'))
   assert(!args.has('client_secret'))
   if (invalidState) {
@@ -184,6 +187,81 @@ function verifyTransport(session) {
     assert(record.receivedToken)
     assert(!record.withCookie)
     assert.equal(record.containsInvite, record.type === 'acceptInvite')
+  }
+}
+
+async function photoRequest(session, command, expectedStatus = 200) {
+  const response = await session.page.evaluate(async ({ endpoint, token, command }) => {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      credentials: 'omit',
+      cache: 'no-store',
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify(command),
+    })
+    return { status: response.status, body: await response.json() }
+  }, { endpoint: photoEndpoint, token: session.identityToken, command })
+  assert.equal(response.status, expectedStatus, 'Fotos de Progreso · ' + command.type)
+  return response.body
+}
+
+async function verifyProgressPhotos(browser, fixture, ana, anaProfileId) {
+  const peer = await authenticate(browser, fixture, 'outsider', { invite: await fixture.invitePeer() })
+  try {
+    await acceptInvitation(peer.page)
+    await expect(peer.page.getByRole('form', { name: 'Cuestionario inicial' })).toBeVisible()
+    const peerProfileId = verifyMembership(peer.requests.find(record => record.type === 'acceptInvite').result.view, fixture)
+    assert.notEqual(peerProfileId, anaProfileId)
+
+    // Imagen estática de un píxel generada para pruebas, sin datos de cámara.
+    const base64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC'
+    const date = '2026-01-01'
+    const list = session => photoRequest(session, { type: 'list' })
+    const reserve = session => photoRequest(session, { type: 'reserve', date })
+    const confirm = (session, photoId) => photoRequest(session, { type: 'confirm', photoId, format: 'png', base64 })
+    assert.deepEqual(await list(ana), [])
+    const own = await reserve(ana)
+    assert.equal(own.profileId, anaProfileId)
+    assert.equal(own.familyId, fixture.familyId)
+    assert.equal(own.date, date)
+    assert.deepEqual(await list(ana), [])
+    assert.deepEqual(await confirm(ana, own.photoId), own)
+    assert.deepEqual(await list(ana), [own])
+
+    const decoded = await photoRequest(ana, { type: 'read', photoId: own.photoId })
+    assert.deepEqual(decoded.entry, own)
+    assert.equal(decoded.file.format, 'png')
+    const dimensions = await ana.page.evaluate(async data => {
+      const image = new Image()
+      image.src = 'data:image/png;base64,' + data
+      await image.decode()
+      return [image.naturalWidth, image.naturalHeight]
+    }, decoded.file.base64)
+    assert.deepEqual(dimensions, [1, 1])
+    assert.equal(fixture.photoObjectCount(), 1)
+
+    assert.deepEqual(await list(peer), [])
+    for (const type of ['read', 'remove']) {
+      const error = await photoRequest(peer, { type, photoId: own.photoId }, 404)
+      assert.deepEqual(Object.keys(error), ['error'])
+    }
+    assert.equal(fixture.photoObjectCount(), 1)
+    const ownPeer = await reserve(peer)
+    assert.equal(ownPeer.profileId, peerProfileId)
+    assert.notEqual(ownPeer.photoId, own.photoId)
+    assert.deepEqual(await confirm(peer, ownPeer.photoId), ownPeer)
+    assert.deepEqual(await list(peer), [ownPeer])
+    assert.deepEqual(await list(ana), [own])
+    assert.equal(fixture.photoObjectCount(), 2)
+
+    await photoRequest(ana, { type: 'remove', photoId: own.photoId })
+    assert.deepEqual(await list(ana), [])
+    await photoRequest(ana, { type: 'read', photoId: own.photoId }, 404)
+    assert.deepEqual(await list(peer), [ownPeer])
+    assert.equal(fixture.photoObjectCount(), 1)
+    verifyTransport(peer)
+  } finally {
+    await peer.page.close()
   }
 }
 
@@ -325,11 +403,12 @@ async function run(name, engine) {
     verifyTransport(fresh)
     await fresh.page.close()
 
+    await verifyProgressPhotos(browser, fixture, correct, profileId)
     await correct.page.clock.fastForward((fixture.tokenExpiresInSeconds + 1) * 1000)
     await expect(correct.login).toBeVisible()
     await expect(form).toHaveCount(0)
     verifyTransport(correct)
-    console.log(name + ' · PKCE, invitación, membresía, borrador, descarga privada y vencimiento verificados sin red externa.')
+    console.log(name + ' · PKCE, invitación, membresía, borrador, descarga, fotos privadas y vencimiento verificados sin red externa.')
   } finally {
     await browser.close()
   }

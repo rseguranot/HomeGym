@@ -119,6 +119,17 @@ export function progressPhotos(store: Store, transport: PhotoTransport, clock = 
     })
   }
 
+  // Comprueba el acceso antes de decodificar. confirm vuelve a comprobarlo al reclamar la reserva.
+  async function checkConfirmation(access: Access, photoId: string): Promise<void> {
+    await store.run(async tx => {
+      const index = await own(tx, access)
+      const row = find(index, photoId)
+      // El digest de un reintento solo se puede comparar después de normalizar.
+      if (row.state === 'ready' && row.digest && !index.erasing) return
+      if (row.state !== 'reserved' || row.until <= clock() || index.erasing) throw changed()
+    })
+  }
+
   async function confirm(access: Access, photoId: string, source: PhotoFile) {
     const file = validated(source)
     const checksum = digest(file)
@@ -236,5 +247,5 @@ export function progressPhotos(store: Store, transport: PhotoTransport, clock = 
     return { pendingProfiles: (await store.run(pendingProfiles)).length }
   }
 
-  return { reserve, confirm, list, read, exportPhotos, remove, eraseAll, retryPending }
+  return { reserve, checkConfirmation, confirm, list, read, exportPhotos, remove, eraseAll, retryPending }
 }

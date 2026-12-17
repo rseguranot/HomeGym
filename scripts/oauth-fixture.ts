@@ -3,6 +3,9 @@ import { execute } from '../server/accounts'
 import { authorizeAndroidDownload } from '../server/accounts/android-download'
 import { createAndroidDownloadApi, createApi } from '../server/api'
 import { accountVerifier, googleIdentity } from '../server/identity'
+import { progressPhotos, type PhotoFile } from '../server/photos'
+import { createProgressPhotoApi } from '../server/photos/api'
+import { normalizeProgressPhoto } from '../server/photos/normalize'
 import { memoryStore } from '../server/store'
 import type { AccountCommand, AccountResult, Identity } from '../src/contracts/accounts'
 import type { AndroidDownload } from '../src/contracts/android-download'
@@ -81,6 +84,29 @@ export async function createOAuthFixture({ origin, userPoolId, clientId }: {
   })
   if (!invitationToken) throw new Error('Falta el enlace de invitación de prueba.')
 
+  async function invitePeer() {
+    const { invitationToken: token } = await seed({
+      type: 'invite', role: 'member', email: identities.outsider.email, householdId,
+    })
+    if (!token) throw new Error('Falta la invitación del segundo adulto de prueba.')
+    return token
+  }
+
+  const photoObjects = new Map<string, PhotoFile>()
+  const photos = progressPhotos(settings.store, {
+    async put({ key, file }) {
+      if (photoObjects.has(key)) throw new Error('La foto de prueba ya existe.')
+      photoObjects.set(key, structuredClone(file))
+    },
+    async get({ key }) {
+      const file = photoObjects.get(key)
+      if (!file) throw new Error('No existe la foto de prueba.')
+      return structuredClone(file)
+    },
+    async delete({ key }) { photoObjects.delete(key) },
+  })
+  const photoApi = createProgressPhotoApi(settings, photos, normalizeProgressPhoto)
+
   const bytes = Buffer.from('Archivo ficticio de HomeGym 0.15.0')
   const version = '0.15.0'
   const sha256 = createHash('sha256').update(bytes).digest('hex')
@@ -108,6 +134,6 @@ export async function createOAuthFixture({ origin, userPoolId, clientId }: {
 
   return {
     api, issueIdToken, tokenExpiresInSeconds, identities, invitationToken, familyId, householdId,
-    downloadApi, androidArtifact,
+    downloadApi, androidArtifact, invitePeer, photoApi, photoObjectCount: () => photoObjects.size,
   }
 }
