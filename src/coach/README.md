@@ -1,6 +1,13 @@
 # E5 · Gasto y memoria del coach
 
-Módulo de servidor en TypeScript. Usa [Store](../../server/port.ts) y no realiza llamadas de IA, red o AWS. Las pruebas usan [memoryStore](../../server/store.ts). Desde la raíz ejecutar `npm.cmd test -- tests/coach` y `npm.cmd run typecheck`. No hay integración con rutas, interfaz, proveedores ni entrega de notificaciones.
+Módulo de servidor en TypeScript. Usa [Store](../../server/port.ts) y no realiza llamadas de IA, red o AWS. Las pruebas usan [memoryStore](../../server/store.ts). Desde la raíz ejecutar `npm.cmd test -- tests/coach` y `npm.cmd run typecheck`. La primera integración se limita al [laboratorio de cuentas](../../docs/simulador.md) con proveedor de texto simulado. No hay acceso del coach de prueba desde la Lambda ni desde la APK.
+
+## Primer bloque integrado
+
+- `server/lab.ts` acepta únicamente solicitudes locales de la sesión de prueba en `POST /coach`. `server/coach-command.ts` limita el cuerpo a consultar estado, preguntar o administrar recuerdos. `server/lab-coach.ts` comprueba el perfil y la familia en la transacción y aplica la configuración local al crear un grupo.
+- `server/demo-coach.ts` simula una respuesta de Leo o Sofía sobre la semana aceptada. Puede adaptar la extensión de la respuesta según los recuerdos. La consulta queda identificada por un resumen criptográfico del perfil, familia e identificador de solicitud. Repetir una solicitud ya procesada devuelve un aviso y evita otro consumo. El servidor no conserva la conversación.
+- Se simulan 100 microdólares por pregunta y topes mensuales de 1000 por familia y 2000 en total. Equivalen a 10 y 20 consultas respectivamente. Son valores ficticios para probar los cortes. La aplicación no llama a un proveedor externo. El calendario de ejemplo y las notas diarias usan America/La_Paz. La liquidación ficticia se completa dentro de la transacción. Las llamadas externas futuras deberán separarse de las transacciones que admiten reintento.
+- La memoria sigue disponible durante la pausa de consultas. El laboratorio usa un almacén volátil y las sesiones del navegador son locales. El envío real de notificaciones, la conciliación de cobros externos, la zona horaria por cuenta y la persistencia de producción siguen pendientes.
 
 ## Contrato de confianza
 

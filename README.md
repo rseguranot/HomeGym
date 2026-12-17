@@ -1,5 +1,7 @@
 # HomeGym
 
+**[Simulador de celular y primer bloque E5](docs/simulador.md)** en `codex/e5-simulador-coach`. Ejecuta `npm.cmd run simulator` para abrir la app local en un marco de iPhone o Android. Elige **Abrir ejemplo con Ana** para revisar una semana sin llenar el cuestionario. Para probar el coach simulado, usa el [laboratorio independiente](docs/simulador.md#probar-el-coach-con-cuentas-de-laboratorio) con cuentas ficticias. La última APK local sigue siendo la demo 0.4.0.
+
 **Demo 0.4.0 · [Alimentación y compras](docs/alimentacion-e4.md)** en `codex/e4-alimentacion`. Acepta la semana y abre **Alimentación**. Toca la próxima comida para confirmar porciones, revisar ingredientes o cambiar el plato. En **Agregar comida** revisa y confirma lo que comiste. En **Compras** registra lo que ya tienes. Usa datos ficticios. Las fotos se incluyen al recuperar los [medios privados](docs/pantallas.md). El laboratorio de cuentas permite probar la cocina compartida con autorización de cada integrante del hogar.
 
 **Entrenamiento E3 · [codex/e3-entrenamiento](https://github.com/rseguranot/HomeGym/tree/codex/e3-entrenamiento) · demo 0.3.0.** Acepta la semana, elige una fecha con rutina y entra en **Entrenamiento → Empezar entrenamiento**. La [guía de entrenamiento](docs/entrenamiento-e3.md) explica cómo retomar sin conexión, corregir el conteo, configurar el audio y consultar el resultado en Progreso. Incluye referencias estáticas para dos movimientos si recuperas los [medios privados](docs/pantallas.md). La versión de GitHub Actions usa las guías en texto.

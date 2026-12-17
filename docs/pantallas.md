@@ -12,6 +12,7 @@ La vista de acceso y la de familia reutilizan los controles y la identidad depor
 | `series-v1.png` | Referencias fijas de Sofía y Leo. Media sentadilla y movilidad de hombros. El proceso de compilación convierte las cuatro celdas a WebP locales. |
 | `e3-sesion-v1.png` | Captura del reproductor 0.3.0 en WebKit emulado. Sofía y el contador durante la primera serie de la rutina de ejemplo. |
 | `alimentacion-abc-v1.png` | Tres bocetos para Alimentación. A destaca el próximo plato, B organiza el día por turnos y C presenta un mosaico. Se eligió A para dar acceso directo a la siguiente comida. |
+| `e5-simulador-v1.png` | [Simulador interactivo](simulador.md) en Chromium con Alimentación A dentro de la vista de 390 × 844. Solo datos de ejemplo. |
 | `e4-alimentacion-v1.png` | Captura de la opción A implementada en Chromium móvil, perfil ficticio, tema oscuro. |
 | `platos-v1.png` | Lámina de meriendas y platos principales. Se recortan 22 imágenes y se combinan con 11 desayunos durante la compilación local. |
 

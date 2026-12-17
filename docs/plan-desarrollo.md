@@ -1,6 +1,6 @@
 # HomeGym · Cierre del análisis y plan de desarrollo
 
-17 de diciembre de 2026 · Rama de integración `codex/e4-alimentacion`. La [verificación de E4](https://github.com/rseguranot/HomeGym/actions/runs/50023461645) terminó correctamente para `48f033b` en la aplicación y las cuentas. Consultar el [README](../README.md) y los [casos de aceptación](alcance-funcional.md). Cada entrega requiere sus propias verificaciones.
+17 de diciembre de 2026 · Rama de integración `codex/e5-simulador-coach`. La [verificación de E4](https://github.com/rseguranot/HomeGym/actions/runs/50023461645) terminó correctamente para `48f033b` en la aplicación y las cuentas. Consultar el [README](../README.md) y los [casos de aceptación](alcance-funcional.md). Cada entrega requiere sus propias verificaciones.
 
 ## Estado y responsables
 
@@ -17,11 +17,13 @@
 | E4 · 02 | Diario local con revisión, edición y borrado por perfil. | Validar la consulta por foto y voz en E5. |
 | E4 · 03 | Pruebas de adaptadores en Chromium y WebKit con recarga sin conexión. | Pruebas móviles del registro y las correcciones en `meal-ui.spec.ts`. Confirmar avisos reales en E5. |
 | E4 · 06 | Despensa por hogar y perfil con protección frente a cambios concurrentes. | Revisar las compras en pantalla tras cambiar de período y de hogar. |
+| Simulador · 00 y 01 | [Vista móvil interactiva](simulador.md) en navegador, rotación, escala, semana de ejemplo y pruebas de teclado, recarga y dimensiones. | Verificar en Android y iPhone físicos las funciones dependientes del sistema. |
+| E5 · 00, 02 y 03 | [Coach simulado](../src/coach/README.md) en el laboratorio con cuenta activa, gasto limitado, memoria privada y solicitudes validadas. | Probar persistencia y control de gasto fuera del laboratorio antes de usar un proveedor real. |
 | E5 · 02 y 03 | [Presupuestos y memoria](../src/coach/README.md) en `src/coach`. Lógica de programación de avisos en `src/reminders`. | Persistencia, envío real de avisos y pruebas controladas de fotos y voz con límites efectivos. |
 | E6 · 06 | Cálculos y vistas de datos de progreso en `src/progress`. | Integrar gráficas, privacidad y reconocimientos con datos de sesiones reales de prueba. |
 | E7 · 00 | Pendiente de integración de E2–E6. | Semana completa con cuentas de prueba en Android y iPhone. |
 
-La interfaz de E4 enlaza el menú con el diario y las compras. Continuar con E5 y E6 desde los módulos probados por separado. Conservar E3 como referencia. El integrador conserva la configuración, dependencias y publicación. Cada responsable mantiene las pruebas de su módulo en la carpeta homónima de `tests/`.
+La interfaz de E4 enlaza el menú con el diario y las compras. Continuar con los avisos de E5 y el progreso de E6. Conservar E3 como referencia. El integrador conserva la configuración, dependencias y publicación. Cada responsable mantiene las pruebas de su módulo en la carpeta homónima de `tests/`.
 
 ### Pruebas entre entregas
 
@@ -92,4 +94,4 @@ Estas son recomendaciones de implementación, reversibles y pendientes de valida
 - **Calidad.** Revisar el catálogo de ejercicios y recetas. Repetir los casos de la [prueba del coach](prueba-coach.md), incluida una dieta vegetariana, y bloquear recomendaciones incompatibles aunque el modelo las proponga. Validar las estimaciones para adultos antes de mostrarlas.
 - **Operación.** Elegir arquitectura y región, verificar la identidad del perfil personal antes de modificar AWS y fijar montos concretos. Medir costos de voz y fotos. Verificar avisos y límites con solicitudes simultáneas. Mantener recursos visuales y musicales en S3 privado y datos personales fuera del repositorio.
 
-**Punto de reanudación.** Partir de `48f033b` en `codex/e4-alimentacion` y consultar la [verificación de 0.4.0](compilacion-pruebas.md). Recuperar los medios, ejecutar las pruebas y abrir el [laboratorio E2](cuentas.md) para ensayar la cocina conjunta. En Android físico verificar una actualización sobre la demo 0.3.0 con la misma firma, el perfil conservado y una comida registrada sin conexión. En Safari probar en un origen seguro. Para E5 conectar primero los límites de consumo y la memoria con un proveedor simulado, sin habilitar servicios de pago. Antes del acceso real configurar Google y el entorno privado. Mantener separada la demostración de las cuentas reales.
+**Punto de reanudación.** El primer bloque E5 parte de la demo 0.4.0 y está en [87117c3](https://github.com/rseguranot/HomeGym/commit/87117c3d06e6dc4e73936bc5e7d438920f25ee2b). Consultar la [verificación](https://github.com/rseguranot/HomeGym/actions/runs/50034698726) y abrir el [simulador](simulador.md). Siguiente bloque de E5, integrar los recordatorios y el resumen semanal con datos ficticios. Antes de usar IA real, verificar membresía, privacidad, presupuesto, horarios, persistencia y conciliación. La prueba de actualización 0.3.0 → 0.4.0 en un Android físico sigue pendiente. Conservar separadas la demo de instalación, el laboratorio de cuentas y las credenciales reales.
