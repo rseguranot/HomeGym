@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb'
-import type { Planner, Profile, Snapshot } from '../contracts'
+import { advanceWeek } from '../domain/next-week'
+import type { Planner, Profile, Snapshot, Action, Plan, Answers } from '../contracts'
 import { alternatives, transition } from '../domain/actions'
 import { PlannerError } from '../domain/questionnaire'
 
@@ -43,7 +44,12 @@ async function transact<M extends Mode, T>(mode: M, run: (tx: Transaction<M>) =>
   }
 }
 
-export const planner: Planner = {
+export type WeekChange = { type: 'advanceWeek'; monday: string; answers: Answers }
+export type DemoSnapshot = Snapshot & { history?: Plan[] }
+
+export const planner: Omit<Planner, 'apply'> & {
+  apply(snapshot: Snapshot, action: Action | WeekChange): Promise<Snapshot>
+} = {
   profiles: profiles.map(profile => ({ ...profile })),
 
   async open(profileId, email) {
@@ -83,6 +89,15 @@ export const planner: Planner = {
       const store = tx.objectStore('profiles')
       const state = await store.get(id)
       if (!state) throw new PlannerError('No se encontró el perfil de ejemplo. Vuelve a ingresar.')
+      if (action.type === 'advanceWeek') {
+        if (action.monday === state.active?.monday) return advanceWeek(state, revision, action.monday)
+        const next = advanceWeek({ ...state, answers: action.answers }, revision, action.monday)
+        const archived: DemoSnapshot = {
+          ...next, history: [...((state as DemoSnapshot).history ?? []), state.active!],
+        }
+        await store.put(archived, id)
+        return archived
+      }
       const next = transition(state, revision, action)
       if (next !== state) await store.put(next, id)
       return next

@@ -1,3 +1,4 @@
+import { ProfileSettings } from './ui/ProfileSettings'
 import { lazy, Suspense, useEffect, useState, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowUpRight, Check, ChevronRight, UserRound } from 'lucide-react'
@@ -5,7 +6,7 @@ import '@fontsource-variable/manrope/index.css'
 import '@fontsource/barlow-condensed/latin-800-italic.css'
 import './style.css'
 import type { Action, Snapshot } from './contracts'
-import { planner } from './data/planner'
+import { planner, type WeekChange } from './data/planner'
 import Questionnaire from './ui/questionnaire/Questionnaire'
 import { Preview, Dashboard } from './ui/Week'
 import { Modal, Portrait, Brand } from './ui/Shared'
@@ -82,7 +83,7 @@ function App() {
       lock(false)
     }
   }
-  const apply = (action: Action) => run(() => planner.apply(state!, action))
+  const apply = (action: Action | WeekChange) => run(() => planner.apply(state!, action))
   const exit = () => {
     show(false)
     void run(async () => {
@@ -153,7 +154,7 @@ function App() {
           </section>
         </section>
       ) : state.active ? (
-        <Dashboard key={state.profile.id} snapshot={state} plan={state.active} coach={coach} busy={busy} apply={apply} />
+        <Dashboard key={state.profile.id + state.active.monday} advance={apply} snapshot={state} plan={state.active} coach={coach} busy={busy} apply={apply} />
       ) : state.draft ? (
         <Preview snapshot={state} plan={state.draft} coach={coach} apply={apply} busy={busy} />
       ) : (
@@ -163,6 +164,7 @@ function App() {
         <Modal title="Mi perfil" close={() => show(false)}>
           <h3>{state.profile.name}</h3>
           <p>Perfil ficticio · {state.profile.email}</p>
+          <ProfileSettings key={state.profile.id} profileId={state.profile.id} />
           <p className="eyebrow">Apariencia en este dispositivo</p>
           {['oscuro', 'claro', 'automático'].map((t) => (
             <button key={t} className="row" aria-pressed={theme === t} onClick={() => themeSet(t)}>

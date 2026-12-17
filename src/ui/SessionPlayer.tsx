@@ -1,3 +1,4 @@
+import { guides } from '../training/library'
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react'
 import { Mic, MicOff, Pause, Play, RotateCcw, Volume2, X } from 'lucide-react'
 import type { beginDeviceWorkout } from '../integration/device-workout'
@@ -27,89 +28,6 @@ const dialogEvents = { onCancel: (event: SyntheticEvent) => event.stopPropagatio
 const skipSeries = voiceCommand('omitir serie')
 
 // Solo se permite una foto si coinciden el movimiento actual y el coach.
-type Guide = { group: string; cue: string; photo?: 'sentadilla' | 'hombros' }
-function coreGuide(cue: string): Guide {
-  return { group: 'Abdomen', cue: cue + ' Si sientes dolor, detente.' }
-}
-
-const guides: Record<string, Guide> = {
-  'Plancha de rodillas': coreGuide(
-    'Apoya los antebrazos y las rodillas. Coloca los codos debajo de los hombros. Mantén la cabeza, la espalda y la cadera alineadas. Respira con calma.',
-  ),
-  'Plancha frontal': coreGuide(
-    'Apóyate en los antebrazos y las puntas de los pies. Mantén los codos debajo de los hombros y el cuerpo alineado. Sigue respirando.',
-  ),
-  'Abdominal corto': coreGuide(
-    'Boca arriba, dobla las rodillas y apoya los pies. Cruza los brazos sobre el pecho. Eleva un poco los hombros sin forzar el cuello y baja despacio.',
-  ),
-  'Bicicleta abdominal': coreGuide(
-    'Boca arriba, acerca una rodilla al hombro contrario mientras estiras la otra pierna. Gira el torso sin tirar del cuello y alterna los lados.',
-  ),
-  'Escalador de montaña': coreGuide(
-    'Apoya las manos debajo de los hombros y extiende las piernas. Acerca una rodilla al pecho, vuelve y cambia de lado. Mantén la cadera estable.',
-  ),
-  'Elevación de piernas': coreGuide(
-    'Boca arriba, apoya los brazos a los lados. Eleva las piernas con las rodillas algo flexionadas. Baja despacio sin arquear la espalda.',
-  ),
-  'Giro ruso sin peso': coreGuide(
-    'Siéntate con las rodillas flexionadas y los pies apoyados. Mantén la espalda recta y gira el torso suavemente de un lado al otro.',
-  ),
-  'Media sentadilla': {
-    group: 'Cuádriceps', photo: 'sentadilla',
-    cue: 'Lleva la cadera hacia atrás y flexiona un poco las rodillas. Mantén los talones apoyados y vuelve a subir.',
-  },
-  'Movilidad de hombros': {
-    group: 'Hombros', photo: 'hombros',
-    cue: 'Extiende los brazos a los lados a la altura de los hombros. Dibuja círculos pequeños con las manos y cambia de sentido.',
-  },
-  'Marcha en el sitio': {
-    group: 'Piernas', cue: 'Sin avanzar, levanta un pie y luego el otro. Acompaña cada paso con el brazo contrario.',
-  },
-  'Bisagra de cadera': {
-    group: 'Glúteos e isquiotibiales',
-    cue: 'Flexiona apenas las rodillas. Lleva la cadera hacia atrás con la espalda recta y vuelve a ponerte de pie.',
-  },
-  'Elevación de talones': {
-    group: 'Pantorrillas', cue: 'De pie, eleva los talones sin despegar la parte delantera de los pies. Baja despacio.',
-  },
-  'Puente de glúteos en el piso': {
-    group: 'Glúteos', cue: 'Boca arriba, flexiona las rodillas y apoya los pies. Eleva la cadera hasta alinear hombros, cadera y rodillas. Baja despacio.',
-  },
-  'Prensa de piernas en máquina': {
-    group: 'Cuádriceps y glúteos', cue: 'Apoya la espalda en el respaldo y los pies en la plataforma. Empuja sin bloquear las rodillas y vuelve despacio.',
-  },
-  'Flexión en la pared': {
-    group: 'Pectorales y tríceps', cue: 'Apoya las manos en la pared a la altura del pecho. Flexiona los codos para acercarte y empuja para volver, con el cuerpo alineado.',
-  },
-  'Remo con mancuernas': {
-    group: 'Espalda', cue: 'Inclina el torso desde la cadera. Lleva las mancuernas hacia la cintura con los codos cerca del cuerpo y baja despacio.',
-  },
-  'Curl de bíceps de pie con mancuernas': {
-    group: 'Bíceps', cue: 'De pie, mantén los codos junto al torso. Con las palmas hacia delante, acerca las mancuernas a los hombros y baja despacio.',
-  },
-  'Remo con banda elástica': {
-    group: 'Espalda', cue: 'Con la banda sujeta delante de ti, lleva los codos hacia atrás junto al torso. Regresa sin soltar la tensión de golpe.',
-  },
-  'Remo en máquina': {
-    group: 'Espalda', cue: 'Con el torso estable, lleva las empuñaduras hacia el abdomen. Acerca los omóplatos y extiende los brazos despacio.',
-  },
-  'Pasos laterales': {
-    group: 'Piernas y glúteos', cue: 'Da un paso hacia un lado y acerca el otro pie sin cruzarlo. Repite hacia el lado contrario.',
-  },
-  'Elevación alterna de rodillas': {
-    group: 'Flexores de cadera', cue: 'Con el torso erguido, eleva una rodilla hacia el pecho. Baja el pie y cambia de lado.',
-  },
-  'Pasos laterales con banda elástica': {
-    group: 'Glúteos', cue: 'Con la banda por encima de las rodillas, flexiónalas un poco. Da pasos laterales cortos sin perder la tensión y cambia de lado.',
-  },
-  'Saltos laterales': {
-    group: 'Piernas', cue: 'Con los pies juntos, salta una distancia corta hacia un lado. Aterriza con las rodillas flexionadas y vuelve al otro lado.',
-  },
-  'Vuelta a la calma': {
-    group: 'Cuerpo completo', cue: 'Camina despacio en el sitio. Relaja los hombros y reduce el ritmo de los pasos poco a poco.',
-  },
-}
-
 function Demonstration({ exercise, coach, demo }: {
   exercise: string
   coach: Session['plan']['coach']

@@ -1,3 +1,6 @@
+import { ExerciseLibrary } from './ExerciseLibrary'
+import { NextWeek } from './NextWeek'
+import type { WeekChange } from '../data/planner'
 import { DemoFamily } from './DemoFamily'
 import { foodLine } from './weekSummary'
 import { BreakControl } from './BreakControl'
@@ -288,10 +291,11 @@ export function Dashboard({
   plan,
   coach,
   family,
+  advance,
   account,
   apply,
   busy,
-}: PreviewProps & { family?: import('react').ReactNode; account?: AccountView }) {
+}: PreviewProps & { family?: import('react').ReactNode; account?: AccountView; advance?: (action: WeekChange) => Promise<void> }) {
   const [date, select] = useState(() =>
     plan.days.some((d) => d.date === iso(new Date())) ? iso(new Date()) : plan.monday,
   )
@@ -354,6 +358,7 @@ export function Dashboard({
               onError={(e) => (e.currentTarget.hidden = true)}
             />
           )}
+          <ExerciseLibrary answers={snapshot.answers} />
           <h2>{w?.title ?? 'Descanso'}</h2>
           {w && (
             <span>
@@ -418,6 +423,7 @@ export function Dashboard({
           <h2>{planned === 1 ? '1 sesión prevista' : planned + ' sesiones previstas'}</h2>
           <WeeklyActivity plan={plan} mealsText={meals.food || meals.error
             ? foodLine(plan, meals.food, meals.error) : undefined} />
+          {!account && advance && <NextWeek snapshot={snapshot} busy={busy} apply={advance} />}
           <h2>Alimentación</h2>
           <p>{foodLine(plan, meals.food, meals.error)}</p>
           <small>Cada comida del día cuenta una sola vez, aunque agregues varios platos.</small>

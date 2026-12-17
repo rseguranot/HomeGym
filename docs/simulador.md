@@ -103,3 +103,7 @@ Acepta un plan y entra a Familia. La fila «Tú» refleja las sesiones completad
 ### Mensajes de ánimo
 
 En Familia pulsa Animar a Luis o Animar a Carla y selecciona un mensaje o una reacción. Después de recargar, entra nuevamente a Familia. Usa Cambiar ánimo para reemplazar o quitar tu selección. Cada destinatario admite un ánimo por semana y perfil. La demo solo simula el intercambio en el mismo navegador. No envía mensajes a otros usuarios.
+
+## Perfil, biblioteca y semana siguiente
+
+En Mi perfil puedes elegir libras o kilogramos y guardar o quitar una foto ficticia en el navegador. Entrenamiento → Biblioteca de ejercicios permite buscar por músculo o ejercicio sin empezar una sesión. En Progreso → Preparar próxima semana puedes revisar cada día y modificar tus respuestas para la semana nueva. Al activar cambia de inmediato el plan visible y se archiva la semana anterior con sus sesiones. El historial está en Progreso → Semanas anteriores. El cierre automático del domingo y la sincronización entre cuentas requieren el piloto.

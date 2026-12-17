@@ -112,3 +112,7 @@ Segunda entrega. 04 mantiene la lectura local en español y 00 integra el contro
 Entrega 1. El chat 06 calcula los resultados de la semana con localWeek y calculateMedals. El chat 03 cubre la navegación y la recarga. El integrador muestra el resultado en Familia y verifica CloudFront sin credenciales. El laboratorio de cuentas conserva su pantalla separada.
 
 Entrega 2. El chat 02 guarda un ánimo por perfil, semana y destinatario en el navegador. El integrador conecta los controles y comprueba reemplazo, persistencia y eliminación. Para continuar con cuentas reales quedan el envío autorizado entre integrantes de un grupo, la sincronización y el historial de medallas definitivas.
+
+## Versión familiar · codex/version-familiar
+
+00 coordina publicaciones del simulador abierto con ejemplos. 01 mantiene preferencias, 02 la continuidad semanal, 03 empaquetado Android, 04 la biblioteca, 05 exclusiones y 06 bitácora corporal. 07 prepara almacenamiento privado, 08 integra el proveedor detrás de controles desactivados y 09 comprueba aislamiento. El piloto real permanece separado hasta validar Google, permisos, presupuesto, notificaciones y dispositivos. Las decisiones visuales nuevas se presentan con tres alternativas antes de implementarlas.
