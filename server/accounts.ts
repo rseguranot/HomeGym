@@ -56,9 +56,11 @@ async function eligibleMember(tx: Tx, family: Family, member: Family['members'][
 }
 
 async function view(tx: Tx, access: Access, actor?: Account): Promise<AccountView> {
+  const recoveryAvailable = access.allowCrossAccountRecovery === true
   if (!actor) {
     const { name, email } = access.identity
-    return { status: 'invitedOnly', name, email: normalize(email) }
+    return { status: 'invitedOnly', name, email: normalize(email),
+      ...(recoveryAvailable ? { recoveryAvailable: true } : {}) }
   }
   const { status, role, snapshot } = actor
   const { name, email } = snapshot.profile
@@ -82,7 +84,10 @@ async function view(tx: Tx, access: Access, actor?: Account): Promise<AccountVie
     result.snapshot = snapshot
   }
   if (role !== 'member') result.invitations = await listInvitations(tx, actor, access.now)
-  if (role === 'owner') result.recoveries = await listRecoveries(tx, access.now)
+  if (role === 'owner' && recoveryAvailable) {
+    result.recoveryAvailable = true
+    result.recoveries = await listRecoveries(tx, access.now)
+  }
   return result
 }
 
@@ -206,6 +211,10 @@ async function updatePlanner(tx: Tx, access: Access, actor: Account, cmd: Extrac
 }
 
 export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Promise<AccountResult> {
+  if ((cmd.type === 'requestRecovery' || cmd.type === 'approveRecovery') &&
+      access.allowCrossAccountRecovery !== true) {
+    throw new Denied('La recuperación entre cuentas no está habilitada.')
+  }
   let actor = await identify(tx, access)
   if (cmd.type === 'acceptInvite') {
     actor = await acceptInvite(tx, access, actor, cmd)

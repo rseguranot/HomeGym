@@ -31,6 +31,8 @@ npm.cmd --prefix infra run synth
 
 El ensayo OAuth usa el piloto web con un proveedor simulado, firmas efímeras, la API de cuentas y almacenamiento en memoria. Verifica PKCE y el estado del retorno, rechaza la cuenta de otro correo, comprueba la aceptación y el uso único de la invitación y recupera el borrador después de recargar y al iniciar sesión en otro contexto. También comprueba la salida al vencer la sesión. Las pruebas de servidor cubren firmas incorrectas, otro emisor o cliente, credenciales vencidas, tokens de acceso y cuentas sin correo verificado o sin Google. Quedan pendientes el recorrido con Google y Cognito reales y las operaciones simultáneas contra una tabla de prueba.
 
+El piloto conserva el ingreso con la misma cuenta de Google. La transferencia de perfil a otro correo permanece desactivada mientras se define cómo verificar la identidad fuera de HomeGym. El laboratorio local habilita la transferencia con cuentas ficticias. Con la opción apagada, la API rechaza las solicitudes y aprobaciones de transferencia, y la vista omite esos controles. Las invitaciones y el reingreso con la misma cuenta conservan sus recorridos.
+
 ## Verificación opcional de DynamoDB Local
 
 Con Java 21 y el paquete ZIP de [DynamoDB Local de AWS](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html) extraído en una carpeta de prueba, indicar esa ruta en el último argumento. Comparar el SHA-256 de la descarga con el publicado por AWS antes de usarla. Se verificó el ZIP de Windows de la serie 2.x con suma `667CDE09F96F4785CEDE4D107D8066011E5EECEB5DD4566EA8C74C0D378FE919`. Las descargas posteriores pueden cambiar.

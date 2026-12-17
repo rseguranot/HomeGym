@@ -461,3 +461,7 @@ La entrada de CDK `HomeGymPhotoIamLab` prepara una tabla y un bucket propios, un
 ### Reservas de IA al cambiar el mes
 
 Las reservas inciertas mantienen su efecto sobre el saldo global y familiar al cambiar el mes UTC. La liquidación conserva el mes original y libera los contadores en la misma transacción. Las pruebas usan importes ficticios y cubren concurrencia, reinicio y cierre repetido. La respuesta válida del transporte genera un comprobante interno e idempotente. Si se pierde la respuesta del proveedor, el piloto todavía necesita una fuente independiente para conciliar la solicitud. El proveedor de pago sigue apagado. [Reglas de presupuesto](../src/coach/README.md).
+
+### Recuperación entre cuentas de Google
+
+La API del piloto rechaza solicitudes y aprobaciones de transferencia a otro correo por defecto. Mi cuenta muestra esos controles únicamente si el servidor habilita la recuperación. El laboratorio conserva el ensayo con datos ficticios. El ingreso con el mismo Google y las invitaciones normales siguen disponibles. [Pruebas y alcance de cuentas](cuentas.md).

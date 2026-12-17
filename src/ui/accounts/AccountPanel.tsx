@@ -53,8 +53,8 @@ function download(exported: unknown) {
 
 // Descartar los datos de formularios y enlaces al cambiar la cuenta o sus permisos.
 export function AccountPanel(props: Props) {
-  const { email, status, role, family, snapshot } = props.view
-  return <Panel key={JSON.stringify([email, status, role, family?.id, snapshot?.profile.id])} {...props} />
+  const { email, status, role, family, snapshot, recoveryAvailable } = props.view
+  return <Panel key={JSON.stringify([email, status, role, family?.id, snapshot?.profile.id, recoveryAvailable])} {...props} />
 }
 
 function Panel({ view, send, logout, token, photoExport }: Props) {
@@ -65,7 +65,7 @@ function Panel({ view, send, logout, token, photoExport }: Props) {
   const pending = useRef(false)
   const panel = useRef<HTMLElement>(null)
   const errorId = useId()
-  const { role, status } = view
+  const { role, status, recoveryAvailable } = view
   const age = view.age ?? view.snapshot?.answers.age
   const canExportPhotos = (status === 'active' || status === 'inactive') &&
     age !== undefined && Number.isInteger(age) && age >= 18 && age <= 110
@@ -184,7 +184,7 @@ function Panel({ view, send, logout, token, photoExport }: Props) {
                 : 'Abre el enlace de invitación con la cuenta de Google indicada.'}</p>
             )}
             {token && <button type="button" className="row" onClick={logout}>Cambiar de cuenta</button>}
-            {status === 'invitedOnly' && (
+            {status === 'invitedOnly' && recoveryAvailable === true && (
               <button type="button" className="row" onClick={() => open({ type: 'requestRecovery' })}>
                 Recuperar mi cuenta
               </button>
@@ -253,7 +253,7 @@ function Panel({ view, send, logout, token, photoExport }: Props) {
             <button type="button" className="row" onClick={() => open({ type: 'invite', role: 'admin' })}>
               Invitar administrador
             </button>
-            {view.recoveries?.map(request => (
+            {recoveryAvailable === true && view.recoveries?.map(request => (
               <button type="button" key={request.id} className="row"
                 onClick={() => open({ type: 'approveRecovery', request })}>
                 Revisar recuperación de {request.previousEmail}

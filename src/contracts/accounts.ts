@@ -86,6 +86,7 @@ export interface AccountView {
     members: { id: string; name: string; householdId: string; role: Role; canReceiveAdmin?: boolean }[]
   }
   invitations?: { id: string; email: string; expiresAt: number; role: 'admin' | 'member' }[]
+  recoveryAvailable?: true
   recoveries?: { id: string; previousEmail: string; newEmail: string }[]
 }
 export type ReminderSettings = {

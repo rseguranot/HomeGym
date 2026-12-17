@@ -527,8 +527,10 @@ async function run(name, engine) {
     await expect.poll(() => wrong.requests.find(record => record.type === 'acceptInvite')?.status).toBe(403)
     await expect(wrong.page.getByRole('heading', { name: 'Invitación a HomeGym' })).toBeVisible()
     assert.equal(wrong.requests[0].result.view.status, 'invitedOnly')
+    assert(!Object.hasOwn(wrong.requests[0].result.view, 'recoveryAvailable'))
     assert.equal(wrong.requests[0].result.view.family, undefined)
     assert.equal(wrong.requests[0].result.view.snapshot, undefined)
+    await expect(wrong.page.getByRole('button', { name: 'Recuperar mi cuenta', exact: true })).toHaveCount(0)
     await expect(wrong.page.getByRole('button', { name: 'Preparar APK de Android' })).toHaveCount(0)
     const denied = await wrong.page.evaluate(async ({ endpoint, token }) => {
       const response = await fetch(endpoint, {
@@ -542,8 +544,6 @@ async function run(name, engine) {
     assert.equal(denied.status, 403)
     assert.equal(denied.body.url, undefined)
     assert.equal(wrong.downloads.length, 0)
-    verifyTransport(wrong)
-    await wrong.page.close()
 
     const correct = await authenticate(browser, fixture, 'invitee', { invite: true, invalidState: true })
     assert.equal(correct.requests[0].result.view.status, 'invitedOnly')
@@ -553,6 +553,20 @@ async function run(name, engine) {
     const accepted = correct.requests.find(record => record.type === 'acceptInvite')
     assert.equal(accepted?.status, 200)
     const profileId = verifyMembership(accepted.result.view, fixture)
+    // Ana ya tiene una cuenta recuperable y Juan sigue siendo una identidad nueva.
+    const recoveryStatus = await wrong.page.evaluate(async ({ endpoint, token, previousEmail }) => {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        credentials: 'omit',
+        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'requestRecovery', previousEmail }),
+      })
+      return response.status
+    }, { endpoint: testConfig.VITE_ACCOUNT_API, token: wrong.identityToken, previousEmail: fixture.identities.invitee.email })
+    assert.equal(recoveryStatus, 403, 'El piloto debe rechazar la recuperación entre correos por defecto.')
+    verifyTransport(wrong)
+    await wrong.page.close()
+
     await expect(correct.page).toHaveURL(base + '/')
     assert.equal(accepted.result.view.snapshot.answers.age, 25)
     await form.getByRole('radio', { name: 'Femenino', exact: true }).check()
@@ -596,7 +610,7 @@ async function run(name, engine) {
     await expect(correct.page.getByRole('dialog', { name: 'Fotos de Progreso' })).toHaveCount(0)
     await expectReleasedPhoto(correct.page, lastPhotoUrl)
     verifyTransport(correct)
-    console.log(name + ' · PKCE, invitación, membresía, borrador, descarga, fotos privadas, exportación y vencimiento verificados sin red externa.')
+    console.log(name + ' · PKCE, recuperación desactivada, invitación, membresía, borrador, descarga, fotos privadas, exportación y vencimiento verificados sin red externa.')
   } finally {
     await browser.close()
   }

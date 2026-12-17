@@ -15,6 +15,7 @@ export interface AuthenticatedSettings {
 
 export interface ApiSettings extends AuthenticatedSettings {
   execute: Execute
+  allowCrossAccountRecovery?: boolean
 }
 export type RequestData = { method: string; headers: Record<string, string | undefined>; body: string }
 export const headers = {
@@ -54,7 +55,9 @@ export function authenticated({ origin, ownerSub, authenticate, allowTeens }: Au
 export function createApi(settings: ApiSettings) {
   return authenticated(settings, (access, body) => {
     const command = parseCommand(body)
-    return settings.store.run(tx => settings.execute(tx, access, command))
+    return settings.store.run(tx => settings.execute(tx, {
+      ...access, allowCrossAccountRecovery: settings.allowCrossAccountRecovery === true,
+    }, command))
   })
 }
 

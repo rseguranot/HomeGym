@@ -250,7 +250,7 @@ describe('Recuperación, descarga, salida y borrado', () => {
   })
 
   it('la solicitud desde una cuenta nueva informa de la revisión externa', async () => {
-    const { send } = mount(visitor)
+    const { send } = mount({ ...visitor, recoveryAvailable: true })
     click('Recuperar mi cuenta')
     expect(screen.getByText(/verificar tu identidad fuera de HomeGym/)).toBeVisible()
     fill('Correo anterior de Google', 'ANTERIOR@example.test')
@@ -261,9 +261,9 @@ describe('Recuperación, descarga, salida y borrado', () => {
   })
 
   it('solo el propietario puede aprobar la vinculación tras comprobar la identidad', async () => {
-    const { send, update } = mount({ ...admin, recoveries: owner.recoveries! })
+    const { send, update } = mount({ ...admin, recoveryAvailable: true, recoveries: owner.recoveries! })
     expect(screen.queryByText(/Revisar recuperación/)).not.toBeInTheDocument()
-    update(owner)
+    update({ ...owner, recoveryAvailable: true })
     click('Revisar recuperación de anterior@example.test')
     expect(screen.getByText(/Cuenta nueva · nuevo@example.test/)).toBeVisible()
     expect(button('Aprobar recuperación')).toBeDisabled()
@@ -272,6 +272,20 @@ describe('Recuperación, descarga, salida y borrado', () => {
     click('Aprobar recuperación')
     await closed()
     expect(send).toHaveBeenCalledExactlyOnceWith({ type: 'approveRecovery', requestId: 'req-1', identityChecked: true })
+  })
+
+  it('mantiene disponible la invitación normal y cierra el formulario al apagar la recuperación cruzada', () => {
+    const { send, update } = mount({ ...visitor, recoveryAvailable: true })
+    click('Recuperar mi cuenta')
+    expect(screen.getByRole('dialog')).toBeVisible()
+    update(visitor)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Recuperar mi cuenta' })).not.toBeInTheDocument()
+    expect(screen.getByText(/Abre el enlace de invitación/)).toBeVisible()
+    update(owner)
+    expect(screen.queryByText(/Revisar recuperación/)).not.toBeInTheDocument()
+    expect(button('Invitar administrador')).toBeEnabled()
+    expect(send).not.toHaveBeenCalled()
   })
 
   it('recarga la cuenta tras la aprobación externa sin generar otra solicitud', async () => {

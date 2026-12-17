@@ -4,7 +4,7 @@ import { execute } from './accounts'
 import { dynamoStore } from './store'
 import { accountVerifier, googleIdentity } from './identity'
 
-const { USER_POOL_ID, CLIENT_ID, APP_ORIGIN, OWNER_SUB, TABLE_NAME, ALLOW_TEENS } = process.env
+const { USER_POOL_ID, CLIENT_ID, APP_ORIGIN, OWNER_SUB, TABLE_NAME, ALLOW_TEENS, ALLOW_CROSS_ACCOUNT_RECOVERY } = process.env
 if (!USER_POOL_ID || !CLIENT_ID || !TABLE_NAME || !OWNER_SUB || !APP_ORIGIN)
   throw new Error('Falta configurar el entorno.')
 const verifier = accountVerifier(USER_POOL_ID, CLIENT_ID)
@@ -15,7 +15,9 @@ const settings = {
   store: dynamoStore(TABLE_NAME),
   authenticate: async (token: string) => googleIdentity(await verifier.verify(token)),
 }
-const api = createApi({ ...settings, execute })
+const api = createApi({
+  ...settings, execute, allowCrossAccountRecovery: ALLOW_CROSS_ACCOUNT_RECOVERY === 'true',
+})
 const androidDownload = createAndroidDownloadApi(settings, createAndroidRelease(process.env))
 interface Event {
   rawPath?: string

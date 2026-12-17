@@ -26,7 +26,8 @@ function file(): PhotoFile {
 
 async function fixture() {
   const store = memoryStore()
-  const run = (access: Access, command: AccountCommand) => store.run(tx => execute(tx, access, command))
+  const run = (access: Access, command: AccountCommand) =>
+    store.run(tx => execute(tx, { ...access, allowCrossAccountRecovery: true }, command))
   async function join(manager: Access, person: Access, age = 24, role: 'member' | 'admin' = 'member') {
     const { invitationToken } = await run(manager, { type: 'invite', email: person.identity.email, role })
     return (await run(person, { type: 'acceptInvite', token: invitationToken!, age })).view

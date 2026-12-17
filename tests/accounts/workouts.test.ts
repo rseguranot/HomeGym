@@ -25,7 +25,7 @@ function laboratory() {
 
   async function post(identity: Identity, body: unknown) {
     const cmd = parseCommand(JSON.stringify(body))
-    const access = { identity, ownerSub: owner.sub, allowTeens: false, now }
+    const access = { identity, ownerSub: owner.sub, allowTeens: false, allowCrossAccountRecovery: true, now }
     return store.run(tx => execute(tx, access, cmd))
   }
   async function join(identity: Identity, role: 'member' | 'admin' = 'member') {

@@ -6,12 +6,13 @@ import { execute } from '../../server/accounts'
 import { labProfiles } from '../../src/contracts/lab'
 import type { AccountResult } from '../../src/contracts/accounts'
 
-function setup() {
+function setup(store = memoryStore(), allowCrossAccountRecovery?: boolean) {
   const origin = 'https://app.example.test'
   const api = createApi({
-    store: memoryStore(),
+    store,
     ownerSub: labProfiles[0].sub,
     allowTeens: true,
+    allowCrossAccountRecovery,
     origin,
     execute,
     authenticate: async (sub) => {
@@ -37,6 +38,40 @@ function setup() {
   return post
 }
 describe('API familiar', () => {
+  it('oculta recuperación cruzada por defecto y mantiene invitaciones y reingreso con el mismo Google', async () => {
+    const store = memoryStore()
+    const lab = setup(store, true)
+    const pilot = setup(store)
+    await pilot(0, { type: 'createFamily', name: 'Los Robles', household: 'Centro' })
+    const invite = (i: number) => pilot(0, { type: 'invite', role: 'member', email: labProfiles[i].email })
+    const accept = (i: number, token?: string) => pilot(i, { type: 'acceptInvite', token, age: 27 })
+    const original = await accept(1, (await invite(1)).data.invitationToken)
+    await invite(3)
+    const request = { type: 'requestRecovery', previousEmail: labProfiles[1].email }
+    expect((await lab(2, request)).data.view).toMatchObject({ status: 'invitedOnly', recoveryAvailable: true })
+    const pending = (await lab(0, { type: 'view' })).data.view
+    const [row] = pending.recoveries!
+    expect(pending.recoveryAvailable).toBe(true)
+    const approval = { type: 'approveRecovery', requestId: row.id, identityChecked: true }
+
+    const blocked = { status: 403, data: { error: 'La recuperación entre cuentas no está habilitada.' } }
+    await expect(pilot(4, request)).resolves.toEqual(blocked)
+    await expect(pilot(0, approval)).resolves.toEqual(blocked)
+    expect((await pilot(4, { ...request, allowCrossAccountRecovery: true })).status).toBe(400)
+    for (const i of [0, 1, 2]) {
+      const { data: { view } } = await pilot(i, { type: 'view' })
+      expect(view).not.toHaveProperty('recoveries')
+      expect(view).not.toHaveProperty('recoveryAvailable')
+    }
+    expect((await lab(0, { type: 'view' })).data.view.recoveries).toEqual([row])
+    expect((await pilot(0, { type: 'view' })).data.view.invitations).toEqual(pending.invitations)
+    expect((await pilot(1, { type: 'leave', confirm: true })).data.view.status).toBe('inactive')
+    const returned = await accept(1, (await invite(1)).data.invitationToken)
+    expect(returned.status).toBe(200)
+    expect(returned.data.view.snapshot).toEqual(original.data.view.snapshot)
+    expect((await pilot(2, { type: 'view' })).data.view.status).toBe('invitedOnly')
+  })
+
   it('verifica identidad federada y origen, rechaza comandos con actor, grupo o permisos añadidos', async () => {
     const claims = {
       sub: crypto.randomUUID(),

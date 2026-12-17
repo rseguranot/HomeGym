@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { execute } from '../../server/accounts'
 import { Denied, type Access, type Store } from '../../server/port'
 import { memoryStore, transactional } from '../../server/store'
@@ -43,7 +43,9 @@ function inspectedStore() {
 
 function scenario(store: Store = memoryStore()) {
   const call = (identity: Identity, cmd: AccountCommand, options: Partial<Pick<Access, 'now' | 'allowTeens'>> = {}) =>
-    store.run(tx => execute(tx, { identity, ownerSub: owner.sub, now, allowTeens: true, ...options }, cmd))
+    store.run(tx => execute(tx, {
+      identity, ownerSub: owner.sub, now, allowTeens: true, allowCrossAccountRecovery: true, ...options,
+    }, cmd))
   const view = async (who: Identity) => (await call(who, { type: 'view' })).view
   const invite = async (issuer: Identity, guest: Identity, role: 'member' | 'admin' = 'member') =>
     (await call(issuer, { type: 'invite', email: guest.email, role })).invitationToken!
@@ -64,6 +66,20 @@ function scenario(store: Store = memoryStore()) {
 }
 
 describe('Acceso y grupos privados', () => {
+  it('bloquea recuperación cruzada antes de consultar cuentas o solicitudes sin habilitación', async () => {
+    const tx = { get: vi.fn(), put: vi.fn(), remove: vi.fn() }
+    const access = { ownerSub: owner.sub, now, allowTeens: true }
+    await expect(execute(tx, { ...access, identity: replacement }, {
+      type: 'requestRecovery', previousEmail: member.email,
+    })).rejects.toMatchObject({ status: 403 })
+    await expect(execute(tx, { ...access, identity: owner, allowCrossAccountRecovery: false }, {
+      type: 'approveRecovery', requestId: 'solicitud', identityChecked: true,
+    })).rejects.toMatchObject({ status: 403 })
+    expect(tx.get).not.toHaveBeenCalled()
+    expect(tx.put).not.toHaveBeenCalled()
+    expect(tx.remove).not.toHaveBeenCalled()
+  })
+
   it('exporta solo recuerdos propios vigentes, los conserva al salir y los purga al eliminar la cuenta', async () => {
     const store = memoryStore()
     const { call, addMember } = scenario(store)
@@ -98,7 +114,7 @@ describe('Acceso y grupos privados', () => {
   it('solo el sub preconfigurado obtiene el rol propietario y puede invitar a un administrador antes de crear grupo', async () => {
     const { call, view, invite, accept } = scenario()
     expect(await view({ ...owner, sub: other.sub })).toEqual({
-      status: 'invitedOnly', name: owner.name, email: owner.email,
+      status: 'invitedOnly', name: owner.name, email: owner.email, recoveryAvailable: true,
     })
     expect(await view(owner)).toMatchObject({ role: 'owner', status: 'needsFamily' })
     await expect(call(other, familyCommand)).rejects.toBeInstanceOf(Denied)
@@ -451,7 +467,9 @@ describe('Recuperación mediante otra cuenta de Google', () => {
     await addMember(member)
     for (const previousEmail of [other.email, owner.email, member.email]) {
       const result = await call(replacement, { type: 'requestRecovery', previousEmail })
-      expect(result.view).toEqual({ name: replacement.name, email: replacement.email, status: 'invitedOnly' })
+      expect(result.view).toEqual({
+        name: replacement.name, email: replacement.email, status: 'invitedOnly', recoveryAvailable: true,
+      })
     }
     expect((await view(owner)).recoveries).toHaveLength(1)
     expect((await view(owner)).recoveries![0]!.previousEmail).toBe(member.email)

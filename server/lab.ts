@@ -38,6 +38,7 @@ const api = createApi({
   store,
   ownerSub: labOwner.sub,
   allowTeens: true,
+  allowCrossAccountRecovery: true,
   execute: labExecute,
   authenticate: async (key) => {
     const user = keys.get(key)

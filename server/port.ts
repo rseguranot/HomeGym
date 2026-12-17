@@ -12,6 +12,7 @@ export interface Access {
   ownerSub: string
   now: number
   allowTeens: boolean
+  allowCrossAccountRecovery?: boolean
 }
 export class Denied extends Error {
   constructor(
