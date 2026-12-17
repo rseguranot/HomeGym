@@ -249,6 +249,56 @@ describe('Transporte privado de fotos', () => {
 })
 
 describe('Plazo de la operación completa', () => {
+  describe.each(['delete', 'deleteIfPresent'] as const)('%s', method => {
+    const configured = () => {
+      const fixture = setup()
+      const transport = createPhotoTransport({
+        ...fixture.options, client: { ...fixture.options.client, capabilities: conditional },
+      })
+      return { ...fixture, send: transport[method]! }
+    }
+
+    it('rechaza cancelación o vencimiento previos sin pedir una sesión', async () => {
+      const { send, assumeRole, deleteObject } = configured()
+      const controller = new AbortController()
+      controller.abort()
+      await expect(send(target('DeleteObject'), { abortSignal: controller.signal })).rejects.toMatchObject(denied)
+      await expect(send(target('DeleteObject'), { deadline: now })).rejects.toMatchObject(denied)
+      await expect(send(target('DeleteObject'), { deadline: NaN })).rejects.toMatchObject(denied)
+      expect(assumeRole).not.toHaveBeenCalled()
+      expect(deleteObject).not.toHaveBeenCalled()
+    })
+
+    it.each(['vence', 'se cancela'] as const)('no envía un DELETE si %s mientras STS está en curso', async stop => {
+      const { send, assumeRole, session, deleteObject } = configured()
+      const controller = new AbortController()
+      let release!: (session: PhotoSession) => void
+      assumeRole.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+      const deadline = now + 25
+      const result = expect(send(target('DeleteObject'), { deadline, abortSignal: controller.signal }))
+        .rejects.toMatchObject(denied)
+      expect(assumeRole.mock.calls[0][1].deadline).toBe(deadline)
+      if (stop === 'vence') await vi.advanceTimersByTimeAsync(25)
+      else controller.abort()
+      await result
+      expect(assumeRole.mock.calls[0][1].abortSignal.aborted).toBe(true)
+      release(session)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(deleteObject).not.toHaveBeenCalled()
+    })
+
+    it('rechaza un recibo remoto al alcanzar el plazo sin depender del temporizador', async () => {
+      const { send, deleteObject } = configured()
+      deleteObject.mockImplementationOnce(async (_, call) => {
+        vi.setSystemTime(call.deadline)
+        return { $metadata: { httpStatusCode: 204 } }
+      })
+      await expect(send(target('DeleteObject'), { deadline: now + 25 })).rejects.toMatchObject(denied)
+      expect(deleteObject.mock.calls[0][1].abortSignal.aborted).toBe(true)
+      expect(vi.getTimerCount()).toBe(0)
+    })
+  })
+
   it('no empieza una escritura si la sesión llega tarde aunque el cliente ignore la cancelación', async () => {
     const { transport, assumeRole, session, putObject } = setup()
     let release!: (session: PhotoSession) => void

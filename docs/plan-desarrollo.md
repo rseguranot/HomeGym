@@ -442,4 +442,4 @@ Se añadió al trabajo `release-fixture` el recorrido de reemplazo de dos APK Re
 
 ### Reintentos de borrado de fotos
 
-La cola de fotos rota entre perfiles y limita el trabajo de cada pasada. Conserva el borrado pendiente si se interrumpe el servidor y una escritura aún puede llegar. Una regresión reproduce ausencia al primer barrido, carga posterior y limpieza en una nueva ejecución. El piloto conserva la ruta desactivada mientras se verifica el transporte de AWS. [Reintentos y plazos](piloto-fotos.md#integración-de-la-baja-y-los-reintentos).
+La cola de fotos rota entre perfiles y limita el trabajo de cada pasada. Conserva el borrado pendiente si se interrumpe el servidor y una escritura aún puede llegar. Una regresión reproduce ausencia al primer barrido, carga posterior y limpieza en una nueva ejecución. El cliente SDK y el limpiador se empaquetan aparte de la API de cuentas. La verificación usa un transporte simulado y compara los plazos, el borrado condicional y el alcance de la sesión. La ruta y el programador del piloto siguen desactivados. [Reintentos y plazos](piloto-fotos.md#integración-de-la-baja-y-los-reintentos).

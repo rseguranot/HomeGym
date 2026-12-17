@@ -46,9 +46,9 @@ async function fixture() {
   })
   const get = vi.fn<PhotoTransport['get']>(async request => structuredClone(objects.get(request.key)!))
   const drop = vi.fn<PhotoTransport['delete']>(async request => { objects.delete(request.key) })
-  const dropIfPresent = vi.fn<NonNullable<PhotoCleanupTransport['deleteIfPresent']>>(async request => {
+  const dropIfPresent = vi.fn<NonNullable<PhotoCleanupTransport['deleteIfPresent']>>(async (request, options) => {
     if (!objects.has(request.key)) return 'absent'
-    await drop(request)
+    await drop(request, options)
     return 'deleted'
   })
   let time = now
@@ -247,7 +247,7 @@ describe('Confirmación, concurrencia y eliminación definitiva', () => {
     expect(await restart().retryPending()).toEqual({ pendingProfiles: 0 })
     expect(objects.size).toBe(1)
     expect(drop).toHaveBeenCalledTimes(2)
-    expect(drop.mock.calls[1]).toEqual(drop.mock.calls[0])
+    expect(drop.mock.calls[1][0]).toEqual(drop.mock.calls[0][0])
     expect(drop.mock.calls[1][0]).toEqual({
       key: 'progress/v1/' + original.profileId + '/' + original.photoId,
       tags: { hgAction: 'DeleteObject', hgProfileId: original.profileId, hgPhotoId: original.photoId },
@@ -421,7 +421,7 @@ describe('Confirmación, concurrencia y eliminación definitiva', () => {
     expect(drop.mock.calls.map(([cmd]) => cmd.tags.hgPhotoId)).toEqual([first.photoId, second.photoId, first.photoId])
   })
 
-  it('comprueba el plazo antes de iniciar otro borrado y guarda el avance del primero', async () => {
+  it('conserva un recibo llegado al límite y comprueba el plazo antes de iniciar otro borrado', async () => {
     const { upload, run, drop, objects, restart, advance } = await fixture()
     await upload(day, member)
     await upload(day, other)
@@ -431,12 +431,13 @@ describe('Confirmación, concurrencia y eliminación definitiva', () => {
       objects.delete(key)
       advance(15_000)
     })
-    expect(await restart().retryPending({ deadline: now + 20_000 })).toEqual({ pendingProfiles: 1 })
+    expect(await restart().retryPending({ deadline: now + 20_000 })).toEqual({ pendingProfiles: 2 })
     expect(drop).toHaveBeenCalledOnce()
-    expect(await restart().retryPending({ deadline: now + 20_000 })).toEqual({ pendingProfiles: 1 })
+    expect(drop.mock.calls[0][1]?.abortSignal?.aborted).toBe(true)
+    expect(await restart().retryPending({ deadline: now + 20_000 })).toEqual({ pendingProfiles: 2 })
     expect(drop).toHaveBeenCalledOnce()
     expect(await restart().retryPending()).toEqual({ pendingProfiles: 0 })
-    expect(drop).toHaveBeenCalledTimes(2)
+    expect(drop).toHaveBeenCalledTimes(3)
   })
 
   it('retorna al agotar el presupuesto de un DELETE bloqueado y permite repetirlo', async () => {
@@ -453,13 +454,48 @@ describe('Confirmación, concurrencia y eliminación definitiva', () => {
     try {
       const pending = restart().retryPending({ deadline: now + 6_000 })
       await deleting
+      const options = drop.mock.calls[0][1]
+      expect(options?.deadline).toBe(now + 1000)
+      expect(options?.abortSignal?.aborted).toBe(false)
       await vi.advanceTimersByTimeAsync(1000)
       expect(await pending).toEqual({ pendingProfiles: 1 })
+      expect(options?.abortSignal?.aborted).toBe(true)
       expect(objects.size).toBe(1)
       expect(await restart().retryPending()).toEqual({ pendingProfiles: 0 })
       expect(objects.size).toBe(0)
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('cancela un borrado condicional sin retirar el trabajo cuando llega luego su recibo', async () => {
+    const { photos, put, advance, dropIfPresent, restart } = await fixture()
+    const draft = await photos.reserve(member, day)
+    put.mockRejectedValueOnce(new Error('Respuesta de escritura perdida.'))
+    await expect(photos.confirm(member, draft.photoId, file())).rejects.toMatchObject({ status: 503 })
+    advance(60_000)
+
+    const before = new AbortController()
+    before.abort()
+    expect(await restart().retryPending({ abortSignal: before.signal })).toEqual({ pendingProfiles: 1 })
+    expect(dropIfPresent).not.toHaveBeenCalled()
+
+    const controller = new AbortController()
+    let started!: () => void
+    let reply!: (result: 'deleted') => void
+    const deleting = new Promise<void>(resolve => { started = resolve })
+    dropIfPresent.mockImplementationOnce(() => new Promise(resolve => { reply = resolve; started() }))
+    const deadline = now + 68_000
+    const pending = restart().retryPending({ abortSignal: controller.signal, deadline })
+    await deleting
+    const options = dropIfPresent.mock.calls[0][1]
+    expect(options?.deadline).toBe(deadline - 5_000)
+    controller.abort()
+    expect(await pending).toEqual({ pendingProfiles: 1 })
+    expect(options?.abortSignal?.aborted).toBe(true)
+    reply('deleted')
+    // El doble vuelve a informar ausencia, como ocurriría si el DELETE anterior sí surtió efecto.
+    expect(await restart().retryPending()).toEqual({ pendingProfiles: 1 })
+    expect(dropIfPresent).toHaveBeenCalledTimes(2)
   })
 })

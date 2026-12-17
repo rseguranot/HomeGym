@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { Denied } from '../port'
 import { mealImage as validateContainer } from '../providers/meal-photo'
-import type { PhotoCleanupTransport, PhotoFile, PhotoTransport } from './index'
+import type { PhotoCleanupTransport, PhotoDeleteOptions, PhotoFile, PhotoTransport } from './index'
 
 type Request = Parameters<PhotoTransport[keyof PhotoTransport]>[0]
 type Action = Request['tags']['hgAction']
@@ -114,8 +114,12 @@ export function createPhotoTransport(options?: PhotoTransportOptions): PhotoClea
   const { enabled, bucket, roleArn, client, timeoutMs = 15_000 } = options ?? {}
 
   async function run<T>(action: Action, request: Request,
-    perform: (session: PhotoSession, object: Destination, call: Call, check: () => void) => Promise<T>) {
+    perform: (session: PhotoSession, object: Destination, call: Call, check: () => void) => Promise<T>,
+    limits?: PhotoDeleteOptions,
+  ) {
     const controller = new AbortController()
+    let abortSignal = controller.signal
+    let onAbort: (() => void) | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       const owner = typeof roleArn === 'string' &&
@@ -134,9 +138,14 @@ export function createPhotoTransport(options?: PhotoTransportOptions): PhotoClea
             request.ServerSideEncryption !== 'AES256') throw unavailable()
         deadline = Math.min(deadline, expires)
       }
-      const call = Object.freeze({ abortSignal: controller.signal, deadline })
+      if (limits?.deadline !== undefined) {
+        if (!Number.isSafeInteger(limits.deadline)) throw unavailable()
+        deadline = Math.min(deadline, limits.deadline)
+      }
+      if (limits?.abortSignal) abortSignal = AbortSignal.any([limits.abortSignal, controller.signal])
+      const call = Object.freeze({ abortSignal, deadline })
       const check = () => {
-        if (controller.signal.aborted || Date.now() >= deadline) throw unavailable()
+        if (abortSignal.aborted || Date.now() >= deadline) throw unavailable()
       }
       const work = async () => {
         check()
@@ -148,16 +157,20 @@ export function createPhotoTransport(options?: PhotoTransportOptions): PhotoClea
         check()
         return result
       }
-      // El mismo presupuesto de tiempo cubre la sesión, la operación y todo el cuerpo.
-      const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(unavailable()), deadline - now)
+      check()
+      // El mismo plazo y la misma señal cubren sesión, solicitud y cuerpo.
+      const interruption = new Promise<never>((_, reject) => {
+        onAbort = () => reject(unavailable())
+        abortSignal.addEventListener('abort', onAbort, { once: true })
+        timer = setTimeout(() => controller.abort(), deadline - Date.now())
       })
-      return await Promise.race([work(), timeout])
+      return await Promise.race([interruption, work()])
     } catch {
       controller.abort()
       throw unavailable()
     } finally {
       clearTimeout(timer)
+      if (onAbort) abortSignal.removeEventListener('abort', onAbort)
     }
   }
 
@@ -180,7 +193,7 @@ export function createPhotoTransport(options?: PhotoTransportOptions): PhotoClea
         return download(response, check)
       })
     },
-    delete(request) {
+    delete(request, limits) {
       return run('DeleteObject', request, async (session, object, call) => {
         try {
           const result = await session.deleteObject(object, call)
@@ -189,12 +202,12 @@ export function createPhotoTransport(options?: PhotoTransportOptions): PhotoClea
           const failure = error as { name?: string; $metadata?: { httpStatusCode?: number } }
           if (failure?.name !== 'NoSuchKey' || failure.$metadata?.httpStatusCode !== 404) throw unavailable()
         }
-      })
+      }, limits)
     },
   }
   if (enabled === true && client?.capabilities?.singleAttemptPut === true &&
       client.capabilities.conditionalDelete === true) {
-    transport.deleteIfPresent = request => run('DeleteObject', request, async (session, object, call) => {
+    transport.deleteIfPresent = (request, limits) => run('DeleteObject', request, async (session, object, call) => {
       let result: DeleteReceipt
       try {
         result = await session.deleteObject({ ...object, IfMatch: '*' }, call)
@@ -206,7 +219,7 @@ export function createPhotoTransport(options?: PhotoTransportOptions): PhotoClea
       if (result.$metadata.httpStatusCode !== 204 || result.DeleteMarker || result.VersionId !== undefined)
         throw unavailable()
       return 'deleted'
-    })
+    }, limits)
   }
   return transport
 }

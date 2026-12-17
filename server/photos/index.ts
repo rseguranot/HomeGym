@@ -15,21 +15,23 @@ type Target<Action extends string> = {
   key: string
   tags: { hgProfileId: string; hgPhotoId: string; hgAction: Action }
 }
+export type PhotoDeleteOptions = Readonly<{ deadline?: number; abortSignal?: AbortSignal }>
+
 export interface PhotoTransport {
   put(request: Target<'PutObject'> & {
     file: PhotoFile; deadline: number; IfNoneMatch: '*'; ServerSideEncryption: 'AES256'
   }): Promise<void>
   get(request: Target<'GetObject'>): Promise<PhotoFile>
-  delete(request: Target<'DeleteObject'>): Promise<void>
+  delete(request: Target<'DeleteObject'>, options?: PhotoDeleteOptions): Promise<void>
 }
 
 export interface PhotoCleanupTransport extends PhotoTransport {
   /** 'deleted' confirma que había un objeto y se eliminó. Requiere un solo PUT por clave. */
-  deleteIfPresent?(request: Target<'DeleteObject'>): Promise<'deleted' | 'absent'>
+  deleteIfPresent?(request: Target<'DeleteObject'>, options?: PhotoDeleteOptions): Promise<'deleted' | 'absent'>
 }
 
-export type PhotoCleanupBudget = { maxProfiles?: number; maxDeletes?: number; deadline?: number }
-type CleanupBudget = { deletesLeft: number; deadline: number }
+export type PhotoCleanupBudget = { maxProfiles?: number; maxDeletes?: number; deadline?: number; abortSignal?: AbortSignal }
+type CleanupBudget = { deletesLeft: number; deadline: number; abortSignal?: AbortSignal }
 const reservationMs = 15 * 60_000
 const writeMs = 60_000
 const cleanupMs = 45_000
@@ -89,24 +91,43 @@ export function progressPhotos(store: Store, transport: PhotoCleanupTransport, c
   // Solo se borran objetos cuyo retiro ya se confirmó en el índice. Un
   // DeleteObject repetido debe ser seguro aunque se haya perdido la respuesta.
   async function deleteBeforeDeadline(
-    request: Target<'DeleteObject'>, uncertain: boolean, milliseconds: number,
+    request: Target<'DeleteObject'>, uncertain: boolean, deadline: number, callerSignal?: AbortSignal,
   ): Promise<PhotoDeleteResult> {
-    let timer: ReturnType<typeof setTimeout> | undefined
+    if (clock() >= deadline) return 'timeout'
+    if (callerSignal?.aborted) return 'failed'
+    const controller = new AbortController()
+    const abortSignal = callerSignal ? AbortSignal.any([callerSignal, controller.signal]) : controller.signal
+    const options = Object.freeze({ deadline, abortSignal })
+    let onAbort!: () => void
+    const interruption = new Promise<PhotoDeleteResult>(resolve => {
+      onAbort = () => resolve(controller.signal.aborted || clock() >= deadline ? 'timeout' : 'failed')
+      abortSignal.addEventListener('abort', onAbort, { once: true })
+    })
+    const timer = setTimeout(() => controller.abort(), deadline - clock())
     try {
       const deletion = (async (): Promise<PhotoDeleteResult> => {
+        if (clock() >= deadline) return 'timeout'
+        if (abortSignal.aborted) return 'failed'
         if (uncertain && transport.deleteIfPresent)
-          return transport.deleteIfPresent(request)
-        await transport.delete(request)
+          return transport.deleteIfPresent(request, options)
+        await transport.delete(request, options)
         // El DELETE anterior puede responder igual si la escritura aún no llegó.
         return uncertain ? 'unverified' : 'deleted'
       })()
-      return await Promise.race([deletion, new Promise<'timeout'>(resolve => {
-        timer = setTimeout(() => resolve('timeout'), milliseconds)
-      })])
+      const result = await Promise.race([interruption, deletion])
+      // El reloj puede alcanzar el límite antes de que se ejecute el temporizador.
+      if (controller.signal.aborted || clock() >= deadline) {
+        controller.abort()
+        return 'timeout'
+      }
+      return abortSignal.aborted ? 'failed' : result
     } catch {
-      return 'failed'
+      const expired = controller.signal.aborted || clock() >= deadline
+      if (expired) controller.abort()
+      return expired ? 'timeout' : 'failed'
     } finally {
       clearTimeout(timer)
+      abortSignal.removeEventListener('abort', onAbort)
     }
   }
 
@@ -129,13 +150,14 @@ export function progressPhotos(store: Store, transport: PhotoCleanupTransport, c
         (!only || row.photoId === only)).slice(0, Math.min(budget.deletesLeft, perProfile))
     })
     for (const { photoId, until, putUncertain } of candidates) {
-      const available = budget.deadline - commitMarginMs - clock()
-      if (available <= 0 || !budget.deletesLeft) break
+      const now = clock()
+      const deadline = Math.min(budget.deadline - commitMarginMs, now + deleteMs)
+      if (deadline <= now || !budget.deletesLeft || budget.abortSignal?.aborted) break
       budget.deletesLeft--
       // Los retiros guardados antes del marcador conservaban el plazo positivo del PUT.
       const uncertain = putUncertain === true || until > 0
       const result = await deleteBeforeDeadline(
-        target(profileId, photoId, 'DeleteObject'), uncertain, Math.min(available, deleteMs),
+        target(profileId, photoId, 'DeleteObject'), uncertain, deadline, budget.abortSignal,
       )
       await store.run(async tx => {
         const index = await load(tx, profileId)
@@ -287,12 +309,14 @@ export function progressPhotos(store: Store, transport: PhotoCleanupTransport, c
   }
 
   // Uso interno del servidor. No recibe una identidad ni un destino del cliente.
-  async function retryPending({ maxProfiles = 8, maxDeletes = 8, deadline = clock() + cleanupMs }: PhotoCleanupBudget = {}) {
+  async function retryPending({
+    maxProfiles = 8, maxDeletes = 8, deadline = clock() + cleanupMs, abortSignal,
+  }: PhotoCleanupBudget = {}) {
     if (![maxProfiles, maxDeletes].every(value => Number.isSafeInteger(value) && value > 0) ||
         !Number.isSafeInteger(deadline)) throw new Error('Presupuesto de limpieza inválido.')
-    const budget: CleanupBudget = { deadline, deletesLeft: maxDeletes }
+    const budget: CleanupBudget = { deadline, abortSignal, deletesLeft: maxDeletes }
     const visited = new Set<string>()
-    while (visited.size < maxProfiles && budget.deletesLeft && clock() < deadline - commitMarginMs) {
+    while (!abortSignal?.aborted && visited.size < maxProfiles && budget.deletesLeft && clock() < deadline - commitMarginMs) {
       const id = await store.run(tx => nextPendingProfile(tx, visited))
       if (!id) break
       visited.add(id)

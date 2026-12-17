@@ -22,6 +22,7 @@ jobs:
       - run: npm ci
       - run: npm --prefix infra ci
       - run: npm run api:build
+      - run: node scripts/build-api.mjs --photo-worker
       - run: npm --prefix infra run typecheck
       - run: npm --prefix infra test
       - run: npm --prefix infra run synth
