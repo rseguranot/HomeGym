@@ -3,6 +3,9 @@ import { activeProfile } from '../src/coach/profile'
 import { localIntent } from '../src/coach/local-intent'
 import { discomfortReply, journalAnswer, privateMeasurements } from '../src/coach/journal-answer'
 import { diaryAnswer } from '../src/coach/diary-answer'
+import { menuAnswer, requestedDate } from '../src/coach/menu-answer'
+import type { FoodPlan } from '../src/integration/food-plan'
+import type { Tx } from './port'
 import { syncedWeekAnswer } from '../src/coach/week-answer'
 import { readWorkouts, weeklyResults } from './accounts/workouts'
 import { loadDiary } from './accounts/diary'
@@ -105,6 +108,7 @@ export async function demoCoach(
   account: Account,
   command: CoachCommand,
   now: number,
+  readMenu?: (tx: Tx) => Promise<FoodPlan>,
 ): Promise<CoachResult> {
   let profile
   try {
@@ -143,7 +147,12 @@ export async function demoCoach(
       if (ticket.start) {
         const intent = command.type === 'ask' && localIntent(command.text)
         if (intent === 'pain') personalReply = discomfortReply
-        else if (intent === 'progress') {
+        else if (intent === 'food' && readMenu && command.type === 'ask') {
+          const menu = await readMenu(tx)
+          if (menu.agenda.profileId !== profile.profileId) throw new Denied('Revisa el perfil activo.')
+          personalReply = menuAnswer(command.text, requestedDate(command.text, active, calendar.format(now)),
+            menu, await loadDiary(tx, profile.profileId))
+        } else if (intent === 'progress') {
           const id = profile.profileId
           const rows = weeklyResults(active, id, await readWorkouts(tx, id))
           personalReply = syncedWeekAnswer(active, await loadDiary(tx, id), answers.minutes ?? 0, rows)

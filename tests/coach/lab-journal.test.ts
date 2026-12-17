@@ -142,3 +142,26 @@ describe('Consultas privadas de la bitácora en el laboratorio', () => {
     expect((await coach(owner, { type: 'status' })).budget?.family.spent).toBe(labBudgetStep)
   })
 })
+
+it('consulta la merienda del menú vigente, sin cruzar turnos ni preferencias de cuentas', async () => {
+  const { ask, send } = await setup()
+  const question = '¿Qué hay de merienda mañana por la mañana?'
+  const preview = await ask(owner, 'menu_001', question)
+  expect(preview.reply).toMatch(/Porciones por confirmar.*martes.*15.*Merienda de la mañana/)
+  expect(preview.reply).not.toMatch(/tarde|Desayuno|Almuerzo|Cena/)
+  const { food, view } = await send(owner, { type: 'readFood' })
+  const { revision, householdId, monday, planRevision } = food!
+  const change = { type: 'changeFood', revision, householdId, monday, planRevision } as const
+  const updated = await send(owner, { ...change, change: { type: 'portions', portions: 1 } })
+  const snack = view.snapshot!.active!.days[1].meals[1]
+  await send(owner, { ...change, revision: updated.food!.revision,
+    change: { type: 'exclude', rule: { kind: 'ingredient', name: snack.ingredients[0],
+      from: monday, duration: 'permanent' } } })
+  const reply = (await ask(owner, 'menu_002', question)).reply
+  expect(reply).toContain('Merienda de la mañana')
+  expect(reply).not.toContain(snack.title)
+  expect(reply).not.toContain('Porciones por confirmar')
+  expect((await ask(member, 'menu_002', question)).reply).toContain('Porciones por confirmar')
+  expect((await ask(owner, 'menu_003', '¿Qué hay de almuerzo y cena hoy?')).reply)
+    .toMatch(/lunes.*Almuerzo.*Cena/)
+})

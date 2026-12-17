@@ -1,6 +1,7 @@
 import { CoachReply } from './CoachReply'
 import { useEffect, useState } from 'react'
-import { weekdays, type Plan } from '../contracts'
+import { menuAnswer, requestedDate } from '../coach/menu-answer'
+import type { Plan } from '../contracts'
 import { diaryStore } from '../food/diary-store'
 import { diaryAnswer } from '../coach/diary-answer'
 import { localIntent } from '../coach/local-intent'
@@ -9,7 +10,7 @@ import { readJournal, readUnit, unitEvent } from '../progress/journal'
 import { weekAnswer } from '../coach/week-answer'
 import { foodLine, useTrainingWeek } from './weekSummary'
 import { iso, label } from './Shared'
-import { mealRows, type useMeals } from './FoodScreen'
+import type { useMeals } from './FoodScreen'
 
 type Props = { plan: Plan; date: string; meals: ReturnType<typeof useMeals>; age?: number; minutes?: number }
 
@@ -64,28 +65,13 @@ export function LocalCoach({ plan, date, meals, age = 0, minutes = 0 }: Props) {
       if (!summary) return error ?? 'Consultando tu semana…'
       return weekAnswer(plan, summary, foodLine(plan, meals.food, meals.error), minutes, sessions ?? [], [])
     }
-    const plain = submitted.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-    const weekday = weekdays.findIndex(name => plain.includes(
-      name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()))
-    const today = new Date()
-    let target = date
-    if (weekday >= 0) target = plan.days[weekday].date
-    else if (/\bhoy\b/.test(plain)) target = iso(today)
-    else if (/\bmanana\b/.test(plain) && !plain.includes('la manana')) {
-      today.setDate(today.getDate() + 1)
-      target = iso(today)
-    }
+    const target = requestedDate(submitted, plan, iso(new Date()), date)
     const day = plan.days.find(d => d.date === target)
     const when = label(target)
     if (intent === 'food') {
       if (!meals.food) return meals.error ? 'No pude leer tu menú.' : 'Consultando el menú…'
-      const rows = mealRows(meals.food, target)
-      if (!rows?.length) return 'No hay menú para el ' + when + '.'
-      const slot = submitted.match(/desayun|almuer|cena|merienda/i)?.[0].toLowerCase()
-      const selected = slot ? rows.filter(m => m.slot.toLowerCase().includes(slot)) : rows
-      return (meals.food.status === 'review' ? 'Porciones por confirmar. ' : '') + 'Menú del ' + when + '. ' + selected.map(m =>
-        m.slot + ' · ' + m.title + (m.serving ? ' · ' + m.serving : '') + (m.done ? ' (registrada)' : '')
-      ).join('. ')
+      return menuAnswer(submitted, target, meals.food.plan,
+        meals.food.status === 'ready' ? meals.food.diary : undefined)
     }
     if (intent === 'rest') {
       const free = plan.days.filter(d => !d.workout).map(d => label(d.date))

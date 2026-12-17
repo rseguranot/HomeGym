@@ -307,3 +307,9 @@ El [recorrido de migración](android-operacion.md#verificar-la-migración-a-090)
 Al preguntar «¿Cómo voy esta semana?», el coach separa las sesiones completas, parciales y sin cierre. Usa los totales de Progreso, con descansos y repeticiones corregidas. Si dos valoraciones justifican acortar la próxima semana, propone la duración sin cambiar el plan. Cuenta cada turno de comida una vez. No reproduce las notas personales.
 
 La demo lee solo el dispositivo. El laboratorio usa la semana activa del titular y sus registros sincronizados, incluso desde otro navegador. Ver tests/coach/week-answer.test.ts, tests/simulator/coach-week.spec.ts y tests/accounts-mobile/next-week.spec.ts. Este avance web es posterior a la APK 0.9.0. Quedan pendientes la siguiente compilación Android y la prueba física. El piloto y la IA paga siguen desactivados.
+
+### Menú previsto por fecha y turno
+
+El coach comparte con Alimentación los platos y las cantidades de las meriendas. «Mañana por la mañana» consulta el día siguiente y filtra la primera merienda. Sin fecha, el simulador conserva el día seleccionado y el laboratorio consulta hoy en Santo Domingo. Una pregunta sin turno muestra el menú del día. El diario de lo consumido sigue separado. La cuenta consulta sus cambios y exclusiones dentro de la misma transacción autorizada. El piloto con IA permanece apagado.
+
+Pruebas de referencia en tests/simulator/coach.spec.ts y tests/coach/lab-journal.test.ts. El verificador de CloudFront comprueba también la merienda del martes por la tarde.

@@ -2,6 +2,7 @@
 import { coachBudget } from '../src/coach'
 import type { CoachResult, LabBalance, LabBudget } from '../src/contracts/coach'
 import { labProfiles } from '../src/contracts/lab'
+import { buildFoodPlan } from '../src/integration/food-plan'
 import { execute } from './accounts'
 import { familyOf, identify } from './accounts/model'
 import type { Execute } from './api'
@@ -94,7 +95,11 @@ export async function labCoach(store: Store, access: Access, body: string, alive
       return { ...status, budget: await panel(scoped, access, account.familyId) }
     })
   } else {
-    result = await demoCoach(guarded, account, command, access.now)
+    result = await demoCoach(guarded, account, command, access.now, async tx => {
+      const { view, food } = await execute(tx, access, { type: 'readFood' })
+      if (!food) throw new Denied('No pude consultar el menú.', 409)
+      return buildFoodPlan({ mode: 'account', view }, food.settings, food.exclusions)
+    })
     if (owner) {
       const budget = await panel(guarded, access, account.familyId)
       const available = budget.global.available > 0 && budget.family.available > 0

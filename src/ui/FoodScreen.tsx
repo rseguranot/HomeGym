@@ -14,7 +14,8 @@ import { weeklyFood } from '../integration/food-week'
 import { menuDates, mondayOf, sundayOf } from '../food/calendar'
 import { exclusionOptions, exclusionsOn } from '../food/catalog'
 import { recipeGuide } from '../food/recipes'
-import { profileMenu, recipeAmounts, type Exclusion, type MealDraft } from '../food'
+import { menuRows } from '../integration/menu-rows'
+import type { Exclusion, MealDraft } from '../food'
 import { Modal, label, iso, local } from './Shared'
 import { FoodDay } from './FoodDay'
 import { DishPhoto } from './DishPhoto'
@@ -63,24 +64,7 @@ export function useMeals(snapshot: Snapshot, account?: AccountView, preview = fa
 }
 
 export function mealRows(food: FoodState, date: string) {
-  const meals =
-    food.status === 'ready'
-      ? profileMenu(food.plan.menu, food.plan.profile.id).find((d) => d.date === date)?.meals
-      : food.plan.agenda.days.find((d) => d.date === date)?.meals
-  return meals?.map((meal) => {
-    const snack = meal.slot.startsWith('Merienda') && meal.ingredients.length === 1
-    const amount = snack ? recipeAmounts(meal, meal.portions ?? 1)[0] : undefined
-    const quantity = amount?.quantity.toLocaleString('es-DO', { maximumSignificantDigits: 12 })
-    const serving = amount && (amount.unit === 'unidad'
-      ? quantity + (amount.quantity > 1 ? ' unidades' : ' unidad')
-      : quantity + ' ' + amount.unit)
-    return {
-      ...meal,
-      serving: serving && (meal.portions ? serving : serving + ' de ejemplo'),
-      done: food.status === 'ready' &&
-        food.diary.entries.some((entry) => entry.date === date && entry.slot === meal.slot),
-    }
-  })
+  return menuRows(food.plan, date, food.status === 'ready' ? food.diary : undefined)
 }
 
 type Props = ReturnType<typeof useMeals> & {
