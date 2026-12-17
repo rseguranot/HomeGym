@@ -136,6 +136,8 @@ for (const engine of [chromium, webkit]) {
     await button('Inicio').click()
     await app.getByRole('button', { name:/^miércoles\D+16\b/i }).click()
     await button('Programar descanso').click()
+    await expect(app.getByRole('dialog', { name:'Descansos programados' }).getByRole('status'))
+      .toContainText('afectaría 1 entrenamiento (')
     await button('Guardar descanso').click()
     await expect(button('Editar descanso')).toBeVisible()
     await button('Hablar con Sofía').click()

@@ -44,9 +44,15 @@ test('el descanso respeta la sesión pausada de Ana y permite elegir solo el mi�
 
   await button('Programar descanso').click()
   await expect(from).toHaveValue('2026-12-14')
+  await expect(dialog.getByRole('status')).toContainText('afectaría 1 entrenamiento (')
   await through.fill('2026-12-16')
+  await expect(dialog.getByRole('status')).toContainText(/afectaría 2 entrenamientos .*14.*16/)
   await button('Guardar descanso').click()
   await expect(dialog.getByRole('alert')).toContainText('ya tiene actividad')
+  await through.fill('2026-12-22')
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await expect(dialog.getByRole('status')).toContainText('afectaría 3 entrenamientos')
+  await expect(dialog.getByRole('status')).toContainText('solo incluye la semana activa')
   await button('Cerrar').click()
   await checkUnchangedDays()
 

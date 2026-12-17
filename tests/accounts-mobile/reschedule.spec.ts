@@ -23,6 +23,10 @@ test('mover la rutina actualiza ambos calendarios e impide iniciar desde una vis
   const button = (p: Page, name: string) => p.getByRole('button', { name, exact: true })
   const monday = (p: Page) => p.locator('.calendar').getByRole('button', { name: /^lunes\D+14\b/i })
   const tuesday = (p: Page) => p.locator('.calendar').getByRole('button', { name: /^martes\D+15\b/i })
+  await context.addInitScript(() => {
+    for (const key of ['AudioContext', 'webkitAudioContext', 'speechSynthesis', 'SpeechSynthesisUtterance'])
+      Object.defineProperty(window, key, { value: undefined })
+  })
   const stale = await context.newPage()
   await page.clock.setFixedTime(new Date('2026-12-15T06:00:00-04:00'))
   for (const p of [page, stale]) {
@@ -52,7 +56,39 @@ test('mover la rutina actualiza ambos calendarios e impide iniciar desde una vis
   const updated = (await send({ type: 'view' })).view.snapshot!.active!
   expect(updated.days[1].workout).toEqual(first.active!.days[0].workout)
   expect(updated.days.map(d => d.meals)).toEqual(first.active!.days.map(d => d.meals))
-  expect((await send({ type: 'reserveWorkout', scheduledDate: updated.days[1].date,
+  const player = stale.getByRole('dialog', { name: 'Entrenamiento guiado' })
+  const reservation = stale.waitForRequest(req => req.url() === origin + '/account' &&
+    req.method() === 'POST' && req.postDataJSON().type === 'reserveWorkout')
+  await button(stale, 'Empezar entrenamiento').click()
+  expect((await reservation).postDataJSON()).toMatchObject({
+    type: 'reserveWorkout', starting: true, scheduledDate: updated.days[1].date,
     workoutId: updated.days[1].workout!.id, revision: updated.revision,
-    device: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' })).workoutReserved).toBe(true)
+  })
+  await expect(button(stale, 'Pausar')).toBeVisible()
+  // El segundo cliente sigue conectado mientras el primero guarda el cierre local.
+  await context.setOffline(true)
+  try {
+    await button(stale, 'Terminar entrenamiento').click()
+    await button(stale, 'Confirmar').click()
+    await player.getByRole('radio', { name: 'Adecuada' }).check()
+    await player.getByRole('group', { name: /Te faltó tiempo/ }).getByRole('radio', { name: 'Sí' }).check()
+    await player.getByLabel('¿Cómo te sentiste?').fill('Prueba de viaje')
+    await button(stale, 'Guardar valoración').click()
+    await button(stale, 'Cerrar resumen').click()
+    expect((await send({ type: 'workoutHistory' })).workouts).toEqual([])
+    const conflict = await request.post(origin + '/account', { headers, data: {
+      type: 'planner', revision: first.revision + 1,
+      action: { type: 'trainingBreak', paused: true, from: updated.days[1].date, through: updated.days[2].date },
+    } })
+    expect(conflict.status()).toBe(409)
+    expect((await send({ type: 'view' })).view.snapshot!.active).toEqual(updated)
+  } finally {
+    await context.setOffline(false)
+  }
+  await expect.poll(async () => (await send({ type: 'workoutHistory' })).workouts).toMatchObject([{
+    scheduledDate: updated.days[1].date, workoutId: updated.days[1].workout!.id, complete: false,
+  }])
+  await stale.reload()
+  await expect(button(stale, 'Entrenamiento')).toBeVisible()
+  expect((await send({ type: 'workoutHistory' })).workouts).toHaveLength(1)
 })

@@ -129,7 +129,11 @@ describe('Reserva de entrenamientos entre dispositivos', () => {
   })
 })
 
-describe('Descansos sobre entrenamientos reservados o cerrados', () => {
+describe('Descansos sobre entrenamientos reservados, iniciados o cerrados', () => {
+  function begin(view: AccountView, device: string) {
+    return { ...reserve(view, device), scheduledDate: view.snapshot!.active!.days[0].date, starting: true }
+  }
+
   function pause(view: AccountView, first: number, last = first) {
     const { revision, active } = view.snapshot!
     return {
@@ -155,6 +159,82 @@ describe('Descansos sobre entrenamientos reservados o cerrados', () => {
     const idempotencyKey = 'cierre-prueba'
     return { type: 'recordWorkout', idempotencyKey, report: workoutReport(profileId, { session, idempotencyKey }) }
   }
+
+  it('exige la fecha programada al iniciar y deja libre el día si se rechaza el inicio', async () => {
+    const { send, first } = await setup()
+    const command = begin(first, phone)
+    for (const extra of [{ scheduledDate: undefined }, { scheduledDate: '2026-02-30' }, { starting: false }]) {
+      await expect(send(owner, { ...command, ...extra })).rejects.toMatchObject({ status: 400 })
+    }
+    const wednesday = first.snapshot!.active!.days[2].date
+    await expect(send(owner, { ...command, scheduledDate: wednesday })).rejects.toMatchObject({ status: 409 })
+    const { view } = await send(owner, pause(first, 0, 2))
+    expect(view.snapshot!.trainingBreaks).toEqual([{ from: command.scheduledDate, through: wednesday }])
+  })
+
+  it('mantiene temporal una reserva con fecha si otro equipo intenta iniciar sin autorización', async () => {
+    const { send, first } = await setup()
+    const command = begin(first, tablet)
+    await send(owner, { ...reserve(first, phone), scheduledDate: command.scheduledDate })
+    await expect(send(owner, command, 120 * minute - 1)).rejects.toMatchObject({ status: 409 })
+    const { view } = await send(owner, pause(first, 0), 120 * minute)
+    expect(view.snapshot!.active!.days[0].pausedWorkout?.id).toBe(command.workoutId)
+  })
+
+  it('protege la fecha iniciada aunque el equipo pierda la exclusividad y otro tome el relevo', async () => {
+    const { send, first } = await setup()
+    const expiry = 120 * minute
+    await expect(send(owner, begin(first, phone))).resolves.toMatchObject(reserved)
+    await expect(send(owner, begin(first, tablet), expiry - 1)).rejects.toMatchObject({ status: 409 })
+    await expect(send(owner, pause(first, 0, 2), expiry)).rejects.toMatchObject({ status: 409 })
+    expect((await send(owner, { type: 'view' }, expiry)).view.snapshot).toEqual(first.snapshot)
+    await expect(send(owner, reserve(first, tablet), expiry)).resolves.toMatchObject(reserved)
+    await expect(send(owner, reserve(first, phone), 2 * expiry - 1)).rejects.toMatchObject({ status: 409 })
+    await expect(send(owner, pause(first, 0), 2 * expiry)).rejects.toMatchObject({ status: 409 })
+  })
+
+  it('conserva el inicio autorizado sobre una reserva previa al renovarla sin repetir starting', async () => {
+    const { send, first } = await setup()
+    await send(owner, reserve(first, phone))
+    await expect(send(owner, begin(first, phone), 30 * minute)).resolves.toMatchObject(reserved)
+    await expect(send(owner, reserve(first, phone), 60 * minute)).resolves.toMatchObject(reserved)
+    await expect(send(owner, begin(first, tablet), 180 * minute - 1)).rejects.toMatchObject({ status: 409 })
+    await expect(send(owner, pause(first, 0), 180 * minute)).rejects.toMatchObject({ status: 409 })
+    await expect(send(owner, begin(first, tablet), 180 * minute)).resolves.toMatchObject(reserved)
+  })
+
+  it('conserva el inicio del lunes al reservar el miércoles sin afectar otras fechas ni perfiles', async () => {
+    const { send, first, second } = await setup()
+    await send(owner, begin(first, phone))
+    await expect(send(owner, reserve(first, tablet, 2), 121 * minute)).resolves.toMatchObject(reserved)
+    const elapsed = 241 * minute
+    await expect(send(owner, pause(first, 0), elapsed)).rejects.toMatchObject({ status: 409 })
+    const other = (await send(member, pause(second, 0), elapsed)).view.snapshot!
+    expect(other.active!.days[0].pausedWorkout).toEqual(second.snapshot!.active!.days[0].workout)
+    const own = (await send(owner, pause(first, 2), elapsed)).view.snapshot!
+    expect(own.active!.days[2].pausedWorkout).toEqual(first.snapshot!.active!.days[2].workout)
+    expect(own.active!.days[0]).toEqual(first.snapshot!.active!.days[0])
+  })
+
+  it('acepta un cierre tardío tras el relevo y devuelve el mismo recibo sin duplicar el historial', async () => {
+    const { send, first } = await setup()
+    const command = begin(first, phone)
+    await send(owner, command)
+    const close = closeMonday(first, true)
+    await send(owner, begin(first, tablet), 120 * minute)
+    const { receipt } = await send(owner, close, 121 * minute)
+    expect(receipt).toEqual({
+      workoutId: command.workoutId, revision: close.report.revision, idempotencyKey: close.idempotencyKey,
+    })
+    await expect(send(owner, close, 122 * minute)).resolves.toMatchObject({ receipt })
+    const { workouts } = await send(owner, { type: 'workoutHistory' }, 122 * minute)
+    const result = { workoutId: command.workoutId, scheduledDate: command.scheduledDate, complete: false }
+    expect(workouts).toMatchObject([result])
+    const retry = await send(owner, command, 122 * minute)
+    expect(retry.weeklyFeedback).toMatchObject([result])
+    expect(retry).not.toHaveProperty('workoutReserved')
+    await expect(send(owner, pause(first, 0), 241 * minute)).rejects.toMatchObject({ status: 409 })
+  })
 
   it('rechaza el intervalo completo hasta un milisegundo antes del vencimiento y lo permite justo al vencer', async () => {
     const { send, first } = await setup()

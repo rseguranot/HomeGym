@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { CalendarDays, ChevronRight } from 'lucide-react'
 import type { Action, Snapshot } from '../contracts'
-import { pausedOn } from '../domain/breaks'
+import { pausedOn, workoutsToPause } from '../domain/breaks'
 import { Modal, local } from './Shared'
 
 type Props = {
@@ -20,6 +20,15 @@ export function BreakControl({ snapshot, date, busy, apply }: Props) {
   const [error, report] = useState('')
   const breaks = snapshot.trainingBreaks ?? []
   const paused = pausedOn(breaks, date)
+  const valid = !!from && through >= from
+  const affected = valid ? workoutsToPause(snapshot, { type: 'trainingBreak', from, through, paused: true }) : []
+  const days = snapshot.active?.days ?? []
+  const outside = days.length && (from < days[0].date || through > days[days.length - 1].date)
+  const preview = affected.length
+    ? 'En tu semana activa, el descanso afectaría ' + affected.length +
+      (affected.length === 1 ? ' entrenamiento' : ' entrenamientos') +
+      ' (' + affected.map(item => format(item.date)).join(', ') + ').'
+    : 'El descanso no quitaría entrenamientos de tu semana activa.'
 
   async function save(first: string, last: string, value: boolean) {
     report('')
@@ -52,14 +61,16 @@ export function BreakControl({ snapshot, date, busy, apply }: Props) {
           }}>
             <label>Desde
               <input type="date" required value={from} onChange={event => {
+                report('')
                 const value = event.target.value
                 if (through === from || value > through) end(value)
                 start(value)
               }} />
             </label>
             <label>Hasta
-              <input type="date" required value={through} min={from} onChange={event => end(event.target.value)} />
+              <input type="date" required value={through} min={from} onChange={event => { report(''); end(event.target.value) }} />
             </label>
+            {valid && <p role="status">{preview}{outside ? ' El conteo solo incluye la semana activa.' : ''}</p>}
             <button className="large primary" disabled={busy}>Guardar descanso</button>
             {breaks.some(item => item.from <= through && item.through >= from) && (
               <button className="large secondary" type="button" disabled={busy || !from || through < from}
@@ -69,6 +80,7 @@ export function BreakControl({ snapshot, date, busy, apply }: Props) {
           {error && <p role="alert">{error}</p>}
           {breaks.map(item => (
             <button key={item.from} className="row" disabled={busy} onClick={() => {
+              report('')
               start(item.from)
               end(item.through)
             }}>

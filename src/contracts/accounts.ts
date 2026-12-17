@@ -45,7 +45,7 @@ export type AccountCommand =
   | { type: 'recordWorkout'; idempotencyKey: string; report: WorkoutReport }
   | { type: 'workoutOptions'; revision: number }
   | { type: 'reschedule'; revision: number; proposal: import('../domain/recovery').Recovery; confirm: true }
-  | { type: 'reserveWorkout'; scheduledDate?: string; workoutId: string; revision: number; device: string }
+  | { type: 'reserveWorkout'; starting?: true; scheduledDate?: string; workoutId: string; revision: number; device: string }
   | { type: 'weeklyFeedback' }
   | { type: 'workoutHistory' }
   | { type: 'readReminders' }

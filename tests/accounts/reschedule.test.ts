@@ -63,6 +63,15 @@ function closing(view: AccountView, partial: boolean) {
   return { type: 'recordWorkout', idempotencyKey, report: workoutReport(id, { session, idempotencyKey }) }
 }
 
+function startWorkout(view: AccountView, index: number) {
+  const active = view.snapshot!.active!
+  const day = active.days[index]
+  return {
+    type: 'reserveWorkout', starting: true, revision: active.revision, workoutId: day.workout!.id,
+    scheduledDate: day.date, device: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  }
+}
+
 describe('Recuperación de entrenamientos de la cuenta', () => {
   it('solo admite un ganador al competir inicio y cambio de fecha', async () => {
     const { send, first, confirm, proposal } = await setup()
@@ -119,6 +128,36 @@ describe('Recuperación de entrenamientos de la cuenta', () => {
     await expect(send(owner, confirm, morning - 1)).rejects.toMatchObject({ status: 409 })
     expect((await send(owner, options, morning)).recoveries).toEqual([proposal])
     expect((await send(owner, confirm, morning)).view.snapshot!.active!.days[1].workout?.id).toBe(proposal.workoutId)
+  })
+
+  it.each([
+    { scenario: 'sin otra reserva', another: false },
+    { scenario: 'tras reservar también la rutina del miércoles', another: true },
+  ])('protege la rutina iniciada al vencer la reserva, $scenario', async ({ another }) => {
+    const { send, first, options, proposal, confirm } = await setup()
+    // La propuesta del martes sigue siendo válida a las 06:00 si no hubo actividad.
+    expect((await send(owner, options, midnight)).recoveries).toEqual([proposal])
+    await expect(send(owner, startWorkout(first, 0), midnight)).resolves.toMatchObject({ workoutReserved: true })
+    expect((await send(owner, options, midnight + 120 * 60_000)).recoveries).toEqual([])
+    if (another) {
+      const afterExpiry = midnight + 121 * 60_000
+      await expect(send(owner, startWorkout(first, 2), afterExpiry)).resolves.toMatchObject({ workoutReserved: true })
+    }
+
+    // A esta hora no queda ninguna reserva vigente.
+    expect((await send(owner, options, morning)).recoveries).toEqual([])
+    await expect(send(owner, confirm, morning)).rejects.toMatchObject({ status: 409 })
+    expect((await send(owner, { type: 'view' }, morning)).view.snapshot).toEqual(first.snapshot)
+  })
+
+  it('exige la fecha original para iniciar sin bloquear la recuperación ante un error', async () => {
+    const { send, first, options, proposal } = await setup()
+    await expect(send(owner, { ...startWorkout(first, 0), scheduledDate: undefined }))
+      .rejects.toMatchObject({ status: 400 })
+    await expect(send(owner, { ...startWorkout(first, 0), scheduledDate: tuesday }))
+      .rejects.toMatchObject({ status: 409 })
+    expect((await send(owner, options)).recoveries).toEqual([proposal])
+    expect((await send(owner, { type: 'view' })).view.snapshot).toEqual(first.snapshot)
   })
 
   it.each(['completo', 'parcial'])('rechaza la confirmación si se sincroniza un cierre %s', async kind => {

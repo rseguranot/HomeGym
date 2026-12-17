@@ -47,6 +47,23 @@ async function reject({ tx, actor, cmd }: ReturnType<typeof setup>, status: numb
 }
 
 describe('Avance de semana en la cuenta', () => {
+  it('libera las protecciones de la semana archivada sin tocar las de la nueva al reintentar', async () => {
+    const { tx, actor, cmd } = setup()
+    const mark = () => {
+      const workoutId = actor.snapshot.active!.days[0].workout!.id
+      actor.startedWorkouts = [workoutId]
+      actor.reservations = [{ workoutId, holder: 'dispositivo', expiresAt: 1 }]
+    }
+    mark()
+    await advanceAccount(tx, actor, cmd, false)
+    expect(actor.startedWorkouts).toBeUndefined()
+    expect(actor.reservations).toBeUndefined()
+    mark()
+    const saved = structuredClone(actor)
+    await advanceAccount(tx, actor, cmd, false)
+    expect(actor).toEqual(saved)
+  })
+
   it('espera el archivo del estado anterior y guarda el perfil habitual con una semana más corta', async () => {
     const { tx, actor, cmd } = setup()
     actor.snapshot = changeBreak(actor.snapshot, { type: 'trainingBreak', from: monday, through: monday, paused: true })

@@ -36,6 +36,8 @@ export async function advanceAccount(
 
   await archiveWeek(tx, actor.snapshot)
   const snapshot = { ...next, answers }
+  delete actor.startedWorkouts
+  delete actor.reservations
   tx.put(accountKey(snapshot.profile.id), { ...actor, snapshot })
   actor.snapshot = snapshot
 }

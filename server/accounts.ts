@@ -188,6 +188,8 @@ async function updatePlanner(tx: Tx, access: Access, actor: Account, cmd: Extrac
         const closed = await readWorkouts(tx, actor.snapshot.profile.id)
         for (const { date, id } of affected) {
           if (closed.some(row => row.workoutId === id)) throw new Denied(breakConflict(date), 409)
+          if (actor.startedWorkouts?.includes(id))
+            throw new Denied('Ya se autorizó el inicio de la rutina del ' + date + '. Conservamos la fecha para sincronizarla.', 409)
           if (actor.reservations?.some(row => row.workoutId === id && row.expiresAt > access.now))
             throw new Denied('Hay un entrenamiento reservado para el ' + date + '. Elige otras fechas o intenta más tarde.', 409)
         }
@@ -295,6 +297,7 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       const part = (name: string) => parts.find(p => p.type === name)!.value
       const clock = { today: [part('year'), part('month'), part('day')].join('-'), time: part('hour') + ':' + part('minute') }
       const unavailable = new Set((await readWorkouts(tx, profile.id)).map(row => row.workoutId))
+      for (const id of actor.startedWorkouts ?? []) unavailable.add(id)
       for (const item of actor.reservations ?? []) {
         if (item.expiresAt > access.now) unavailable.add(item.workoutId)
       }
@@ -408,6 +411,7 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
         const { active, profile } = actor.snapshot
         const weeklyFeedback = weeklyResults(active, profile.id, existing)
         if (cmd.type === 'weeklyFeedback') return { view: own, weeklyFeedback }
+        if (cmd.starting && !cmd.scheduledDate) throw new Denied('Confirma la fecha de la rutina.', 400)
         if (!active || active.profileId !== profile.id || active.revision !== cmd.revision ||
             !active.days.some(day => day.workout?.id === cmd.workoutId &&
               (cmd.scheduledDate ? day.date === cmd.scheduledDate : cmd.workoutId.endsWith(day.date + '-w'))))
@@ -421,6 +425,10 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
           active.days.some(day => (day.workout ?? day.pausedWorkout)?.id === item.workoutId))
         if (live.some(item => item.workoutId === cmd.workoutId && item.holder !== holder))
           throw new Denied('Ya hay una sesión de esta rutina en otro dispositivo. Continúa allí o vuelve a intentarlo más tarde.', 409)
+        // El reloj solo arranca tras autorizar la fecha. La exclusividad del equipo
+        // vence a las dos horas, pero la fecha queda protegida hasta el cierre o archivo.
+        if (cmd.starting && !actor.startedWorkouts?.includes(cmd.workoutId))
+          actor.startedWorkouts = [...(actor.startedWorkouts ?? []), cmd.workoutId]
         actor.reservations = [...live.filter(item => item.workoutId !== cmd.workoutId),
           { workoutId: cmd.workoutId, holder, expiresAt: access.now + 120 * 60_000 }]
         tx.put(accountKey(profile.id), actor)
@@ -428,8 +436,10 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       }
       const receipt = await recordWorkout(tx, own, cmd.idempotencyKey, cmd.report)
       if (!existing.some(row => row.workoutId === receipt.workoutId)) {
-        if (actor.reservations?.some(item => item.workoutId === receipt.workoutId)) {
-          actor.reservations = actor.reservations.filter(item => item.workoutId !== receipt.workoutId)
+        if (actor.startedWorkouts?.includes(receipt.workoutId) ||
+            actor.reservations?.some(item => item.workoutId === receipt.workoutId)) {
+          actor.startedWorkouts = actor.startedWorkouts?.filter(id => id !== receipt.workoutId)
+          actor.reservations = actor.reservations?.filter(item => item.workoutId !== receipt.workoutId)
           tx.put(accountKey(actor.snapshot.profile.id), actor)
         }
         await publishWorkout(tx, own, cmd.report, access.now)

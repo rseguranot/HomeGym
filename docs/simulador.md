@@ -135,3 +135,7 @@ Prueba «¿Qué frescos me faltan esta semana?» para consultar únicamente los 
 En Inicio selecciona una fecha, toca Programar descanso y elige Desde y Hasta. Los dos días cuentan. Si alguna rutina del intervalo ya tiene actividad guardada, se conserva el calendario completo y el aviso indica qué fecha revisar. Puedes elegir otro intervalo o reactivar una parte del viaje en Editar descanso. Las comidas y el horario habitual se conservan.
 
 Consulta «¿Qué días descanso esta semana?» para distinguir los días libres habituales de las fechas que programaste. La respuesta cubre la semana activa. El coach no modifica el calendario al responder.
+
+### Revisar el intervalo antes de guardar
+
+Al cambiar Desde o Hasta en Programar descanso, revisa el conteo y las fechas de las rutinas que se retirarían del plan activo. Si el intervalo abarca varias semanas, se aclara que solo se cuentan las rutinas de la semana activa. El conteo se calcula antes de comprobar posibles conflictos al guardar. El simulador usa datos locales. Las pruebas de sincronización entre equipos se realizan por separado en el laboratorio de cuentas.

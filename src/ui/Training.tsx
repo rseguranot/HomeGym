@@ -99,7 +99,7 @@ export function Training({
         localStorage.setItem(key, device)
       }
       rows = await fetchWeeklyResults(snapshot.active, remote, {
-        type: 'reserveWorkout', scheduledDate: date, revision: snapshot.active.revision, workoutId: workout.id, device,
+        type: 'reserveWorkout', starting: true, scheduledDate: date, revision: snapshot.active.revision, workoutId: workout.id, device,
       })
     } catch (reason) {
       // Una sesión ya iniciada sigue disponible si se pierde la red.

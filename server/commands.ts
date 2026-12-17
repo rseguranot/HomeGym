@@ -117,8 +117,8 @@ const commands = z.discriminatedUnion('type', [
   }),
   z.strictObject({
     type: z.literal('reserveWorkout'), scheduledDate: z.iso.date().optional(), workoutId: z.string().min(1).max(512),
-    revision: z.number().int().nonnegative(), device: z.uuidv4(),
-  }),
+    revision: z.number().int().nonnegative(), device: z.uuidv4(), starting: z.literal(true).optional(),
+  }).refine(cmd => !cmd.starting || !!cmd.scheduledDate),
   z.strictObject({ type: z.literal('weeklyFeedback') }),
   z.strictObject({ type: z.literal('workoutHistory') }),
   z.strictObject({ type: z.literal('weekHistory') }),
@@ -224,7 +224,7 @@ export function parseCommand(body: string): AccountCommand {
       throw new Denied('Revisa los datos de la comida y confirma la porción.', 400)
     if (value.type === 'workoutOptions' || value.type === 'reschedule')
       throw new Denied('Revisa la fecha y confirma el cambio de entrenamiento.', 400)
-    if (value.type === 'recordWorkout') throw new Denied('Revisa los datos del entrenamiento.', 400)
+    if (value.type === 'reserveWorkout' || value.type === 'recordWorkout') throw new Denied('Revisa los datos del entrenamiento.', 400)
     if (value.type === 'transferAdmin')
       throw new Denied('Elige un integrante y confirma la transferencia.', 400)
   }
