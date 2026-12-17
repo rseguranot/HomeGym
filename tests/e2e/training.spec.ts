@@ -76,11 +76,14 @@ test('sesión sin conexión y recuperación local en el mismo origen', async ({
     }
     // Recarga forzada sin esperar un evento de cierre. El sitio se recupera desde la caché.
     await page.reload({ waitUntil: 'load' })
-    const saved = await page.evaluate(() => trainingLab.open())
+    const saved = await page.evaluate(() => trainingLab.open(-3600000))
     expect(saved.mode).toMatchObject({ type: 'paused', reason: 'closed' })
     expect(saved.activeMs).toBe(three.activeMs)
     expect(saved.set?.coached).toBe(3)
-    await page.evaluate(() => trainingLab.say('continuar', 'continuar-1'))
+    const resumed = await page.evaluate(() => trainingLab.say('continuar', 'continuar-1'))
+    expect(resumed.mode.type).toBe('running')
+    expect(await page.evaluate(() => trainingLab.interrupt())).toEqual(['paused'])
+    await page.evaluate(() => trainingLab.say('continuar', 'continuar-tras-pausa'))
     const stopped = await page.evaluate(() => trainingLab.say('me duele', 'molestia-1'))
     expect(stopped.mode).toMatchObject({ type: 'paused', reason: 'discomfort' })
     expect((await page.evaluate(() => trainingLab.advance(60000))).activeMs).toBe(three.activeMs)

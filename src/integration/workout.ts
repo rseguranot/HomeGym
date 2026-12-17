@@ -82,12 +82,16 @@ function openExclusive(options: Runtime, plan: SessionPlan) {
 async function createController(options: Runtime, plan: SessionPlan, release: () => void) {
   const { profileId, deviceId, music, voiceURI, render, onError } = options
   const epoch = Date.now() - performance.now()
-  const now = options.clock ?? (() => Math.round(epoch + performance.now()))
+  const clock = options.clock ?? (() => Math.round(epoch + performance.now()))
   const audio = await openTrainingAudio(profileId, deviceId, { music, voiceURI })
-  const at = now()
+  const at = clock()
   let session =
     (await trainingStore.restore(profileId, plan.workoutId, at)) ??
     (await trainingStore.start(profileId, plan, at))
+  // Si se atrasó el reloj del sistema, conservar el tiempo transcurrido desde la reapertura.
+  const offset = Math.max(0, session.atMs - at)
+  const now = () => clock() + offset
+  let generation = 0
   let failed = false
   let queue = Promise.resolve()
   let closed = false
@@ -124,8 +128,13 @@ async function createController(options: Runtime, plan: SessionPlan, release: ()
 
   function dispatch(event: SessionEvent) {
     clearTimeout(timer)
+    const issued = generation
     const operation = queue.then(async () => {
+      if (failed) throw new Error('Vuelve a abrir el entrenamiento.')
       const result = await trainingStore.step(profileId, plan.workoutId, event)
+      // Una pausa posterior invalida la salida de voz y pantalla de los eventos anteriores,
+      // aunque su posición deba conservarse en la transacción de IndexedDB.
+      if (issued !== generation) return result.session
       return commit(result)
     })
     queue = operation.then(
@@ -144,12 +153,15 @@ async function createController(options: Runtime, plan: SessionPlan, release: ()
   }
   function command(
     action: Command,
-    id: string = crypto.randomUUID(),
+    id: string = crypto.getRandomValues(new Uint32Array(4)).join('-'),
     source: 'touch' | 'voice' = 'touch',
   ) {
     if (closed || document.hidden || blocked)
       return Promise.reject(new Error('Vuelve a abrir el entrenamiento.'))
-    if (action.type === 'pause' || action.type === 'discomfort') silence()
+    if (action.type === 'pause' || action.type === 'discomfort') {
+      generation++
+      silence()
+    }
     return dispatch({ type: 'command', command: action, atMs: now(), source, id })
   }
   function transcript(text: string, id: string) {
@@ -167,6 +179,7 @@ async function createController(options: Runtime, plan: SessionPlan, release: ()
   }
   function suspend() {
     if (closed || blocked) return
+    generation++
     blocked = true
     silence()
     void dispatch({ type: 'close', atMs: now() }).catch(onError)

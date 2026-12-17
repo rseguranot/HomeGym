@@ -12,6 +12,8 @@ Rama `codex/e3-entrenamiento`, basada en `codex/e2-cuentas`. El controlador est�
 
 ## Pruebas
 
+La [primera compilación verificada](https://github.com/rseguranot/HomeGym/actions/runs/49956152155) usa el sitio temporal de pruebas. Se comprobó también la pausa con el reloj real de Chromium y WebKit sin audio. Los casos de regresión cubren el reloj del dispositivo atrasado una hora al recuperar la sesión, la pulsación de pausa mientras IndexedDB guarda una repetición y el uso de órdenes táctiles sin depender de `crypto.randomUUID`. Al pausar se invalidan las salidas visuales y de voz que aún no se habían entregado.
+
 ```powershell
 npm.cmd ci
 npx.cmd playwright install chromium webkit

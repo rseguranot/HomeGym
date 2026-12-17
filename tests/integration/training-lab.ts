@@ -17,6 +17,7 @@ let now = Date.now()
 let current: Awaited<ReturnType<typeof openWorkout>>
 const day = snapshot.active!.days[0]
 const failures: unknown[] = []
+const frames: string[] = []
 // WebKit para Windows puede no tener Web Audio. El reloj sigue disponible.
 const output =
   typeof OfflineAudioContext === 'function' ? new OfflineAudioContext(1, 48000, 24000) : null
@@ -39,7 +40,8 @@ function status() {
     volumes: current.volumes,
   }
 }
-export async function open() {
+export async function open(clockCorrection = 0) {
+  now += clockCorrection
   current = await openWorkout({
     snapshot,
     profileId: profile.id,
@@ -48,13 +50,19 @@ export async function open() {
     music,
     clock: () => now,
     manual: true,
-    render: () => {},
+    render: (session) => { frames.push(session.mode.type) },
     onError: (e) => failures.push(e),
   })
   // El navegador de prueba no utiliza altavoces ni micrófono.
   await current.setVolumes({ voice: 0, music: 0.25 })
-  now = Math.max(now, current.session.atMs)
   return status()
+}
+export async function interrupt() {
+  frames.length = 0
+  const pending = current.tick()
+  const pause = current.command({ type: 'discomfort' })
+  await Promise.all([pending, pause])
+  return [...frames]
 }
 export async function advance(ms: number) {
   now += ms
