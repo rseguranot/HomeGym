@@ -1,7 +1,7 @@
 import { useNarration } from '../training/narration'
 import { useEffect, useState } from 'react'
 import { weekdays, type Plan } from '../contracts'
-import { journalMetric, localIntent } from '../coach/local-intent'
+import { journalMetrics, localIntent } from '../coach/local-intent'
 import { coachSummary } from '../progress/coach-summary'
 import { readJournal, readUnit, unitEvent } from '../progress/journal'
 import { foodLine, trainingLine, useTrainingWeek } from './weekSummary'
@@ -29,7 +29,12 @@ export function LocalCoach({ plan, date, meals, age = 0 }: Props) {
       try {
         const { records } = await readJournal(profileId)
         if (revision !== current) return
-        const reply = coachSummary(records, age, readUnit(profileId), iso(new Date()), journalMetric(query.text))
+        const metrics = journalMetrics(query.text)
+        const unit = readUnit(profileId)
+        const today = iso(new Date())
+        const reply = metrics.length
+          ? metrics.map(metric => coachSummary(records, age, unit, today, metric)).join(' ')
+          : coachSummary(records, age, unit, today, 'all')
         setResult({ query, profileId, reply })
       } catch {
         if (revision === current) setResult({ query, profileId, reply: 'No pude leer tu bitácora. Intenta consultar de nuevo.' })

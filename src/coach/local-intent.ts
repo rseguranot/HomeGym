@@ -30,7 +30,8 @@ const progress = [
 ]
 
 const metrics: [BodyPart | 'weight', RegExp][] = [
-  ['weight', /\b(peso|pesajes?|pesaba|pese|he pesado)\b/],
+  // Al quitar tildes, «pese a» no debe añadir peso a una consulta sobre otra medida.
+  ['weight', /\b(peso|pesajes?|pesaba|(?:cuanto|me) pese|pese(?! a\b)|he pesado)\b/],
   ['waist', /\bcintura\b/],
   ['abdomen', /\b(abdomen|abdominal)\b/],
   ['chest', /\bpecho\b/],
@@ -93,15 +94,26 @@ const normalize = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLow
 const words = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 const matches = (rules: RegExp[], text: string) => rules.some(rule => rule.test(text))
 
-/** Para consultas ya clasificadas como journal. Varias métricas requieren el resumen. */
-export function journalMetric(text: string): 'weight' | BodyPart | 'all' {
+/** Solo las métricas explícitas de una consulta journal. Una lista vacía indica consulta general. */
+export function journalMetrics(text: string): Array<BodyPart | 'weight'> {
   const query = words(normalize(text))
-  const found = metrics.filter(([, pattern]) => pattern.test(query))
+  // Cada patrón reúne los sinónimos de una sola métrica. Basta su primera aparición.
+  return metrics
+    .map(([metric, pattern]) => ({ metric, index: query.search(pattern) }))
+    .filter(({ index }) => index !== -1)
+    .sort((a, b) => a.index - b.index)
+    .map(({ metric }) => metric)
+}
+
+/** Compatibilidad con consumidores que solo admiten una métrica o el resumen. */
+export function journalMetric(text: string): 'weight' | BodyPart | 'all' {
+  const found = journalMetrics(text)
   if (found.length !== 1) return 'all'
   // «Mediciones de peso» pide solo el peso. «Peso y medidas» pide el resumen.
-  if (found[0][0] === 'weight' && measurements.test(query) &&
+  const query = words(normalize(text))
+  if (found[0] === 'weight' && measurements.test(query) &&
       !/\b(?:medidas?|medicion(?:es)?) (?:de mi|de|del) peso\b/.test(query)) return 'all'
-  return found[0][0]
+  return found[0]
 }
 
 function topic(text: string): Intent | undefined {

@@ -64,3 +64,12 @@ it('al borrar los datos descarta la cifra y permite reintentar si una lectura fa
   ask()
   await screen.findByText(/160\s*lb/)
 })
+
+it('al preguntar por dos medidas omite el peso incluso si falta una de las medidas', async () => {
+  read.mockResolvedValue({ revision: 2, records: [{ ...record.records[0], measures: { arms: 32 } }] })
+  render(coach(30))
+  ask('¿Cómo van mis brazos y piernas?')
+  await screen.findByText(/32 cm/)
+  expect(screen.getByRole('status')).toHaveTextContent('registros de piernas')
+  expect(screen.getByRole('status')).not.toHaveTextContent(/160|peso/)
+})

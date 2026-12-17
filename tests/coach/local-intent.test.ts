@@ -1,7 +1,26 @@
 import { describe, expect, it } from 'vitest'
-import { journalMetric, localIntent } from '../../src/coach/local-intent'
+import { journalMetric, journalMetrics, localIntent } from '../../src/coach/local-intent'
 
 describe('Consultas explícitas de la bitácora', () => {
+  it.each([
+    ['Cómo van mis brazos y piernas', ['arms', 'legs']],
+    ['cómo van mis medidas de cintura', ['waist']],
+    ['¿Cómo van mis medidas?', []],
+    ['¿Qué mediciones tengo anotadas?', []],
+    ['¿Cuánto peso registré?', ['weight']],
+    ['¿Cuánto pesé a principios de mes?', ['weight']],
+    ['¿Cómo va mi cintura pese a los cambios?', ['waist']],
+    ['¿Cómo va mi pierna y mi brazo?', ['legs', 'arms']],
+    ['¿Cómo van mis piernas, mi peso, mi abdomen, mi pecho, mis brazos y mi cintura?',
+      ['legs', 'weight', 'abdomen', 'chest', 'arms', 'waist']],
+    ['¿Cómo van mi brazo, mis piernas, mis brazos y mi pierna?', ['arms', 'legs']],
+    ['¡Leo! ¿Cómo van mi peso, mi cintura y mi último pesaje?', ['weight', 'waist']],
+    ['¿CÓMO VAN MIS MEDIDAS DE PECHO,\n ABDOMEN Y CINTURA?'.normalize('NFD'), ['chest', 'abdomen', 'waist']],
+  ] as const)('devuelve solo las métricas solicitadas y en orden en «%s»', (question, expected) => {
+    expect(localIntent(question)).toBe('journal')
+    expect(journalMetrics(question)).toEqual(expected)
+  })
+
   it.each([
     ['¿Cómo va mi peso?', 'weight'],
     ['¿Cómo van mis medidas?', 'all'],
