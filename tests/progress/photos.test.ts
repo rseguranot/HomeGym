@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { maxPhotoBytes, parsePhotoResponse, type PhotoCommand } from '../../src/progress/photos'
+import { describe, expect, it, vi } from 'vitest'
+import { iteratePhotoExport, maxPhotoBytes, parsePhotoResponse, type PhotoCommand } from '../../src/progress/photos'
 
 const owner = {
   profileId: '00000000-0000-4000-8000-000000000001',
@@ -81,5 +81,68 @@ describe('Contrato privado de fotos de progreso', () => {
     } }
     expect(() => parsePhotoResponse(read, response, owner, controller.signal)).toThrow(reason)
     expect(() => parsePhotoResponse(read, undefined, owner, controller.signal)).toThrow(reason)
+  })
+})
+
+describe('Lectura individual para exportación', () => {
+  const first = { ...entry, kind: 'photo' as const }
+  const second = { ...first, photoId: otherId, date: '2024-03-01' }
+  const blob = new Blob([Buffer.from(png, 'base64')], { type: 'image/png' })
+  const source = () => ({
+    list: vi.fn(async () => [first, second]),
+    read: vi.fn(async (id: string) => ({ entry: id === photoId ? first : second, blob })),
+  })
+
+  it('lista una vez, entrega una foto por avance y detiene las lecturas al cerrar el iterador', async () => {
+    const client = source()
+    const { signal } = new AbortController()
+    const iterator = iteratePhotoExport(client, owner, signal)
+    expect(client.list).not.toHaveBeenCalled()
+    expect(await iterator.next()).toEqual({ done: false, value: { entry: first, blob } })
+    expect(client.list).toHaveBeenCalledExactlyOnceWith(owner, signal)
+    expect(client.read).toHaveBeenCalledExactlyOnceWith(photoId, owner, signal)
+    await iterator.return()
+    expect((await iterator.next()).done).toBe(true)
+    expect(client.read).toHaveBeenCalledTimes(1)
+  })
+
+  it('rechaza una respuesta tardía cuando cambia la sesión en medio de una lectura', async () => {
+    const client = source()
+    const controller = new AbortController()
+    const reason = new DOMException('Cambió la sesión.', 'AbortError')
+    const iterator = iteratePhotoExport(client, owner, controller.signal)
+    await iterator.next()
+    client.read.mockImplementationOnce(async () => {
+      controller.abort(reason)
+      return { entry: second, blob }
+    })
+    await expect(iterator.next()).rejects.toBe(reason)
+    expect((await iterator.next()).done).toBe(true)
+  })
+
+  it('al cancelar entre fotos evita nuevas lecturas y propaga una denegación del servidor', async () => {
+    const client = source()
+    const controller = new AbortController()
+    const iterator = iteratePhotoExport(client, owner, controller.signal)
+    await iterator.next()
+    controller.abort()
+    await expect(iterator.next()).rejects.toMatchObject({ name: 'AbortError' })
+    expect(client.read).toHaveBeenCalledTimes(1)
+    const denial = Object.assign(new Error('Se requiere una membresía activa.'), { status: 403 })
+    client.read.mockRejectedValueOnce(denial)
+    await expect(iteratePhotoExport(client, owner, new AbortController().signal).next()).rejects.toBe(denial)
+  })
+
+  it('verifica la fecha, el titular y el tamaño de cada entrega frente al listado inicial', async () => {
+    for (const result of [
+      { entry: { ...first, date: second.date }, blob },
+      { entry: { ...first, familyId: otherId }, blob },
+      { entry: second, blob },
+      { entry: first, blob: new Blob([new Uint8Array(maxPhotoBytes + 1)], { type: 'image/png' }) },
+    ]) {
+      const client = source()
+      client.read.mockResolvedValueOnce(result)
+      await expect(iteratePhotoExport(client, owner, new AbortController().signal).next()).rejects.toThrow()
+    }
   })
 })

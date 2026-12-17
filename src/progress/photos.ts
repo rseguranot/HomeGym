@@ -107,3 +107,28 @@ function deletion(value: unknown): Deletion {
   if (typeof pending !== 'boolean') throw invalid()
   return { pending }
 }
+
+export type PhotoExportSource = {
+  list(owner: Readonly<Scope>, signal: AbortSignal): Promise<PhotoResponses['list']>
+  read(photoId: string, owner: Readonly<Scope>, signal: AbortSignal): Promise<PhotoResponses['read']>
+}
+
+/** El llamador cancela la señal al cambiar de sesión o abandonar la exportación. */
+export async function* iteratePhotoExport(source: PhotoExportSource, owner: Readonly<Scope>, signal: AbortSignal):
+  AsyncGenerator<PhotoResponses['read'], void, void> {
+  signal.throwIfAborted()
+  const scope = Object.freeze({ profileId: owner.profileId, familyId: owner.familyId })
+  if (!validId(scope.profileId) || !validId(scope.familyId)) throw invalid()
+  const listed = await source.list(scope, signal)
+  const entries = parsePhotoResponse({ type: 'list' }, listed, scope, signal)
+  for (const expected of entries) {
+    signal.throwIfAborted()
+    const { entry: rawEntry, blob } = await source.read(expected.photoId, scope, signal)
+    signal.throwIfAborted()
+    const entry = reference(rawEntry, scope)
+    if (entry.photoId !== expected.photoId || entry.date !== expected.date ||
+        !(blob instanceof Blob) || !blob.size || blob.size > maxPhotoBytes ||
+        (blob.type !== 'image/jpeg' && blob.type !== 'image/png')) throw invalid()
+    yield { entry, blob }
+  }
+}

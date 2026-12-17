@@ -15,7 +15,8 @@ const origin = 'https://' + domain
 const url = origin + '/simulador/'
 const status = async path => (await fetch(path, { method:'HEAD', redirect:'manual' })).status
 for (const path of ['/', '/simulador/', '/media/plato-60.webp', '/media/q-zonas-8.webp',
-  '/media/q-objetos-5.webp', '/media/q-frutas-0.webp', '/media/q-viveres-6.webp', '/media/q-otros-16.webp']) {
+  '/media/q-objetos-5.webp', '/media/q-frutas-0.webp', '/media/q-viveres-6.webp', '/media/q-otros-16.webp',
+  '/media/progreso-ejemplo.webp']) {
   assert.equal(await status(origin + path), 200)
 }
 assert.equal(await status('https://' + value('BucketName') + '.s3.us-east-1.amazonaws.com/site/index.html'), 403)
@@ -173,6 +174,17 @@ for (const engine of [chromium, webkit]) {
     await expect(app.getByRole('region', { name:'Diario de comidas' })).toBeVisible()
     await button('Progreso').click()
     await expect(app.getByText(/Registraste una comida el lunes/)).toBeVisible()
+    await button('Fotos de Progreso').click()
+    const photos = app.getByRole('dialog', { name: 'Fotos de Progreso' })
+    await expect.poll(() => photos.locator('img').evaluateAll(images =>
+      images.filter(image => image.naturalWidth > 0).length)).toBe(2)
+    await photos.getByRole('button', { name: 'Comparar', exact: true }).click()
+    await expect(photos.getByText(/Comparas las fotos del 3 de diciembre y del 17 de diciembre/)).toBeVisible()
+    await photos.getByRole('button', { name: 'Agregar foto', exact: true }).click()
+    await expect(photos.getByRole('combobox', { name: 'Segunda fecha' })).toHaveValue('2026-12-10')
+    await photos.getByRole('button', { name: 'Comparar', exact: true }).click()
+    await expect(photos.getByText(/Comparas las fotos del 3 de diciembre y del 10 de diciembre/)).toBeVisible()
+    await photos.getByRole('button', { name: 'Cerrar', exact: true }).click()
     await button('Hablar con Sofía').click()
     await dialog.getByLabel('Pregunta sobre tu plan').fill('¿Cómo voy esta semana?')
     await button('Consultar').click()

@@ -5,6 +5,7 @@ import { RecoveryControl } from './RecoveryControl'
 import type { Recovery } from '../domain/recovery'
 import type { WeekChange } from '../data/planner'
 import { DemoFamily, MedalCase } from './DemoFamily'
+import { DemoProgressPhotos } from './DemoProgressPhotos'
 import { foodComment } from '../integration/food-week'
 import { foodLine } from './weekSummary'
 import { BreakControl } from './BreakControl'
@@ -468,6 +469,7 @@ export function Dashboard({
           {(!account || journalRemote) && snapshot.answers.age !== undefined &&
             <BodyJournal key={plan.profileId} profileId={plan.profileId} age={snapshot.answers.age}
               snapshot={snapshot} accountUnit={account?.weightUnit} remote={account ? journalRemote : undefined} />}
+          {!account && (snapshot.answers.age ?? 0) >= 18 && <DemoProgressPhotos key={'photos:' + plan.profileId} />}
         </div>
       )}
       {page === 'Familia' &&

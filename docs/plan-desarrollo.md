@@ -447,3 +447,7 @@ La cola de fotos rota entre perfiles y limita el trabajo de cada pasada. Conserv
 ### Paquete Linux y cliente privado de fotos
 
 CI ejecutó el paquete de fotos en el runtime de Lambda Node 24 con la red apagada. Validó Sharp con JPEG y PNG ficticios y comprobó que la ruta se mantuviera cerrada por defecto. El cliente asegura que los datos de una respuesta correspondan al perfil y la familia de la sesión. Los contextos de preparación de la API y el limpiador conservan las rutas existentes y el bucket privado. El piloto sigue desactivado. [Validación de CI](https://github.com/rseguranot/HomeGym/actions/runs/50133444553/job/154586603061).
+
+### Fotos de Progreso · opción C
+
+En el simulador, abrir un perfil adulto ficticio y entrar a Progreso → Fotos de Progreso. Aparecen dos fotos de ejemplo lado a lado. Se pueden elegir dos fechas distintas, confirmar la comparación y agregar una tercera fecha ficticia. El simulador usa una imagen sintética que comparte entre las fechas. La carga real sigue reservada para el piloto privado. [Diseño elegido y medios](pantallas.md#fotos-privadas-de-progreso).

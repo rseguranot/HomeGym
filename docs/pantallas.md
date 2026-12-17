@@ -104,6 +104,6 @@ Cada zona, objeto o ingrediente se marca directamente. Las categorías de alimen
 
 ## Fotos privadas de Progreso
 
-Tres bocetos con imágenes ficticias. A ordena por fecha en una lista, B muestra una galería de dos columnas con selección y C da prioridad a comparar dos fechas. La elección de la pantalla queda pendiente. En la implementación se usa el monograma HG B1-A ya aprobado.
+Tres bocetos con imágenes ficticias. A ordena por fecha en una lista, B muestra una galería de dos columnas con selección y C da prioridad a comparar dos fechas. Se eligió C para dar prioridad a comparar dos fechas. En la implementación se usa el monograma HG B1-A ya aprobado.
 
 Los archivos `fotos-progreso-a-v1.png`, `fotos-progreso-b-v1.png` y `fotos-progreso-c-v1.png` se recuperan con `./scripts/recuperar-medios.ps1 -Verificar`. Cada versión tiene su huella registrada en `docs/medios-e1.sha256`.

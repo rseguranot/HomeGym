@@ -8,7 +8,7 @@ for (const size of [192, 512]) {
     .toFile('public/media/icon-' + size + '.png')
 }
 await rm('public/media/bowl.webp', { force: true })
-for (const name of ['sofia-hg', 'leo-hg', 'plancha-sofia', 'plancha-leo', 'desayunos']) {
+for (const name of ['sofia-hg', 'leo-hg', 'plancha-sofia', 'plancha-leo', 'desayunos', 'progreso-ejemplo']) {
   const original = 'design/pantallas/' + name + '-v1.png'
   if (
     !(await access(original).then(
