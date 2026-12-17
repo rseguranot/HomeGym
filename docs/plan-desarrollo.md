@@ -438,7 +438,7 @@ Quedan por conectar la interfaz de Progreso, la exportación privada y el transp
 
 ### Actualización de Android en emulador
 
-Se añadió al trabajo `release-fixture` el recorrido de reemplazo de dos APK Release firmadas con la misma clave de ensayo. Usa una semana aceptada y datos ficticios de Ana. La aceptación requiere confirmar versiones, perfil y semana después de actualizar. [Procedimiento de Android](android-operacion.md#ensayo-de-actualización-en-el-emulador-de-ci).
+Se añadió al trabajo `release-fixture` el recorrido de reemplazo de dos APK Release firmadas con la misma clave de ensayo. Usa una semana aceptada y datos ficticios de Ana. La ejecución de CI de 0.13.0 a 0.14.0 confirmó ambas versiones en Mi perfil y conservó el plan aceptado de Ana y sus conteos de Progreso. [Resultado de CI](https://github.com/rseguranot/HomeGym/actions/runs/50129940776/job/154574227208). [Procedimiento de Android](android-operacion.md#ensayo-de-actualización-en-el-emulador-de-ci).
 
 ### Reintentos de borrado de fotos
 

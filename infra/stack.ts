@@ -1,5 +1,5 @@
 import { lstatSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   CfnDynamicReference, CfnDynamicReferenceService, CfnOutput, CfnParameter,
   Duration, IgnoreMode, RemovalPolicy, Stack,
@@ -7,6 +7,7 @@ import {
   aws_iam as iam, aws_lambda as lambda, aws_logs as logs, aws_s3 as s3,
 } from 'aws-cdk-lib'
 import type { Construct } from 'constructs'
+import { PhotoCleanup } from './photo-cleanup.js'
 
 interface AndroidDownload {
   key: string
@@ -138,12 +139,17 @@ function configureProgressPhotos(stack: Stack, handler: lambda.Function, executi
     conditions: access ? { ArnNotEquals: { 'aws:PrincipalArn': access.roleArn } } : undefined,
   }))
   bucket.policy?.applyRemovalPolicy(RemovalPolicy.RETAIN)
+  return bucket
 }
 
 export class AccountStack extends Stack {
   constructor(scope: Construct, id: string, backendDir: string) {
     super(scope, id, { terminationProtection: true })
     const androidDownload = androidDownloadContext(this.node.tryGetContext('androidDownload'))
+    const photoCleanup = this.node.tryGetContext('progressPhotoCleanup')
+    if (photoCleanup !== undefined && photoCleanup !== 'prepare') {
+      throw new Error('progressPhotoCleanup solo admite prepare para sintetizar el limpiador desactivado.')
+    }
     const bundle = lstatSync(join(backendDir, 'index.js'), { throwIfNoEntry: false })
     if (!bundle?.isFile() || !bundle.size) {
       throw new Error('Falta private/backend/index.js. Ejecuta npm run api:build en la raíz.')
@@ -232,7 +238,10 @@ export class AccountStack extends Stack {
         OWNER_SUB: owner, APP_ORIGIN: origin, ALLOW_TEENS: 'false',
       },
     })
-    configureProgressPhotos(this, handler, role)
+    const photos = configureProgressPhotos(this, handler, role)
+    if (photoCleanup === 'prepare') {
+      new PhotoCleanup(this, 'PhotoCleanup', { bucket: photos, table, bundleDir: join(dirname(backendDir), 'photo-worker') })
+    }
     const api = new http.HttpApi(this, 'AccountApi', {
       corsPreflight: {
         allowOrigins: [origin], allowMethods: [http.CorsHttpMethod.POST],

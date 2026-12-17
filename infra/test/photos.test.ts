@@ -13,6 +13,12 @@ function synth(context: Record<string, string> = {}) {
     const src = join(tmp.path, 'backend')
     mkdirSync(src)
     writeFileSync(join(src, 'index.js'), 'exports.handler = async () => ({ statusCode: 204 })')
+    if (context.progressPhotoCleanup === 'prepare') {
+      const worker = join(tmp.path, 'photo-worker')
+      mkdirSync(worker)
+      writeFileSync(join(worker, 'index.js'), 'exports.handler = async () => ({ status: "disabled" })')
+      writeFileSync(join(worker, 'package.json'), '{"type":"commonjs"}')
+    }
     const app = new App({ outdir: join(tmp.path, 'out'), context, autoSynth: false, analyticsReporting: false })
     const stack = new AccountStack(app, 'TestPhotos', src)
     const assembly = app.synth()
@@ -25,12 +31,26 @@ function synth(context: Record<string, string> = {}) {
 
 const closed = synth()
 const enabled = synth({ progressPhotoAccess: 'enabled' })
+const prepared = synth({ progressPhotoCleanup: 'prepare' })
 const bucket = closed.getResourceId('AWS::S3::Bucket')
 const arn = (id: string) => ({ 'Fn::GetAtt': [id, 'Arn'] })
 const objectArn = (key: string) => ({ 'Fn::Join': ['', [arn(bucket), '/' + key]] })
 const handler = closed.getResourceId('AWS::Lambda::Function')
 const executionRole = closed.getResourceId('AWS::IAM::Role')
 const access = enabled.getResourceId('AWS::IAM::Role', { Properties: { Policies: Match.anyValue() } })
+
+test('preparar el limpiador agrega un Worker desactivado y conserva el cierre del bucket y la API', () => {
+  closed.resourceCountIs('AWS::Scheduler::Schedule', 0)
+  prepared.resourceCountIs('AWS::Lambda::Function', 2)
+  prepared.hasResourceProperties('AWS::Scheduler::Schedule', { State: 'DISABLED' })
+  prepared.hasResourceProperties('AWS::Lambda::Function', {
+    Environment: { Variables: { PROGRESS_PHOTO_CLEANUP: 'disabled' } },
+  })
+  for (const type of ['AWS::S3::BucketPolicy', 'AWS::ApiGatewayV2::Route']) {
+    assert.deepEqual(prepared.findResources(type), closed.findResources(type))
+  }
+  assert.throws(() => synth({ progressPhotoCleanup: 'enabled' }), /solo admite prepare/)
+})
 
 test('el bucket es privado, cifrado, sin ACL, CORS ni sitio web en ambas configuraciones', () => {
   const resource = closed.toJSON().Resources[bucket]

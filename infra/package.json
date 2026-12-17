@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test test/stack.test.ts test/photos.test.ts test/android-download.test.ts",
+    "test": "tsx --test test/stack.test.ts test/photos.test.ts test/photo-cleanup.test.ts test/android-download.test.ts",
     "synth": "tsx app.ts"
   },
   "dependencies": {
