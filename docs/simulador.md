@@ -95,3 +95,7 @@ El navegador guarda horarios y marcas por perfil de prueba en este dispositivo. 
 ## Escuchar resumen
 
 En Progreso, pulsa Escuchar resumen. Se leen las sesiones, el tiempo con descansos si lo hay, el comentario semanal y las comidas registradas. Detener lectura, cambiar de sección u ocultar la página detiene la lectura propia cuando la cola está libre de otras locuciones. Si falta una voz local en español o la síntesis está ocupada, vuelve a intentarlo o consulta el texto. No se activa el micrófono ni se consulta Bedrock.
+
+## Familia de ejemplo
+
+Acepta un plan y entra a Familia. La fila «Tú» refleja las sesiones completadas del perfil local dentro del plan activo. Luis y Carla son ejemplos fijos. Cada sesión completa se simula en un día previsto distinto para calcular la constancia. Solo Luis tiene una referencia de la semana anterior para ilustrar la superación personal. El cierre semanal es una vista previa que comparte los empates. No otorga medallas definitivas ni determina la persona del mes. No se consultan otros perfiles del navegador.

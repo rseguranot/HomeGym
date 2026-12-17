@@ -1,3 +1,4 @@
+import { DemoFamily } from './DemoFamily'
 import { foodLine } from './weekSummary'
 import { BreakControl } from './BreakControl'
 import { ReminderPanel } from './ReminderPanel'
@@ -423,15 +424,7 @@ export function Dashboard({
         </div>
       )}
       {page === 'Familia' &&
-        (family ?? (
-          <div className="panel">
-            <h2>{name}</h2>
-            <p>
-              Perfil de prueba en este equipo. Las invitaciones familiares están en el laboratorio
-              de cuentas.
-            </p>
-          </div>
-        ))}
+        (family ?? (!account && <DemoFamily key={plan.profileId} plan={plan} />))}
       <button className="chat" aria-label={'Hablar con ' + coach} onClick={() => show(true)}>
         <MessageCircleMore />
       </button>

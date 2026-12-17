@@ -106,3 +106,7 @@ Estas son recomendaciones de implementación, reversibles y pendientes de valida
 Primera entrega. 02 mantiene preferencias y marcas locales por perfil, 03 verifica la persistencia en el simulador y 00 integra los avisos con el calendario y las comidas confirmadas. La demo usa el reloj del dispositivo, sin solicitar permisos de notificaciones. Quedan pendientes las notificaciones en segundo plano y la sincronización entre dispositivos.
 
 Segunda entrega. 04 mantiene la lectura local en español y 00 integra el control en Progreso. Se prioriza una voz latinoamericana instalada. Se conserva la lectura en pantalla si el dispositivo no ofrece síntesis local. Por decisión posterior, el simulador se abre sin contraseña por CloudFront. Solo se exponen la demo y sus recursos estáticos. El origen S3 permanece privado.
+
+## Familia de ejemplo · codex/familia-demo
+
+Entrega 1. El chat 06 calcula los resultados de la semana con localWeek y calculateMedals. El chat 03 cubre la navegación y la recarga. El integrador muestra el resultado en Familia y verifica CloudFront sin credenciales. El laboratorio de cuentas conserva su pantalla separada.
