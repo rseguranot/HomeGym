@@ -63,6 +63,17 @@ jobs:
             [.Resources[] | select(.Type == "AWS::Lambda::Function" and
               .Properties.Environment.Variables.PROGRESS_PHOTOS_API == "disabled")] | length == 1
           ' "$CDK_OUTDIR/HomeGymAccounts.template.json"
+      - run: node scripts/build-api.mjs --photo-worker
+      - name: Sintetizar el laboratorio privado con datos ficticios
+        run: |
+          export HOMEGYM_PHOTO_LAB_CONFIG="$RUNNER_TEMP/homegym-photo-lab.json"
+          export HOMEGYM_PHOTO_LAB_OUTDIR="$RUNNER_TEMP/homegym-photo-iam-cdk"
+          cat >"$HOMEGYM_PHOTO_LAB_CONFIG" <<'JSON'
+          {"mode":"manual-synthetic","account":"000000000000","region":"us-east-1","userPoolId":"us-east-1_Ficticio","clientId":"clienteficticio","appOrigin":"https://fotos.example.test","ownerSub":"00000000-0000-4000-8000-000000000001"}
+          JSON
+          npm --prefix infra run synth:photo-lab
+          test -s "$HOMEGYM_PHOTO_LAB_OUTDIR/HomeGymPhotoIamLab.template.json"
+          test ! -e "$HOMEGYM_PHOTO_LAB_OUTDIR/HomeGymAccounts.template.json"
   release-fixture:
     runs-on: ubuntu-latest
     timeout-minutes: 28

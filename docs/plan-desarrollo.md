@@ -453,3 +453,7 @@ CI ejecutó el paquete de fotos en el runtime de Lambda Node 24 con la red apaga
 ### Fotos de Progreso · opción C
 
 En el simulador, abrir un perfil adulto ficticio y entrar a Progreso → Fotos de Progreso. Aparecen dos fotos de ejemplo lado a lado. Se pueden elegir dos fechas distintas, confirmar la comparación y agregar una tercera fecha ficticia. El simulador usa una imagen sintética que comparte entre las fechas. La carga real sigue reservada para el piloto privado. [Diseño elegido y medios](pantallas.md#fotos-privadas-de-progreso).
+
+### Ensayo aislado de permisos de fotos
+
+La entrada de CDK `HomeGymPhotoIamLab` prepara una tabla y un bucket propios, una función para las fotos y un limpiador. La prueba está prevista para invocaciones manuales por IAM con cuentas e imágenes ficticias. La síntesis deja el horario apagado y conserva la configuración de cuentas existente. Falta ejecutar el ensayo en AWS con un pool de Cognito de laboratorio. [Preparación y comprobaciones](piloto-fotos.md#laboratorio-de-permisos-de-fotos).

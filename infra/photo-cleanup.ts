@@ -14,6 +14,8 @@ export interface PhotoCleanupProps {
   readonly table: dynamo.ITable
   /** Directorio private/photo-worker producido por la compilación, con el index.js de index.handler. */
   readonly bundleDir: string
+  /** Habilita invocaciones manuales sin encender el horario. */
+  readonly manual?: true
 }
 
 /** La política del bucket debe admitir deleteRole.roleArn cuando se active el piloto. */
@@ -21,7 +23,7 @@ export class PhotoCleanup extends Construct {
   readonly deleteRole: iam.IRole
   readonly worker: lambda.IFunction
 
-  constructor(scope: Construct, id: string, { bucket, table, bundleDir }: PhotoCleanupProps) {
+  constructor(scope: Construct, id: string, { bucket, table, bundleDir, manual }: PhotoCleanupProps) {
     super(scope, id)
     const bundle = lstatSync(join(bundleDir, 'index.js'), { throwIfNoEntry: false })
     if (!bundle?.isFile() || !bundle.size)
@@ -92,7 +94,7 @@ export class PhotoCleanup extends Construct {
         TABLE_NAME: table.tableName,
         PROGRESS_PHOTOS_BUCKET: bucket.bucketName,
         PROGRESS_PHOTO_DELETE_ROLE_ARN: this.deleteRole.roleArn,
-        PROGRESS_PHOTO_CLEANUP: 'disabled',
+        PROGRESS_PHOTO_CLEANUP: manual === true ? 'enabled' : 'disabled',
       },
     })
 

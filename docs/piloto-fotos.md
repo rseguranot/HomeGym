@@ -93,3 +93,25 @@ La comparación C del simulador usa un recurso ficticio. En la compilación del 
 La pantalla privada solo se ofrece a un perfil adulto con plan aceptado y acceso verificado. Las fotos se recuperan únicamente para las fechas seleccionadas. Las URLs de los archivos en memoria se liberan al cambiar fechas, cerrar la pantalla o perder acceso a la cuenta.
 
 La función tiene un límite de 28 segundos y el navegador espera hasta 32 segundos en las solicitudes de fotos. Esto deja margen al límite de 30 segundos de la integración HTTP de API Gateway. La operación de STS y S3 conserva un máximo de 15 segundos. La API guarda los retiros y reemplazos en la cola antes de responder. El rol HTTP permite leer y cargar. El rol del limpiador ejecuta el borrado. En el ensayo de producción quedan pendientes la ruta, los permisos del bucket y la ejecución programada. [Cuotas de API Gateway](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-quotas.html).
+
+## Laboratorio de permisos de fotos
+
+La entrada de CDK del laboratorio sintetiza `HomeGymPhotoIamLab` con tabla y bucket nuevos. Las funciones se invocan por IAM con autorización sobre sus dos ARN. El horario de limpieza queda desactivado y la pila carece de un punto de entrada web. Las sesiones de lectura y carga pertenecen al rol de la API. Las sesiones de borrado pertenecen al rol del limpiador. [Entornos de CDK](https://docs.aws.amazon.com/cdk/v2/guide/environments.html). [Permiso de invocación de Lambda](https://docs.aws.amazon.com/lambda/latest/api/API_Invoke.html).
+
+Para sintetizar localmente en Linux x64 con Node.js 24, instala las dependencias de la raíz y de `infra` y genera `private/photo-api` con `node scripts/build-photo-api.mjs` y `private/photo-worker` con `node scripts/build-api.mjs --photo-worker`. Guarda la configuración de ensayo en un JSON local dentro de `private` y apunta `HOMEGYM_PHOTO_LAB_CONFIG` a su ruta absoluta. Ejecuta `npm --prefix infra run synth:photo-lab`. La salida predeterminada es `infra/cdk.out-photo-lab` y se puede cambiar con `HOMEGYM_PHOTO_LAB_OUTDIR`.
+
+La configuración de síntesis de CI usa valores ficticios.
+
+```json
+{
+  "mode": "manual-synthetic",
+  "account": "000000000000",
+  "region": "us-east-1",
+  "userPoolId": "us-east-1_Ficticio",
+  "clientId": "clienteficticio",
+  "appOrigin": "https://fotos.example.test",
+  "ownerSub": "00000000-0000-4000-8000-000000000001"
+}
+```
+
+El ensayo real todavía requiere una cuenta autorizada de laboratorio, un pool y un cliente de Cognito dedicados y adultos ficticios. Antes de escribir en AWS, compara la cuenta y la región de la síntesis con la identidad de `aws sts get-caller-identity --profile personal` y el destino del ensayo. Comprueba lectura propia y rechazo de la ajena, retiro de la galería, exportación tras salir y borrado al invocar el limpiador. Para una carga incierta, verifica que el primer borrado conserve el trabajo si el objeto aún no existe y que solo se cierre tras confirmar el borrado posterior. Una llegada simulada del objeto permite verificar la recuperación y los permisos. La temporización del servicio requiere un ensayo separado. [Borrado condicional en S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-deletes.html).
