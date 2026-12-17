@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { realpathSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
@@ -52,12 +52,14 @@ function installedCode() {
 }
 
 function capture() {
-  device(['shell', 'uiautomator', 'dump', dump])
+  const result = device(['shell', 'uiautomator', 'dump', dump])
+  assert.doesNotMatch(result, /(?:^|\n)\s*ERROR:/i, 'UI Automator no produjo una captura nueva.')
   const dom = new JSDOM(device(['exec-out', 'cat', dump]), { contentType: 'text/xml' })
   try {
     return Array.from(dom.window.document.querySelectorAll('node'), node => ({
       pkg: node.getAttribute('package'),
       labels: ['text', 'content-desc'].map(attr => (node.getAttribute(attr) ?? '').replace(/\s+/g, ' ').trim()),
+      className: node.getAttribute('class'),
       bounds: node.getAttribute('bounds'),
       enabled: node.getAttribute('enabled') === 'true',
     }))
@@ -96,6 +98,87 @@ function tap(node) {
 
 const verifyButton = appLabel(/^Verificar APK descargada$/i)
 const installButton = appLabel(/^Instalar actualización$/i)
+const verifiedNotice = appLabel(/^APK verificada\./i)
+const rejectedNotice = appLabel(/^No se pudo verificar la APK\b/i)
+const cancelledNotice = appLabel(/^Selección cancelada\./i)
+const failureLabel = /(?:\b(?:error|failed|denied|couldn.t|cannot|can.t|unable)\b|could not|can not|no (?:se pudo|puedes|se puede)|no responde|keeps stopping|int[eé]ntalo de nuevo)/i
+const systemFailure = node => !isApp(node) && labelMatches(node,
+  failureLabel)
+const diagnosticLabel = /(?:HomeGym|APK|Selección|Instalar|Verificar|Downloads|Descargas|Recientes|Recent|Open from|Abrir desde)/i
+
+function describeScreen(nodes) {
+  const packages = Array.from(new Set(nodes.map(node => node.pkg).filter(Boolean))).slice(0, 6)
+  const labels = Array.from(new Set(nodes.flatMap(node => node.labels).filter(label =>
+    label === filename || diagnosticLabel.test(label) || failureLabel.test(label)))).slice(0, 12)
+  return JSON.stringify({
+    packages,
+    labels: labels.map(label => label.slice(0, 140)),
+    verificarHabilitado: nodes.find(verifyButton)?.enabled,
+    instalarHabilitado: nodes.find(installButton)?.enabled,
+  })
+}
+
+function scrollApp(nodes, direction) {
+  const surface = nodes.find(node => isApp(node) && node.className === 'android.webkit.WebView')
+  const bounds = /^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/.exec(surface?.bounds ?? '')
+  if (!bounds) return false
+  const [left, top, right, bottom] = bounds.slice(1).map(Number)
+  if (right - left < 20 || bottom - top < 80) return false
+  const x = Math.floor((left + right) / 2)
+  const upper = Math.floor(top + (bottom - top) * 0.43)
+  const lower = Math.floor(top + (bottom - top) * 0.68)
+  const [from, to] = direction === 'down' ? [lower, upper] : [upper, lower]
+  device(['shell', 'input', 'swipe', String(x), String(from), String(x), String(to), '350'])
+  return true
+}
+
+async function expectVerifiedSelection() {
+  const history = []
+  let last = []
+  let observedApp = 0
+  let scrolled = false
+  let captureErrors = 0
+  for (let attempt = 0; attempt < 12; attempt++) {
+    try {
+      last = capture()
+    } catch {
+      captureErrors++
+      await wait(350)
+      continue
+    }
+    const summary = describeScreen(last)
+    if (history.at(-1) !== summary) {
+      history.push(summary)
+      if (history.length > 4) history.shift()
+    }
+    const fail = message => { throw new Error(message + ' Últimas pantallas: ' + history.join(' → ')) }
+    if (last.some(rejectedNotice)) fail('HomeGym rechazó la APK después de la selección.')
+    if (last.some(cancelledNotice)) fail('Android devolvió la segunda selección como cancelada.')
+    if (last.some(systemFailure)) fail('Android mostró un error externo al verificar la selección.')
+    if (last.some(verifiedNotice) && last.some(node => node.enabled && installButton(node))) {
+      if (scrolled) console.log('El aviso y el botón de instalación se encontraron al desplazar la WebView.')
+      return
+    }
+    if (!last.some(isPicker) && last.some(isApp)) {
+      observedApp++
+      // El anuncio puede desplazar el aviso hacia abajo o dejarlo arriba si Inicio
+      // conserva una posición previa. No hacer gestos dentro de Documentos.
+      if (observedApp >= 3) {
+        const direction = observedApp <= 5 || observedApp >= 10 ? 'down' : 'up'
+        scrolled = scrollApp(last, direction) || scrolled
+      }
+    }
+    await wait(350)
+  }
+  let outcome = 'No se pudo determinar el estado de la selección.'
+  if (last.some(isPicker)) outcome = 'Documentos seguía abierto después de tocar la APK.'
+  else if (last.some(verifiedNotice) || last.some(installButton)) {
+    outcome = 'HomeGym mostró solo parte de la confirmación; el aviso o el botón puede estar fuera de la vista.'
+  } else if (observedApp) {
+    outcome = 'HomeGym recuperó el primer plano sin aviso visible de verificación ni rechazo. No se confirmó la respuesta del plugin.'
+  }
+  throw new Error(outcome + ' Capturas fallidas: ' + captureErrors + '. Últimas pantallas: ' + (history.join(' → ') || '(ninguna)'))
+}
 
 async function openSelector() {
   tap(await find('Verificar APK descargada', verifyButton))
@@ -123,6 +206,9 @@ try {
 
   staged = true
   device(['push', apkActual, download], 90000)
+  const expected = createHash('sha256').update(readFileSync(apkActual)).digest('hex')
+  const transferred = /^([a-f0-9]{64})\s/i.exec(device(['shell', 'sha256sum', download]))?.[1]
+  assert.equal(transferred?.toLowerCase(), expected, 'La APK visible en Descargas no coincide con los bytes del host.')
   await openSelector()
   const downloads = pickerLabel(/^(Downloads|Descargas)$/i)
   const candidate = node => isPicker(node) && node.labels.includes(filename)
@@ -134,8 +220,7 @@ try {
     tap(downloads(initial) ? initial : await find('raíz Descargas', downloads))
   }
   tap(await find('la APK exacta en Descargas', candidate))
-  await find('confirmación de APK verificada', appLabel(/^APK verificada\./i))
-  await find('botón habilitado para instalar', node => node.enabled && installButton(node))
+  await expectVerifiedSelection()
   assert.equal(installedCode(), anterior.code, 'La verificación cambió la versión instalada.')
   console.log('Selector real: cancelación y validación de ' + actual.version + ' correctas. Sigue instalada ' + anterior.version + '.')
 } finally {
