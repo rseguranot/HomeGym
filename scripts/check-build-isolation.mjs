@@ -43,7 +43,8 @@ function checkModules(mode, bundle) {
       const id = moduleId.replaceAll('\\', '/').split('?')[0]
       const oidc = id.includes('/node_modules/oidc-client-ts/')
       const account = /\/src\/(?:data\/accountClient\.ts|ui\/(?:AccountApp|LabCoach)\.tsx)$/.test(id)
-      const photoPanel = id.endsWith('/src/ui/PrivateProgressPhotos.tsx')
+      const photoPanel = id.endsWith('/src/ui/PrivateProgressPhotos.tsx') ||
+        id.endsWith('/src/ui/accounts/PhotoExportPanel.tsx')
       assert.ok(mode === 'pilot' || !photoPanel, mode + ' incluye el panel privado de fotos.')
       assert.ok(mode === 'pilot' || !oidc, mode + ' incluye OIDC en ' + output.fileName + '.')
       assert.ok(mode === 'pilot' || mode === 'lab' || !account,

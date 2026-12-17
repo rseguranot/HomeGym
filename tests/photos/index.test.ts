@@ -248,6 +248,95 @@ describe('Índice privado de fotos', () => {
   })
 })
 
+describe('Exportación individual de fotos', () => {
+  it('pagina referencias confirmadas en orden sin leer archivos ni incluir borradores', async () => {
+    const { photos, get, upload } = await fixture()
+    const entries = []
+    for (let i = 27; i >= 1; i--) {
+      const { photoId, date } = await upload('2026-11-' + String(i).padStart(2, '0'))
+      entries.unshift({ photoId, date })
+    }
+    await photos.reserve(member, day)
+    const first = await photos.exportPage(member)
+    expect(first).toEqual({ entries: entries.slice(0, 25), next: entries[24] })
+    expect(await photos.exportPage(member, first.next)).toEqual({ entries: entries.slice(25) })
+    expect(await photos.exportPage(member, entries[26])).toEqual({ entries: [] })
+    expect(get).not.toHaveBeenCalled()
+  })
+
+  it('deniega un archivo en tránsito si cambia el hogar y permite reintentar al mismo titular', async () => {
+    const { photos, upload, run, get, profileId, objects } = await fixture()
+    const { date, photoId } = await upload()
+    const { view } = await run(admin, { type: 'addHousehold', name: 'Otro hogar' })
+    const householdId = view.family!.households.find(row => row.name === 'Otro hogar')!.id
+    get.mockImplementationOnce(async ({ key }) => {
+      await run(admin, { type: 'move', memberId: profileId, householdId })
+      return objects.get(key)!
+    })
+    await expect(photos.exportFile(member, photoId)).rejects.toMatchObject({ status: 409 })
+    expect(await photos.exportFile(member, photoId)).toEqual({ entry: { date, photoId }, file: file() })
+    await expect(photos.exportFile(other, photoId)).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('interrumpe la lectura al salir y permite repetirla desde la cuenta inactiva', async () => {
+    const { photos, upload, run, get, objects } = await fixture()
+    const { date, photoId } = await upload()
+    get.mockImplementationOnce(async ({ key }) => {
+      await run(member, { type: 'leave', confirm: true })
+      return objects.get(key)!
+    })
+    await expect(photos.exportFile(member, photoId)).rejects.toMatchObject({ status: 409 })
+    expect(await photos.exportFile(member, photoId)).toEqual({ entry: { date, photoId }, file: file() })
+    await expect(photos.list(member)).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('interrumpe una lectura al recuperar el acceso y habilita el archivo al inicio de sesión nuevo', async () => {
+    const { photos, upload, run, get, objects } = await fixture()
+    const { date, photoId } = await upload()
+    await run(member, { type: 'leave', confirm: true })
+    const recovered = identity('export-recovered')
+    await run(recovered, { type: 'requestRecovery', previousEmail: member.identity.email })
+    const [request] = (await run(owner, { type: 'view' })).view.recoveries!
+    get.mockImplementationOnce(async ({ key }) => {
+      await run(owner, { type: 'approveRecovery', requestId: request.id, identityChecked: true })
+      return objects.get(key)!
+    })
+    await expect(photos.exportFile(member, photoId)).rejects.toMatchObject({ status: 403 })
+    await expect(photos.exportPage(member)).rejects.toMatchObject({ status: 403 })
+    expect(await photos.exportFile(recovered, photoId)).toEqual({ entry: { date, photoId }, file: file() })
+    await expect(photos.list(recovered)).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('interrumpe una lectura si la cuenta inactiva se elimina mientras llega la foto', async () => {
+    const { photos, upload, run, get, objects } = await fixture()
+    const { photoId } = await upload()
+    await run(member, { type: 'leave', confirm: true })
+    get.mockImplementationOnce(async ({ key }) => {
+      const bytes = objects.get(key)!
+      await run(member, { type: 'delete', confirm: true })
+      return bytes
+    })
+    await expect(photos.exportFile(member, photoId)).rejects.toMatchObject({ status: 403 })
+    await expect(photos.exportPage(member)).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('rechaza un índice de familia anterior tanto con la cuenta activa como inactiva', async () => {
+    const { photos, upload, run, store, root, profileId, get } = await fixture()
+    const { photoId } = await upload()
+    await store.run(async tx => {
+      const key = 'photos:' + profileId
+      const index = (await tx.get<Record<string, unknown>>(key))!
+      tx.put(key, { ...index, familyId: root.family!.id })
+    })
+    for (const status of ['active', 'inactive']) {
+      if (status === 'inactive') await run(member, { type: 'leave', confirm: true })
+      await expect(photos.exportPage(member)).rejects.toMatchObject({ status: 403 })
+      await expect(photos.exportFile(member, photoId)).rejects.toMatchObject({ status: 403 })
+    }
+    expect(get).not.toHaveBeenCalled()
+  })
+})
+
 describe('Confirmación, concurrencia y eliminación definitiva', () => {
   it('delega la limpieza si una carga exitosa pierde la confirmación del índice', async () => {
     const { restart, put, drop, dropIfPresent, objects } = await fixture()

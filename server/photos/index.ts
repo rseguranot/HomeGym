@@ -4,8 +4,8 @@ import { byDate, validDate } from '../../src/progress/core'
 import { Denied, type Access, type Store } from '../port'
 import { mealImage as validateContainer } from '../providers/meal-photo'
 import {
-  changed, find, load, markAll, markDeleted, missing, nextPendingProfile, own, pendingProfiles, reference, save,
-  type PhotoDeleteResult, type PhotoIndex,
+  changed, find, load, markAll, markDeleted, missing, nextPendingProfile, own, ownExport, pendingProfiles, reference, save,
+  type PhotoDeleteResult, type PhotoEntry, type PhotoIndex,
 } from './records'
 
 export { stagePhotoErasure, type PhotoEntry } from './records'
@@ -32,6 +32,8 @@ export interface PhotoCleanupTransport extends PhotoTransport {
 
 export type PhotoCleanupBudget = { maxProfiles?: number; maxDeletes?: number; deadline?: number; abortSignal?: AbortSignal }
 type PhotoIndexOptions = { cleanup?: 'immediate' | 'deferred' }
+type ExportReference = { date: string; photoId: string }
+const exportPageSize = 25
 type CleanupBudget = { deletesLeft: number; deadline: number; abortSignal?: AbortSignal }
 const reservationMs = 15 * 60_000
 const writeMs = 60_000
@@ -59,6 +61,14 @@ function ready(index: PhotoIndex, photoId: string) {
   const row = find(index, photoId)
   if (row.state !== 'ready' || !row.digest) throw missing()
   return { entry: reference(index, row), checksum: row.digest }
+}
+
+function compareExport(left: ExportReference, right: ExportReference) {
+  return byDate(left, right) || (left.photoId < right.photoId ? -1 : left.photoId > right.photoId ? 1 : 0)
+}
+
+function exportReference({ date, photoId }: ExportReference): ExportReference {
+  return { date, photoId }
 }
 
 /** Ejecutar sobre el Store raíz. El transporte nunca corre dentro de una transacción reintentable. */
@@ -268,21 +278,51 @@ export function progressPhotos(
     })
   }
 
-  async function read(access: Access, photoId: string) {
-    const check = () => store.run(async tx => ready(await own(tx, access), photoId))
-    const { entry, checksum } = await check()
-    let file: PhotoFile
+  async function readBytes(entry: PhotoEntry, checksum: string) {
     try {
-      file = validated(await transport.get(target(entry.profileId, photoId, 'GetObject')))
+      const file = validated(await transport.get(target(entry.profileId, entry.photoId, 'GetObject')))
       if (digest(file) !== checksum) throw unavailable()
+      return file
     } catch {
       throw unavailable()
     }
+  }
+
+  async function read(access: Access, photoId: string) {
+    const check = () => store.run(async tx => ready(await own(tx, access), photoId))
+    const { entry, checksum } = await check()
+    const file = await readBytes(entry, checksum)
     // La cuenta pudo salir del grupo o borrar la foto mientras llegaban los bytes.
     const current = await check()
     if (current.entry.profileId !== entry.profileId || current.entry.familyId !== entry.familyId ||
         current.checksum !== checksum) throw changed()
     return { entry, file }
+  }
+
+  async function exportPage(access: Access, after?: ExportReference) {
+    return store.run(async tx => {
+      const { index } = await ownExport(tx, access)
+      const rows = index.erasing ? [] : index.rows.filter(row => row.state === 'ready' && row.digest &&
+        (!after || compareExport(row, after) > 0)).sort(compareExport)
+      const entries = rows.slice(0, exportPageSize).map(exportReference)
+      return rows.length > exportPageSize ? { entries, next: entries[entries.length - 1] } : { entries }
+    })
+  }
+
+  async function exportFile(access: Access, photoId: string) {
+    const check = () => store.run(async tx => {
+      const { index, scope } = await ownExport(tx, access)
+      if (index.erasing) throw missing()
+      return { ...ready(index, photoId), scope }
+    })
+    const before = await check()
+    const file = await readBytes(before.entry, before.checksum)
+    const current = await check()
+    const { profileId, familyId, householdId, role, status } = before.scope
+    if (current.scope.profileId !== profileId || current.scope.familyId !== familyId ||
+        current.scope.householdId !== householdId || current.scope.role !== role || current.scope.status !== status ||
+        current.entry.date !== before.entry.date || current.checksum !== before.checksum) throw changed()
+    return { entry: exportReference(before.entry), file }
   }
 
   async function remove(access: Access, photoId: string) {
@@ -329,5 +369,5 @@ export function progressPhotos(
     return { pendingProfiles: (await store.run(pendingProfiles)).length }
   }
 
-  return { reserve, checkConfirmation, confirm, list, read, exportPhotos, remove, eraseAll, retryPending }
+  return { reserve, checkConfirmation, confirm, list, read, exportPhotos, exportPage, exportFile, remove, eraseAll, retryPending }
 }

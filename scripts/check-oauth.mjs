@@ -22,6 +22,7 @@ const downloadEndpoint = testConfig.VITE_ACCOUNT_API + '/android-download'
 const photoEndpoint = testConfig.VITE_ACCOUNT_API + '/progress-photos'
 // PNG sintético de un píxel, sin datos de cámara.
 const testPhoto = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC'
+const peerPhoto = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWNQnu4KAAHgAQBmI39OAAAAAElFTkSuQmCC'
 const outDir = 'private/check-oauth'
 Object.assign(process.env, testConfig)
 await build({
@@ -223,14 +224,14 @@ async function verifyProgressPhotos(browser, fixture, ana, anaProfileId) {
     const date = '2026-01-01'
     const list = session => photoRequest(session, { type: 'list' })
     const reserve = session => photoRequest(session, { type: 'reserve', date })
-    const confirm = (session, photoId) => photoRequest(session, { type: 'confirm', photoId, format: 'png', base64: testPhoto })
+    const confirm = (session, photoId, base64) => photoRequest(session, { type: 'confirm', photoId, format: 'png', base64 })
     assert.deepEqual(await list(ana), [])
     const own = await reserve(ana)
     assert.equal(own.profileId, anaProfileId)
     assert.equal(own.familyId, fixture.familyId)
     assert.equal(own.date, date)
     assert.deepEqual(await list(ana), [])
-    assert.deepEqual(await confirm(ana, own.photoId), own)
+    assert.deepEqual(await confirm(ana, own.photoId, testPhoto), own)
     assert.deepEqual(await list(ana), [own])
 
     const decoded = await photoRequest(ana, { type: 'read', photoId: own.photoId })
@@ -254,7 +255,7 @@ async function verifyProgressPhotos(browser, fixture, ana, anaProfileId) {
     const ownPeer = await reserve(peer)
     assert.equal(ownPeer.profileId, peerProfileId)
     assert.notEqual(ownPeer.photoId, own.photoId)
-    assert.deepEqual(await confirm(peer, ownPeer.photoId), ownPeer)
+    assert.deepEqual(await confirm(peer, ownPeer.photoId, peerPhoto), ownPeer)
     assert.deepEqual(await list(peer), [ownPeer])
     assert.deepEqual(await list(ana), [own])
     assert.equal(fixture.photoObjectCount(), 2)
@@ -266,14 +267,14 @@ async function verifyProgressPhotos(browser, fixture, ana, anaProfileId) {
     assert.equal(fixture.photoObjectCount(), 2)
     assert.deepEqual(await fixture.retryPhotoCleanup(), { pendingProfiles: 0 })
     assert.equal(fixture.photoObjectCount(), 1)
-    assert.deepEqual((await photoRequest(peer, { type: 'read', photoId: ownPeer.photoId })).entry, ownPeer)
+    const peerRead = await photoRequest(peer, { type: 'read', photoId: ownPeer.photoId })
+    assert.deepEqual(peerRead.entry, ownPeer)
+    assert.notEqual(peerRead.file.base64, decoded.file.base64)
     await photoRequest(peer, { type: 'read', photoId: own.photoId }, 404)
-    assert.deepEqual(await photoRequest(peer, { type: 'remove', photoId: ownPeer.photoId }), { pending: true })
-    assert.deepEqual(await list(peer), [])
-    assert.equal(fixture.photoObjectCount(), 1)
-    assert.deepEqual(await fixture.retryPhotoCleanup(), { pendingProfiles: 0 })
-    assert.equal(fixture.photoObjectCount(), 0)
-    return await verifyProgressPhotoPanel(fixture, ana, peer)
+    const remaining = await verifyProgressPhotoPanel(fixture, ana, peer, ownPeer)
+    await verifyPhotoExportAfterLeaving(peer, ana, peerRead, remaining.photoId)
+    assert.equal(fixture.photoObjectCount(), 2)
+    return remaining.url
   } finally {
     try { verifyTransport(peer) } finally { await peer.page.close() }
   }
@@ -290,7 +291,7 @@ async function expectReleasedPhoto(page, url) {
   }, url)).toBe(true)
 }
 
-async function verifyProgressPhotoPanel(fixture, ana, peer) {
+async function verifyProgressPhotoPanel(fixture, ana, peer, ownPeer) {
   await fixture.acceptPlan('invitee')
   await fixture.acceptPlan('outsider')
   for (const { page } of [ana, peer]) {
@@ -341,18 +342,20 @@ async function verifyProgressPhotoPanel(fixture, ana, peer) {
   assert.notEqual(older, newer)
   await dialog.getByRole('button', { name: 'Comparar', exact: true }).click()
   await expect(dialog.getByText(/Comparas las fotos del 3 de enero de 2026 y del 17 de enero de 2026/)).toBeVisible()
-  assert.equal(fixture.photoObjectCount(), 2)
+  assert.equal(fixture.photoObjectCount(), 3)
 
   const beforePeer = peer.requests.length
   await openButton(peer).click()
-  await expect(panel(peer).getByText('Aún no tienes fotos de progreso.', { exact: true })).toBeVisible()
+  const peerDates = panel(peer).getByRole('combobox', { name: 'Primera fecha' })
+  await expect(peerDates).toBeEnabled()
   await expect(panel(peer).getByRole('img')).toHaveCount(0)
-  await expect(panel(peer).getByRole('combobox', { name: 'Primera fecha' }).locator('option')).toHaveCount(1)
+  assert.deepEqual(await peerDates.locator('option').evaluateAll(options => options.map(option => option.value)),
+    ['', ownPeer.photoId])
   const peerPhotoRequests = peer.requests.slice(beforePeer).filter(({ type }) => type === 'list' || type === 'read')
   assert(peerPhotoRequests.length > 0)
   for (const { type, result } of peerPhotoRequests) {
     assert.equal(type, 'list')
-    assert.deepEqual(result, [])
+    assert.deepEqual(result, [ownPeer])
   }
   await panel(peer).getByRole('button', { name: 'Cerrar', exact: true }).click()
 
@@ -381,12 +384,71 @@ async function verifyProgressPhotoPanel(fixture, ana, peer) {
   await expect(img('Segunda')).toHaveCount(0)
   await expectReleasedPhoto(ana.page, toRemove)
   await photoRequest(ana, { type: 'read', photoId: newer }, 404)
-  assert.equal(fixture.photoObjectCount(), 2)
+  assert.equal(fixture.photoObjectCount(), 3)
   assert.deepEqual(await fixture.retryPhotoCleanup(), { pendingProfiles: 0 })
-  assert.equal(fixture.photoObjectCount(), 1)
+  assert.equal(fixture.photoObjectCount(), 2)
   assert.deepEqual((await photoRequest(ana, { type: 'list' })).map(({ photoId }) => photoId), [older])
-  assert.deepEqual(await photoRequest(peer, { type: 'list' }), [])
-  return await loadImage('Primera')
+  assert.deepEqual(await photoRequest(peer, { type: 'list' }), [ownPeer])
+  return { photoId: older, url: await loadImage('Primera') }
+}
+
+async function verifyPhotoExportAfterLeaving(peer, ana, peerRead, anaPhotoId) {
+  const { page, requests } = peer
+  const { date, photoId } = peerRead.entry
+  const ownEntry = { date, photoId }
+  const filename = 'homegym-foto-' + date + '.png'
+  const expectedBytes = Buffer.from(peerRead.file.base64, 'base64')
+  const before = requests.length
+  await page.getByRole('button', { name: 'Mi perfil', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Mi perfil', exact: true })
+    .getByRole('button', { name: 'Salir de la familia', exact: true }).click()
+  await page.getByRole('button', { name: 'Confirmar salida', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Tu historial se conserva' })).toBeVisible()
+  const left = requests.slice(before).find(({ type }) => type === 'leave')
+  assert.equal(left?.status, 200)
+  assert.equal(left.result.view.status, 'inactive')
+  await expect(page.getByRole('button', { name: 'Fotos de Progreso', exact: true })).toHaveCount(0)
+  await photoRequest(peer, { type: 'list' }, 403)
+  assert.deepEqual(Object.keys(await photoRequest(peer, { type: 'exportFile', photoId: anaPhotoId }, 404)), ['error'])
+
+  const account = page.getByRole('heading', { name: 'Mi cuenta', exact: true }).locator('..')
+  await account.getByRole('button', { name: 'Descargar mis fotos', exact: true }).click()
+  const exportPanel = page.getByRole('region', { name: 'Descarga privada de fotos', exact: true })
+  const downloadButton = exportPanel.getByRole('button', { name: /^Descargar foto del 1 de enero de 2026, fila 1$/ })
+  await expect(downloadButton).toBeEnabled()
+  await expect(exportPanel.getByRole('button', { name: /^Descargar foto del / })).toHaveCount(1)
+  const exported = requests.slice(before).find(({ type }) => type === 'exportPage')
+  assert.equal(exported?.status, 200)
+  assert.deepEqual(exported.result, { entries: [ownEntry] })
+
+  const beforeDownload = requests.length
+  if (page.context().browser()?.browserType().name() === 'webkit') {
+    // Leer el Blob que la UI entrega al navegador, sin depender del evento de descarga de WebKit.
+    await page.evaluate(() => {
+      const create = URL.createObjectURL
+      URL.createObjectURL = function (blob) {
+        URL.createObjectURL = create
+        window.homeGymFixturePhotoBytes = blob.arrayBuffer().then(bytes => Array.from(new Uint8Array(bytes)))
+        return Reflect.apply(create, URL, [blob])
+      }
+    })
+    await downloadButton.click()
+    await expect(exportPanel.getByText('Se inició la descarga de la foto.', { exact: true })).toBeVisible()
+    const bytes = await page.evaluate(() => window.homeGymFixturePhotoBytes)
+    assert.deepEqual(Buffer.from(bytes), expectedBytes)
+  } else {
+    const [download] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), downloadButton.click()])
+    assert.equal(download.suggestedFilename(), filename)
+    assert.deepEqual(await readFile(await download.path()), expectedBytes)
+  }
+  const file = requests.slice(beforeDownload).find(({ type }) => type === 'exportFile')
+  assert.equal(file?.status, 200)
+  assert.deepEqual(file.result, { entry: ownEntry, file: peerRead.file })
+  await expect(ana.page.getByRole('dialog', { name: 'Fotos de Progreso' })).toBeVisible()
+  const anaPhotos = await photoRequest(ana, { type: 'list' })
+  assert.deepEqual(anaPhotos.map(({ photoId: id }) => id), [anaPhotoId])
+  const anaPhoto = await photoRequest(ana, { type: 'read', photoId: anaPhotoId })
+  assert.notEqual(anaPhoto.file.base64, peerRead.file.base64)
 }
 
 async function verifyAndroidPortal(session, fixture) {
@@ -534,7 +596,7 @@ async function run(name, engine) {
     await expect(correct.page.getByRole('dialog', { name: 'Fotos de Progreso' })).toHaveCount(0)
     await expectReleasedPhoto(correct.page, lastPhotoUrl)
     verifyTransport(correct)
-    console.log(name + ' · PKCE, invitación, membresía, borrador, descarga, fotos privadas y vencimiento verificados sin red externa.')
+    console.log(name + ' · PKCE, invitación, membresía, borrador, descarga, fotos privadas, exportación y vencimiento verificados sin red externa.')
   } finally {
     await browser.close()
   }

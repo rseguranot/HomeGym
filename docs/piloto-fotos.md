@@ -60,6 +60,12 @@ El contexto CDK `progressPhotoApi=prepare` añade la función HTTP desactivada, 
 
 **Pendiente para activar el piloto.** Integrar el endpoint privado con API Gateway e IAM, conectar la exportación y verificar el borrado programado con S3. Probar que el transporte conserve el trabajo pendiente y que el limpiador borre una escritura que termine después del plazo si el servidor se interrumpe. Verificar el aislamiento y la eliminación en el piloto con imágenes ficticias antes de habilitar el contexto CDK.
 
+## Descarga de fotos del titular
+
+En el piloto, Mi cuenta ofrece «Descargar mis fotos» a adultos con una cuenta vinculada. Si el titular sale de la familia conserva esta descarga, mientras su galería queda cerrada. La exportación del historial en JSON sigue disponible en su propio botón.
+
+La exportación de fotos consulta hasta 25 fechas por página y descarga un archivo por solicitud. El cursor solo indica el orden de fecha e identificador. El servidor resuelve la identidad y revisa la titularidad antes y después de leer cada archivo. Si cambia la cuenta, la membresía o la foto durante la lectura, la solicitud se interrumpe. Las páginas consultan el estado vigente. Tras borrar o reemplazar una foto, vuelve a la página inicial para actualizar la lista.
+
 ## Verificación
 
 Desde la raíz, con las dependencias del proyecto y de `infra` instaladas, ejecutar las pruebas locales.

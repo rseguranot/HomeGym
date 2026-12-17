@@ -11,12 +11,14 @@ const commandSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('reserve'), date: z.iso.date(), timeZone: z.string().min(1).max(96).optional() }),
   z.strictObject({ type: z.literal('confirm'), photoId, format: z.enum(['jpeg', 'png']), base64: z.string() }),
   z.strictObject({ type: z.literal('read'), photoId }),
+  z.strictObject({ type: z.literal('exportPage'), after: z.strictObject({ date: z.iso.date(), photoId }).optional() }),
+  z.strictObject({ type: z.literal('exportFile'), photoId }),
   z.strictObject({ type: z.literal('remove'), photoId }),
   z.strictObject({ type: z.literal('eraseAll'), confirm: z.literal(true) }),
 ])
 
 type PhotoOperations = Pick<ReturnType<typeof progressPhotos>,
-  'list' | 'reserve' | 'checkConfirmation' | 'confirm' | 'read' | 'remove' | 'eraseAll'>
+  'list' | 'reserve' | 'checkConfirmation' | 'confirm' | 'read' | 'exportPage' | 'exportFile' | 'remove' | 'eraseAll'>
 type Normalize = (file: PhotoFile) => Promise<PhotoFile>
 
 function parse(body: string) {
@@ -58,8 +60,10 @@ export function createProgressPhotoApi(
         const file = await normalize({ format: cmd.format, bytes })
         return photos.confirm(access, cmd.photoId, file)
       }
-      case 'read': {
-        const { entry, file } = await photos.read(access, cmd.photoId)
+      case 'exportPage': return photos.exportPage(access, cmd.after)
+      case 'read':
+      case 'exportFile': {
+        const { entry, file } = await photos[cmd.type](access, cmd.photoId)
         return { entry, file: { format: file.format, base64: Buffer.from(file.bytes).toString('base64') } }
       }
       case 'remove': return photos.remove(access, cmd.photoId)

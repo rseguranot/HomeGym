@@ -9,6 +9,7 @@ import {
   invitationToken,
   login,
   restoreAccount,
+  requestPhotoExport,
   requestProgressPhoto,
   sendCommand,
   signOut,
@@ -29,7 +30,7 @@ import { setBackground } from '../reminders/account-device'
 import { deleteFoodProfile } from '../integration/food'
 import { endKey, membershipKey, notifyMembershipChange } from '../integration/account-scope'
 import { classifyAccountView, sameAccountScope } from './account-scope'
-import type { PhotoCommand } from '../progress/photos'
+import type { PhotoCommand, PhotoExportCommand } from '../progress/photos'
 
 const PrivatePhotos = import.meta.env.MODE === 'pilot' && import.meta.env.VITE_PROGRESS_PHOTOS === 'enabled'
   ? lazy(() => import('./PrivateProgressPhotos').then(({ PrivateProgressPhotos }) => ({ default: PrivateProgressPhotos })))
@@ -77,6 +78,12 @@ export default function AccountApp() {
   const scope = !accessUnverified && membership?.kind === 'confirmed' ? membership.scope : undefined
   const scopeKey = scope && JSON.stringify(scope)
   const holder = scope?.profileId
+  const photoAge = view?.age ?? view?.snapshot?.answers.age ?? 0
+  const photoExportKey = PrivatePhotos && !accessUnverified && view && Number.isInteger(photoAge) &&
+    photoAge >= 18 && photoAge <= 110 && (scope || view.status === 'inactive')
+    ? JSON.stringify([view.email, view.status, scopeKey]) : undefined
+  const currentPhotoExport = useRef(photoExportKey)
+  currentPhotoExport.current = photoExportKey
   // También al arrancar sin sesión recuperable, cuando no se llegó a montar el panel.
   const activeProfile = holder && view?.snapshot?.active ? holder : undefined
   useEffect(() => {
@@ -216,6 +223,25 @@ export default function AccountApp() {
       throw error
     }
   }, [scopeKey, holder, publishView])
+  const exportPhotos = useCallback(async <C extends PhotoExportCommand,>(command: C, signal: AbortSignal) => {
+    const current = generation.current
+    const stillCurrent = () => !signal.aborted && generation.current === current &&
+      currentPhotoExport.current === photoExportKey
+    if (!photoExportKey || !stillCurrent()) throw new DOMException('Cambió tu sesión.', 'AbortError')
+    try {
+      const result = await requestPhotoExport(command, signal)
+      if (!stillCurrent()) throw new DOMException('Cambió tu sesión.', 'AbortError')
+      return result
+    } catch (error) {
+      if (error instanceof Expired && stillCurrent()) {
+        generation.current++
+        open(false)
+        publishView(null)
+        report(error.message)
+      }
+      throw error
+    }
+  }, [photoExportKey, publishView])
   useEffect(() => {
     setPendingSync('')
     if (!holder) return
@@ -398,7 +424,8 @@ export default function AccountApp() {
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       })
   }
-  const panel = view && !accessUnverified ? <AccountPanel view={view} token={token} send={send} logout={logout} /> : null
+  const panel = view && !accessUnverified ? <AccountPanel view={view} token={token} send={send} logout={logout}
+    photoExport={photoExportKey ? exportPhotos : undefined} /> : null
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [view?.status, snapshot?.step, snapshot?.active?.monday, snapshot?.draft?.monday])

@@ -82,6 +82,42 @@ async function fixture(cleanup?: 'immediate' | 'deferred') {
 const confirmation = (entry: PhotoEntry) => ({ type: 'confirm', photoId: entry.photoId, format: 'png', base64 })
 
 describe('API privada de fotos de progreso', () => {
+  it('exporta una referencia y un archivo propios después de salir sin habilitar la galería', async () => {
+    const { account, post, reserve, get } = await fixture()
+    const entry = await reserve()
+    const reference = { date: entry.date, photoId: entry.photoId }
+    expect(await post(confirmation(entry))).toMatchObject({ statusCode: 200 })
+    for (const identity of [peer, outsider]) {
+      expect(JSON.parse((await post({ type: 'exportPage' }, identity.sub)).body)).toEqual({ entries: [] })
+      expect(await post({ type: 'exportFile', photoId: entry.photoId }, identity.sub)).toMatchObject({ statusCode: 404 })
+    }
+    expect(await post({ type: 'exportPage' }, teen.sub)).toMatchObject({ statusCode: 403 })
+    expect(get).not.toHaveBeenCalled()
+    await account(member, { type: 'leave', confirm: true })
+    await account(peer, { type: 'leave', confirm: true })
+    expect(JSON.parse((await post({ type: 'exportPage' }, peer.sub)).body)).toEqual({ entries: [] })
+    expect(await post({ type: 'exportFile', photoId: entry.photoId }, peer.sub)).toMatchObject({ statusCode: 404 })
+    expect(await post({ type: 'list' })).toMatchObject({ statusCode: 403 })
+    expect(await post({ type: 'read', photoId: entry.photoId })).toMatchObject({ statusCode: 403 })
+    expect(JSON.parse((await post({ type: 'exportPage' })).body)).toEqual({ entries: [reference] })
+    const result = await post({ type: 'exportFile', photoId: entry.photoId })
+    expect(result).toMatchObject({ statusCode: 200, headers: { 'cache-control': 'no-store, private' } })
+    expect(JSON.parse(result.body)).toEqual({ entry: reference, file: { format: 'png', base64 } })
+    expect(get).toHaveBeenCalledOnce()
+  })
+
+  it('rechaza ámbitos del cliente y cursores inválidos antes de leer archivos', async () => {
+    const { post, reserve, get } = await fixture()
+    const { date, photoId, profileId, familyId } = await reserve()
+    for (const command of [
+      { type: 'exportPage', profileId }, { type: 'exportFile', photoId, familyId },
+      { type: 'exportPage', after: { date, photoId, familyId } },
+      { type: 'exportPage', after: { date: '2025-02-29', photoId } },
+      { type: 'exportFile', photoId: 'otro' },
+    ]) expect(await post(command)).toMatchObject({ statusCode: 400 })
+    expect(get).not.toHaveBeenCalled()
+  })
+
   it('encola reemplazo, borrado y vaciado sin DELETE inline y conserva la respuesta pending', async () => {
     const { post, reserve, objects, drop, worker } = await fixture('deferred')
     const first = await reserve()

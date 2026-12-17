@@ -1,16 +1,22 @@
 import { FamilyBoard } from './FamilyBoard'
 import { AndroidDownloadPanel } from './AndroidDownloadPanel'
-import { useId, useRef, useState, type FormEvent } from 'react'
+import type { PhotoExportRequest } from './PhotoExportPanel'
+import { lazy, Suspense, useId, useRef, useState, type FormEvent } from 'react'
 import type { AccountCommand, AccountResult, AccountView, Role } from '../../contracts/accounts'
 import { laboratory } from '../../data/accountClient'
 import { withLocalMeals } from '../../integration/food-export'
 import { AccountDialog, type AccountAction, type AccountTask } from './AccountDialog'
+
+const PhotoExport = import.meta.env.MODE === 'pilot' && import.meta.env.VITE_PROGRESS_PHOTOS === 'enabled'
+  ? lazy(() => import('./PhotoExportPanel').then(({ PhotoExportPanel }) => ({ default: PhotoExportPanel })))
+  : null
 
 interface Props {
   view: AccountView
   send: (cmd: AccountCommand) => Promise<AccountResult>
   logout: () => void
   token?: string
+  photoExport?: PhotoExportRequest
 }
 
 const roles: Record<Role, string> = {
@@ -51,7 +57,7 @@ export function AccountPanel(props: Props) {
   return <Panel key={JSON.stringify([email, status, role, family?.id, snapshot?.profile.id])} {...props} />
 }
 
-function Panel({ view, send, logout, token }: Props) {
+function Panel({ view, send, logout, token, photoExport }: Props) {
   const [task, setTask] = useState<AccountTask>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -60,6 +66,9 @@ function Panel({ view, send, logout, token }: Props) {
   const panel = useRef<HTMLElement>(null)
   const errorId = useId()
   const { role, status } = view
+  const age = view.age ?? view.snapshot?.answers.age
+  const canExportPhotos = (status === 'active' || status === 'inactive') &&
+    age !== undefined && Number.isInteger(age) && age >= 18 && age <= 110
   const family = status === 'active' ? view.family : undefined
   const owner = role === 'owner'
   const manages = owner || role === 'admin'
@@ -279,6 +288,12 @@ function Panel({ view, send, logout, token }: Props) {
             <button type="button" className="row" onClick={() => void submit({ type: 'export' })}>
               Descargar mi historial
             </button>
+          )}
+          {PhotoExport && photoExport && canExportPhotos && (
+            <Suspense fallback={<p role="status">Cargando descarga de fotos…</p>}>
+              <PhotoExport request={photoExport}
+                key={view.family?.members.find(member => member.id === view.snapshot?.profile.id)?.householdId} />
+            </Suspense>
           )}
           {status !== 'invitedOnly' && !owner && (
             <>

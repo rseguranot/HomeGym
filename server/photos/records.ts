@@ -46,23 +46,42 @@ export async function load(tx: Tx, profileId: string) {
   return index
 }
 
-export async function own(tx: Tx, access: Access): Promise<PhotoIndex> {
+async function photoAccount(tx: Tx, access: Access, includeInactive: boolean) {
   const actor = await identifyExisting(tx, access)
   const age = actor?.snapshot.answers.age
   // La autorización general para adolescentes no habilita las fotos del piloto.
-  if (actor?.status !== 'active' || age === undefined || !Number.isInteger(age) || age < 18 || age > 110) {
-    throw new Denied('Las fotos requieren una cuenta adulta activa.')
+  if (!actor || (actor.status !== 'active' && !(includeInactive && actor.status === 'inactive')) ||
+      age === undefined || !Number.isInteger(age) || age < 18 || age > 110) {
+    throw new Denied(includeInactive ? 'La exportación requiere una cuenta adulta.' : 'Las fotos requieren una cuenta adulta activa.')
   }
   const profileId = actor.snapshot.profile.id
-  const family = await familyOf(tx, actor)
-  const [member, duplicate] = family.members.filter(row => row.id === profileId)
-  if (!validId(family.id) || !member || duplicate || member.role !== actor.role ||
-      !member.householdId || family.households.filter(row => row.id === member.householdId).length !== 1) {
-    throw new Denied('Se requiere una membresía activa.')
+  const { familyId, role, status } = actor
+  if (!familyId || !validId(familyId)) throw new Denied('No se pudo verificar el grupo.')
+  let householdId: string | undefined
+  if (status === 'active') {
+    const family = await familyOf(tx, actor)
+    const [member, duplicate] = family.members.filter(row => row.id === profileId)
+    if (!member || duplicate || member.role !== role || !member.householdId ||
+        family.households.filter(row => row.id === member.householdId).length !== 1) {
+      throw new Denied('Se requiere una membresía activa.')
+    }
+    householdId = member.householdId
   }
   const index = await load(tx, profileId)
-  if (index && index.familyId !== family.id) throw new Denied('No se pudo verificar el grupo.')
-  return index ?? { profileId, familyId: family.id, erasing: false, rows: [] }
+  // Salir conserva familyId. Un índice que corresponde a otro grupo requiere revisión.
+  if (index && index.familyId !== familyId) throw new Denied('No se pudo verificar el grupo.')
+  return {
+    index: index ?? { profileId, familyId, erasing: false, rows: [] },
+    scope: { profileId, familyId, householdId, role, status },
+  }
+}
+
+export async function own(tx: Tx, access: Access): Promise<PhotoIndex> {
+  return (await photoAccount(tx, access, false)).index
+}
+
+export function ownExport(tx: Tx, access: Access) {
+  return photoAccount(tx, access, true)
 }
 
 export async function pendingProfiles(tx: Tx) {

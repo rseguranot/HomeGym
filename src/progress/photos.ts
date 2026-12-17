@@ -21,6 +21,15 @@ export type PhotoResponses = {
   eraseAll: Deletion
 }
 
+export type PhotoExportEntry = Readonly<{ date: string; photoId: string }>
+export type PhotoExportCommand =
+  | { type: 'exportPage'; after?: PhotoExportEntry }
+  | { type: 'exportFile'; photoId: string }
+export type PhotoExportResponses = {
+  exportPage: { entries: readonly PhotoExportEntry[]; next?: PhotoExportEntry }
+  exportFile: { entry: PhotoExportEntry; blob: Blob }
+}
+
 export const maxPhotoBytes = 2 * 1024 * 1024
 const maxBase64 = 4 * Math.ceil(maxPhotoBytes / 3)
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
@@ -33,17 +42,23 @@ function object(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>
 }
 
+function entryReference({ photoId, date }: Record<string, unknown>): PhotoExportEntry {
+  if (!validId(photoId) || typeof date !== 'string' || !validDate(date)) throw invalid()
+  return { date, photoId }
+}
+
 function reference(value: unknown, owner: Scope): PhotoReference {
-  const { kind, photoId, date, profileId, familyId } = object(value)
-  if (kind !== 'photo' || !validId(photoId) || typeof date !== 'string' || !validDate(date) ||
-      profileId !== owner.profileId || familyId !== owner.familyId) throw invalid()
-  return { kind, photoId, date, profileId: owner.profileId, familyId: owner.familyId }
+  const data = object(value)
+  const { kind, profileId, familyId } = data
+  if (kind !== 'photo' || profileId !== owner.profileId || familyId !== owner.familyId) throw invalid()
+  return { kind, ...entryReference(data), profileId: owner.profileId, familyId: owner.familyId }
 }
 
 const pngHeader = '\x89PNG\r\n\x1a\n\0\0\0\rIHDR'
 const pngEnd = '\0\0\0\0IEND\xae\x42\x60\x82'
 
 function decodeFile(value: unknown, signal?: AbortSignal): Blob {
+  signal?.throwIfAborted()
   const { format, base64 } = object(value)
   if ((format !== 'jpeg' && format !== 'png') ||
       typeof base64 !== 'string' || !base64.length || base64.length > maxBase64) throw invalid()
@@ -106,6 +121,42 @@ function deletion(value: unknown): Deletion {
   const { pending } = object(value)
   if (typeof pending !== 'boolean') throw invalid()
   return { pending }
+}
+
+function follows(entry: PhotoExportEntry, previous: PhotoExportEntry) {
+  return entry.date > previous.date || (entry.date === previous.date && entry.photoId > previous.photoId)
+}
+
+/** La ruta autenticada determina el titular. La exportación no recibe el ámbito de la familia. */
+export function parsePhotoExportResponse<C extends PhotoExportCommand>(command: C, value: unknown,
+  signal?: AbortSignal): PhotoExportResponses[C['type']]
+export function parsePhotoExportResponse(command: PhotoExportCommand, value: unknown,
+  signal?: AbortSignal): PhotoExportResponses[keyof PhotoExportResponses] {
+  signal?.throwIfAborted()
+  const response = object(value)
+  if (command.type === 'exportFile') {
+    const entry = entryReference(object(response.entry))
+    if (entry.photoId !== command.photoId) throw invalid()
+    return { entry, blob: decodeFile(response.file, signal) }
+  }
+
+  const { entries, next } = response
+  if (!Array.isArray(entries) || entries.length > 25) throw invalid()
+  let previous = command.after === undefined ? undefined : entryReference(object(command.after))
+  const ids = new Set<string>()
+  const page = Array.from(entries, (value: unknown) => {
+    const entry = entryReference(object(value))
+    if ((previous && !follows(entry, previous)) || ids.has(entry.photoId)) throw invalid()
+    ids.add(entry.photoId)
+    previous = entry
+    return entry
+  })
+  signal?.throwIfAborted()
+  if (next === undefined) return { entries: page }
+  const cursor = entryReference(object(next))
+  const last = page.at(-1)
+  if (!last || last.photoId !== cursor.photoId || last.date !== cursor.date) throw invalid()
+  return { entries: page, next: cursor }
 }
 
 export type PhotoExportSource = {

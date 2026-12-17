@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { iteratePhotoExport, maxPhotoBytes, parsePhotoResponse, type PhotoCommand } from '../../src/progress/photos'
+import { iteratePhotoExport, maxPhotoBytes, parsePhotoExportResponse, parsePhotoResponse, type PhotoCommand } from '../../src/progress/photos'
 
 const owner = {
   profileId: '00000000-0000-4000-8000-000000000001',
@@ -15,6 +15,67 @@ const jpeg = '/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHB
   '2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/' +
   'wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAj/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/' +
   '8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKpAB//Z'
+
+describe('Páginas de exportación del titular', () => {
+  const before = { date: '2024-02-28', photoId: '00000000-0000-4000-8000-000000000005' }
+  const first = { date: '2024-02-29', photoId }
+  const last = { ...first, photoId: otherId }
+  const page = { type: 'exportPage' } as const
+  const readFile = { type: 'exportFile', photoId } as const
+
+  it('acepta páginas exclusivas por fecha y UUID y proyecta solo fecha e identificador', () => {
+    const entries = [{ ...first, profileId: owner.profileId, familyId: owner.familyId }, last]
+    expect(parsePhotoExportResponse({ ...page, after: before }, { entries, next: { ...last, ...owner } }))
+      .toStrictEqual({ entries: [first, last], next: last })
+    expect(parsePhotoExportResponse({ ...page, after: first }, { entries: [last] }))
+      .toStrictEqual({ entries: [last] })
+    expect(parsePhotoExportResponse({ ...page, after: last }, { entries: [] })).toStrictEqual({ entries: [] })
+  })
+
+  it('rechaza páginas que retroceden, repiten la posición o señalan un cursor distinto a la última fila', () => {
+    for (const response of [
+      { entries: [last, first] }, { entries: [first, first] },
+      { entries: [first, { ...first, date: '2024-03-01' }] },
+      { entries: [], next: first }, { entries: [first, last], next: first },
+      { entries: [first], next: { ...first, date: '2024-03-01' } }, { entries: [first], next: null },
+      { entries: [{ ...first, date: '2023-02-29' }] }, { entries: [{ ...first, photoId: 'otra-foto' }] },
+    ]) expect(() => parsePhotoExportResponse(page, response)).toThrow()
+    expect(() => parsePhotoExportResponse({ ...page, after: first }, { entries: [first, last] })).toThrow()
+    expect(() => parsePhotoExportResponse({ ...page, after: last }, { entries: [first] })).toThrow()
+    expect(() => parsePhotoExportResponse({ ...page, after: { ...last, date: '2024-04-31' } }, { entries: [] })).toThrow()
+  })
+
+  it('admite hasta 25 referencias', () => {
+    const entries = Array.from({ length: 26 }, (_, index) => ({
+      date: first.date, photoId: '00000000-0000-4000-8000-' + String(index).padStart(12, '0'),
+    }))
+    expect(parsePhotoExportResponse(page, { entries: entries.slice(0, 25) }).entries).toHaveLength(25)
+    expect(() => parsePhotoExportResponse(page, { entries })).toThrow()
+  })
+
+  it('decodifica el archivo del ID solicitado sin requerir una membresía en el contrato cliente', async () => {
+    const result = parsePhotoExportResponse(readFile, { entry: { ...first, ...owner }, file: { format: 'png', base64: png } })
+    expect(result.entry).toStrictEqual(first)
+    expect(result.blob.type).toBe('image/png')
+    expect(Buffer.from(await result.blob.arrayBuffer()).toString('base64')).toBe(png)
+    expect(() => parsePhotoExportResponse(readFile, { entry: last, get file() { throw new Error('archivo leído') } }))
+      .toThrow('No se pudo verificar la respuesta de fotos.')
+    expect(() => parsePhotoExportResponse(readFile, { entry: first, file: { format: 'jpeg', base64: png } })).toThrow()
+    const oversized = Buffer.alloc(maxPhotoBytes + 1).toString('base64')
+    expect(() => parsePhotoExportResponse(readFile, { entry: first, file: { format: 'png', base64: oversized } })).toThrow()
+  })
+
+  it('propaga la cancelación de la página o el archivo', () => {
+    const controller = new AbortController()
+    const reason = new DOMException('Cambió la sesión.', 'AbortError')
+    const response = { entry: first, get file() {
+      controller.abort(reason)
+      return { format: 'png', base64: png }
+    } }
+    expect(() => parsePhotoExportResponse(readFile, response, controller.signal)).toThrow(reason)
+    expect(() => parsePhotoExportResponse(page, { entries: [] }, controller.signal)).toThrow(reason)
+  })
+})
 
 describe('Contrato privado de fotos de progreso', () => {
   it('valida la lista, la reserva y la confirmación y proyecta únicamente los campos públicos de la referencia', () => {

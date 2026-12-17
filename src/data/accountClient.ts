@@ -1,7 +1,8 @@
 import type { AccountCommand, AccountResult } from '../contracts/accounts'
 import { AccountRejection } from '../contracts/accounts'
 import { readAndroidDownload } from '../contracts/android-download'
-import { parsePhotoResponse, type PhotoCommand, type PhotoResponses } from '../progress/photos'
+import { parsePhotoExportResponse, parsePhotoResponse, type PhotoCommand, type PhotoExportCommand,
+  type PhotoExportResponses, type PhotoResponses } from '../progress/photos'
 import type { Scope } from '../progress/types'
 import type { UserManager } from 'oidc-client-ts'
 
@@ -281,8 +282,7 @@ export async function requestAndroidDownload(signal: AbortSignal) {
   return readAndroidDownload(data)
 }
 
-export async function requestProgressPhoto<C extends PhotoCommand>(command: C, owner: Scope,
-  signal?: AbortSignal): Promise<PhotoResponses[C['type']]> {
+async function photoSession(command: PhotoCommand | PhotoExportCommand, signal?: AbortSignal) {
   if (import.meta.env.MODE !== 'pilot') throw new Error('Las fotos de Progreso están disponibles en el piloto familiar.')
   const request = requestSignal(signal, 32000)
   request.throwIfAborted()
@@ -294,7 +294,6 @@ export async function requestProgressPhoto<C extends PhotoCommand>(command: C, o
     throw new Error('La dirección de fotos del piloto no es válida.')
   }
   url.pathname = url.pathname.replace(/\/$/, '') + '/progress-photos'
-  const scope = { profileId: owner.profileId, familyId: owner.familyId }
   const response = await fetch(url, {
     method: 'POST',
     cache: 'no-store',
@@ -308,7 +307,22 @@ export async function requestProgressPhoto<C extends PhotoCommand>(command: C, o
   const data = await responseData(response, token, request, true, 'No se pudo consultar las fotos de Progreso.')
   request.throwIfAborted()
   if (await key() !== token) changedSession()
-  return parsePhotoResponse(command, data, scope, request)
+  return { data, request, token }
+}
+
+export async function requestProgressPhoto<C extends PhotoCommand>(command: C, owner: Scope,
+  signal?: AbortSignal): Promise<PhotoResponses[C['type']]> {
+  const { data, request } = await photoSession(command, signal)
+  return parsePhotoResponse(command, data, owner, request)
+}
+
+export async function requestPhotoExport<C extends PhotoExportCommand>(command: C,
+  signal?: AbortSignal): Promise<PhotoExportResponses[C['type']]> {
+  const { data, request, token } = await photoSession(command, signal)
+  const result = parsePhotoExportResponse(command, data, request)
+  if (await key() !== token) changedSession()
+  request.throwIfAborted()
+  return result
 }
 
 // En producción el coach de prueba no tiene ruta ni credenciales.
