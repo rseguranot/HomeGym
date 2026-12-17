@@ -1,5 +1,7 @@
 # HomeGym
 
+**[Simulador privado por CloudFront](docs/simulador.md#cloudfront)** · La demo remota admite el marco de teléfono y la vista directa. Solo datos ficticios. La clave se guarda fuera del repositorio.
+
 **[Menú dominicano, descansos y ejercicios por tiempo](docs/menu-rd-y-descansos.md)** · Rama de integración `codex/calendario-menu-rd`. Ejecuta `npm.cmd run simulator` y abre el ejemplo de Ana en un perfil nuevo. Acepta la semana y toca el lunes para probar la plancha de rodillas, revisar las cinco comidas o programar un descanso. El simulador conserva las semanas aceptadas. Usa otra ventana privada para probar desde cero. La web y las cuentas de laboratorio siguen siendo demostraciones con datos ficticios.
 
 **[Simulador de celular y primer bloque E5](docs/simulador.md)** en `codex/e5-simulador-coach`. Ejecuta `npm.cmd run simulator` para abrir la app local en un marco de iPhone o Android. Elige **Abrir ejemplo con Ana** para revisar una semana sin llenar el cuestionario. Para probar el coach simulado, usa el [laboratorio independiente](docs/simulador.md#probar-el-coach-con-cuentas-de-laboratorio) con cuentas ficticias. La última APK local sigue siendo la demo 0.4.0.

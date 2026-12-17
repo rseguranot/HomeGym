@@ -20,7 +20,8 @@ export function Updates({ busy }: { busy: boolean }) {
       window.addEventListener('focus', poll)
       return () => window.removeEventListener('focus', poll)
     }
-    if (import.meta.env.MODE==='lab'||!import.meta.env.PROD || !('serviceWorker' in navigator)) return
+    // El simulador privado debe comprobar el acceso en cada carga.
+    if (['lab', 'simulator'].includes(import.meta.env.MODE) || !import.meta.env.PROD || !('serviceWorker' in navigator)) return
     let reg: ServiceWorkerRegistration | undefined
     function check() {
       void reg?.update().catch(() => {})

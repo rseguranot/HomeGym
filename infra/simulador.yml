@@ -1,0 +1,95 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: HomeGym - simulador privado sin API
+Parameters:
+  HeaderDigest:
+    Type: String
+    AllowedPattern: '[a-f0-9]{64}'
+    NoEcho: true
+Resources:
+  Web:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+  Access:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub '${AWS::StackName}-web'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+  Gate:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub '${AWS::StackName}-gate'
+      AutoPublish: true
+      FunctionConfig:
+        Comment: HomeGym - acceso temporal al simulador
+        Runtime: cloudfront-js-2.0
+      FunctionCode: !Sub |
+        import crypto from 'crypto';
+        function handler(event) {
+          var req = event.request;
+          var auth = req.headers.authorization;
+          if (!auth || crypto.createHash('sha256').update(auth.value).digest('hex') !== '${HeaderDigest}') {
+            return {statusCode:401, headers:{
+              'www-authenticate':{value:'Basic realm="HomeGym"'},
+              'cache-control':{value:'no-store'}
+            }};
+          }
+          delete req.headers.authorization;
+          if (req.uri === '/') req.uri = '/index.html';
+          if (req.uri === '/simulador' || req.uri === '/simulador/') req.uri = '/simulador/index.html';
+          return req;
+        }
+  CDN:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: HomeGym - simulador privado
+        PriceClass: PriceClass_100
+        HttpVersion: http2
+        Origins:
+          - Id: S3Web
+            DomainName: !GetAtt Web.RegionalDomainName
+            OriginPath: /site
+            OriginAccessControlId: !GetAtt Access.Id
+            S3OriginConfig: {OriginAccessIdentity: ''}
+        DefaultCacheBehavior:
+          TargetOriginId: S3Web
+          ViewerProtocolPolicy: https-only
+          AllowedMethods: [GET, HEAD]
+          Compress: true
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN: !GetAtt Gate.FunctionARN
+  ReadFromCDN:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Web
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: cloudfront.amazonaws.com}
+            Action: s3:GetObject
+            Resource: !Sub '${Web.Arn}/site/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${CDN}'
+Outputs:
+  HostName:
+    Value: !GetAtt CDN.DomainName
+  BucketName:
+    Value: !Ref Web

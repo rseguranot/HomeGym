@@ -1,5 +1,28 @@
 # HomeGym en el navegador
 
+## CloudFront
+
+Verificado el 17 de diciembre de 2026. CloudFront rechazó el acceso anónimo con 401 y S3 denegó la lectura directa con 403. Chromium completó la autenticación HTTP. WebKit sin ventana en Windows devolvió 401 en el primer intento. La prueba con cabecera de autorización explícita pasó el flujo del ejemplo y la vista directa. Falta probar el diálogo nativo de Safari en iPhone.
+
+La pila `HomeGym-Simulador` en us-east-1 publica una compilación estática separada de la aplicación familiar y del servidor de laboratorio. La URL del simulador termina en `/simulador/`. Para usar todo el espacio del teléfono, abre la raíz del mismo dominio. El navegador pide un usuario y una contraseña de prueba. Cada navegador conserva su propio avance. Ambas vistas comparten los datos cuando se abren en el mismo navegador y origen.
+
+En la computadora que creó la pila, el archivo local `%LOCALAPPDATA%\HomeGym\simulador.txt` contiene el acceso. Consérvalo en un gestor de contraseñas y evita enviarlo por grupos o subirlo a Git. Para trabajar en otra computadora recupera el archivo por un medio privado. Ejecutar `-Infra` sin el archivo genera otra contraseña y cambia el acceso al actualizar la pila. La publicación de contenido por sí sola mantiene la clave y el dominio.
+
+Desde la raíz del proyecto en PowerShell 7 con Node.js 26, dependencias instaladas y AWS CLI configurado con el perfil personal, consultar la URL con el primer comando. Para una actualización ejecutar los tres siguientes después de verificar la rama y las pruebas.
+
+```powershell
+.\scripts\simulador-cloudfront.ps1
+.\scripts\recuperar-medios.ps1 -Verificar
+.\scripts\simulador-cloudfront.ps1 -Publicar
+node scripts/verificar-simulador.mjs
+```
+
+Usar `-Infra` solo para crear o modificar la [pila](../infra/simulador.yml). El origen privado permite lecturas de la distribución sobre `site/` mediante OAC. Una función comprueba el hash de la autorización en cada solicitud HTTPS. El simulador omite el service worker, publica primero los recursos y después las dos páginas. Recargar para ver los cambios. Para revertir, volver a publicar una revisión conocida. La prueba de navegador requiere Chromium y WebKit de Playwright y comprueba también el rechazo anónimo. La contraseña compartida solo sirve para esta demo. Utilizar perfiles ficticios incluso después de iniciar sesión.
+
+El uso puede generar cargos de [S3](https://aws.amazon.com/s3/pricing/) por almacenamiento y operaciones y de [CloudFront](https://aws.amazon.com/cloudfront/pricing/pay-as-you-go/) por tráfico, solicitudes y ejecuciones de la función. La caché de distribución está desactivada para esta prueba. Las versiones anteriores de los archivos con hash se conservan en el bucket. No se invoca Bedrock. Al retirar la pila el bucket se conserva y requiere revisión antes de borrar sus archivos.
+
+## Uso local
+
 La herramienta de escritorio incluye la aplicación real dentro de un marco con un tamaño fijo en píxeles CSS. El marco se reduce si la ventana es pequeña. Los controles exteriores quedan fuera de la APK y de la web normal.
 
 ## Probar una semana
