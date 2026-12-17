@@ -128,7 +128,7 @@ export async function readMenu() {
   const other = await loadMenu('menu-pendiente')
   const { agenda, period, profile, exclusions, menu } = state.plan
   return {
-    period, base: profile.portions, exclusions, menu,
+    period, base: profile.portions, exclusions, menu, next: state.nextWeek(),
     breakfast: state.day(agenda.monday).planned[0],
     entries: state.diary.entries, purchases: state.purchases,
     other: {

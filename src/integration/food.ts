@@ -5,6 +5,8 @@ import {
   plannedDraft,
   reviewMeal,
   shoppingList,
+  profileMenu,
+  menuWeek,
   type Exclusion,
   type MealDraft,
   type MealReview,
@@ -65,6 +67,7 @@ async function menuFor(source: FoodSource, change?: { revision: number; action: 
         await tx.done
         return {
           revision: profile.revision,
+          settings,
           plan: buildFoodPlan(source, settings, profile.exclusions),
         }
       }
@@ -78,7 +81,7 @@ async function menuFor(source: FoodSource, change?: { revision: number; action: 
         .objectStore('profiles')
         .put({ revision, exclusions: edited.exclusions }, agenda.profileId)
       await tx.done
-      return { revision, plan: edited.plan }
+      return { revision, plan: edited.plan, settings: edited.settings }
     } catch (error) {
       try {
         tx.abort()
@@ -116,7 +119,7 @@ export async function deleteFoodProfile(id: string) {
 export async function loadFood(source: FoodSource) {
   const input = structuredClone(source)
   const [id, householdId] = foodKey(input)
-  const [{ revision, plan }, diary, inventory] = await Promise.all([
+  const [{ revision, plan, settings }, diary, inventory] = await Promise.all([
     menuFor(input),
     diaryStore.read(id),
     stockStore.read(id, householdId),
@@ -126,7 +129,7 @@ export async function loadFood(source: FoodSource) {
     return loadFood(input)
   }
   if (plan.status === 'review') return { status: 'review' as const, plan, change }
-  const { menu, profile } = plan
+  const { menu, profile } = structuredClone(plan)
   const purchases = shoppingList(menu, inventory.stock)
   const day = (date: string) => foodDay(diary, menu, date)
   // Una edición después de abrir la revisión invalida la confirmación.
@@ -147,6 +150,34 @@ export async function loadFood(source: FoodSource) {
     inventory,
     purchases,
     day,
+    /** Vista previa de la próxima semana. No activa un plan ni registra consumos. */
+    nextWeek() {
+      const fortnight = buildFoodPlan(
+        input,
+        {
+          ...settings,
+          period: { start: plan.agenda.monday, days: 14 },
+        },
+        profile.exclusions ?? [],
+      )
+      if (fortnight.status !== 'ready') throw new Error('Revisa las porciones de la semana.')
+      const monday = fortnight.menu.days[7].date
+      const template = menuWeek(fortnight.menu, monday)
+      const upcoming = {
+        ...template,
+        // Conservar los turnos que la persona ya vio en su menú mensual o quincenal.
+        days: template.days.map((day) => menu.days.find((item) => item.date === day.date) ?? day),
+      }
+      // Solo se arrastra el excedente después de cubrir los días anteriores del
+      // período. Esto es una proyección de compras, no una deducción de consumo.
+      const prior = { ...menu, days: menu.days.filter((day) => day.date < monday) }
+      const { leftovers } = shoppingList(prior, inventory.stock)
+      return {
+        monday,
+        days: profileMenu(upcoming, id),
+        purchases: shoppingList(upcoming, { householdId, pantry: leftovers }),
+      }
+    },
     alternatives: (mealId: string) => dishAlternatives(menu, [profile], mealId),
     draft: (mealId: string) => plannedDraft(menu, id, mealId),
     review,

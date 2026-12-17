@@ -67,6 +67,69 @@ async function start(source: FoodSource = demo()) {
 const monday = '2026-12-28'
 const next = '2027-01-04'
 describe('Alimentación desde el plan aceptado', () => {
+  it('prepara el lunes sin regenerar turnos ya elegidos ni asignar dos veces la misma despensa', async () => {
+    const state = await start()
+    const two = ready(await state.change({ type: 'period', period: { start: monday, days: 14 } }))
+    const breakfast = two.day(next).planned[0]
+    const title = two.alternatives(breakfast.id)[0].title
+    const edited = ready(await two.change({ type: 'replace', mealId: breakfast.id, title }))
+    const portion = ready(
+      await edited.change({ type: 'portion', mealId: breakfast.id, portions: 2 }),
+    )
+    const first = portion.purchases.freshWeeks[0].items.find((item) =>
+      portion.purchases.freshWeeks[1].items.some(
+        (other) => other.ingredient === item.ingredient && other.quantity >= 1,
+      ),
+    )!
+    const stocked = ready(
+      await portion.saveStock({
+        householdId: portion.plan.profile.householdId,
+        pantry: [{ ingredient: first.ingredient, quantity: first.quantity + 1, unit: first.unit }],
+      }),
+    )
+    const preview = stocked.nextWeek()
+    expect(preview.monday).toBe(next)
+    expect(preview.days[0].meals[0]).toMatchObject({ id: breakfast.id, title, portions: 2 })
+    expect(preview.days.flatMap((day) => day.meals)).toHaveLength(35)
+    expect(preview.purchases.freshWeeks).toEqual([stocked.purchases.freshWeeks[1]])
+    expect(
+      preview.purchases.general.find((item) => item.ingredient === first.ingredient)?.covered,
+    ).toBe(1)
+    const month = ready(await stocked.change({ type: 'period', period: { month: '2027-01' } }))
+    expect(month.nextWeek().days[0].meals).toEqual(month.day(next).planned)
+    const week = ready(await month.change({ type: 'period', period: { start: monday, days: 7 } }))
+    expect(week.nextWeek().days).toEqual(preview.days)
+    const saved = ready(await loadFood(demo()))
+    expect(saved.plan.menu.days).toHaveLength(7)
+    expect(saved.diary.entries).toEqual([])
+    expect(saved.nextWeek()).toEqual(preview)
+  })
+  it('actualiza el menú siguiente al vencer una pausa y mantiene el descarte permanente', async () => {
+    const state = await start()
+    const paused = ready(
+      await state.change({
+        type: 'exclude',
+        rule: { kind: 'ingredient', name: 'huevo', duration: 'week', from: monday },
+      }),
+    )
+    const nextIngredients = () =>
+      paused.nextWeek().days.flatMap((day) => day.meals.flatMap((meal) => meal.ingredients))
+    expect(nextIngredients()).toContain('huevo')
+    const permanent = ready(
+      await paused.change({
+        type: 'exclude',
+        rule: { kind: 'ingredient', name: 'huevo', duration: 'permanent', from: monday },
+      }),
+    )
+    expect(
+      permanent.nextWeek().days.flatMap((day) => day.meals.flatMap((meal) => meal.ingredients)),
+    ).not.toContain('huevo')
+  })
+  it('rechaza una edad de cuenta que contradice la del cuestionario', async () => {
+    const source = account()
+    if (source.mode === 'account') source.view.age = 16
+    await expect(loadFood(source)).rejects.toThrow(/perfil/)
+  })
   it('consultar distingue el margen, los registros faltantes y la porción sin registrar consumo', async () => {
     const state = await start()
     const meal = state.day(monday).planned

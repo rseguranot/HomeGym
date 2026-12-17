@@ -58,6 +58,7 @@ export function activeAgenda(source: FoodSource, portions?: number) {
   if (
     !member ||
     !view.snapshot ||
+    (view.age !== undefined && view.age !== view.snapshot.answers.age) ||
     view.email !== view.snapshot.profile.email ||
     member.role !== view.role ||
     view.status !== 'active'

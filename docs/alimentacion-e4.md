@@ -19,6 +19,7 @@ Una revisión abierta se vuelve a comprobar al confirmar. Si cambió el menú en
 - `consult(draft, context)` comprueba restricciones, porción, ingredientes y estimación antes de comparar. Solo calcula el margen para adultos con una referencia diaria aportada. Si faltan turnos anteriores, pide aclararlos. El contexto `previousSlotsConfirmed` permite informar que no falta ningún registro. La consulta no guarda comida ni inventa una meta. Para registrarla se muestra la revisión recibida y se confirma de manera explícita.
 - `foodReminderInput` conecta las reglas de avisos con los platos vigentes y los turnos registrados. La corrección o el borrado se reflejan al volver a calcular. No pide permisos ni envía notificaciones.
 - `weeklyFood` resume en privado los datos confirmados hasta la fecha de corte. Si faltan días se limita a las fechas con datos. No compara platos que quedaron fuera de la vista mensual ni asigna una meta calórica.
+- `nextWeek()` prepara una vista previa desde el lunes siguiente al plan aceptado. Mantiene los platos y las porciones ya elegidos en el menú extendido. Para calcular la compra solo lleva el excedente tras reservar lo previsto para las fechas anteriores del período visible. No altera las existencias, el consumo ni la semana activa. El envío automático del resumen y la activación de la semana siguiente siguen pendientes.
 
 ## Cocina del hogar
 

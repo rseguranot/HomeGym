@@ -133,6 +133,10 @@ test('loadFood recupera 14 días, porciones y la exclusión semanal sin alterar 
   const [first, second] = freshWeeks.map(week => week.items.find(item => item.ingredient === 'palta'))
   expect(first).toMatchObject({ unit: 'g', covered: 40 })
   expect(second).toMatchObject({ unit: 'g', covered: 0 })
+  expect(restored.next.monday).toBe('2027-01-04')
+  expect(restored.next.purchases.freshWeeks).toEqual([freshWeeks[1]])
+  expect(restored.next.days.flatMap(day => day.meals.map(item => item.title)))
+    .toEqual(dishes.slice(35).map(item => item.title))
   const quantity = first!.quantity + second!.quantity
   expect(general.find(item => item.ingredient === 'palta')).toMatchObject({
     quantity, covered: 40, toBuy: quantity - 40,
