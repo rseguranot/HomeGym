@@ -3,6 +3,8 @@ import { activeProfile } from '../src/coach/profile'
 import { localIntent } from '../src/coach/local-intent'
 import { discomfortReply, journalAnswer, privateMeasurements } from '../src/coach/journal-answer'
 import { diaryAnswer } from '../src/coach/diary-answer'
+import { syncedWeekAnswer } from '../src/coach/week-answer'
+import { readWorkouts, weeklyResults } from './accounts/workouts'
 import { loadDiary } from './accounts/diary'
 import { loadJournal } from './accounts/journal'
 import type { Coach, Plan } from '../src/contracts'
@@ -141,7 +143,11 @@ export async function demoCoach(
       if (ticket.start) {
         const intent = command.type === 'ask' && localIntent(command.text)
         if (intent === 'pain') personalReply = discomfortReply
-        else if (intent === 'diary' && command.type === 'ask') {
+        else if (intent === 'progress') {
+          const id = profile.profileId
+          const rows = weeklyResults(active, id, await readWorkouts(tx, id))
+          personalReply = syncedWeekAnswer(active, await loadDiary(tx, id), answers.minutes ?? 0, rows)
+        } else if (intent === 'diary' && command.type === 'ask') {
           personalReply = diaryAnswer(command.text, await loadDiary(tx, profile.profileId),
             profile.profileId, answers.age ?? 0, calendar.format(now))
         }

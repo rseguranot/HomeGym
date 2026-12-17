@@ -45,6 +45,12 @@ test('Ana acorta una sola semana tras cerrar dos entrenamientos por falta de tie
   await button(/^miércoles\D+16\b/i).click()
   await finishEarly()
 
+  await button('Hablar con Sofía').click()
+  const chat = app.getByRole('dialog')
+  await chat.getByLabel('Pregunta sobre tu plan').fill('¿Cómo voy esta semana?')
+  await button('Consultar').click()
+  await expect(chat.getByRole('status')).toHaveText(/2 parciales.*1 sesión sin cierre.*15 minutos/)
+  await button('Cerrar').click()
   await button('Progreso').click()
   await expect(app.getByText(/2 con cierre anticipado/)).toBeVisible()
   await button('Preparar próxima semana').click()

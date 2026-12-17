@@ -6,20 +6,21 @@ import { diaryAnswer } from '../coach/diary-answer'
 import { localIntent } from '../coach/local-intent'
 import { discomfortReply, journalAnswer, privateMeasurements } from '../coach/journal-answer'
 import { readJournal, readUnit, unitEvent } from '../progress/journal'
-import { foodLine, trainingLine, useTrainingWeek } from './weekSummary'
+import { weekAnswer } from '../coach/week-answer'
+import { foodLine, useTrainingWeek } from './weekSummary'
 import { iso, label } from './Shared'
 import { mealRows, type useMeals } from './FoodScreen'
 
-type Props = { plan: Plan; date: string; meals: ReturnType<typeof useMeals>; age?: number }
+type Props = { plan: Plan; date: string; meals: ReturnType<typeof useMeals>; age?: number; minutes?: number }
 
-export function LocalCoach({ plan, date, meals, age = 0 }: Props) {
+export function LocalCoach({ plan, date, meals, age = 0, minutes = 0 }: Props) {
   const [question, ask] = useState('')
   const [query, submit] = useState({ text: '' })
   const submitted = query.text
   const intent = localIntent(submitted)
   const adult = Number.isInteger(age) && age >= 18 && age <= 110
   const [result, setResult] = useState<{ query: typeof query; profileId: string; reply: string }>()
-  const { summary, error } = useTrainingWeek(plan)
+  const { sessions, summary, error } = useTrainingWeek(plan)
 
   useEffect(() => {
     if (intent !== 'diary' && (!adult || intent !== 'journal')) return
@@ -61,12 +62,7 @@ export function LocalCoach({ plan, date, meals, age = 0 }: Props) {
       (adult ? ' También puedes consultar «¿Cómo van mis medidas?».' : '')
     if (intent === 'progress') {
       if (!summary) return error ?? 'Consultando tu semana…'
-      const seconds = Math.floor(summary.activeMs / 1000)
-      const time = Math.floor(seconds / 60) + ' min ' + seconds % 60 + ' s'
-      const pending = summary.remaining === 1 ? '1 sesión pendiente' : summary.remaining + ' sesiones pendientes'
-      return [trainingLine(summary), pending,
-        time + ' con descansos y ' + summary.reps + ' repeticiones',
-        foodLine(plan, meals.food, meals.error), summary.feedback].join('. ')
+      return weekAnswer(plan, summary, foodLine(plan, meals.food, meals.error), minutes, sessions ?? [], [])
     }
     const plain = submitted.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     const weekday = weekdays.findIndex(name => plain.includes(

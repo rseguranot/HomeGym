@@ -7,7 +7,7 @@ import { accountJournal, eraseJournal, loadJournal } from './accounts/journal'
 import { accountTimeline } from '../src/progress/timeline'
 import { stagePhotoErasure } from './photos/records'
 import { randomUUID } from 'node:crypto'
-import { eraseWorkouts, readWorkouts, recordWorkout } from './accounts/workouts'
+import { weeklyResults, eraseWorkouts, readWorkouts, recordWorkout } from './accounts/workouts'
 import { detachKitchen, eraseKitchen, kitchen, ownKitchen } from './accounts/kitchen'
 import { eraseProfileMemory, exportProfileMemory } from '../src/coach/memory'
 import type { AccountCommand, AccountResult, AccountView } from '../src/contracts/accounts'
@@ -394,14 +394,7 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       const existing = await readWorkouts(tx, actor.snapshot.profile.id)
       if (cmd.type === 'weeklyFeedback' || cmd.type === 'reserveWorkout') {
         const { active, profile } = actor.snapshot
-        const weeklyFeedback = existing.flatMap(row => {
-          if (!active || active.profileId !== profile.id || row.profileId !== profile.id ||
-              !active.days.some(day => day.date === row.scheduledDate && day.workout?.id === row.workoutId)) return []
-          const { profileId, workoutId, revision, endedAtMs, scheduledDate, complete, feedback } = row
-          return [{ profileId, workoutId, revision, endedAtMs, scheduledDate, complete,
-            activeMs: row.activeMs, recordedReps: row.recordedReps,
-            feedback: { difficulty: feedback.difficulty, shortOnTime: feedback.shortOnTime } }]
-        })
+        const weeklyFeedback = weeklyResults(active, profile.id, existing)
         if (cmd.type === 'weeklyFeedback') return { view: own, weeklyFeedback }
         if (!active || active.profileId !== profile.id || active.revision !== cmd.revision ||
             !active.days.some(day => day.workout?.id === cmd.workoutId &&

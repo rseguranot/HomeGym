@@ -20,6 +20,17 @@ export async function readWorkouts(tx: Tx, id: string) {
   return entries.map((item) => item.record)
 }
 
+export function weeklyResults(active: import('../../src/contracts').Plan | undefined, owner: string, existing: readonly StoredWorkout[]) {
+  return existing.flatMap(row => {
+    if (!active || active.profileId !== owner || row.profileId !== owner ||
+        !active.days.some(day => day.date === row.scheduledDate && day.workout?.id === row.workoutId)) return []
+    const { profileId, workoutId, revision, endedAtMs, scheduledDate, complete, feedback } = row
+    return [{ profileId, workoutId, revision, endedAtMs, scheduledDate, complete,
+      activeMs: row.activeMs, recordedReps: row.recordedReps,
+      feedback: { difficulty: feedback.difficulty, shortOnTime: feedback.shortOnTime } }]
+  })
+}
+
 function validate(view: AccountView, report: WorkoutReport): StoredWorkout {
   const snapshot = view.snapshot
   if (!snapshot?.active || report.profileId !== snapshot.profile.id) throw invalid()

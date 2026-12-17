@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Locator } from '@playwright/test'
 import type { AccountCommand, AccountResult } from '../../src/contracts/accounts'
 import { prepareAccountWorkout } from '../../src/integration/prepare'
 import { workoutReport } from '../../src/integration/sync'
@@ -7,6 +7,17 @@ import { startSession, stepSession } from '../../src/training'
 import { example } from '../domain/example'
 
 test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
+
+const weeklyQuestion = '¿Cómo voy esta semana?'
+const privateNote = 'Tuve que salir.'
+
+async function ask(chat: Locator, text: string) {
+  const question = chat.getByLabel('Pregunta sobre tu plan')
+  await question.fill(text)
+  await chat.getByRole('button', { name: 'Consultar', exact: true }).click()
+  await expect(question).toHaveValue('')
+  await expect(chat.getByRole('button', { name: 'Escuchar respuesta' })).toBeVisible()
+}
 
 async function account(request: APIRequestContext, origin: string, sub: string) {
   const login = await request.post('/session', { headers: { origin }, data: { sub } })
@@ -44,7 +55,7 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
     const plan = prepareAccountWorkout(view, date)
     const atMs = Math.min(Date.parse(date + 'T07:30:00-04:00'), now - (2 - index) * 60_000)
     let session = startSession(previous.profileId, plan, atMs - 60_000)
-    const feedback = { difficulty: 'Adecuada', shortOnTime: true, feeling: 'Tuve que salir.' } as const
+    const feedback = { difficulty: 'Adecuada', shortOnTime: true, feeling: privateNote } as const
     for (const command of [{ type: 'finish' }, { type: 'confirm' }, { type: 'feedback', feedback }] as const) {
       session = stepSession(session, { type: 'command', id: command.type, source: 'touch', atMs, command }).session
     }
@@ -93,6 +104,18 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
   await page.goto('/')
   await page.getByLabel('Cuenta simulada').selectOption('lab-julia')
   await button('Entrar al laboratorio').click()
+  await button('Hablar con Sofía').click()
+  const firstChat = page.getByRole('dialog')
+  await ask(firstChat, weeklyQuestion)
+  const summary = firstChat.getByRole('status')
+  for (const detail of [
+    '0 de 3 sesiones completadas', '2 parciales', '20 repeticiones', '2 min 0 s',
+    '0 de 35 comidas registradas', '15 minutos',
+  ]) {
+    await expect(summary).toContainText(detail)
+  }
+  await expect(summary).not.toContainText(privateNote)
+  await firstChat.getByRole('button', { name: 'Cerrar', exact: true }).click()
   await checkProgress(previous.monday, 2)
   await page.reload()
   await checkProgress(previous.monday, 2)
@@ -199,20 +222,14 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
     await expect(timeline).toContainText('Peso 72.57 kg · Cintura 82 cm')
     await phone.getByRole('button', { name: 'Hablar con Sofía' }).click()
     const chat = phone.getByRole('dialog')
-    const ask = async (text: string) => {
-      await chat.getByLabel('Pregunta sobre tu plan').fill(text)
-      await chat.getByRole('button', { name: 'Consultar', exact: true }).click()
-      await expect(chat.getByLabel('Pregunta sobre tu plan')).toHaveValue('')
-      await expect(chat.getByRole('button', { name: 'Escuchar respuesta' })).toBeVisible()
-    }
     const reply = chat.getByRole('status')
-    await ask('¿Cómo va mi cintura?')
+    await ask(chat, '¿Cómo va mi cintura?')
     await expect(reply).toContainText('82 cm')
     await expect(reply).not.toContainText(/peso|72[.,]57|160 lb/i)
-    await ask('¿Cómo va mi peso?')
+    await ask(chat, '¿Cómo va mi peso?')
     await expect(reply).toContainText('72.57 kg')
     await expect(reply).not.toContainText(/cintura|82 cm/i)
-    await ask('Me duele la espalda. ¿Cómo va mi peso?')
+    await ask(chat, 'Me duele la espalda. ¿Cómo va mi peso?')
     await expect(reply).toContainText('Tengo una molestia')
     await expect(reply).not.toContainText(/72[.,]57|82 cm/)
     // Una comida confirmada en el primer equipo se corrige en una instalación sin datos locales.
@@ -228,6 +245,13 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
     await button('Confirmar comida').click()
     const diary = page.getByRole('region', { name: 'Diario de comidas' })
     await expect(diary).toContainText('250 kcal')
+    await expect(diary.getByRole('button', { name: /^Desayuno · / })).toBeVisible()
+    // El segundo equipo sigue con el chat abierto, sin recargar el diario del primero.
+    await ask(chat, weeklyQuestion)
+    await expect(reply).toContainText(/\b1 de 35 comidas registradas/)
+    await expect(reply).not.toContainText(/\b(?:1 sesión parcial|[1-9]\d* parciales|2 min 0 s)\b/)
+    await expect(reply).not.toContainText(/\b[1-9]\d* repetici(?:ón|ones)\b/)
+    await expect(reply).not.toContainText(privateNote)
     const period = page.getByLabel('Período del menú')
     await period.selectOption('14')
     await expect(period).toHaveValue('14')

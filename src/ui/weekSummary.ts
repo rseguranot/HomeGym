@@ -66,11 +66,7 @@ export function useTrainingWeek(plan: Plan) {
   return { sessions, error: current?.error, summary: sessions && localWeek(plan, sessions) }
 }
 
-export function trainingLine(summary: ReturnType<typeof localWeek>) {
-  const { completed, planned } = summary
-  if (!planned) return 'Semana sin entrenamientos previstos'
-  return completed + ' de ' + planned + (planned === 1 ? ' sesión completada' : ' sesiones completadas')
-}
+export { trainingLine } from '../coach/week-answer'
 
 export function foodLine(plan: Plan, food: FoodState | undefined, error?: string) {
   const unavailable = 'No se pudo verificar el registro de comidas de esta semana.'
