@@ -5,6 +5,7 @@ import { labProfiles } from '../src/contracts/lab'
 import { buildFoodPlan } from '../src/integration/food-plan'
 import { execute } from './accounts'
 import { familyOf, identify } from './accounts/model'
+import { routinePreview } from './accounts/routine-preview'
 import type { Execute } from './api'
 import { parseCoachCommand } from './coach-command'
 import { demoCoach } from './demo-coach'
@@ -60,23 +61,23 @@ export async function labCoach(store: Store, access: Access, body: string, alive
   const account = await store.run(resolve)
   const owner = account.role === 'owner' && access.identity.sub === access.ownerSub &&
     access.ownerSub === labOwner.sub
-  const guarded: Store = {
-    run: (fn) =>
-      store.run(async (tx) => {
-        const current = await resolve(tx)
-        if (
-          current.role !== account.role ||
-          current.familyId !== account.familyId ||
-          current.snapshot.profile.id !== account.snapshot.profile.id ||
-          current.weightUnit !== account.weightUnit ||
-          current.snapshot.revision !== account.snapshot.revision
-        )
-          throw new Denied('Cambió tu perfil. Actualiza antes de continuar.', 409)
-        const result = await fn(tx)
-        if (!alive()) throw new Denied('Se cerró la sesión.', 401)
-        return result
-      }),
+  function guard<T>(fn: (tx: Tx, current: Awaited<ReturnType<typeof resolve>>) => Promise<T>) {
+    return store.run(async (tx) => {
+      const current = await resolve(tx)
+      if (
+        current.role !== account.role ||
+        current.familyId !== account.familyId ||
+        current.snapshot.profile.id !== account.snapshot.profile.id ||
+        current.weightUnit !== account.weightUnit ||
+        current.snapshot.revision !== account.snapshot.revision
+      )
+        throw new Denied('Cambió tu perfil. Actualiza antes de continuar.', 409)
+      const result = await fn(tx, current)
+      if (!alive()) throw new Denied('Se cerró la sesión.', 401)
+      return result
+    })
   }
+  const guarded: Store = { run: guard }
   let result: CoachResult
   if (command.type === 'setBudget') {
     if (!owner) throw new Denied('Solo el propietario puede cambiar los límites del laboratorio.')
@@ -93,6 +94,13 @@ export async function labCoach(store: Store, access: Access, body: string, alive
       await budget.setLimit(access, { familyId: account.familyId }, command.family)
       const status = await demoCoach(scoped, account, { type: 'status' }, access.now)
       return { ...status, budget: await panel(scoped, access, account.familyId) }
+    })
+  } else if (command.type === 'previewRoutine') {
+    result = await guard(async (tx, current) => {
+      const scoped: Store = { run: (fn) => fn(tx) }
+      const preview = await routinePreview(tx, access, current, command)
+      const status = await demoCoach(scoped, current, { type: 'status' }, access.now)
+      return { ...status, ...preview, ...(owner && { budget: await panel(scoped, access, current.familyId) }) }
     })
   } else {
     result = await demoCoach(guarded, account, command, access.now, async tx => {

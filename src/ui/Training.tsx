@@ -23,7 +23,9 @@ export function Training({
   date,
   workout,
   request,
+  discardRequest,
 }: {
+  discardRequest?: () => void
   request?: Today
   snapshot: Snapshot
   account?: AccountView
@@ -214,6 +216,7 @@ export function Training({
         duration(String(workout.minutes))
         equip([...(snapshot.answers.equipment ?? [])])
         place(snapshot.answers.location)
+        discardRequest?.()
       }}>Volver a la rutina original</button>}
       {workout.gentle && preview && preview.minutes > 1 &&
         <p>Más descanso · 24 s de ejercicio y 36 s de descanso</p>}

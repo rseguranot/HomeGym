@@ -27,6 +27,7 @@ const commands = z.discriminatedUnion('type', [
     expectedFamily: limit,
   }),
   z.strictObject({ type: z.literal('ask'), id: z.string().regex(/^[a-zA-Z0-9_-]{8,96}$/), text }),
+  z.strictObject({ type: z.literal('previewRoutine'), text, date: z.iso.date(), revision }),
   z.strictObject({
     type: z.literal('remember'),
     revision,

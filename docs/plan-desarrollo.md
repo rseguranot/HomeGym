@@ -387,3 +387,7 @@ La vista previa es temporal. Al empezar se conserva el identificador original y 
 La APK de prueba incorpora memoria local, ajuste de esfuerzo para la próxima semana y rutinas a pedido. Se verificaron los SHA-256 del artefacto y la base de GitHub Actions, el certificado de depuración anterior, las firmas v2 y v3 y los 159 recursos web frente a dist. SHA-256 de la copia local 498EAB90A93D37AB165435C2539013952DB8B2AA3957CD86399670AC715E9ED9.
 
 Chromium y WebKit conservaron los datos ficticios al migrar entre los recursos extraídos de las APK 0.11.0 y 0.12.0. Ambos verificaron la rutina a pedido en CloudFront. El piloto real y la verificación de instalación y apertura sin conexión en un teléfono siguen pendientes. [Guía de verificación](android-operacion.md#verificar-la-migración-a-0120).
+
+### Vista previa de rutinas en cuentas de prueba
+
+El coach del laboratorio prepara una rutina para el día seleccionado según las restricciones del perfil y la revisión vigente del calendario. Consultar y revisar la propuesta no consume presupuesto simulado, no reserva la rutina y no modifica la semana. El inicio conserva la validación de disponibilidad y el cierre puede sincronizarse con el enfoque elegido. Si se descarta la propuesta o se cambia de fecha, Entrenamiento vuelve a mostrar la sesión original. La demo pública y el laboratorio mantienen sus recorridos con datos ficticios.

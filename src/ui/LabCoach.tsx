@@ -4,6 +4,8 @@ import { AccountRejection } from '../contracts/accounts'
 import { labBudgetStep, type CoachCommand, type CoachResult, type LabBalance, type LabBudget } from '../contracts/coach'
 import { Expired, sendLabCoach } from '../data/accountClient'
 import { CoachReply } from './CoachReply'
+import { routineRequest } from '../coach/routine-request'
+import { trainingStore, type Today } from '../training'
 
 function notice(label: string, balance: LabBalance) {
   if (!balance.limit) return `El límite ${label} está en cero.`
@@ -71,7 +73,15 @@ function BudgetPanel({ budget, busy, run }: {
 }
 
 // El laboratorio usa el diálogo y los controles de la demo. La respuesta solo vive aquí.
-export function LabCoach() {
+interface RoutineContext {
+  profileId: string
+  date: string
+  revision: number
+  workoutId?: string
+  review: (options: Today) => void
+}
+
+export function LabCoach({ routine }: { routine?: RoutineContext }) {
   const [data, setData] = useState<CoachResult>()
   const [question, ask] = useState('')
   const [busy, lock] = useState(false)
@@ -94,8 +104,23 @@ export function LabCoach() {
         return sendLabCoach({ type: 'status' }, controller.signal)
       })
       if (controller.signal.aborted) return false
+      if (cmd.type === 'previewRoutine' && next.routine && routine) {
+        const proposal = next.routine
+        if (proposal.date !== routine.date || proposal.workoutId !== routine.workoutId ||
+            proposal.revision !== routine.revision) {
+          setData({ ...next, routine: undefined, reply: undefined })
+          warn('El calendario cambió. Actualiza antes de volver a pedir la rutina.')
+          return false
+        }
+        const saved = await trainingStore.read(routine.profileId, proposal.workoutId)
+        if (controller.signal.aborted) return false
+        if (saved) {
+          setData({ ...next, routine: undefined, reply: 'Ya empezaste esta sesión. Puedes abrirla en Entrenamiento.' })
+          return false
+        }
+      }
       setData(next)
-      if (cmd.type === 'ask' && next.reply) {
+      if ((cmd.type === 'ask' || cmd.type === 'previewRoutine') && next.reply) {
         ask('')
         retry.current = null
       }
@@ -139,7 +164,14 @@ export function LabCoach() {
             <form
               onSubmit={(e) => {
                 e.preventDefault()
-                if (!question.trim()) return
+                const text = question.trim()
+                if (!text) return
+                if (routine && routineRequest(text)) {
+                  retry.current = null
+                  setData(previous => previous && { ...previous, routine: undefined })
+                  void run({ type: 'previewRoutine', text, date: routine.date, revision: routine.revision })
+                  return
+                }
                 if (retry.current?.text !== question)
                   retry.current = { type: 'ask', text: question, id: crypto.randomUUID() }
                 void run(retry.current)
@@ -150,7 +182,10 @@ export function LabCoach() {
                 <input
                   value={question}
                   disabled={busy}
-                  onChange={(e) => ask(e.target.value)}
+                  onChange={(e) => {
+                    ask(e.target.value)
+                    if (data.routine) setData(previous => previous && { ...previous, routine: undefined, reply: undefined })
+                  }}
                   required
                   maxLength={320}
                   placeholder="¿Qué me toca hoy?"
@@ -164,6 +199,11 @@ export function LabCoach() {
             <p>Consultas en pausa por el límite de prueba. Tu plan sigue disponible.</p>
           )}
           <CoachReply reply={busy || error ? undefined : data.reply} />
+          {!busy && !error && routine && data.routine && (
+            <button type="button" className="large secondary" onClick={() => {
+              if (data.routine) routine.review(data.routine.options)
+            }}>Revisar en Entrenamiento</button>
+          )}
           {data.budget ? (
             <BudgetPanel budget={data.budget} busy={busy} run={run} />
           ) : !data.available && (

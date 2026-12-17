@@ -307,7 +307,7 @@ export function Dashboard({
   archive?: import('react').ReactNode
   journalRemote?: (cmd: AccountCommand) => Promise<AccountResult>
   advance?: (action: WeekChange) => Promise<void>; recover?: (action: Recovery) => Promise<void> }) {
-  const [date, select] = useState(() =>
+  const [date, setDate] = useState(() =>
     plan.days.some((d) => d.date === iso(new Date())) ? iso(new Date()) : plan.monday,
   )
   const [page, setPage] = useState<Page>('Inicio')
@@ -324,6 +324,13 @@ export function Dashboard({
   const w = day?.workout
   const name = snapshot.profile.name
   const sessionKey = JSON.stringify([snapshot.profile.id, plan.revision, date, w?.id])
+  const proposal = request?.key === sessionKey ? request : undefined
+  function select(next: string) {
+    if (next !== date) {
+      setRequest(undefined)
+      setDate(next)
+    }
+  }
   function go(next: Page, options?: Today) {
     setRequest(previous => options ? { key: sessionKey, options, sequence: (previous?.sequence ?? 0) + 1 } : undefined)
     setPage(next)
@@ -412,8 +419,9 @@ export function Dashboard({
           <h2>{w?.title ?? (paused ? 'Descanso programado' : 'Día de descanso')}</h2>
           {w ? (
             <Training
-              key={JSON.stringify([sessionKey, request?.sequence])}
-              request={request?.key === sessionKey ? request.options : undefined}
+              key={JSON.stringify([sessionKey, proposal?.sequence])}
+              request={proposal?.options}
+              discardRequest={proposal ? () => setRequest(undefined) : undefined}
               remote={account ? journalRemote : undefined}
               snapshot={snapshot}
               account={account}
@@ -468,7 +476,13 @@ export function Dashboard({
         <Modal title={coach + ' · Demo'} close={() => show(false)}>
           {!account && <LocalCoach snapshot={snapshot} review={options => go('Entrenamiento', options)} breaks={snapshot.trainingBreaks} minutes={snapshot.answers.minutes} key={plan.profileId} plan={plan} date={date} meals={meals} age={snapshot.answers.age} />}
           <p>{plan.reason}</p>
-          {account && import.meta.env.MODE === 'lab' && <LabCoach />}
+          {account && import.meta.env.MODE === 'lab' && <LabCoach
+            key={JSON.stringify([sessionKey, snapshot.revision])}
+            routine={{
+              profileId: snapshot.profile.id, date, revision: snapshot.revision, workoutId: w?.id,
+              review: options => go('Entrenamiento', options),
+            }}
+          />}
           <button className="row" onClick={() => go('Entrenamiento')}>
             Consultar entrenamiento <ChevronRight />
           </button>

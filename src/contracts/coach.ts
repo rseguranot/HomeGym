@@ -1,3 +1,5 @@
+import type { Today } from '../training'
+
 // En el laboratorio solo se presupuestan consultas completas de 100 microdólares.
 export const labBudgetStep = 100
 
@@ -27,6 +29,7 @@ export type CoachCommand =
       expectedFamily: number
     }
   | { type: 'ask'; id: string; text: string }
+  | { type: 'previewRoutine'; text: string; date: string; revision: number }
   | { type: 'remember'; revision: number; text: string; scope: 'today' | 'profile' }
   | { type: 'edit'; revision: number; id: number; text: string }
   | { type: 'forget'; revision: number; id: number }
@@ -40,5 +43,7 @@ export interface CoachResult {
   /** Solo para la cuenta propietaria. Sin identificadores ni avisos internos. */
   budget?: LabBudget
   reply?: string
+  /** Vista previa vinculada a la revisión de la cuenta y su calendario. */
+  routine?: { date: string; workoutId: string; revision: number; options: Today }
   repeated?: boolean
 }
