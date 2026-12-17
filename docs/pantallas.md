@@ -1,6 +1,6 @@
 # Primer recorrido con Sofía
 
-Primera maqueta estática para revisar antes del desarrollo. Los datos de Ana son ficticios. Esta propuesta usa verde petróleo en los controles y coral para señalar el progreso y el área muscular. La paleta, las etiquetas y la navegación siguen abiertas.
+Primera maqueta estática para revisar antes del desarrollo. Los datos de Ana son ficticios. Esta propuesta usa verde petróleo en los controles y coral para señalar el progreso y el área muscular. Esta versión histórica precede a la elección de la identidad B y de las cinco secciones.
 
 1. **Motivación.** Sofía pregunta cómo ayudar. El ejemplo muestra «Dame ánimo» seleccionado.
 2. **Hoy.** La persona ve la semana, el entrenamiento, el próximo plato y el acceso para agregar comida.
@@ -53,3 +53,15 @@ Derecha — sesión guiada en curso. Flecha atrás, "Serie 1 de 2" y altavoz. Ba
 ```
 
 </details>
+
+## Identidad visual de HomeGym
+
+Se eligió **B** en la lámina de identidad v1. La referencia central combina una H negra inclinada con corte diagonal sobre verde lima, el nombre HomeGym en letras deportivas y una interfaz grafito con acentos lima. Las alternativas A (casa y pesa) y C (iniciales entrelazadas) quedan como referencia. La imagen es una maqueta. Faltan el arte final del ícono, la variante clara y la validación de contraste. Conservar las cinco secciones acordadas y ambos coaches. La selección del estilo de demostración muscular corresponde a otra comparativa.
+
+Para recuperar la lámina completa, usar la [guía de descarga privada](demostraciones.md#recuperar-la-lámina-en-otra-pc) con estos valores.
+
+```powershell
+$destino = 'design/pantallas/homegym-identidad-v1.png'
+$clave = 'diseno/pantallas/homegym-identidad-v1.png'
+$hashEsperado = '3ADDB59224C04225E2A4CBF3655A09EB86293D5CB8DA2C6A0713FEC4A048E987'
+```

@@ -102,6 +102,8 @@ Para la primera prueba se proponen las voces de Carlos para Leo y de Lupe para S
 
 ## Navegación principal
 
+**Marca elegida.** HomeGym conserva su nombre. La [opción B de identidad visual](docs/pantallas.md#identidad-visual-de-homegym) define el ícono con una H inclinada, el logotipo deportivo y la paleta grafito y verde lima. Se mantiene la opción A de la comparativa de ejercicios para mostrar músculos sobre el personaje realista.
+
 **Preferencias personales.** Cada persona puede cambiar su foto de perfil, elegir entre libras y kilogramos y usar el modo claro, oscuro o automático según la configuración del teléfono. Cambiar la unidad modifica la presentación del peso y conserva el historial.
 
 La barra inferior tendrá cinco secciones en este orden, Inicio, Entrenamiento, Alimentación, Progreso y Familia. Un botón flotante permitirá hablar con Leo o Sofía desde cualquiera de ellas. Esta decisión actualiza la navegación de las primeras maquetas.
