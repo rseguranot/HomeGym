@@ -16,7 +16,7 @@ const ready: MealDraft = { ...draft, ingredientsVerified: true, estimatedKcal: 1
 describe('Revisión individual y consumo', () => {
   it('consultar, planificar y sustituir nunca registra. Las dos personas confirman por separado', () => {
     const other = emptyDiary(second.id)
-    const changed = replaceDish(menu, [first, second], breakfast.id, 'Arepa con palta')
+    const changed = replaceDish(menu, [first, second], breakfast.id, 'Casabe con aguacate')
     const review = reviewMeal(diary, first, ready)
     expect(review.projectedKcal).toBe(100)
     expect(confirmMeal(diary, first, review, false)).toBe(diary)
@@ -24,7 +24,7 @@ describe('Revisión individual y consumo', () => {
     const saved = confirmMeal(diary, first, review, true)
     expect(confirmMeal(saved, first, review, true)).toBe(saved)
     const day = foodDay(saved, changed, today)
-    expect(day.planned[0].title).toBe('Arepa con palta')
+    expect(day.planned[0].title).toBe('Casabe con aguacate')
     expect(day.entries).toEqual([ready])
     expect(day.estimatedKcal).toBe(100)
     expect(day.remainingKcal).toBeUndefined()

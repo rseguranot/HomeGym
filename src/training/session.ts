@@ -80,6 +80,16 @@ function currentExercise(set: SetRecord) {
   return set.movements.at(-1)!.exercise
 }
 
+// Una serie solo pertenece a su bloque de repeticiones y al descanso inmediato.
+// Una plancha intermedia nunca hereda la última serie del historial.
+function currentSet({ plan, blockIndex, sets }: Session) {
+  const kind = plan.blocks[blockIndex].kind
+  const set = sets.at(-1)
+  if (kind === 'work' && set?.blockIndex === blockIndex) return set
+  if (kind === 'rest' && set?.blockIndex === blockIndex - 1) return set
+  return null
+}
+
 function replaceSet(session: Session, set: SetRecord): Session {
   return { ...session, sets: [...session.sets.slice(0, -1), set] }
 }
@@ -88,13 +98,13 @@ function replaceSet(session: Session, set: SetRecord): Session {
 export function playback(session: Session) {
   const block = session.plan.blocks[session.blockIndex]
   if (!block || session.mode.type === 'closing' || session.mode.type === 'finished') return null
-  const set = session.sets.at(-1)
+  const set = currentSet(session)
   const rate = block.kind === 'work' ? session.rate : 1
   return {
     kind: block.kind, rate, running: session.mode.type === 'running',
     remainingMs: Math.ceil((block.durationMs + session.extraRestMs - session.positionMs) / rate),
     exercise: block.kind === 'work' ? currentExercise(set!) : block.kind === 'rest' ? null : block.exercise,
-    set: block.kind === 'work' || block.kind === 'rest' ? set! : null,
+    set,
     repProgress: block.kind === 'work' ? (session.positionMs % repMs) / repMs : null,
     repDurationMs: block.kind === 'work' ? repMs / rate : null,
   }
@@ -153,11 +163,12 @@ function command(state: Session, action: Command, atMs: number): Session {
     return { ...state, mode: { type: 'paused', reason: action.type === 'pause' ? 'manual' : 'discomfort' } }
   }
   const block = plan.blocks[blockIndex]
-  const set = state.sets.at(-1)!
+  const set = currentSet(state)
   if (mode.type === 'confirm-change' || mode.type === 'confirm-end') {
     if (action.type === 'cancel') return { ...state, mode: { type: 'paused', reason: 'cancelled' } }
     if (action.type !== 'confirm') return state
     if (mode.type === 'confirm-end') return { ...state, mode: { type: 'closing', endedAtMs: atMs } }
+    if (block.kind !== 'work' || !set) return { ...state, mode: { type: 'paused', reason: 'cancelled' } }
     const previous = set.movements.filter(item => item.fromRep <= set.coached)
     const movements = [...previous, { exercise: mode.alternative, fromRep: set.coached + 1 }]
     return {
@@ -172,7 +183,7 @@ function command(state: Session, action: Command, atMs: number): Session {
       if (mode.type !== 'running') return { ...state, mode: { type: 'running' } }
       break
     case 'restart':
-      if (block.kind === 'work' && mode.type === 'paused') {
+      if (block.kind === 'work' && set && mode.type === 'paused') {
         const movements = [{ exercise: currentExercise(set), fromRep: 1 }]
         return {
           ...replaceSet(state, { ...set, movements, coached: 0 }), positionMs: 0, mode: { type: 'running' },
@@ -183,16 +194,17 @@ function command(state: Session, action: Command, atMs: number): Session {
       if (block.kind === 'work' && state.rate > 0.5) return { ...state, rate: state.rate === 1 ? 0.75 : 0.5 }
       break
     case 'demo':
-      if (block.kind === 'work') return { ...state, mode: { type: 'demo' } }
+      if (block.kind === 'work' || block.kind === 'hold') return { ...state, mode: { type: 'demo' } }
       break
     case 'change':
-      if (block.kind === 'work') {
-        const alternative = alternativeFor(currentExercise(set), plan)
-        return { ...state, mode: { type: 'confirm-change', alternative } }
+      if (block.kind === 'work' || block.kind === 'hold') {
+        const alternative = set && alternativeFor(currentExercise(set), plan)
+        if (alternative) return { ...state, mode: { type: 'confirm-change', alternative } }
+        if (mode.type !== 'paused') return { ...state, mode: { type: 'paused', reason: 'manual' } }
       }
       break
     case 'correct':
-      if (block.kind === 'rest' && Number.isSafeInteger(action.reps) && action.reps >= 0 && action.reps <= 999) {
+      if (block.kind === 'rest' && set && Number.isSafeInteger(action.reps) && action.reps >= 0 && action.reps <= 999) {
         return replaceSet(state, { ...set, corrected: action.reps })
       }
       break

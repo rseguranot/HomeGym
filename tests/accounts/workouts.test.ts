@@ -32,10 +32,10 @@ function laboratory() {
     const { invitationToken } = await post(owner, { type: 'invite', role, email: identity.email })
     return (await post(identity, { type: 'acceptInvite', token: invitationToken, age: example.age })).view
   }
-  async function activate(identity: Identity) {
+  async function activate(identity: Identity, answers = example) {
     const { view } = await post(identity, {
       type: 'planner', revision: 0, timeZone: 'America/La_Paz',
-      action: { type: 'generate', answers: example },
+      action: { type: 'generate', answers },
     })
     return (await post(identity, {
       type: 'planner', revision: view.snapshot!.revision, action: { type: 'accept' },
@@ -60,8 +60,8 @@ async function twoGroups() {
 }
 
 // Cierres de dos minutos producidos por E3 con el reloj del dispositivo ficticio.
-function reportFor(view: AccountView, date = monday, finishAtMs?: number): WorkoutReport {
-  const plan = prepareAccountWorkout(view, date, { minutes: 2 })
+function reportFor(view: AccountView, date = monday, finishAtMs?: number, minutes = 2): WorkoutReport {
+  const plan = prepareAccountWorkout(view, date, { minutes })
   const start = Date.parse(date + 'T07:30:00-04:00')
   let session = startSession(view.snapshot!.profile.id, plan, start)
   function send(command: Command, elapsed: number) {
@@ -86,6 +86,32 @@ const record = (report: WorkoutReport, idempotencyKey = key) =>
   ({ type: 'recordWorkout', idempotencyKey, report } as const)
 
 describe('API de entrenamientos privados', () => {
+  it('recibe el cierre pendiente una sola vez y conserva el descanso programado después', async () => {
+    const { post, history, first } = await twoGroups()
+    const report = reportFor(first)
+    const { view } = await post(ana, {
+      type: 'planner', revision: first.snapshot!.revision,
+      action: { type: 'trainingBreak', from: monday, through: monday, paused: true },
+    })
+    expect(() => prepareAccountWorkout(view, monday)).toThrow(/descanso/)
+    await post(ana, record(report))
+    const retry = await post(ana, record(report))
+    expect(retry.view.snapshot).toEqual(view.snapshot)
+    expect(await history(ana)).toHaveLength(1)
+  })
+
+  it('valida una sesión mixta sin aceptar repeticiones inventadas para la plancha', async () => {
+    const { post, activate, history } = laboratory()
+    await post(owner, { type: 'createFamily', name: 'Robles', household: 'Norte' })
+    const view = await activate(owner, { ...example, focusAreas: ['Abdomen'] })
+    const report = reportFor(view, monday, undefined, 3)
+    expect(prepareAccountWorkout(view, monday, { minutes: 3 }).blocks.some(b => b.kind === 'hold')).toBe(true)
+    expect(report.sets).toHaveLength(1)
+    await expect(post(owner, record({ ...report, sets: [...report.sets, report.sets[0]!] }))).rejects.toThrow()
+    await post(owner, record(report))
+    expect(await history(owner)).toMatchObject([{ complete: true, coachedReps: 10, recordedReps: 0 }])
+  })
+
   it('separa grupos con la misma clave y conserva la fecha prevista, el cierre parcial y la corrección a cero', async () => {
     const { post, history, first, second } = await twoGroups()
     expect(first.family!.id).not.toEqual(second.family!.id)

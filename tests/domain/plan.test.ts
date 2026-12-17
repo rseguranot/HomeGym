@@ -113,7 +113,7 @@ describe('Menú y sustituciones', () => {
     ['Huevo', /huevo/i],
     ['Leche', /leche|yogur|queso/i],
     ['Nueces', /nueces|nuez/i],
-    ['Gluten', /gluten|trigo|pan |tostada|pasta/i],
+    ['Gluten', /gluten|trigo|pan |tostada|pasta|avena/i],
   ] as const
 
   it.each(choices.diet)('ofrece variedad con dieta %s y las 16 combinaciones de exclusiones', diet => {
@@ -136,7 +136,7 @@ describe('Menú y sustituciones', () => {
         }
       }
       const text = [...titles].join('\n')
-      if (diet !== 'Variada') expect(text).not.toMatch(/pollo|trucha/i)
+      if (diet !== 'Variada') expect(text).not.toMatch(/pollo|pescado|trucha/i)
       if (diet === 'Vegana') expect(text).not.toMatch(/huevo|leche|yogur|queso/i)
       for (const [, pattern] of excluded) expect(text).not.toMatch(pattern)
     }

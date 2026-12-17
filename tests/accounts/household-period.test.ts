@@ -83,7 +83,7 @@ describe('Compra conjunta del período exacto', () => {
       return { ...cook, profile, menu: planMenu({ period: fortnight, profiles: [profile] }) }
     }
     const holder = restricted(a, [
-      'pollo', 'lentejas', 'pasta de trigo', 'garbanzos', 'trucha', 'frijoles', 'tofu', 'arvejas',
+      'pollo', 'lentejas', 'pasta de trigo', 'guandules', 'pescado', 'habichuelas', 'berenjena', 'auyama',
     ])
     const guest = select(restricted(b, ['huevo']), second, 'Cena', 'Guiso de lentejas', 1.25)
     const shared = [dinner(second)]

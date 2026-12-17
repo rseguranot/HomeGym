@@ -24,7 +24,7 @@ function acceptedSnapshot(profileId: string) {
   }
   const week = transition(initial, 0, { type: 'generate', answers: example }, new Date(2026, 11, 31, 12))
   const mealId = week.draft!.days[0].meals[0].id
-  const edited = transition(week, week.revision, { type: 'replace', mealId, title: 'Arepa con palta' })
+  const edited = transition(week, week.revision, { type: 'replace', mealId, title: 'Casabe con aguacate' })
   return transition(edited, edited.revision, { type: 'accept' })
 }
 
@@ -46,8 +46,8 @@ export async function register() {
   const diary = await diaryStore.confirm(profile, review, true)
   await stockStore.save(id, householdId, {
     householdId,
-    pantry: [{ ingredient: 'maíz', quantity: 35.5, unit: 'g' }],
-    purchased: [{ ingredient: 'maíz', quantity: 14.5, unit: 'g' }],
+    pantry: [{ ingredient: 'casabe', quantity: 35.5, unit: 'g' }],
+    purchased: [{ ingredient: 'casabe', quantity: 14.5, unit: 'g' }],
   }, 0)
   return diary
 }
@@ -73,7 +73,7 @@ export async function read() {
   const { general } = shoppingList(menu, stock.stock)
   return {
     diary, estimatedKcal: day.estimatedKcal, pending: day.pending.length,
-    stock, corn: general.find(item => item.ingredient === 'maíz'),
+    stock, corn: general.find(item => item.ingredient === 'casabe'),
     otherDiary: await diaryStore.read(otherId),
     otherProfile: await stockStore.read(otherId, householdId),
     otherHousehold: await stockStore.read(id, demoHouseholdId(otherId)),
@@ -104,7 +104,8 @@ export async function configureMenu() {
   }))
   const stocked = ready(await excluded.saveStock({
     householdId: excluded.plan.profile.householdId,
-    pantry: [{ ingredient: 'palta', unit: 'g', quantity: 40 }],
+    // El tomate está en ambas semanas y permite detectar si se descuenta dos veces.
+    pantry: [{ ingredient: 'tomate', unit: 'g', quantity: 40 }],
   }))
   return {
     status: initial.status, mealId, hadEgg: firstWeek.some(dish => dish.ingredients.includes('huevo')),

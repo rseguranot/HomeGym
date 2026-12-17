@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
+test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
+
 function button(scope: Page | Locator, name: string) {
   return scope.getByRole('button', { name, exact: true })
 }
@@ -62,8 +64,26 @@ async function fillQuestionnaire(page: Page, profile: 'Ana' | 'Juan') {
   await next.click()
   await choose(ana ? 'Vegetariana' : 'Variada')
   await checkbox('Ninguna').check()
+  if (!ana) {
+    await form.getByText('Alimentos que prefieres evitar (opcional)', { exact: true }).click()
+    await form.getByText('Frutas', { exact: true }).click()
+    await checkbox('Evitar lechosa').check()
+    await expect(checkbox('Ninguna')).toBeChecked()
+  }
   await next.click()
   await radio(ana ? 'Dame ánimo' : 'Explícame por qué').check()
+  if (ana) {
+    const extras = form.getByText(/^Otras formas de motivarte \(opcional\)/)
+    await extras.click()
+    await expect(checkbox('Que me des ánimo')).toHaveCount(0)
+    await checkbox('Que me expliques por qué').check()
+    await button(form, 'Salir').click()
+    await button(page, 'Entrar como Ana').click()
+    await expect(radio('Dame ánimo')).toBeChecked()
+    await extras.click()
+    await expect(checkbox('Que me expliques por qué')).toBeChecked()
+    await expect(checkbox('Que me retes')).not.toBeChecked()
+  }
   await button(form, 'Ver mi plan').click()
   await expect(page.getByTestId('day')).toHaveCount(7)
   await expect(home(page)).toHaveCount(0)
@@ -130,10 +150,13 @@ test('reanuda el cuestionario, ajusta solo el lunes y conserva la semana al acti
   await button(page, 'Hablar con mi coach').click()
   await button(dialog, 'Cambiar desayuno').click()
   await expect(button(dialog, 'Confirmar cambio')).toBeVisible()
+  const proposed = dialog.getByRole('combobox', { name: 'Te propongo' })
+  await expect(proposed.locator('option:checked')).toHaveText('Avena con manzana')
+  await expect(dialog).toContainText('avena · manzana · canela')
   await expect(days).toHaveText([adjusted, ...unchanged])
   await button(dialog, 'Confirmar cambio').click()
   await expect(dialog).toBeHidden()
-  const reviewed = [adjusted.replace('Huevos con tomate', 'Quinua con manzana'), ...unchanged]
+  const reviewed = [adjusted.replace('Huevos con tomate', 'Avena con manzana'), ...unchanged]
   await expect(days).toHaveText(reviewed)
   await page.reload()
   await expect(days).toHaveText(reviewed)
@@ -144,7 +167,7 @@ test('reanuda el cuestionario, ajusta solo el lunes y conserva la semana al acti
   await page.reload()
   await expectCalendar(page, 'Ana')
   await expect(page.getByText(/18:30/)).toBeVisible()
-  await expect(page.getByText(/Quinua con manzana/i)).toBeVisible()
+  await expect(page.getByText(/Avena con manzana/i)).toBeVisible()
   await page.getByRole('button', { name: /miércoles|(?:^|\D)16(?!\d)/i }).click()
   await expect(page.getByText(/07:05/)).toBeVisible()
   await page.getByRole('button', { name: /lunes|(?:^|\D)14(?!\d)/i }).click()
@@ -153,6 +176,7 @@ test('reanuda el cuestionario, ajusta solo el lunes y conserva la semana al acti
 
 test('mantiene dos semanas y dos cuestionarios separados en el mismo navegador', async ({ page }) => {
   await fillQuestionnaire(page, 'Ana')
+  await expect(page.getByTestId('day').nth(2)).toContainText('Merienda de la mañana · Lechosa')
   await button(page, 'Aceptar mi plan').click()
   await expectCalendar(page, 'Ana')
   await logout(page)
@@ -160,6 +184,8 @@ test('mantiene dos semanas y dos cuestionarios separados en el mismo navegador',
   const days = page.getByTestId('day')
   await expect(days.filter({ hasText: '16:45' })).toHaveCount(2)
   await expect(days.filter({ hasText: '07:05' })).toHaveCount(0)
+  await expect(days.filter({ hasText: /lechosa/i })).toHaveCount(0)
+  await expect(days.nth(2)).toContainText('Merienda de la mañana · Guineo maduro')
   await button(page, 'Aceptar mi plan').click()
   await expectCalendar(page, 'Juan')
   await logout(page)

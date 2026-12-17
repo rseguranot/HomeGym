@@ -67,7 +67,7 @@ describe('Cambio de hogar en el plan aceptado', () => {
     expect(moved.plan.exclusions).toEqual([rule])
     expect(offers(moved, leap).flatMap(item => item.ingredients)).not.toContain('tomate')
     await expect(previous.change({ type: 'allow', rule })).rejects.toThrow(/cambió/)
-    await moved.change({ type: 'replace', mealId: breakfast.id, title: 'Quinua con manzana' })
+    await moved.change({ type: 'replace', mealId: breakfast.id, title: 'Avena con manzana' })
     const returned = ready(await loadFood(north))
     expect(returned.day(monday).planned[0]).toMatchObject({ title: 'Chía con mango', portions: 1.5 })
     expect(returned.plan.exclusions).toEqual([rule])
@@ -115,11 +115,11 @@ describe('Calendario civil y vencimiento de exclusiones', () => {
     const draft = february.draft(february.day(leap).planned[0].id)
     const reviewed = february.review({ ...draft, ingredientsVerified: true, estimatedKcal: 210 })
     const saved = ready(await february.confirm(reviewed, true))
-    const rule = { kind: 'ingredient', name: 'maíz', from: leap, duration: 'week' } as const
+    const rule = { kind: 'ingredient', name: 'yuca', from: leap, duration: 'week' } as const
     const paused = ready(await saved.change({ type: 'exclude', rule }))
     const corn = (food: ReadyFood, date: string) => offers(food, date).flatMap(item => item.ingredients)
-      .filter(name => ['maíz', 'tortilla de maíz', 'choclo'].includes(name))
-    expect(corn(paused, monday)).toContain('maíz')
+      .filter(name => ['casabe', 'yuca'].includes(name))
+    expect(corn(paused, monday)).toContain('casabe')
     expect(corn(paused, leap)).toEqual([])
     await paused.change({ type: 'period', period: { month: '2028-03' } })
     const march = ready(await loadFood(source))
@@ -130,7 +130,7 @@ describe('Calendario civil y vencimiento de exclusiones', () => {
     expect(march.day('2028-03-01').estimatedKcal).toBe(0)
     expect(march.purchases.freshWeeks[0].monday).toBe(monday)
     for (const date of ['2028-03-01', sunday]) expect(corn(march, date)).toEqual([])
-    expect(corn(march, next)).toEqual(expect.arrayContaining(['maíz', 'choclo', 'tortilla de maíz']))
+    expect(corn(march, next)).toEqual(expect.arrayContaining(['casabe', 'yuca']))
     const fortnight = ready(await march.change({ type: 'period', period: { start: monday, days: 14 } }))
     expect(fortnight.day(leap)).toMatchObject({ estimatedKcal: 210, entries: [{ id: draft.id }] })
     expect(fortnight.plan.menu.days.at(-1)?.date).toBe('2028-03-12')
@@ -172,9 +172,9 @@ describe('Dietas y alergias del perfil', () => {
 
   it.each([
     { diet: 'Variada', allergies: ['Leche'], blocked: ['leche', 'yogur de leche'], allowed: 'pollo' },
-    { diet: 'Vegetariana', allergies: ['Nueces'], blocked: ['trucha', 'pollo', 'nueces'], allowed: 'yogur de leche' },
-    { diet: 'Vegana', allergies: ['Gluten'], blocked: ['huevo', 'pollo', 'trucha', 'leche', 'yogur de leche',
-      'pan de trigo', 'pasta de trigo'], allowed: 'nueces' },
+    { diet: 'Vegetariana', allergies: ['Nueces'], blocked: ['pescado', 'pollo', 'nueces'], allowed: 'yogur de leche' },
+    { diet: 'Vegana', allergies: ['Gluten'], blocked: ['huevo', 'pollo', 'pescado', 'leche', 'yogur de leche',
+      'pan de trigo', 'pasta de trigo', 'avena'], allowed: 'guandules' },
   ])('respeta $diet y $allergies en las alternativas, compras y revisión del lunes', async ({
     diet, allergies, blocked, allowed,
   }) => {

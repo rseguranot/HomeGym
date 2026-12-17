@@ -17,12 +17,22 @@ export interface Answers {
   diet: string
   allergies: string[]
   motivation: string
+  focusAreas?: string[]
+  abilities?: string[]
+  nextGoal?: string
+  homeObjects?: string[]
+  extraMotivation?: string[]
+  dislikedFoods?: string[]
+  weightKg?: number
+  heightCm?: number
 }
 export interface Workout { id: string; title: string; time: string; minutes: number; exercises: string[] }
 export interface Meal { id: string; slot: string; title: string; ingredients: string[] }
-export interface Day { date: ISODate; workout?: Workout; meals: Meal[] }
+export interface Day { date: ISODate; workout?: Workout; pausedWorkout?: Workout; meals: Meal[] }
 export interface Plan { profileId: string; monday: ISODate; revision: number; days: Day[]; reason: string }
+export interface TrainingBreak { from: ISODate; through: ISODate }
 export interface Snapshot {
+  trainingBreaks?: TrainingBreak[]
   profile: Profile
   answers: Partial<Answers>
   step: number
@@ -35,6 +45,7 @@ export type Action =
   | { type: 'generate'; answers: Answers }
   | { type: 'reschedule'; workoutId: string; time: string }
   | { type: 'replace'; mealId: string; title: string }
+  | { type: 'trainingBreak'; from: ISODate; through: ISODate; paused: boolean }
   | { type: 'accept' }
 export interface Planner {
   profiles: Profile[]
@@ -53,5 +64,9 @@ export const choices = {
   limitations: ['Sin restricciones','Sin saltos','Sin ejercicios de piso'],
   diet: ['Variada','Vegetariana','Vegana'],
   allergies: ['Ninguna','Huevo','Leche','Nueces','Gluten'],
+  focusAreas: ['Abdomen','Cintura','Pecho','Brazos','Piernas','Espalda','Glúteos'],
+  abilities: ['Mejorar resistencia','Cargar objetos','Mejorar movilidad'],
+  nextGoal: ['Ganar fuerza','Definición muscular','Mantener el progreso','Mejorar resistencia'],
+  homeObjects: ['Silla estable','Botellas de agua','Mochila','Toalla','Pelota'],
   motivation: ['Rétame','Dame ánimo','Explícame por qué'],
 } as const

@@ -12,7 +12,7 @@ import {
 import { weeklyFood } from '../integration/food-week'
 import { menuDates, mondayOf } from '../food/calendar'
 import { recipeGuide } from '../food/recipes'
-import { profileMenu, type MealDraft } from '../food'
+import { profileMenu, recipeAmounts, type MealDraft } from '../food'
 import { Modal, label, iso, local } from './Shared'
 import { FoodDay } from './FoodDay'
 import { DishPhoto } from './DishPhoto'
@@ -64,12 +64,20 @@ export function mealRows(food: FoodState, date: string) {
     food.status === 'ready'
       ? profileMenu(food.plan.menu, food.plan.profile.id).find((d) => d.date === date)?.meals
       : food.plan.agenda.days.find((d) => d.date === date)?.meals
-  return meals?.map((meal) => ({
-    ...meal,
-    done:
-      food.status === 'ready' &&
-      food.diary.entries.some((entry) => entry.date === date && entry.slot === meal.slot),
-  }))
+  return meals?.map((meal) => {
+    const snack = meal.slot.startsWith('Merienda') && meal.ingredients.length === 1
+    const amount = snack ? recipeAmounts(meal, meal.portions ?? 1)[0] : undefined
+    const quantity = amount?.quantity.toLocaleString('es-DO', { maximumSignificantDigits: 12 })
+    const serving = amount && (amount.unit === 'unidad'
+      ? quantity + (amount.quantity > 1 ? ' unidades' : ' unidad')
+      : quantity + ' ' + amount.unit)
+    return {
+      ...meal,
+      serving: serving && (meal.portions ? serving : serving + ' de ejemplo'),
+      done: food.status === 'ready' &&
+        food.diary.entries.some((entry) => entry.date === date && entry.slot === meal.slot),
+    }
+  })
 }
 
 type Props = ReturnType<typeof useMeals> & {
@@ -219,7 +227,7 @@ export function FoodScreen({ food, error, saved, refresh, account, date, select 
       {day && day.entries.length > 0 && (
         <section className="panel" aria-label="Diario de comidas">
           <div className="eyebrow">Lo que comiste</div>
-          <h3>{day.estimatedKcal.toLocaleString('es-BO')} kcal estimadas</h3>
+          <h3>{day.estimatedKcal.toLocaleString('es-DO')} kcal estimadas</h3>
           {day.entries.map((entry) => (
             <button className="row" key={entry.id} onClick={() => edit(entry, true)}>
               {entry.slot} · {entry.title}

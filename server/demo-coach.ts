@@ -7,7 +7,7 @@ import { Denied, type Store } from './port'
 
 const textCost = 100
 // El laboratorio aún no guarda la zona horaria en Account. El presupuesto usa UTC.
-const zone = 'America/La_Paz'
+const zone = 'America/Santo_Domingo'
 const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: zone, dateStyle: 'short' })
 
 // Las notas solo eligen el estilo de la respuesta. Ningún texto libre se interpreta

@@ -3,7 +3,7 @@ import { choices, type Answers } from '../contracts'
 export class PlannerError extends Error {}
 
 const durations = [10, 15, 20, 30, 45, 60]
-const labels: Record<keyof Answers, string> = {
+const required = {
   age: 'la edad',
   gender: 'el género',
   goal: 'la meta',
@@ -17,6 +17,26 @@ const labels: Record<keyof Answers, string> = {
   diet: 'la alimentación',
   allergies: 'las alergias',
   motivation: 'la motivación',
+}
+const labels: Record<keyof Answers, string> = {
+  ...required,
+  focusAreas: 'las zonas de interés',
+  abilities: 'las capacidades',
+  nextGoal: 'la próxima meta',
+  homeObjects: 'los objetos disponibles en casa',
+  extraMotivation: 'las otras formas de motivación',
+  dislikedFoods: 'los alimentos que prefieres evitar',
+  weightKg: 'el peso',
+  heightCm: 'la estatura',
+}
+
+// Sugerencia inicial de la demo. El plan usa siempre los minutos elegidos.
+export function recommendMinutes(answers: Partial<Answers>): number {
+  const days = answers.days?.length ?? 0
+  const frequency = days >= 5 ? 2 : days >= 3 ? 1 : 0
+  if (answers.level === 'Avanzado') return [45, 30, 20][frequency]
+  if (answers.level === 'Intermedio') return [30, 20, 15][frequency]
+  return [20, 15, 10][frequency]
 }
 
 export function validateTime(time: string) {
@@ -33,12 +53,51 @@ function validSelection(values: string[], options: readonly [string, ...string[]
     (values.length === 1 || !values.includes(options[0]))
 }
 
+function validateOptional(answers: Partial<Answers>) {
+  for (const field of ['focusAreas', 'abilities', 'homeObjects', 'extraMotivation'] as const) {
+    const values = answers[field]
+    if (values === undefined) continue
+    const options: readonly string[] = field === 'extraMotivation' ? choices.motivation : choices[field]
+    const maximum = field === 'extraMotivation' ? options.length - 1 : options.length
+    if (!Array.isArray(values) || values.length > maximum || new Set(values).size !== values.length ||
+        !Array.from(values).every(value => options.includes(value)) ||
+        (field === 'extraMotivation' && values.some(value => value === answers.motivation))) {
+      throw new PlannerError(`Revisa las opciones para ${labels[field]}.`)
+    }
+  }
+  // menu.ts depende de PlannerError. La generación comprueba el catálogo de ingredientes.
+  const foods = answers.dislikedFoods
+  if (foods !== undefined && (!Array.isArray(foods) || new Set(foods).size !== foods.length ||
+      !Array.from(foods).every(name => typeof name === 'string' && name.length > 0 && name.length <= 70 &&
+        name.trim() === name && !/[\p{Cc}\p{Cf}]/u.test(name)))) {
+    throw new PlannerError('Revisa los alimentos que prefieres evitar.')
+  }
+  const { nextGoal, weightKg, heightCm, age } = answers
+  if (nextGoal !== undefined && !choices.nextGoal.some(goal => goal === nextGoal)) {
+    throw new PlannerError('Selecciona una próxima meta válida.')
+  }
+  if (age === undefined || age < 18) {
+    if (nextGoal === 'Definición muscular') {
+      throw new PlannerError('Antes de los 18 años, elige una próxima meta de actividad o constancia.')
+    }
+    if (weightKg !== undefined || heightCm !== undefined) {
+      throw new PlannerError('Los datos físicos opcionales son para perfiles de 18 años en adelante.')
+    }
+  }
+  if (weightKg !== undefined && (!Number.isFinite(weightKg) || weightKg < 20 || weightKg > 500)) {
+    throw new PlannerError('Revisa el peso en kilogramos.')
+  }
+  if (heightCm !== undefined && (!Number.isFinite(heightCm) || heightCm < 80 || heightCm > 250)) {
+    throw new PlannerError('Revisa la estatura en centímetros.')
+  }
+}
+
 function validate(answers: Partial<Answers>, complete: boolean) {
   for (const key of Object.keys(answers)) {
     if (!Object.prototype.hasOwnProperty.call(labels, key)) throw new PlannerError('Hay una respuesta desconocida.')
   }
   if (complete) {
-    for (const field of Object.keys(labels) as (keyof Answers)[]) {
+    for (const field of Object.keys(required) as (keyof typeof required)[]) {
       if (answers[field] === undefined) throw new PlannerError(`Falta completar ${labels[field]}.`)
     }
   }
@@ -77,13 +136,21 @@ function validate(answers: Partial<Answers>, complete: boolean) {
   if (answers.location !== 'Gimnasio' && answers.equipment?.includes('Máquinas')) {
     throw new PlannerError('Las máquinas solo están disponibles en el gimnasio.')
   }
+  validateOptional(answers)
 }
 
 export function saveAnswers(current: Partial<Answers>, changes: Partial<Answers>, step: number) {
   if (!Number.isSafeInteger(step) || step < 0) throw new PlannerError('El paso del cuestionario no es válido.')
   const answers = { ...current, ...changes }
-  if (changes.age !== undefined && changes.age < 18 && !changes.goal && current.goal === 'Bajar de peso') {
-    delete answers.goal
+  if (changes.age !== undefined && changes.age < 18) {
+    if (changes.goal === undefined && current.goal === 'Bajar de peso') delete answers.goal
+    if (changes.nextGoal === undefined && current.nextGoal === 'Definición muscular') delete answers.nextGoal
+    if (changes.weightKg === undefined) delete answers.weightKg
+    if (changes.heightCm === undefined) delete answers.heightCm
+  }
+  if (changes.motivation !== undefined && changes.extraMotivation === undefined &&
+      current.extraMotivation?.includes(changes.motivation)) {
+    answers.extraMotivation = current.extraMotivation.filter(value => value !== changes.motivation)
   }
   if (changes.location === 'Casa' && !changes.equipment && current.equipment?.includes('Máquinas')) {
     answers.equipment = current.equipment.filter(item => item !== 'Máquinas')

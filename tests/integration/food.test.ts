@@ -30,7 +30,7 @@ function snapshot(id = 'ana', date = new Date(2026, 11, 31, 12), diet = 'Variada
   const edited = transition(draft, draft.revision, {
     type: 'replace',
     mealId,
-    title: 'Arepa con palta',
+    title: 'Casabe con aguacate',
   })
   return transition(edited, edited.revision, { type: 'accept' })
 }
@@ -224,7 +224,7 @@ describe('Alimentación desde el plan aceptado', () => {
     Object.assign(actual.draft, { estimatedKcal: 7 })
     const saved = ready(await saving)
     expect(saved.day(monday).estimatedKcal).toBe(195)
-    expect(saved.day(monday).entries[0].title).toBe('Arepa con palta')
+    expect(saved.day(monday).entries[0].title).toBe('Casabe con aguacate')
   })
   it('ninguna vista previa anterior a la eliminación puede recrear datos', async () => {
     const state = await start()
@@ -236,7 +236,7 @@ describe('Alimentación desde el plan aceptado', () => {
     await expect(
       state.saveStock({
         householdId: state.plan.profile.householdId,
-        pantry: [{ ingredient: 'maíz', quantity: 10, unit: 'g' }],
+        pantry: [{ ingredient: 'casabe', quantity: 10, unit: 'g' }],
       }),
     ).rejects.toThrow()
     const fresh = await start()
@@ -256,26 +256,26 @@ describe('Alimentación desde el plan aceptado', () => {
   it('un cambio de plato conserva lo que ya se compró, sin contarlo de nuevo', async () => {
     const state = await start()
     const first = state.day(monday).planned[0]
-    const item = state.purchases.general.find((x) => x.ingredient === 'maíz')!
+    const item = state.purchases.general.find((x) => x.ingredient === 'casabe')!
     const purchased = [{ ingredient: item.ingredient, unit: item.unit, quantity: item.quantity }]
     const stocked = ready(
       await state.saveStock({ householdId: state.plan.profile.householdId, purchased }),
     )
     const changed = ready(
-      await stocked.change({ type: 'replace', mealId: first.id, title: 'Quinua con manzana' }),
+      await stocked.change({ type: 'replace', mealId: first.id, title: 'Avena con manzana' }),
     )
     expect(changed.inventory.stock.purchased).toEqual(purchased)
     expect(changed.purchases.leftovers).toContainEqual({
-      ingredient: 'maíz',
+      ingredient: 'casabe',
       unit: 'g',
-      quantity: 60,
+      quantity: 40,
     })
-    expect(changed.day(monday).planned[0].title).toBe('Quinua con manzana')
+    expect(changed.day(monday).planned[0].title).toBe('Avena con manzana')
   })
   it('conserva porciones, duración, cambios y desayuno al alternar períodos y recargar', async () => {
     const state = await start()
     const breakfast = state.day(monday).planned[0]
-    expect(breakfast.title).toBe('Arepa con palta')
+    expect(breakfast.title).toBe('Casabe con aguacate')
     const adjusted = ready(
       await state.change({ type: 'portion', mealId: breakfast.id, portions: 0.75 }),
     )
@@ -323,7 +323,7 @@ describe('Alimentación desde el plan aceptado', () => {
     const permanent = {
       ...rule,
       kind: 'dish',
-      name: 'Arepa con palta',
+      name: 'Casabe con aguacate',
       duration: 'permanent',
     } as const
     await excluded.change({ type: 'exclude', rule: permanent })

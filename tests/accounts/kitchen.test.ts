@@ -60,7 +60,7 @@ async function setup() {
     }, at)
     const meals = view.snapshot!.draft!.days[0].meals
     await call(name, { type: 'planner', revision: 1, action: {
-      type: 'replace', mealId: meals[0].id, title: name === 'ana' ? 'Arepa con palta' : 'Chía con mango',
+      type: 'replace', mealId: meals[0].id, title: name === 'ana' ? 'Casabe con aguacate' : 'Chía con mango',
     } })
     await call(name, { type: 'planner', revision: 2, action: {
       type: 'replace', mealId: meals[4].id, title: 'Pasta con tomate',
@@ -107,9 +107,9 @@ describe('Cocina y compras con autorización recíproca', () => {
 
   it('combina porciones y compras sin entregar restricciones, platos privados o identificadores ajenos', async () => {
     const { read, authorize, call, a, b, ana, juan } = await setup()
-    b.professionalAvoid = ['amaranto']
-    b.intolerances = ['camote']
-    b.exclusions = [{ kind: 'dish', name: 'Camote con frijoles', from: monday, duration: 'permanent' }]
+    b.professionalAvoid = ['leche']
+    b.intolerances = ['nueces']
+    b.exclusions = [{ kind: 'dish', name: 'Yautía con tomate', from: monday, duration: 'permanent' }]
     await authorize()
     const own = await read('ana')
     const other = await read('juan')
@@ -130,7 +130,7 @@ describe('Cocina y compras con autorización recíproca', () => {
     expect(other.combined!.shopping).toEqual(result.shopping)
     const json = JSON.stringify(result)
     expect(json).not.toContain(juan.id)
-    expect(json).not.toMatch(/@|profileIds|allergies|professionalAvoid|intolerances|exclusions|Chía con mango|Camote con frijoles/)
+    expect(json).not.toMatch(/@|profileIds|allergies|professionalAvoid|intolerances|exclusions|Chía con mango|Yautía con tomate/)
     expect(JSON.stringify(other.combined)).not.toContain(ana.id)
     expect((await call('ana', { type: 'view' })).view.snapshot!.active).toEqual(ana.plan)
     expect((await call('juan', { type: 'view' })).view.snapshot!.active).toEqual(juan.plan)
@@ -164,15 +164,15 @@ describe('Cocina y compras con autorización recíproca', () => {
     await authorize()
     const before = (await read('ana')).combined!
     const updated = structuredClone(a)
-    updated.meals[0].title = 'Quinua con manzana'
+    updated.meals[0].title = 'Avena con manzana'
     updated.meals[0].portions = 1.25
     await publish('ana', updated, 1)
     const after = (await read('ana')).combined!
     expect(after.personal[0].meals[0]).toMatchObject({ ...updated.meals[0], cooking: 'individual' })
     const quantity = (list: typeof before.shopping, name: string) =>
       list.general.find(item => item.ingredient === name)?.quantity ?? 0
-    expect(quantity(after.shopping, 'maíz')).toBe(quantity(before.shopping, 'maíz') - 60)
-    expect(quantity(after.shopping, 'quinua')).toBe(quantity(before.shopping, 'quinua') + 75)
+    expect(quantity(after.shopping, 'casabe')).toBe(quantity(before.shopping, 'casabe') - 40)
+    expect(quantity(after.shopping, 'avena')).toBe(quantity(before.shopping, 'avena') + 50)
     expect((await read('juan')).combined!.shopping).toEqual(after.shopping)
     expect((await call('ana', { type: 'view' })).view.snapshot!.active).toEqual(ana.plan)
   })
@@ -293,7 +293,7 @@ describe('Validación y aislamiento de la cocina', () => {
       { profileIds: [a.profileIds[0]] }, { profileIds: [...a.profileIds, 'a', 'b', 'c', 'd'] },
       { shared: [dinner, dinner] }, { absences: [tuesday, tuesday] },
       { absences: [{ ...dinner, date: '2027-01-04' }] }, { shared: [{ ...dinner, slot: 'Otro turno' }] },
-      { intolerances: ['maíz'] }, { professionalAvoid: ['ingrediente fuera del catálogo'] },
+      { intolerances: ['casabe'] }, { professionalAvoid: ['ingrediente fuera del catálogo'] },
     ]
     for (const patch of changes) {
       await expect(publish('ana', { ...a, ...patch }, 1), JSON.stringify(patch)).rejects.toBeInstanceOf(Denied)
@@ -309,7 +309,7 @@ describe('Validación y aislamiento de la cocina', () => {
       { ...share, profileId: juan.id }, { ...share, revision: -1 }, { ...share, revision: 0.5 },
       { ...share, share: { ...a, authorized: true } },
       { ...share, share: { ...a, absences: [{ ...dinner, profileId: juan.id }] } },
-      { ...share, share: { ...a, meals: [{ ...a.meals[0], ingredients: ['maíz'] }, ...a.meals.slice(1)] } },
+      { ...share, share: { ...a, meals: [{ ...a.meals[0], ingredients: ['casabe'] }, ...a.meals.slice(1)] } },
     ]) {
       expect(() => parseCommand(JSON.stringify(command))).toThrow(Denied)
     }

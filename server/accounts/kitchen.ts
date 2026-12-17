@@ -97,7 +97,7 @@ function cook(account: Account, family: Family, share: KitchenShare, allowTeens:
     allergies,
     portions: share.portions,
     professionalAvoid: share.professionalAvoid,
-    intolerances: share.intolerances,
+    intolerances: [...new Set([...share.intolerances, ...(snapshot.answers.dislikedFoods ?? [])])],
     exclusions: share.exclusions,
     portionsByMeal,
   }

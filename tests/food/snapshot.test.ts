@@ -11,7 +11,7 @@ function demoWeek(id = 'ana') {
   }
   const draft = transition(initial, 0, { type: 'generate', answers: example }, new Date(2026, 11, 31, 12))
   const mealId = draft.draft!.days[0].meals[0].id
-  const edited = transition(draft, draft.revision, { type: 'replace', mealId, title: 'Arepa con palta' })
+  const edited = transition(draft, draft.revision, { type: 'replace', mealId, title: 'Casabe con aguacate' })
   const snapshot = transition(edited, edited.revision, { type: 'accept' })
   return { snapshot, edited, mealId, profile: { id, householdId: demoHouseholdId(id) } }
 }
@@ -28,7 +28,7 @@ describe('Agenda de la semana activa de la demo', () => {
     expect(agenda.days).toMatchObject(snapshot.active!.days.map(({ date, meals }) => ({ date, meals })))
     const meals = agenda.days.flatMap(day => day.meals)
     expect(meals).toHaveLength(35)
-    expect(meals[0]).toMatchObject({ id: mealId, title: 'Arepa con palta' })
+    expect(meals[0]).toMatchObject({ id: mealId, title: 'Casabe con aguacate' })
     expect(meals.every(meal => meal.portions === undefined && meal.issues.includes('missing-portions'))).toBe(true)
     expect(agenda.menu).toBeUndefined()
     expect(demoFoodAgenda(structuredClone(snapshot))).toEqual(agenda)
@@ -45,7 +45,7 @@ describe('Agenda de la semana activa de la demo', () => {
     const complete = demoFoodAgenda(snapshot, { ...profile, portions: 1, portionsByMeal })
     expect(complete.status).toBe('ready')
     expect(complete.menu?.days[0].dishes[0]).toMatchObject({
-      title: 'Arepa con palta', servings: [{ profileId: profile.id, mealId, portions: 0.75 }],
+      title: 'Casabe con aguacate', servings: [{ profileId: profile.id, mealId, portions: 0.75 }],
     })
   })
 
@@ -65,6 +65,9 @@ describe('Agenda de la semana activa de la demo', () => {
     { diet: 'Variada', allergies: ['Nueces'] },
   ])('combina dieta y alergias de la semana y del perfil sin sustituir platos, con %j en E1', answers => {
     const { snapshot, profile } = demoWeek()
+    Object.assign(snapshot.active!.days[1].meals[0], {
+      title: 'Pan con nueces', ingredients: ['pan de trigo', 'nueces', 'guineo maduro'],
+    })
     const current = answers.diet === 'Vegetariana'
       ? { diet: 'Variada', allergies: ['Nueces'] }
       : { diet: 'Vegetariana', allergies: ['Ninguna'] }
@@ -72,8 +75,9 @@ describe('Agenda de la semana activa de la demo', () => {
     expect(agenda.status).toBe('review')
     expect(agenda.menu).toBeUndefined()
     const meals = agenda.days[0].meals
-    expect(meals[0]).toMatchObject({ title: 'Arepa con palta', issues: [] })
-    expect(meals[1]).toMatchObject({ title: 'Manzana con nueces', issues: ['restricted'] })
+    expect(meals[0]).toMatchObject({ title: 'Casabe con aguacate', issues: [] })
+    expect(meals[1]).toMatchObject({ title: 'Manzana', issues: [] })
+    expect(agenda.days[1].meals[0]).toMatchObject({ title: 'Pan con nueces', issues: ['restricted'] })
     expect(meals[2]).toMatchObject({ title: 'Pollo con arroz', issues: ['restricted'] })
   })
 

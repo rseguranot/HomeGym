@@ -1,7 +1,10 @@
 import { useLayoutEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { weekdays, type Action, type Answers, type Snapshot } from '../../contracts'
+import { PlannerError, recommendMinutes } from '../../domain/questionnaire'
+import { Personalization, type WeightUnitControl } from './Personalization'
 import {
-  compatibleAnswers, isComplete, isMultiple, optionsFor, prompts, selectOption, steps, validationError,
+  compatibleAnswers, draftAnswers, isComplete, isMultiple, measurementError,
+  optionsFor, prompts, selectOption, steps, validationError,
 } from './questions'
 
 interface Props {
@@ -14,28 +17,32 @@ interface Props {
 
 export default function Questionnaire({ snapshot, ...props }: Props) {
   const { profile, answers, step, revision } = snapshot
+  const [unit, setUnit] = useState('lb')
   const initial = compatibleAnswers(answers)
   const missing = steps.findIndex(field => validationError(field, initial))
   const last = missing < 0 ? steps.length - 1 : missing
   const current = Math.min(Math.max(0, step), last)
   return (
-    <QuestionForm key={`${profile.id}:${revision}:${current}`} {...props} initial={initial} current={current} />
+    <QuestionForm key={`${profile.id}:${revision}:${current}`} {...props} initial={initial} current={current}
+      unit={unit} setUnit={setUnit} />
   )
 }
 
-function QuestionForm({ initial, current, busy, onAction, onExit, realAccount }: Omit<Props, 'snapshot'> & {
+function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, unit, setUnit }:
+  Omit<Props, 'snapshot'> & WeightUnitControl & {
   initial: Partial<Answers>
   current: number
 }) {
   const [answers, setAnswers] = useState(initial)
-  const [error, setError] = useState<string>()
-  const [failed, setFailed] = useState(false)
+  const [error, setError] = useState<{ field: keyof Answers; message: string }>()
+  const [failed, setFailed] = useState<string>()
   const [pending, setPending] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const group = useRef<HTMLFieldSetElement>(null)
   const id = useId()
   const field = steps[current]!
-  const value = answers[field]
+  const suggestion = field === 'minutes' ? recommendMinutes(answers) : field === 'diet' ? 'Variada' : undefined
+  const value = answers[field] ?? suggestion
   const coach = answers.gender === 'Femenino' ? 'Sofía' : 'Leo'
   const multiple = isMultiple(field)
   const last = current === steps.length - 1
@@ -47,7 +54,7 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount }:
   function update(next: Partial<Answers>) {
     setAnswers(next)
     setError(undefined)
-    setFailed(false)
+    setFailed(undefined)
   }
 
   function updateAge(age: number) {
@@ -60,27 +67,38 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount }:
   async function send(action: Action, exit = false) {
     if (disabled) return
     setPending(true)
-    setFailed(false)
+    setFailed(undefined)
     try {
       await onAction(action)
       if (exit) onExit()
-    } catch {
-      setFailed(true)
+    } catch (cause) {
+      setFailed(cause instanceof PlannerError ? cause.message : 'No se pudo guardar el cambio. Inténtalo de nuevo.')
     } finally {
       setPending(false)
     }
   }
 
+  function showError(name: keyof Answers, message: string) {
+    setError({ field: name, message })
+    const input = group.current?.querySelector<HTMLInputElement>(`input[name="${name}"]`)
+    const details = input?.closest('details')
+    if (details) details.open = true
+    input?.focus()
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (disabled) return
-    const problem = validationError(field, answers)
-    if (problem) {
-      setError(problem)
-      group.current?.querySelector('input')?.focus()
-      return
+    // La sugerencia se confirma al continuar. Volver atrás no fija una respuesta automática.
+    const next = compatibleAnswers({ ...answers, [field]: value })
+    const problem = validationError(field, next)
+    if (problem) return showError(field, problem)
+    if (field === 'level') {
+      for (const name of ['weightKg', 'heightCm'] as const) {
+        const problem = measurementError(name, next[name])
+        if (problem) return showError(name, problem)
+      }
     }
-    const next = compatibleAnswers(answers)
     if (!last) {
       void send({ type: 'save', step: current + 1, answers: next })
     } else if (isComplete(next)) {
@@ -91,20 +109,21 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount }:
   function leave(exit: boolean) {
     if (disabled) return
     // Retroceder o salir también es posible sin completar la pregunta actual.
-    const changed = answers[field] !== initial[field] && !validationError(field, answers)
+    const next = draftAnswers(initial, answers, field)
+    const changed = (Object.keys(next) as (keyof Answers)[]).some(name => next[name] !== initial[name])
     if (exit && !changed) return onExit()
     void send({
       type: 'save',
       step: exit ? current : current - 1,
-      answers: changed ? compatibleAnswers(answers) : initial,
+      answers: changed ? next : initial,
     }, exit)
   }
 
   const inputProps = {
     name: field,
     disabled,
-    'aria-invalid': error ? true : undefined,
-    'aria-describedby': error ? `${id}-error` : undefined,
+    'aria-invalid': error?.field === field ? true : undefined,
+    'aria-describedby': error?.field === field ? `${id}-error` : undefined,
   }
 
   return (
@@ -120,7 +139,7 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount }:
           {current === 2 ? `¡Hola! Soy ${coach}, tu coach.` : `Tu coach, ${coach}`}
         </p>
       )}
-      <fieldset ref={group} className="questionnaire-field">
+      <fieldset ref={group} className="questionnaire-field" disabled={disabled}>
         <legend>
           <h1 ref={heading} tabIndex={-1}
             aria-describedby={current >= 2 ? `${id}-step ${id}-coach` : `${id}-step`}>
@@ -142,6 +161,8 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount }:
         ) : (
           <div className="questionnaire-options">
             {multiple && <p>Selecciona una o más opciones.</p>}
+            {field === 'minutes' && <p>Te sugiero {suggestion} minutos. Puedes elegir otra duración.</p>}
+            {field === 'motivation' && <p>Elige la que más te ayuda. Puedes agregar otras después.</p>}
             {optionsFor(field, answers).map(option => (
               <label key={option} className="questionnaire-option">
                 <input {...inputProps} type={multiple ? 'checkbox' : 'radio'} value={option}
@@ -153,8 +174,10 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount }:
             ))}
           </div>
         )}
-        {error && <p id={`${id}-error`} role="alert">{error}</p>}
-        {failed && <p role="alert">No se pudo guardar el cambio. Inténtalo de nuevo.</p>}
+        <Personalization field={field} answers={answers} update={update} unit={unit} setUnit={setUnit}
+          invalid={error?.field} errorId={`${id}-error`} />
+        {error && <p id={`${id}-error`} role="alert">{error.message}</p>}
+        {failed && <p role="alert">{failed}</p>}
       </fieldset>
       <footer className="questionnaire-actions">
         {current > 0 && <button type="button" disabled={disabled} onClick={() => leave(false)}>Atrás</button>}

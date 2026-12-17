@@ -153,7 +153,7 @@ function App() {
           </section>
         </section>
       ) : state.active ? (
-        <Dashboard key={state.profile.id} snapshot={state} plan={state.active} coach={coach} />
+        <Dashboard key={state.profile.id} snapshot={state} plan={state.active} coach={coach} busy={busy} apply={apply} />
       ) : state.draft ? (
         <Preview snapshot={state} plan={state.draft} coach={coach} apply={apply} busy={busy} />
       ) : (

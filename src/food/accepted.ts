@@ -68,8 +68,7 @@ export function acceptedFoodAgenda(view: AccountView, profile?: AgendaProfile): 
       const issues: AgendaIssue[] = []
       const exact = matchesRecipe(position, recipe)
       if (!exact) issues.push('unmatched-recipe')
-      if (rules.some(rule => ingredients.some(rule.restricted) ||
-          (exact && !rule.options(position, date, 0).some(option => option.title === title)))) {
+      if (rules.some(rule => !rule.allowed(recipe, date))) {
         issues.push('restricted')
       }
       const byMeal = profile?.portionsByMeal

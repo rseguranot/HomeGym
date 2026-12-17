@@ -3,6 +3,8 @@ import { kitchenCommands } from './kitchen-schema'
 import type { AccountCommand } from '../src/contracts/accounts'
 import { Denied } from './port'
 import { choices } from '../src/contracts'
+import { foodGroups } from '../src/domain/menu'
+const foods = new Set(Object.values(foodGroups()).flat())
 const label = z
   .string()
   .trim()
@@ -30,9 +32,20 @@ const answers = z.strictObject({
   diet: z.enum(choices.diet),
   allergies: z.array(z.enum(choices.allergies)).max(5),
   motivation: z.enum(choices.motivation),
+  focusAreas: z.array(z.enum(choices.focusAreas)).max(choices.focusAreas.length).optional(),
+  abilities: z.array(z.enum(choices.abilities)).max(choices.abilities.length).optional(),
+  nextGoal: z.enum(choices.nextGoal).optional(),
+  homeObjects: z.array(z.enum(choices.homeObjects)).max(choices.homeObjects.length).optional(),
+  extraMotivation: z.array(z.enum(choices.motivation)).max(choices.motivation.length - 1).optional(),
+  dislikedFoods: z.array(label.refine(name => foods.has(name))).max(foods.size).optional(),
+  weightKg: z.number().positive().optional(),
+  heightCm: z.number().positive().optional(),
 })
 const action = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('accept') }),
+  z.strictObject({
+    type: z.literal('trainingBreak'), from: z.iso.date(), through: z.iso.date(), paused: z.boolean(),
+  }),
   z.strictObject({
     type: z.literal('save'),
     step: z.number().int().min(0).max(12),

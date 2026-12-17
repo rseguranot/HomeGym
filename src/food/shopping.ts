@@ -28,16 +28,20 @@ function define(unit: Amount['unit'], fresh: boolean, amounts: Record<string, nu
   for (const [name, quantity] of Object.entries(amounts)) measures.set(name, { unit, quantity, fresh })
 }
 define('g', false, {
+  avena: 40, casabe: 40, guandules: 60, habichuelas: 60, 'harina de maíz': 50,
   amaranto: 40, arroz: 60, canela: 1, chía: 15, frijoles: 60, garbanzos: 60, 'harina de garbanzo': 60,
   lentejas: 60, maíz: 60, nueces: 20, 'pasta de trigo': 80, pimentón: 2, quinua: 60, 'semillas de girasol': 15,
 })
 define('g', true, {
+  aguacate: 60, 'ají cubanela': 30, auyama: 120, batata: 150, lechosa: 120, melón: 120,
+  pescado: 120, yautía: 150, yuca: 150,
   albahaca: 5, arándanos: 60, arvejas: 70, berenjena: 100, brócoli: 100, camote: 120, cebolla: 30,
   cebollín: 5, choclo: 70, espinaca: 50, hierbabuena: 4, mango: 100, menta: 4, palta: 60, 'pan de trigo': 60,
   papa: 100, papaya: 120, pepino: 80, pimiento: 80, piña: 120, pollo: 120, 'puré de garbanzo': 50,
   sandía: 150, tofu: 100, tomate: 80, trucha: 120, uvas: 80, 'yogur de leche': 120, zanahoria: 60, zapallo: 100,
 })
 define('unidad', true, {
+  'guineo maduro': 1, 'guineíto verde': 2, naranja: 1, 'plátano verde': 1,
   banana: 1, durazno: 1, huevo: 2, limón: 0.5, mandarina: 1, manzana: 1, pera: 1, 'tortilla de maíz': 2,
 })
 define('ml', true, { leche: 200, 'bebida de arroz': 150 })

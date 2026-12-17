@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-test.use({ locale: 'es-BO', timezoneId: 'America/La_Paz' })
+test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
 
 function button(page: Page, name: string | RegExp) {
   return page.getByRole('button', { name, exact: true })

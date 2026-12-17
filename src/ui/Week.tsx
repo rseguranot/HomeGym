@@ -1,3 +1,5 @@
+import { BreakControl } from './BreakControl'
+import { pausedOn } from '../domain/breaks'
 import { LabCoach } from './LabCoach'
 import { useState } from 'react'
 import {
@@ -283,7 +285,9 @@ export function Dashboard({
   coach,
   family,
   account,
-}: Base & { family?: import('react').ReactNode; account?: AccountView }) {
+  apply,
+  busy,
+}: PreviewProps & { family?: import('react').ReactNode; account?: AccountView }) {
   const [date, select] = useState(() =>
     plan.days.some((d) => d.date === iso(new Date())) ? iso(new Date()) : plan.monday,
   )
@@ -292,6 +296,8 @@ export function Dashboard({
   const day = plan.days.find((d) => d.date === date)
   const meals = useMeals(snapshot, account)
   const rows = meals.food ? mealRows(meals.food, date) : undefined
+  const paused = pausedOn(snapshot.trainingBreaks, date)
+  const planned = plan.days.filter((item) => item.workout).length
   const w = day?.workout
   const name = snapshot.profile.name
   function go(next: Page) {
@@ -309,14 +315,24 @@ export function Dashboard({
             {name}
           </h1>
           <p className="kicker">
-            {w ? 'Tu entrenamiento está listo' : day ? 'Tu día de descanso' : 'Consulta tu semana'}
+            {w ? 'Tu entrenamiento está listo' : paused ? 'Descanso programado' : day ? 'Tu día de descanso' : 'Consulta tu semana'}
           </p>
         </div>
       ) : (
         <h1>{page}</h1>
       )}
       {pages.indexOf(page) < 3 && <Calendar date={date} onSelect={select} plan={plan} />}
-      {!day && pages.indexOf(page) < 2 && !(page === 'Inicio' && rows) && (
+      {pages.indexOf(page) < 2 && (
+        <BreakControl key={date} date={date} snapshot={snapshot} apply={apply} busy={busy} />
+      )}
+      {!day && paused && pages.indexOf(page) < 2 && (
+        <div className="panel">
+          <h2>Descanso programado</h2>
+          <p>Ese día queda libre de entrenamiento. Tu horario habitual se mantiene.</p>
+          <button className="large secondary" onClick={() => select(plan.monday)}>Ver mi semana</button>
+        </div>
+      )}
+      {!day && !paused && pages.indexOf(page) < 2 && !(page === 'Inicio' && rows) && (
         <div className="panel">
           <h2>Sin plan para esta fecha</h2>
           <button className="large secondary" onClick={() => select(plan.monday)}>
@@ -355,13 +371,14 @@ export function Dashboard({
                 {'done' in m && m.done ? ' · Registrada' : ''}
               </b>
               {m.title}
+              {'serving' in m && m.serving && ' · ' + m.serving}
             </span>
             <ChevronRight size={18} />
           </button>
         ))}
       {page === 'Entrenamiento' && day && (
         <div className="panel">
-          <h2>{w?.title ?? 'Día de descanso'}</h2>
+          <h2>{w?.title ?? (paused ? 'Descanso programado' : 'Día de descanso')}</h2>
           {w ? (
             <Training
               key={JSON.stringify([snapshot.profile.id, w.id])}
@@ -393,7 +410,7 @@ export function Dashboard({
       {page === 'Progreso' && (
         <div className="panel">
           <p className="eyebrow">Semana del {label(plan.monday)}</p>
-          <h2>{plan.days.filter((d) => d.workout).length} sesiones previstas</h2>
+          <h2>{planned === 1 ? '1 sesión prevista' : planned + ' sesiones previstas'}</h2>
           <WeeklyActivity plan={plan} />
         </div>
       )}

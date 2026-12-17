@@ -1,9 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
-test.use({ locale: 'es-BO', timezoneId: 'America/La_Paz' })
+test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
 
 const original = 'Huevos con tomate'
-const replacement = 'Quinua con manzana'
+const replacement = 'Casabe con aguacate'
 
 function button(scope: Page | Locator, name: string | RegExp) {
   return scope.getByRole('button', { name, exact: true })
@@ -106,7 +106,7 @@ async function changeBreakfast(page: Page) {
   const save = button(recipe, 'Guardar cambio')
   await expect(save).toBeDisabled()
   await recipe.getByRole('combobox', { name: 'Nuevo plato' }).selectOption({ label: replacement })
-  await expect(recipe).toContainText('quinua · manzana · canela')
+  await expect(recipe).toContainText('casabe · aguacate · tomate')
   await save.tap()
   await expect(recipe).toBeHidden()
   await expectBreakfast(page, replacement)
@@ -121,7 +121,7 @@ async function selectFortnight(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
-  // Lunes primero de febrero a las 06:30 en Bolivia, antes del desayuno.
+  // Lunes primero de febrero a las 06:30 en Santo Domingo, antes del desayuno.
   await page.clock.setFixedTime(new Date('2027-02-01T10:30:00Z'))
   await page.goto('/')
   await acceptWeek(page, 'Ana')
@@ -174,12 +174,12 @@ test('cambia la próxima receta y recupera el menú mensual sin conexión', asyn
   await nextRecipe(reopened, replacement).tap()
   const recipe = reopened.getByRole('dialog', { name: replacement, exact: true })
   await expect(recipe.getByRole('heading', { name: 'Ingredientes · 1 porción' })).toBeVisible()
-  await expect(recipe).toContainText('Ralla la manzana sobre la quinua cocida.')
+  await expect(recipe).toContainText('Maja el aguacate y corta el tomate en rodajas.')
   await button(recipe, 'Cerrar').tap()
   await button(reopened, 'Siguiente').tap()
   await button(reopened, 'Siguiente').tap()
   await expect(button(reopened, /^lunes\D+15\b/i)).toHaveAttribute('aria-pressed', 'true')
-  await expectBreakfast(reopened, 'Tostadas con nueces')
+  await expectBreakfast(reopened, 'Avena con manzana')
   await checkWidth(reopened)
 })
 
@@ -235,7 +235,8 @@ test('consulta, confirma, corrige y elimina en el diario sin perder la despensa'
   await button(dialog, 'Revisar comida').tap()
   await button(dialog, 'Confirmar comida').tap()
   await expect(diary).toContainText('250 kcal')
-  await expect(button(page, /^Próxima comida · Merienda/)).toBeVisible()
+  await expect(button(page, 'Próxima comida · Merienda de la mañana · Manzana')).toBeVisible()
+  await expect(button(page, 'Merienda de la tarde · Mandarina · Pendiente')).toBeVisible()
   await button(diary, /Huevos con tomate/).tap()
   await kcal.fill('275')
   await checked.check()
@@ -243,12 +244,10 @@ test('consulta, confirma, corrige y elimina en el diario sin perder la despensa'
   await button(dialog, 'Confirmar cambios').tap()
   await expect(diary).toContainText('275 kcal')
   await button(page, 'Compras').tap()
-  const tomato = dialog
-    .locator('summary')
-    .filter({ hasText: /tomate/i })
-    .first()
+  const tomato = dialog.locator('summary').filter({ hasText: /^tomate/i })
+  await expect(tomato).toContainText('720 g')
   await tomato.tap()
-  const pantry = dialog.getByLabel(/Despensa de tomate/i)
+  const pantry = dialog.getByRole('textbox', { name: 'Despensa de tomate (g)', exact: true })
   await pantry.fill('1')
   await button(dialog, 'Guardar y recalcular').tap()
   await expect(dialog).toContainText('Compras guardadas')
@@ -261,6 +260,8 @@ test('consulta, confirma, corrige y elimina en el diario sin perder la despensa'
   await expect(diary).toHaveCount(0)
   await expectBreakfast(page, original)
   await button(page, 'Compras').tap()
+  await expect(tomato).toContainText('719 g')
   await tomato.tap()
+  await expect(dialog).toContainText('Necesitas 720 g · Ya tienes 1 g')
   await expect(pantry).toHaveValue('1')
 })

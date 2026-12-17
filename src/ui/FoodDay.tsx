@@ -3,7 +3,7 @@ import { DishPhoto } from './DishPhoto'
 import './food-day.css'
 
 type Props = {
-  meals: readonly { id: string; title: string; slot: string; done: boolean }[]
+  meals: readonly { id: string; title: string; slot: string; done: boolean; serving?: string }[]
   onMeal: (id: string) => void
   onAdd: () => void
   onShop: () => void
@@ -47,13 +47,14 @@ export function FoodDay({ meals, onMeal, onAdd, onShop }: Props) {
             <button
               type="button"
               aria-label={`${meal.slot} · ${meal.title} · ${meal.done ? 'Registrada' : 'Pendiente'}`}
+              aria-description={meal.serving}
               aria-current={meal.id === next?.id ? 'step' : undefined}
               onClick={() => onMeal(meal.id)}
             >
               <DishPhoto title={meal.title} className="food-turn-photo" />
               <span>
                 <b>{slotLabel(meal.slot)}</b>
-                {meal.title}
+                {meal.title}{meal.serving && ' · ' + meal.serving}
               </span>
               <span aria-hidden="true" className={meal.done ? 'food-check done' : 'food-check'}>
                 {meal.done && <Check strokeWidth={4} />}

@@ -26,7 +26,7 @@ function decimal(value: string) {
   return /^(?:\d+\.?\d*|\.\d+)$/.test(text) ? Number(text) : NaN
 }
 
-const format = (n: number) => n.toLocaleString('es-BO', { maximumSignificantDigits: 12 })
+const format = (n: number) => n.toLocaleString('es-DO', { maximumSignificantDigits: 12 })
 
 function ingredientOptions(food: ReadyFood) {
   // Las pausas por gusto solo afectan las sugerencias del menú.

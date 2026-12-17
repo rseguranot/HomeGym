@@ -2,6 +2,14 @@
 
 Motor local de demostración. La entrada pública de las funciones puras es `src/food/index.ts`. Reciben fechas civiles y devuelven datos nuevos o conservan el estado en un reintento idéntico. La [integración de E4](../../docs/alimentacion-e4.md) añade almacenamiento en IndexedDB mediante adaptadores separados.
 
+## Menú dominicano
+
+El catálogo de [menú](../domain/menu.ts) entrega los cinco turnos y sus alternativas. `foodGroups()` devuelve una copia de los ingredientes vigentes por categoría para el cuestionario. `dislikedFoods` recibe esos nombres en minúsculas. El guineo maduro, el guineíto verde y el plátano verde son tres productos distintos. Al excluir yuca se evita también el casabe y al excluir leche se evita el yogur de leche. La demo excluye la avena cuando se marca gluten.
+
+Cada merienda nueva es una sola fruta. Las guías describen una porción de referencia, por ejemplo una mandarina o 120 g de lechosa. `changePortions` ajusta un turno individual y `recipeAmounts` calcula las cantidades de la compra. Son medidas de prueba independientes del peso corporal.
+
+[legacy.ts](legacy.ts) permite reconocer las recetas retiradas que ya estaban guardadas por turno, título e ingredientes exactos. Se conservan si siguen siendo compatibles. Los nombres anteriores siguen disponibles para revisar exclusiones y compras previas. El cuestionario y los reemplazos solo ofrecen el catálogo vigente.
+
 ## Importar una semana aceptada desde E2
 
 Usar `acceptedFoodAgenda(view, profile?)` con la vista activa `AccountView` de E2. El adaptador lee exclusivamente `snapshot.active`, identifica el hogar vigente por el ID del perfil y conserva las fechas, la revisión del plan, los 35 identificadores, turnos, títulos e ingredientes de E1. Incluye los cambios hechos antes de aceptar. La agenda es individual y no registra consumo.

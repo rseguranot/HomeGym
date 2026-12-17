@@ -151,7 +151,9 @@ export function buildFoodPlan(
     householdId: accepted.householdId,
     diet,
     allergies,
-    intolerances: source.restrictions?.intolerances,
+    intolerances: snapshot.answers.dislikedFoods?.length
+      ? [...new Set([...(source.restrictions?.intolerances ?? []), ...snapshot.answers.dislikedFoods])]
+      : source.restrictions?.intolerances,
     professionalAvoid: source.restrictions?.professionalAvoid,
     exclusions,
   }

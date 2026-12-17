@@ -67,7 +67,7 @@ export function explainMeal(
     text:
       comparison +
       ' El total estimado sería de ' +
-      projectedKcal.toLocaleString('es-BO') +
+      projectedKcal.toLocaleString('es-DO') +
       ' kcal.',
   }
 }

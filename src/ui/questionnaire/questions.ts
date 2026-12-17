@@ -1,7 +1,5 @@
 import { choices, weekdays, type Answers } from '../../contracts'
 
-type Field = keyof Answers
-
 export const prompts = {
   age: '¿Cuántos años tiene el perfil de prueba?',
   gender: '¿Cuál es el género del perfil?',
@@ -16,8 +14,9 @@ export const prompts = {
   diet: '¿Qué tipo de alimentación prefieres?',
   allergies: '¿Qué alergias alimentarias debo tener en cuenta?',
   motivation: 'Cuando te cuesta seguir, ¿prefieres que te rete, que te anime o que te explique para qué sirve el ejercicio?',
-} satisfies Record<Field, string>
+} satisfies Partial<Record<keyof Answers, string>>
 
+export type Field = keyof typeof prompts
 export const steps = Object.keys(prompts) as Field[]
 
 const exclusive = {
@@ -55,6 +54,11 @@ export function optionsFor(field: Field, answers: Partial<Answers>): readonly (s
 export function compatibleAnswers(answers: Partial<Answers>) {
   const next = { ...answers }
   if (next.goal && !optionsFor('goal', next).includes(next.goal)) delete next.goal
+  if ((next.age ?? 0) < 18) {
+    delete next.weightKg
+    delete next.heightCm
+    if (next.nextGoal === 'Definición muscular') delete next.nextGoal
+  }
   if (next.equipment) {
     const options = optionsFor('equipment', next)
     const selected = next.equipment.filter(item => options.includes(item))
@@ -65,6 +69,9 @@ export function compatibleAnswers(answers: Partial<Answers>) {
 }
 
 export function selectOption(answers: Partial<Answers>, field: Field, value: string | number) {
+  if (field === 'motivation' && answers.extraMotivation?.includes(String(value))) {
+    return toggleExtra({ ...answers, motivation: String(value) }, 'extraMotivation', String(value))
+  }
   if (field === 'days') {
     const day = Number(value)
     const days = answers.days ?? []
@@ -84,6 +91,37 @@ export function selectOption(answers: Partial<Answers>, field: Field, value: str
     return { ...answers, [field]: selected }
   }
   return { ...answers, [field]: value }
+}
+
+export type ExtraList = 'focusAreas' | 'abilities' | 'homeObjects' | 'extraMotivation' | 'dislikedFoods'
+
+export function toggleExtra(answers: Partial<Answers>, field: ExtraList, option: string) {
+  const current = answers[field] ?? []
+  const selected = current.includes(option)
+    ? current.filter(item => item !== option)
+    : [...current, option]
+  return { ...answers, [field]: selected }
+}
+
+export function measurementError(field: 'weightKg' | 'heightCm', value?: number) {
+  if (value === undefined) return
+  if (field === 'heightCm') {
+    if (!Number.isFinite(value) || value < 80 || value > 250) {
+      return 'Ingresa una estatura entre 80 y 250 cm o deja el campo en blanco.'
+    }
+  } else if (!Number.isFinite(value) || value < 20 || value > 500) {
+    return 'Revisa la unidad de peso. Ingresa entre 20 y 500 kg o su equivalente en libras, o deja el campo en blanco.'
+  }
+}
+
+// Al salir o retroceder, conserva los campos opcionales válidos aunque falte la respuesta principal.
+export function draftAnswers(initial: Partial<Answers>, answers: Partial<Answers>, field: Field) {
+  const next = { ...answers }
+  if (validationError(field, next)) delete next[field]
+  for (const name of ['weightKg', 'heightCm'] as const) {
+    if (measurementError(name, next[name])) delete next[name]
+  }
+  return compatibleAnswers({ ...initial, ...next })
 }
 
 export function validationError(field: Field, answers: Partial<Answers>): string | undefined {

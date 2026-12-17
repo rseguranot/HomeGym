@@ -143,7 +143,7 @@ describe('Contratos de cocina en parseCommand', () => {
     const share = extended({ month: '2027-04' }, new Date(2027, 3, 15, 12))
     share.exclusions = [
       { ...exclusion, from: '2027-03-29' },
-      { ...exclusion, name: 'trucha', from: '2027-03-31' },
+      { ...exclusion, name: 'pescado', from: '2027-03-31' },
       { ...exclusion, name: 'pepino', from: '2027-04-30' },
       { ...exclusion, name: 'huevo', duration: 'permanent', from: '2026-01-01' },
     ]

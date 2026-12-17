@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { AccountView } from '../../src/contracts/accounts'
 import type { WorkoutReport, StoredWorkout } from '../../src/contracts/workout'
 import { prepareAccountWorkout } from '../../src/integration/prepare'
+import { withBreaks } from '../../src/domain/breaks'
 import { repMs } from '../../src/training/plan'
 import type { Tx } from '../port'
 import { Denied } from '../port'
@@ -19,11 +20,17 @@ export async function readWorkouts(tx: Tx, id: string) {
 }
 
 function validate(view: AccountView, report: WorkoutReport): StoredWorkout {
-  const day = view.snapshot?.active?.days.find((day) => day.workout?.id === report.workoutId)
-  if (!day || report.profileId !== view.snapshot?.profile.id) throw invalid()
+  const snapshot = view.snapshot
+  if (!snapshot?.active || report.profileId !== snapshot.profile.id) throw invalid()
+  // Un cierre sin conexión puede llegar después de programar un descanso.
+  // Solo la validación reconstruye la semana aceptada. El calendario no se modifica.
+  const active = withBreaks(snapshot.active)
+  const day = active.days.find((day) => day.workout?.id === report.workoutId)
+  if (!day) throw invalid()
+  const accepted = { ...view, snapshot: { ...snapshot, active } }
   let plan
   try {
-    plan = prepareAccountWorkout(view, day.date, {
+    plan = prepareAccountWorkout(accepted, day.date, {
       minutes: report.minutes,
       location: report.location,
       equipment: report.equipment,

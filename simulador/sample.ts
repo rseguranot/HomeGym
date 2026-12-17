@@ -4,6 +4,7 @@ const answers: Answers = {
   age: 28,
   gender: 'Femenino',
   goal: 'Ganar fuerza',
+  focusAreas: ['Abdomen', 'Pecho'],
   level: 'Principiante',
   days: [0, 2, 4],
   time: '07:30',
@@ -39,7 +40,7 @@ export async function exampleWeek() {
       await sendCommand({
         type: 'planner',
         revision: view.snapshot.revision,
-        timeZone: 'America/La_Paz',
+        timeZone: 'America/Santo_Domingo',
         action: { type: 'generate', answers },
       })
     }

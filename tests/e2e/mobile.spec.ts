@@ -41,7 +41,11 @@ async function activateWeek(page: Page) {
     await form.getByLabel(name, { exact: true }).check()
     await next.tap()
   }
-  await form.getByRole('radio', { name: 'Dame ánimo' }).check()
+  const motivation = form.getByRole('radio', { name: 'Dame ánimo', exact: true })
+  await motivation.check()
+  await form.getByText('Otras formas de motivarte (opcional)', { exact: true }).tap()
+  await form.getByRole('checkbox', { name: 'Que me retes', exact: true }).check()
+  await expect(motivation).toBeChecked()
   await checkWidth(page)
   await button(form, 'Ver mi plan').tap()
   await expect(page.getByTestId('day')).toHaveCount(7)
@@ -60,7 +64,7 @@ async function activateWeek(page: Page) {
 
 for (const viewport of viewports) {
   test.describe(`Móvil de ${viewport.width} px`, () => {
-    test.use({ viewport, hasTouch: true, isMobile: true, locale: 'es-BO', timezoneId: 'America/La_Paz' })
+    test.use({ viewport, hasTouch: true, isMobile: true, locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
 
     test.beforeEach(async ({ page }) => {
       // Miércoles de una semana que comienza en diciembre y termina en enero.

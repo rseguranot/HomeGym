@@ -1,6 +1,6 @@
 import type { ISODate } from '../contracts'
 import { menuDates, mondayOf, weekday, type MenuPeriod } from './calendar'
-import { profileRules, slots, validQuantity, type FoodProfile, type Recipe } from './catalog'
+import { matchesRecipe, profileRules, slots, validQuantity, type FoodProfile, type Recipe } from './catalog'
 
 export interface SharedMeals {
   readonly profileIds: readonly string[]
@@ -113,7 +113,10 @@ export function planMenu(request: MenuRequest, previous?: Menu): Menu {
           if (!choices.length) throw new Error(`Sin opciones compatibles para ${slot} del ${date}.`)
           const prior = old.find(item => item.slot === slot && item.servings.length === members.length &&
             item.servings.every(serving => members.includes(serving.profileId)))
-          const selected = choices.find(recipe => recipe.title === prior?.title) ??
+          // Solo conservar recetas anteriores con sus ingredientes exactos y autorizados.
+          const retained = prior && matchesRecipe(position, prior) &&
+            members.every(member => profiles.get(member)!.allowed(prior, date)) ? prior : undefined
+          const selected = retained ?? choices.find(recipe => recipe.title === prior?.title) ??
             choices.find(recipe => !dishes.some(item => item.title === recipe.title &&
               item.servings.some(serving => members.includes(serving.profileId)))) ?? choices[0]
           const servings = members.map(profileId => {

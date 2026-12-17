@@ -17,8 +17,8 @@ const fields = [
   ['purchased', 'Comprado'],
   ['pantry', 'Despensa'],
 ] as const
-const dates = new Intl.DateTimeFormat('es-BO', { day: 'numeric', month: 'short', year: 'numeric' })
-const numbers = new Intl.NumberFormat('es-BO', { maximumSignificantDigits: 12 })
+const dates = new Intl.DateTimeFormat('es-DO', { day: 'numeric', month: 'short', year: 'numeric' })
+const numbers = new Intl.NumberFormat('es-DO', { maximumSignificantDigits: 12 })
 
 function alphabetical(a: Amount, b: Amount) {
   return a.ingredient.localeCompare(b.ingredient, 'es')

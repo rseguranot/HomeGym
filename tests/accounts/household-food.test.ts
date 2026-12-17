@@ -34,7 +34,7 @@ async function setup() {
     })).view.snapshot!.draft!
     const meals = draft.days[0].meals
     await call(name, { type: 'planner', revision: 1, action: {
-      type: 'replace', mealId: meals[0].id, title: name === 'ana' ? 'Arepa con palta' : 'Chía con mango',
+      type: 'replace', mealId: meals[0].id, title: name === 'ana' ? 'Casabe con aguacate' : 'Chía con mango',
     } })
     await call(name, { type: 'planner', revision: 2, action: {
       type: 'replace', mealId: meals[4].id, title: name === 'ana' ? 'Pasta con tomate' : 'Guiso de lentejas',
@@ -72,7 +72,7 @@ describe('Proyección interna de cocina y compras', () => {
     expect(result.cooking[0]).toMatchObject({ title: 'Pasta con tomate', cooking: 'shared', portions: 1.75 })
     expect(result.cooking[1].portions).toBe(2.5)
     expect(result.personal.flatMap(day => day.meals)).toHaveLength(35)
-    expect(result.personal[0].meals[0]).toMatchObject({ title: 'Arepa con palta', cooking: 'individual' })
+    expect(result.personal[0].meals[0]).toMatchObject({ title: 'Casabe con aguacate', cooking: 'individual' })
     expect(result.personal[5].meals[4].cooking).toBe('individual')
     expect(result.personal[0].meals[4]).toMatchObject({ title: 'Pasta con tomate', portions: 1 })
     expect(projectHouseholdFood(input)).toEqual(result)
@@ -142,7 +142,7 @@ describe('Proyección interna de cocina y compras', () => {
   it.each([undefined, true])('si no hay cena común solo muestra la preparación propia (stableOrder %s)', stableOrder => {
     const { request, guest } = data
     const { holder } = request
-    const professionalAvoid = ['pollo', 'lentejas', 'pasta de trigo', 'garbanzos', 'trucha', 'frijoles', 'tofu', 'arvejas']
+    const professionalAvoid = ['pollo', 'lentejas', 'pasta de trigo', 'guandules', 'pescado', 'habichuelas', 'berenjena', 'auyama']
     const a = { ...holder, authorized: true as const, profile: { ...holder.profile, professionalAvoid } }
     const b = { ...guest, profile: { ...guest.profile, exclusions: [
         { kind: 'ingredient', name: 'huevo', from: monday, duration: 'week' },
@@ -179,7 +179,7 @@ describe('Proyección interna de cocina y compras', () => {
     expect(first.cooking).toMatchObject([{ title: expected, cooking: 'shared', portions: 2.5 }])
     expect(second.cooking).toEqual(first.cooking)
     expect(second.shopping).toEqual(first.shopping)
-    expect(first.personal[0].meals[0].title).toBe('Arepa con palta')
+    expect(first.personal[0].meals[0].title).toBe('Casabe con aguacate')
     expect(second.personal[0].meals[0].title).toBe('Chía con mango')
     expect(first.personal[0].meals[4]).toMatchObject({ title: expected, portions: 1 })
     expect(second.personal[0].meals[4]).toMatchObject({ title: expected, portions: 1.5 })

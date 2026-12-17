@@ -1,3 +1,5 @@
+import { recipeAmounts } from './shopping'
+
 type Guide = {
   steps: readonly string[]
   minutes: number
@@ -8,9 +10,108 @@ function guide(minutes: number, difficulty: Guide['difficulty'], ...steps: strin
   return Object.freeze({ steps: Object.freeze(steps), minutes, difficulty })
 }
 
+// La guía describe una porción base. Las cantidades ajustadas las calcula recipeAmounts.
+function fruit(name: string, preparation: string) {
+  const [item] = recipeAmounts({ ingredients: [name] }, 1)
+  const portion = item.unit === 'unidad' ? '1 ' + name : item.quantity + ' g de ' + name
+  return guide(3, 'Fácil', preparation, 'Para una porción, sirve ' + portion + '.')
+}
+
 // Demo de E4. Los tiempos y la dificultad son orientativos para los pasos descritos.
 // La cocción previa de los ingredientes indicados como cocidos queda fuera de esos tiempos.
 const guides = new Map<string, Guide>([
+  // Desayunos, almuerzos y cenas del menú dominicano.
+  ['Avena con manzana', guide(10, 'Fácil',
+    'Corta la manzana en cubitos y retira las semillas.',
+    'Cocina la avena en agua con la manzana y la canela. Remueve hasta que espese.',
+  )],
+  ['Mangú con cebolla', guide(8, 'Fácil',
+    'Maja el plátano verde ya hervido mientras esté caliente. Agrega poco a poco agua de la cocción.',
+    'Corta la cebolla en aros, ablándala en una sartén con un chorrito de agua y sírvela sobre el mangú.',
+  )],
+  ['Casabe con aguacate', guide(5, 'Fácil',
+    'Maja el aguacate y corta el tomate en rodajas.',
+    'Unta el casabe con el aguacate y coloca el tomate encima justo antes de servir.',
+  )],
+  ['Guineítos verdes con huevo', guide(5, 'Fácil',
+    'Corta el guineíto verde ya hervido en ruedas y el huevo hervido en mitades.',
+    'Sirve con la cebolla cocida en tiras.',
+  )],
+  ['Batata con aguacate', guide(4, 'Fácil',
+    'Pela la batata hervida y córtala en ruedas.',
+    'Corta el aguacate en tajadas y sírvelo al lado.',
+  )],
+  ['Yuca con cebolla', guide(7, 'Fácil',
+    'Retira la fibra del centro de la yuca hervida y separa los trozos.',
+    'Ablanda la cebolla en una sartén con un poco de agua. Añade el jugo de limón y sirve sobre la yuca.',
+  )],
+  ['Yautía con tomate', guide(6, 'Fácil',
+    'Maja la yautía hervida con un poco del agua de cocción.',
+    'Pica el tomate y la cebolla en cuadritos y repártelos por encima.',
+  )],
+  ['Harina de maíz con canela', guide(15, 'Fácil',
+    'Disuelve la harina de maíz en agua fría y añade la canela.',
+    'Cocina a fuego bajo, removiendo hasta que esté cocida y cremosa.',
+  )],
+  ['Pan con nueces', guide(5, 'Fácil',
+    'Tuesta el pan de trigo y maja el guineo maduro.',
+    'Unta el pan con la fruta y agrega las nueces picadas.',
+  )],
+  ['Avena con leche', guide(10, 'Fácil',
+    'Mezcla la avena con la leche y la canela en una olla.',
+    'Cocina a fuego bajo y remueve hasta que espese.',
+  )],
+  ['Yogur con mango', guide(4, 'Fácil',
+    'Pela el mango y corta la pulpa en cubitos.',
+    'Sirve el yogur de leche en un tazón y agrega la fruta.',
+  )],
+  ['Moro de guandules', guide(30, 'Intermedia',
+    'Pica la cebolla y el ají cubanela. Ablándalos en un caldero con un poco de agua.',
+    'Agrega los guandules cocidos con su líquido. Cuando hierva, añade el arroz lavado.',
+    'Deja que se absorba el líquido, tapa y termina la cocción a fuego bajo hasta que el grano esté tierno.',
+  )],
+  ['Pescado con yuca', guide(5, 'Fácil',
+    'Retira las espinas del pescado ya cocido y la fibra del centro de la yuca hervida.',
+    'Sirve ambos y exprime el limón por encima.',
+  )],
+  ['Arroz con habichuelas', guide(10, 'Fácil',
+    'Maja la auyama hervida y agrégala a las habichuelas cocidas con su líquido de cocción.',
+    'Calienta hasta que espesen. Sirve con arroz cocido y tajadas de aguacate.',
+  )],
+  ['Berenjena guisada con arroz', guide(15, 'Fácil',
+    'Pica la cebolla y el tomate. Cocina a fuego bajo hasta que el tomate suelte su jugo.',
+    'Agrega la berenjena asada y picada. Cocina unos minutos y sirve con arroz cocido.',
+  )],
+  ['Crema de auyama con casabe', guide(8, 'Fácil',
+    'Licúa la auyama y la cebolla ya cocidas con un poco del agua de cocción.',
+    'Calienta la crema y sírvela con el casabe al lado.',
+  )],
+  ['Pollo guisado con yautía', guide(15, 'Fácil',
+    'Pica el tomate y el ají cubanela. Cocina en un caldero con un poco de agua hasta formar una salsa.',
+    'Agrega el pollo ya cocido, deja que tome el sabor de la salsa y sirve con la yautía hervida.',
+  )],
+  ['Guineítos verdes con habichuelas', guide(10, 'Fácil',
+    'Calienta las habichuelas cocidas con su líquido y la cebolla picadita hasta que ablande.',
+    'Corta el guineíto verde hervido en ruedas y sirve con las habichuelas.',
+  )],
+  ['Batata con guandules', guide(10, 'Fácil',
+    'Pica el ají cubanela y cocínalo con los guandules ya hervidos y un poco de su líquido.',
+    'Corta la batata hervida en cubos y sirve con los guandules.',
+  )],
+  // Meriendas de una sola fruta.
+  ['Manzana', fruit('manzana', 'Lava la manzana, retira el centro y córtala en gajos.')],
+  ['Piña', fruit('piña', 'Pela la piña, retira el centro y corta la pulpa en cubos.')],
+  ['Lechosa', fruit('lechosa', 'Pela la lechosa, retira las semillas y corta la pulpa.')],
+  ['Guineo maduro', fruit('guineo maduro', 'Pela el guineo maduro y córtalo en ruedas si prefieres.')],
+  ['Mandarina', fruit('mandarina', 'Pela la mandarina y separa los gajos.')],
+  ['Uvas', fruit('uvas', 'Lava las uvas y retíralas del racimo.')],
+  ['Mango', fruit('mango', 'Pela el mango y separa la pulpa de la semilla.')],
+  ['Melón', fruit('melón', 'Retira las semillas del melón y corta la pulpa en cubos.')],
+  ['Sandía', fruit('sandía', 'Corta la sandía en trozos y retira las semillas.')],
+  ['Naranja', fruit('naranja', 'Pela la naranja y separa los gajos.')],
+  ['Pera', fruit('pera', 'Lava la pera, retira el centro y córtala en gajos.')],
+
+  // Recetas compartidas con la versión anterior y guías para planes ya guardados.
   // Desayunos
   ['Huevos con tomate', guide(5, 'Fácil',
     'Corta el huevo duro y el tomate en rodajas.',
@@ -44,7 +145,7 @@ const guides = new Map<string, Guide>([
     'Dobla la tortilla por la mitad y córtala en dos.',
   )],
   ['Chía con mango', guide(5, 'Fácil',
-    'Remueve la chía ya hidratada en la bebida de arroz.',
+    'Remueve la chía ya hidratada.',
     'Pela el mango y corta la pulpa en cubos.',
     'Sirve la mezcla en un vaso y cubre con el mango.',
   )],

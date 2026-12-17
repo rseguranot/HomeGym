@@ -36,10 +36,10 @@ describe('Menú del calendario', () => {
     const original = planMenu({ period: { month: '2027-01' }, profiles: [first] })
     expect(menuWeek(original, '2027-01-03').days).toHaveLength(3)
     const meal = profileMenu(original, first.id)[4].meals[0]
-    const next = replaceDish(original, [first], meal.id, 'Arepa con palta')
+    const next = replaceDish(original, [first], meal.id, 'Casabe con aguacate')
     const days = menuWeek(next, '2027-01-10').days
     expect(days.map(day => day.date)).toEqual(original.days.slice(3, 10).map(day => day.date))
-    expect(days[1].dishes[0].title).toBe('Arepa con palta')
+    expect(days[1].dishes[0].title).toBe('Casabe con aguacate')
     expect(days[0]).toBe(original.days[3])
     expect(original.days[4].dishes[0].title).toBe(meal.title)
   })
@@ -123,7 +123,9 @@ describe('Cocina y preferencias', () => {
   })
 
   it('ofrece preparaciones separadas si no hay opción común, sin saltar restricciones', () => {
-    const limited = { ...first, professionalAvoid: ['quinua', 'leche', 'maíz', 'nueces', 'arroz', 'garbanzos', 'chía', 'camote', 'amaranto'] }
+    const limited = { ...first, professionalAvoid: [
+      'avena', 'plátano verde', 'aguacate', 'yuca', 'mango', 'yautía', 'harina de maíz', 'nueces',
+    ] }
     const profiles = [limited, { ...second, allergies: ['Huevo'] }]
     const menu = planMenu({ profiles, period: week, shared: [together] })
     expect(menu.days[0].dishes.slice(0, 2).map(dish => dish.cooking)).toEqual(['separate', 'separate'])

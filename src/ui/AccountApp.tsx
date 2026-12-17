@@ -259,6 +259,8 @@ export default function AccountApp() {
           key={snapshot.profile.id}
           snapshot={snapshot}
           plan={snapshot.active}
+          apply={apply}
+          busy={busy}
           coach={coach}
           family={panel}
           account={view}

@@ -18,7 +18,7 @@ function account() {
   const draft = generatePlan(profile.id, answers, 1, new Date(2026, 11, 31, 12))
   const state: Snapshot = { profile, answers, draft, revision: 1, step: 0 }
   const changed = transition(state, state.revision, {
-    type: 'replace', mealId: draft.days[0].meals[0].id, title: 'Arepa con palta',
+    type: 'replace', mealId: draft.days[0].meals[0].id, title: 'Casabe con aguacate',
   })
   const snapshot = transition(changed, changed.revision, { type: 'accept' })
   const view: AccountView = {
@@ -44,8 +44,8 @@ describe('Plan semanal aceptado de E1 en la cuenta de E2', () => {
     const personal = profileMenu(agenda.menu, first.id)
     expect(personal.flatMap(day => day.meals)).toHaveLength(35)
     expect(personal).toMatchObject(plan.days.map(({ date, meals }) => ({ date, meals })))
-    expect(personal[0].meals[0]).toMatchObject({ id: breakfast, title: 'Arepa con palta', portions: 0.75 })
-    expect(plannedDraft(agenda.menu, first.id, breakfast).title).toBe('Arepa con palta')
+    expect(personal[0].meals[0]).toMatchObject({ id: breakfast, title: 'Casabe con aguacate', portions: 0.75 })
+    expect(plannedDraft(agenda.menu, first.id, breakfast).title).toBe('Casabe con aguacate')
     expect(shoppingList(agenda.menu, owner).general.some(item => item.ingredient === 'cebollín')).toBe(false)
     expect(agenda.days[0].meals[0].ingredients).not.toBe(plan.days[0].meals[0].ingredients)
     expect(agenda.menu.days[0].dishes[0].ingredients).not.toBe(plan.days[0].meals[0].ingredients)
@@ -62,7 +62,7 @@ describe('Plan semanal aceptado de E1 en la cuenta de E2', () => {
     const meals = agenda.days.flatMap(day => day.meals)
     expect(meals).toHaveLength(35)
     expect(meals.every(item => item.portions === undefined && item.issues.includes('missing-portions'))).toBe(true)
-    expect(meals[0]).toMatchObject({ id: breakfast, title: 'Arepa con palta' })
+    expect(meals[0]).toMatchObject({ id: breakfast, title: 'Casabe con aguacate' })
     const partial = acceptedFoodAgenda(view, { ...owner, portionsByMeal: { [breakfast]: 0.5 } })
     expect(partial.days[0].meals[0]).toMatchObject({ portions: 0.5, issues: [] })
     expect(partial.days[0].meals[1].issues).toEqual(['missing-portions'])
@@ -76,8 +76,8 @@ describe('Plan semanal aceptado de E1 en la cuenta de E2', () => {
   })
 
   it.each([
-    { title: 'Arepa parecida' }, { ingredients: [] }, { ingredients: ['maíz', 'palta'] },
-    { ingredients: ['maíz', 'palta', 'tomate', 'huevo'] },
+    { title: 'Casabe parecido' }, { ingredients: [] }, { ingredients: ['casabe', 'aguacate'] },
+    { ingredients: ['casabe', 'aguacate', 'tomate', 'huevo'] },
   ])('no supone equivalencias si cambia la receta %j', changes => {
     const { view, plan } = account()
     Object.assign(plan.days[0].meals[0], changes)
@@ -88,15 +88,18 @@ describe('Plan semanal aceptado de E1 en la cuenta de E2', () => {
 
   it('aplica tanto las restricciones de E1 como las vigentes, sin reemplazar una comida en silencio', () => {
     const { view } = account()
+    const days = view.snapshot!.active!.days
+    Object.assign(days[1].meals[0], { title: 'Pan con nueces', ingredients: ['pan de trigo', 'nueces', 'guineo maduro'] })
+    Object.assign(days[2].meals[0], { title: 'Avena con leche', ingredients: ['avena', 'leche', 'canela'] })
     view.snapshot!.answers.allergies = ['Nueces']
     const agenda = acceptedFoodAgenda(view, {
-      ...first, diet: 'Vegetariana', intolerances: ['leche'], professionalAvoid: ['pepino'],
-      exclusions: [{ kind: 'dish', name: 'Arepa con palta', duration: 'week', from: '2026-12-30' }],
+      ...first, diet: 'Vegetariana', intolerances: ['leche'], professionalAvoid: ['yautía'],
+      exclusions: [{ kind: 'dish', name: 'Casabe con aguacate', duration: 'week', from: '2026-12-30' }],
     })
     expect(agenda.status).toBe('review')
     expect(agenda.days[0].meals[0].issues).toEqual([])
-    expect(agenda.days[3].meals[0]).toMatchObject({ title: 'Arepa con palta', issues: ['restricted'] })
-    for (const ingredient of ['nueces', 'pollo', 'leche', 'pepino']) {
+    expect(agenda.days[3].meals[0]).toMatchObject({ title: 'Casabe con aguacate', issues: ['restricted'] })
+    for (const ingredient of ['nueces', 'pollo', 'leche', 'yautía']) {
       const found = agenda.days.flatMap(day => day.meals).find(meal => meal.ingredients.includes(ingredient))
       expect(found?.issues).toEqual(['restricted'])
     }

@@ -114,7 +114,8 @@ export function Training({
     void player.current?.command(action).catch(issue)
   }
   const exercises = new Set(
-    preview?.blocks.flatMap((block) => (block.kind === 'work' ? [block.exercise] : [])),
+    preview?.blocks.flatMap((block) => block.kind === 'work' ? [block.exercise]
+      : block.kind === 'hold' ? [block.exercise + ' · por tiempo'] : []),
   )
   return (
     <>
@@ -227,7 +228,9 @@ export function WeeklyActivity({ plan }: { plan: Plan }) {
     let ignore = false
     void Promise.all(
       plan.days.map((day) =>
-        day.workout ? trainingStore.read(plan.profileId, day.workout.id) : null,
+          day.workout || day.pausedWorkout
+            ? trainingStore.read(plan.profileId, (day.workout ?? day.pausedWorkout)!.id)
+            : null,
       ),
     ).then(
       (results) => {
@@ -248,7 +251,7 @@ export function WeeklyActivity({ plan }: { plan: Plan }) {
       <small>En este dispositivo</small>
       {!history.length && <p>Aún no hay entrenamientos registrados.</p>}
       {history.map((session) => {
-        const day = plan.days.find((d) => d.workout?.id === session.plan.workoutId)!
+          const day = plan.days.find((d) => (d.workout ?? d.pausedWorkout)?.id === session.plan.workoutId)!
         const result = sessionSummary(session)
         return (
           <p key={session.plan.workoutId} className="row">

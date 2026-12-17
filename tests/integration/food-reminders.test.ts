@@ -43,11 +43,11 @@ describe('Recordatorios de la semana aceptada con Alimentación', () => {
     const old = pending.find(item => item.date === monday && item.title === 'Desayuno')!
     expect(old.body).toBe('Huevos con tomate')
     const changed = ready(await food.change({
-      type: 'replace', mealId: breakfast.id, title: 'Arepa con palta',
+      type: 'replace', mealId: breakfast.id, title: 'Casabe con aguacate',
     }))
     const menu = structuredClone(changed.plan.menu)
     const adapted = foodReminderInput(input, changed)
-    const replacement = { ...old, body: 'Arepa con palta' }
+    const replacement = { ...old, body: 'Casabe con aguacate' }
     const { cancel, schedule, next } = reconcileReminders(adapted, pending)
     expect(cancel).toEqual([old.key])
     expect(schedule).toEqual([replacement])

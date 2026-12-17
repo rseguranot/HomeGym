@@ -45,7 +45,7 @@ test('conserva la comida corregida y la despensa sin conexión y aísla perfiles
   expect(original.revision).toBe(1)
   expect(original.entries).toHaveLength(1)
   expect(original.entries[0]).toMatchObject({
-    profileId: 'perfil-a', date: '2026-12-28', title: 'Arepa con palta', source: 'menu',
+    profileId: 'perfil-a', date: '2026-12-28', title: 'Casabe con aguacate', source: 'menu',
     portions: 1.5, estimatedKcal: 270,
   })
 
@@ -58,8 +58,8 @@ test('conserva la comida corregida y la despensa sin conexión y aísla perfiles
   expect(saved.diary.entries[0]).toMatchObject({
     id: original.entries[0].id, portions: 0.75, estimatedKcal: 135,
     ingredients: [
-      { ingredient: 'maíz', unit: 'g', quantity: 45 },
-      { ingredient: 'palta', unit: 'g', quantity: 45 },
+      { ingredient: 'casabe', unit: 'g', quantity: 30 },
+      { ingredient: 'aguacate', unit: 'g', quantity: 45 },
       { ingredient: 'tomate', unit: 'g', quantity: 60 },
     ],
   })
@@ -73,12 +73,14 @@ test('conserva la comida corregida y la despensa sin conexión y aísla perfiles
     revision: 1,
     stock: {
       householdId: 'demo:perfil-a',
-      pantry: [{ ingredient: 'maíz', unit: 'g', quantity: 35.5 }],
-      purchased: [{ ingredient: 'maíz', unit: 'g', quantity: 14.5 }],
+      pantry: [{ ingredient: 'casabe', unit: 'g', quantity: 35.5 }],
+      purchased: [{ ingredient: 'casabe', unit: 'g', quantity: 14.5 }],
     },
   })
-  // La compra conserva las 2,5 porciones planificadas aunque cambie el consumo registrado.
-  expect(restored.corn).toMatchObject({ unit: 'g', quantity: 150, covered: 50, toBuy: 100 })
+  // Se mantienen las 3,5 porciones de casabe planificadas aunque se corrija el consumo.
+  expect(restored.corn).toMatchObject({
+    ingredient: 'casabe', unit: 'g', quantity: 140, covered: 50, toBuy: 90,
+  })
   expect(restored.otherDiary).toEqual({ profileId: 'perfil-b', revision: 0, entries: [] })
   expect(restored.otherProfile).toEqual({ stock: { householdId: 'demo:perfil-a' }, revision: 0 })
   expect(restored.otherHousehold).toEqual({ stock: { householdId: 'demo:perfil-b' }, revision: 0 })
@@ -111,13 +113,18 @@ test('loadFood recupera 14 días, porciones y la exclusión semanal sin alterar 
   expect(new Set(servings.map(item => item.mealId)).size).toBe(70)
   expect(base).toBe(1)
   expect(servings.filter(item => item.portions === base)).toHaveLength(69)
-  expect(breakfast).toMatchObject({ id: configured.mealId, title: 'Arepa con palta', portions: 1.5 })
+  expect(breakfast).toMatchObject({ id: configured.mealId, title: 'Casabe con aguacate', portions: 1.5 })
   expect(exclusions).toEqual([
     { kind: 'ingredient', name: 'huevo', from: '2026-12-28', duration: 'week' },
   ])
   const ingredients = menu.days.map(day => day.dishes.flatMap(dish => dish.ingredients))
   expect(ingredients.slice(0, 7).flat()).not.toContain('huevo')
   expect(ingredients.slice(7).flat()).toContain('huevo')
+  const snacks = dishes.filter(dish => dish.slot.startsWith('Merienda'))
+  expect(snacks).toHaveLength(28)
+  for (const snack of snacks) {
+    expect(snack.ingredients).toEqual([snack.title.toLowerCase()])
+  }
   expect(other).toEqual({
     status: 'review', profileId: 'menu-pendiente', exclusions: [],
     period: { start: '2026-12-28', days: 7 },
@@ -130,15 +137,15 @@ test('loadFood recupera 14 días, porciones y la exclusión semanal sin alterar 
   expect(freshWeeks.map(week => week.monday)).toEqual(['2026-12-28', '2027-01-04'])
   expect(freshWeeks.every(week => week.items.every(item => item.fresh))).toBe(true)
   // Los 40 g de despensa descuentan una sola vez, en la primera semana.
-  const [first, second] = freshWeeks.map(week => week.items.find(item => item.ingredient === 'palta'))
-  expect(first).toMatchObject({ unit: 'g', covered: 40 })
-  expect(second).toMatchObject({ unit: 'g', covered: 0 })
+  const [first, second] = freshWeeks.map(week => week.items.find(item => item.ingredient === 'tomate'))
+  expect(first).toMatchObject({ unit: 'g', quantity: 520, covered: 40, toBuy: 480 })
+  expect(second).toMatchObject({ unit: 'g', quantity: 640, covered: 0, toBuy: 640 })
   expect(restored.next.monday).toBe('2027-01-04')
   expect(restored.next.purchases.freshWeeks).toEqual([freshWeeks[1]])
   expect(restored.next.days.flatMap(day => day.meals.map(item => item.title)))
     .toEqual(dishes.slice(35).map(item => item.title))
   const quantity = first!.quantity + second!.quantity
-  expect(general.find(item => item.ingredient === 'palta')).toMatchObject({
+  expect(general.find(item => item.ingredient === 'tomate')).toMatchObject({
     quantity, covered: 40, toBuy: quantity - 40,
   })
 })

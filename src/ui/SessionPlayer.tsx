@@ -5,6 +5,7 @@ import {
   playback, sessionSummary, voiceCommand, type Command, type Feedback, type Session, type SessionSummary,
   type SetRecord,
 } from '../training'
+import { alternativeFor } from '../training/plan'
 import { Brand, Modal } from './Shared'
 import './session-player.css'
 
@@ -27,7 +28,32 @@ const skipSeries = voiceCommand('omitir serie')
 
 // Solo se permite una foto si coinciden el movimiento actual y el coach.
 type Guide = { group: string; cue: string; photo?: 'sentadilla' | 'hombros' }
+function coreGuide(cue: string): Guide {
+  return { group: 'Abdomen', cue: cue + ' Si sientes dolor, detente.' }
+}
+
 const guides: Record<string, Guide> = {
+  'Plancha de rodillas': coreGuide(
+    'Apoya los antebrazos y las rodillas. Coloca los codos debajo de los hombros. Mantén la cabeza, la espalda y la cadera alineadas. Respira con calma.',
+  ),
+  'Plancha frontal': coreGuide(
+    'Apóyate en los antebrazos y las puntas de los pies. Mantén los codos debajo de los hombros y el cuerpo alineado. Sigue respirando.',
+  ),
+  'Abdominal corto': coreGuide(
+    'Boca arriba, dobla las rodillas y apoya los pies. Cruza los brazos sobre el pecho. Eleva un poco los hombros sin forzar el cuello y baja despacio.',
+  ),
+  'Bicicleta abdominal': coreGuide(
+    'Boca arriba, acerca una rodilla al hombro contrario mientras estiras la otra pierna. Gira el torso sin tirar del cuello y alterna los lados.',
+  ),
+  'Escalador de montaña': coreGuide(
+    'Apoya las manos debajo de los hombros y extiende las piernas. Acerca una rodilla al pecho, vuelve y cambia de lado. Mantén la cadera estable.',
+  ),
+  'Elevación de piernas': coreGuide(
+    'Boca arriba, apoya los brazos a los lados. Eleva las piernas con las rodillas algo flexionadas. Baja despacio sin arquear la espalda.',
+  ),
+  'Giro ruso sin peso': coreGuide(
+    'Siéntate con las rodillas flexionadas y los pies apoyados. Mantén la espalda recta y gira el torso suavemente de un lado al otro.',
+  ),
   'Media sentadilla': {
     group: 'Cuádriceps', photo: 'sentadilla',
     cue: 'Lleva la cadera hacia atrás y flexiona un poco las rodillas. Mantén los talones apoyados y vuelve a subir.',
@@ -148,9 +174,9 @@ function Counter({ current, session }: { current: Current; session: Session }) {
   )
 }
 
-function Rest({ set, command, next }: { set: SetRecord; command: Props['command']; next?: string }) {
+function RestCorrection({ set, command }: { set: SetRecord; command: Props['command'] }) {
   return (
-    <div className="session-rest">
+    <>
       <strong>{set.movements.at(-1)?.exercise}</strong>
       <p role="status">Meta {set.target} · Guiadas {set.coached}
         {set.corrected !== null && <> · Registradas {set.corrected}</>}
@@ -168,8 +194,7 @@ function Rest({ set, command, next }: { set: SetRecord; command: Props['command'
           <button className="primary" type="submit">Corregir</button>
         </div>
       </form>
-      {next && <p>A continuación · {next}</p>}
-    </div>
+    </>
   )
 }
 
@@ -256,10 +281,14 @@ function Results({ summary, command, exit }: {
       <div className="panel">
         <h2>{complete ? 'Sesión completa' : 'Cierre anticipado'}</h2>
         <div className="row">Tiempo activo <b>{time(summary.activeMs)}</b></div>
-        <div className="row">Series guiadas completas <b>{summary.completedSets} de {summary.plannedSets}</b></div>
-        <div className="row">Meta de repeticiones <b>{summary.targetReps}</b></div>
-        <div className="row">Repeticiones guiadas <b>{summary.coachedReps}</b></div>
-        <div className="row">Repeticiones registradas <b>{summary.recordedReps}</b></div>
+        {summary.plannedSets > 0 && (
+          <>
+            <div className="row">Series guiadas completas <b>{summary.completedSets} de {summary.plannedSets}</b></div>
+            <div className="row">Meta de repeticiones <b>{summary.targetReps}</b></div>
+            <div className="row">Repeticiones guiadas <b>{summary.coachedReps}</b></div>
+            <div className="row">Repeticiones registradas <b>{summary.recordedReps}</b></div>
+          </>
+        )}
       </div>
       {feedback ? (
         <>
@@ -274,10 +303,13 @@ function Results({ summary, command, exit }: {
   )
 }
 
-function Voice({ device, notice }: Pick<Props, 'device' | 'notice'>) {
+function Voice({ device, notice, current }: Pick<Props, 'device' | 'notice'> & { current: Current }) {
   const [state, setState] = useState<'off' | 'pending' | 'on' | 'failed'>('off')
   const request = useRef(0)
   const active = state === 'on' || state === 'pending'
+  const hint = !current.running ? 'Di «reanudar» o «terminar entrenamiento».'
+    : current.kind === 'work' && current.rate > 0.5 ? 'Di «pausa» o «más despacio».'
+    : 'Di «pausa» o «tengo una molestia».'
   useEffect(() => {
     function reset() {
       request.current++
@@ -321,15 +353,16 @@ function Voice({ device, notice }: Pick<Props, 'device' | 'notice'>) {
       </button>
       <span role="status" className="session-voice">
         {state === 'pending' && 'Comprobando el micrófono…'}
-        {state === 'on' && 'Escucha local activada. Di «pausa» o «más despacio».'}
+        {state === 'on' && `Escucha local activada. ${hint}`}
         {state === 'failed' && !notice && 'Escucha no disponible. Usa los botones de la sesión.'}
       </span>
     </>
   )
 }
 
-function pauseText({ mode }: Session) {
-  if (mode.type === 'demo') return 'Demostración · Conteo en pausa'
+function pauseText({ mode, plan, blockIndex }: Session) {
+  if (mode.type === 'demo') return plan.blocks[blockIndex].kind === 'hold'
+    ? 'Demostración · Tiempo en pausa' : 'Demostración · Conteo en pausa'
   if (mode.type !== 'paused') return ''
   switch (mode.reason) {
     case 'discomfort': return 'Pausa por molestia. Continúa solo si te sientes bien.'
@@ -344,9 +377,12 @@ function Playing({ session, command, device, notice, error, current }: Omit<Prop
   const { mode, plan, blockIndex, sets } = session
   const { kind, running, exercise, set } = current
   const work = kind === 'work'
+  const previous = plan.blocks[blockIndex - 1]
+  const restSet = kind === 'rest' && previous?.kind === 'work' && set?.blockIndex === blockIndex - 1 ? set : null
   const next = plan.blocks[blockIndex + 1]
   const title = exercise ?? 'Descanso'
   const phase = kind === 'warmup' ? 'Calentamiento' : kind === 'cooldown' ? 'Vuelta a la calma'
+    : kind === 'hold' ? 'Por tiempo' : kind === 'rest' && !restSet ? 'Recuperación'
     : `Serie ${sets.length} de ${plan.blocks.filter(block => block.kind === 'work').length}`
   const confirming = mode.type === 'confirm-change' || mode.type === 'confirm-end'
   const cancel = () => command({ type: 'cancel' })
@@ -362,9 +398,12 @@ function Playing({ session, command, device, notice, error, current }: Omit<Prop
         {status && <p className="session-pause">{status}</p>}
       </div>
       {exercise && <Demonstration key={exercise + plan.coach} exercise={exercise} coach={plan.coach} demo={mode.type === 'demo'} />}
-      {kind === 'rest' && set && (
-        <Rest key={set.blockIndex} set={set} command={command}
-          next={next && 'exercise' in next ? next.exercise : undefined} />
+      {kind === 'rest' && (
+        <div className="session-rest">
+          {restSet && <RestCorrection key={restSet.blockIndex} set={restSet} command={command} />}
+          {previous?.kind === 'hold' && <strong>{previous.exercise}</strong>}
+          {next && 'exercise' in next && <p>A continuación · {next.exercise}</p>}
+        </div>
       )}
       <Counter current={current} session={session} />
       <div className="session-controls" role="group" aria-label="Controles de sesión">
@@ -375,11 +414,13 @@ function Playing({ session, command, device, notice, error, current }: Omit<Prop
           {running ? <Pause fill="currentColor" aria-hidden /> : <Play fill="currentColor" aria-hidden />}
           {running ? 'Pausar' : 'Reanudar'}
         </button>
-        <Voice device={device} notice={notice} />
-        <button type="button" className="icon" aria-label="Reiniciar serie" disabled={!work || mode.type !== 'paused'}
-          title="Pausa la serie para reiniciarla" onClick={() => command({ type: 'restart' })}>
-          <RotateCcw aria-hidden />
-        </button>
+        <Voice device={device} notice={notice} current={current} />
+        {work && (
+          <button type="button" className="icon" aria-label="Reiniciar serie" disabled={mode.type !== 'paused'}
+            title="Pausa la serie para reiniciarla" onClick={() => command({ type: 'restart' })}>
+            <RotateCcw aria-hidden />
+          </button>
+        )}
       </div>
       <div className="session-options">
         {work && (
@@ -390,7 +431,9 @@ function Playing({ session, command, device, notice, error, current }: Omit<Prop
             <button className="row" disabled={mode.type === 'demo'} onClick={() => command({ type: 'demo' })}>
               Repetir demostración
             </button>
-            <button className="row" onClick={() => command({ type: 'change' })}>Cambiar ejercicio</button>
+            {exercise && alternativeFor(exercise, plan) && (
+              <button className="row" onClick={() => command({ type: 'change' })}>Cambiar ejercicio</button>
+            )}
             {skipSeries && <button className="row" onClick={() => command(skipSeries)}>Omitir serie</button>}
           </>
         )}

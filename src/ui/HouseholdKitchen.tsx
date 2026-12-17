@@ -15,8 +15,8 @@ type Permission = Extract<KitchenCommand, { type: 'shareKitchen' }>
 type Member = { id: string; name: string }
 type Household = { name: string; members: Member[]; kitchen: KitchenResult; current: boolean }
 
-const dates = new Intl.DateTimeFormat('es-BO', { day: 'numeric', month: 'short', year: 'numeric' })
-const numbers = new Intl.NumberFormat('es-BO', { maximumSignificantDigits: 12 })
+const dates = new Intl.DateTimeFormat('es-DO', { day: 'numeric', month: 'short', year: 'numeric' })
+const numbers = new Intl.NumberFormat('es-DO', { maximumSignificantDigits: 12 })
 const turnId = ({ date, slot }: KitchenTurn) => date + '/' + slot
 
 function amount({ unit }: Amount, value: number) {

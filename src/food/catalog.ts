@@ -2,6 +2,7 @@ import type { Answers, ISODate, Meal } from '../contracts'
 import { dailyMeals, mealAlternatives } from '../domain/menu'
 import { saveAnswers } from '../domain/questionnaire'
 import { mondayOf } from './calendar'
+import { previousRecipes } from './legacy'
 
 export interface Exclusion {
   readonly kind: 'dish' | 'ingredient'
@@ -29,8 +30,11 @@ function catalog(diet: string, allergies: string[]) {
     [first, ...mealAlternatives(preferences, first)])
 }
 
-const all = catalog('Variada', ['Ninguna'])
-export const slots: readonly string[] = all.map(group => group[0].slot)
+const current = catalog('Variada', ['Ninguna'])
+export const slots: readonly string[] = current.map(group => group[0].slot)
+const all = current.map((group, i) => [
+  ...group, ...previousRecipes[i].map(recipe => ({ ...recipe, slot: slots[i] })),
+])
 const titles = new Set(all.flat().map(recipe => key(recipe.title)))
 const ingredients = new Set(all.flat().flatMap(recipe => recipe.ingredients))
 
@@ -48,15 +52,23 @@ export function validQuantity(value: number) {
   return Number.isFinite(value) && value > 0
 }
 
-// Relaciones declaradas solo para el catálogo ficticio de E1.
+// Los perfiles anteriores pueden tener otras palabras para el mismo ingrediente.
 const groups = new Map<string, readonly string[]>([
   ['leche', ['leche', 'yogur de leche']],
-  ['gluten', ['pan de trigo', 'pasta de trigo']],
+  ['gluten', ['pan de trigo', 'pasta de trigo', 'avena']],
   ['trigo', ['pan de trigo', 'pasta de trigo']],
   ['garbanzos', ['garbanzos', 'harina de garbanzo', 'puré de garbanzo']],
-  ['maíz', ['maíz', 'tortilla de maíz', 'choclo']],
+  ['maíz', ['maíz', 'harina de maíz', 'tortilla de maíz', 'choclo']],
   ['arroz', ['arroz', 'bebida de arroz']],
+  ['yuca', ['yuca', 'casabe']],
+  ['pescado', ['pescado', 'trucha']],
 ])
+for (const aliases of [
+  ['aguacate', 'palta'], ['habichuelas', 'frijoles'], ['auyama', 'zapallo'],
+  ['batata', 'camote'], ['lechosa', 'papaya'], ['guineo maduro', 'banana'],
+]) {
+  for (const name of aliases) groups.set(name, aliases)
+}
 
 function expand(name: string) {
   const id = key(name)
@@ -79,7 +91,7 @@ export function dietaryRules(profile: Omit<FoodProfile, 'portions'>) {
   const avoid = new Set([
     ...allergies.filter(name => name !== 'Ninguna'),
     ...(diet === 'Vegana' ? ['huevo', 'leche'] : []),
-    ...(diet !== 'Variada' ? ['pollo', 'trucha'] : []),
+    ...(diet !== 'Variada' ? ['pollo', 'pescado'] : []),
     ...(profile.intolerances ?? []),
     ...(profile.professionalAvoid ?? []),
   ].flatMap(expand))
@@ -94,20 +106,21 @@ export function dietaryRules(profile: Omit<FoodProfile, 'portions'>) {
     return { ...rule, monday, blocked }
   })
   const options = catalog(diet, allergies)
+  function allowed(recipe: Recipe, date: ISODate) {
+    return !recipe.ingredients.some(name => avoid.has(name)) &&
+      !exclusions.some(rule => date >= rule.from &&
+        (rule.duration === 'permanent' || rule.monday === mondayOf(date)) &&
+        (rule.kind === 'dish' ? key(recipe.title) === key(rule.name)
+          : recipe.ingredients.some(name => rule.blocked.includes(name))))
+  }
   return {
+    allowed,
     known: (name: string) => ingredients.has(key(name)),
     restricted: (name: string) => avoid.has(key(name)),
     options(slot: number, date: ISODate, index: number): Recipe[] {
       const recipes = options[slot]
       const start = index % recipes.length
-      const active = exclusions.filter(rule => date >= rule.from &&
-        (rule.duration === 'permanent' || rule.monday === mondayOf(date)))
-      return [...recipes.slice(start), ...recipes.slice(0, start)].filter(recipe =>
-        !recipe.ingredients.some(name => avoid.has(name)) &&
-        !active.some(rule => rule.kind === 'dish'
-          ? key(recipe.title) === key(rule.name)
-          : recipe.ingredients.some(name => rule.blocked.includes(name))),
-      )
+      return [...recipes.slice(start), ...recipes.slice(0, start)].filter(recipe => allowed(recipe, date))
     },
   }
 }

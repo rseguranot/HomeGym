@@ -52,7 +52,7 @@ describe('Porciones y período del menú', () => {
     const input = source()
     const month = ready(await (await start(input)).change(january))
     const breakfast = month.day(next).planned[0]
-    expect(breakfast.title).toBe('Arepa con palta')
+    expect(breakfast.title).toBe('Casabe con aguacate')
     const edited = ready(await month.change({ type: 'portion', mealId: breakfast.id, portions: 0.75 }))
     const expected = { ...breakfast, portions: 0.75 }
     const two = ready(await edited.change(fortnight))
@@ -70,8 +70,8 @@ describe('Porciones y período del menú', () => {
     const breakfast = month.day(next).planned[0]
     const edited = ready(await month.change({ type: 'portion', mealId: breakfast.id, portions: 1.5 }))
     await edited.change(fortnight)
-    const restricted = ready(await loadFood({ ...input, restrictions: { intolerances: ['maíz'] } }))
-    expect(restricted.day(next).planned[0].ingredients).not.toContain('maíz')
+    const restricted = ready(await loadFood({ ...input, restrictions: { intolerances: ['casabe'] } }))
+    expect(restricted.day(next).planned[0].ingredients).not.toContain('casabe')
     expect(restricted.day(next).planned[0].portions).toBe(1.5)
     expect(ready(await loadFood(input)).day(next).planned[0].title).toBe(breakfast.title)
   })
@@ -118,11 +118,11 @@ describe('Restricciones adicionales del perfil', () => {
     const initial: Snapshot = { profile: input.snapshot.profile, answers: {}, revision: 0, step: 0 }
     const draft = transition(initial, 0, { type: 'generate', answers: example }, new Date(2027, 0, 4, 12))
     const snapshot = transition(draft, draft.revision, { type: 'accept' })
-    const review = await loadFood({ mode: 'demo', snapshot, restrictions: { professionalAvoid: ['quinua'] } })
+    const review = await loadFood({ mode: 'demo', snapshot, restrictions: { professionalAvoid: ['avena'] } })
     expect(review.status).toBe('review')
     const breakfast = review.plan.agenda.days[0].meals[0]
     expect(breakfast.title).not.toBe(rule.name)
-    expect(breakfast.ingredients).not.toContain('quinua')
+    expect(breakfast.ingredients).not.toContain('avena')
     expect(breakfast.portions).toBeUndefined()
     const confirmed = ready(await review.change({ type: 'portions', portions: 1 }))
     expect(confirmed.day(next).planned[0].title).toBe(breakfast.title)
@@ -133,7 +133,7 @@ describe('Restricciones adicionales del perfil', () => {
     const input = source(mode, restrictions)
     const before = structuredClone(input)
     const blocked = ['leche', 'yogur de leche', 'tomate']
-    if (mode === 'account') blocked.push('pollo', 'trucha', 'nueces')
+    if (mode === 'account') blocked.push('pollo', 'pescado', 'nueces')
     const initial = await loadFood(input)
     expect(initial.status).toBe('review')
     const names = initial.plan.agenda.days.flatMap(day => day.meals.flatMap(meal => meal.ingredients))
@@ -163,7 +163,7 @@ describe('Restricciones adicionales del perfil', () => {
     const input = source()
     const previous = await start(input)
     const professionalAvoid = [
-      'huevo', 'quinua', 'leche', 'maíz', 'nueces', 'arroz', 'garbanzos', 'chía', 'camote', 'amaranto',
+      'huevo', 'avena', 'leche', 'casabe', 'nueces', 'plátano verde', 'yuca', 'chía', 'batata', 'yautía', 'harina de maíz',
     ]
     await expect(loadFood({ ...input, restrictions: { professionalAvoid } })).rejects.toThrow(/Sin opciones compatibles/)
     const restored = ready(await loadFood(input))

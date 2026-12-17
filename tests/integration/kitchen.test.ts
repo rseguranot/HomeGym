@@ -38,7 +38,7 @@ function account(today = new Date(2026, 11, 31, 12)) {
   const snapshot = transition(draft, draft.revision, { type: 'accept' })
   return {
     mode: 'account',
-    restrictions: { intolerances: ['leche'], professionalAvoid: ['trucha'] },
+    restrictions: { intolerances: ['leche'], professionalAvoid: ['pescado'] },
     view: {
       status: 'active', role: 'member', name: profile.name, email: profile.email, snapshot,
       family: {
@@ -96,7 +96,7 @@ describe('Propuesta explícita de cocina para la semana aceptada', () => {
     const result = kitchenShare(food, selected)
     expect(result).toStrictEqual({
       householdId: 'casa', monday, planRevision: food.plan.agenda.revision, portions: 1.25,
-      meals: expected, ...choices, exclusions: [rule], intolerances: ['leche'], professionalAvoid: ['trucha'],
+      meals: expected, ...choices, exclusions: [rule], intolerances: ['leche'], professionalAvoid: ['pescado'],
     })
     expect(result.meals).toHaveLength(35)
     expect(result.planRevision).not.toBe(account().view.snapshot.revision)
@@ -118,12 +118,12 @@ describe('Propuesta explícita de cocina para la semana aceptada', () => {
     const ids = source.view.snapshot.active!.days.flatMap(day => day.meals.map(meal => meal.id))
     const first = food.day(monday).planned[0]
     const last = food.day(sunday).planned[4]
-    food = ready(await food.change({ type: 'replace', mealId: first.id, title: 'Arepa con palta' }))
+    food = ready(await food.change({ type: 'replace', mealId: first.id, title: 'Casabe con aguacate' }))
     food = ready(await food.change({ type: 'portion', mealId: first.id, portions: 0.75 }))
     food = ready(await food.change({ type: 'portion', mealId: last.id, portions: 1.5 }))
     const expected = kitchenShare(food, choices)
     expect(expected.meals.map(meal => meal.id)).toEqual(ids)
-    expect(expected.meals[0]).toEqual({ id: first.id, title: 'Arepa con palta', portions: 0.75 })
+    expect(expected.meals[0]).toEqual({ id: first.id, title: 'Casabe con aguacate', portions: 0.75 })
     expect(expected.meals[34]).toEqual({ id: last.id, title: last.title, portions: 1.5 })
     food = ready(await food.change({ type: 'period', period: { start: monday, days: 14 } }))
     const later = food.day(next).planned[0].id

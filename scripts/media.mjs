@@ -48,10 +48,12 @@ for (const [i, movement] of ['sentadilla', 'hombros'].entries()) {
       .toFile(target)
   }
 }
-// Las dos láminas se empaquetan en fotos individuales. También se precargan sin conexión.
-for (const [name, rows, offset, count] of [
+// Los índices son permanentes para conservar también los planes anteriores.
+for (const [name, rows, offset, count, columns = 4] of [
   ['desayunos', 4, 0, 11],
-  ['platos', 6, 11, 22],
+  ['platos', 6, 11, 24],
+  ['rd-platos', 4, 35, 16],
+  ['rd-meriendas', 3, 51, 9, 3],
 ]) {
   const file = 'design/pantallas/' + name + '-v1.png'
   const image = await access(file).then(
@@ -65,13 +67,13 @@ for (const [name, rows, offset, count] of [
       await rm(path, { force: true })
       continue
     }
-    const w = Math.floor(width / 4)
+    const w = Math.floor(width / columns)
     const h = Math.floor(height / rows)
     await image
       .clone()
       .extract({
-        left: (i % 4) * w + 3,
-        top: Math.floor(i / 4) * h + 3,
+        left: (i % columns) * w + 3,
+        top: Math.floor(i / columns) * h + 3,
         width: w - 6,
         height: h - 6,
       })

@@ -1,3 +1,4 @@
+import { changeBreak, withBreaks } from './breaks'
 import type { Action, Meal, Plan, Snapshot } from '../contracts'
 import { mealAlternatives } from './menu'
 import { generatePlan } from './plan'
@@ -8,10 +9,10 @@ function findMeal(plan: Plan, id: string) {
 }
 
 export function alternatives(snapshot: Snapshot, meal: Meal): Meal[] {
-  const { draft, answers: { diet, allergies } } = snapshot
+  const { draft, answers: { diet, allergies, dislikedFoods } } = snapshot
   if (!draft || draft.profileId !== snapshot.profile.id || !diet || !allergies) return []
   const current = findMeal(draft, meal.id)
-  return current ? mealAlternatives({ diet, allergies }, current) : []
+  return current ? mealAlternatives({ diet, allergies, dislikedFoods }, current) : []
 }
 
 type Adjustment = Extract<Action, { type: 'reschedule' | 'replace' }>
@@ -47,6 +48,7 @@ export function transition(state: Snapshot, expected: number, action: Action, to
   if (expected !== state.revision) {
     throw new PlannerError('La información cambió en otra pestaña. Recarga para revisar la última versión.')
   }
+  if (action.type === 'trainingBreak') return changeBreak(state, action)
   if (active) throw new PlannerError('Este plan ya está activo y no admite ajustes de borrador.')
   const revision = state.revision + 1
   if (action.type === 'save' || action.type === 'generate') {
@@ -61,7 +63,7 @@ export function transition(state: Snapshot, expected: number, action: Action, to
   if (!draft) throw new PlannerError('Completa el cuestionario para obtener un borrador.')
   if (action.type === 'accept') {
     // Se conserva la revisión del plan visto para reconocer reintentos de aceptación.
-    const next = { ...state, revision, active: draft }
+    const next = { ...state, revision, active: withBreaks(draft, state.trainingBreaks) }
     delete next.draft
     return next
   }

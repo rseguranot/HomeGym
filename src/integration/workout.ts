@@ -113,7 +113,7 @@ async function createController(options: Runtime, plan: SessionPlan, release: ()
     if (closed) return session
     const current = playback(session)
     if (!blocked && current?.running) {
-      const phase = current.kind === 'warmup' ? 'rest' : current.kind
+        const phase = current.kind === 'warmup' ? 'rest' : current.kind === 'hold' ? 'work' : current.kind
       music?.play(phase, current.rate)
       audio.guide(change)
       // La animación puede interpolar con playback. IndexedDB guarda el último punto cada 250 ms.

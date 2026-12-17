@@ -59,7 +59,7 @@ describe('Compras por hogar', () => {
     expect(find(original.general)).toMatchObject({ quantity: 12.5, covered: 10, toBuy: 2.5 })
     const adjusted = changePortions(menu, meal.id, 0.5)
     expect(find(shoppingList(adjusted, input).freshWeeks[0].items)?.toBuy).toBe(0)
-    const swapped = replaceDish(adjusted, profiles, meal.id, 'Quinua con manzana')
+    const swapped = replaceDish(adjusted, profiles, meal.id, 'Avena con manzana')
     const next = shoppingList(swapped, input)
     expect(find(next.general)).toBeUndefined()
     expect(find(next.freshWeeks[0].items)).toBeUndefined()

@@ -9,6 +9,7 @@ export interface Today {
 
 export type Block =
   | { readonly kind: 'warmup' | 'cooldown'; readonly exercise: string; readonly durationMs: number }
+  | { readonly kind: 'hold'; readonly exercise: string; readonly durationMs: number }
   | { readonly kind: 'work'; readonly exercise: string; readonly originalExercise: string
       readonly target: number; readonly durationMs: number }
   | { readonly kind: 'rest'; readonly durationMs: number }
@@ -40,16 +41,18 @@ const restMs = 30_000
 // de nombres desconocidos ni introducir movimientos fuera del catálogo local.
 interface Movement {
   name: string
-  group: 'piernas' | 'superior' | 'ritmo'
+  group: 'piernas' | 'superior' | 'ritmo' | 'abdomen' | 'plancha'
   equipment?: string
-  excludedBy?: string
+  floor?: boolean
+  jumps?: boolean
+  minLevel?: 1 | 2 | 3 // Principiante, Intermedio, Avanzado
 }
 
 const movements: readonly Movement[] = [
   { name: 'Media sentadilla', group: 'piernas' },
   { name: 'Bisagra de cadera', group: 'piernas' },
   { name: 'Elevación de talones', group: 'piernas' },
-  { name: 'Puente de glúteos en el piso', group: 'piernas', excludedBy: 'Sin ejercicios de piso' },
+  { name: 'Puente de glúteos en el piso', group: 'piernas', floor: true },
   { name: 'Prensa de piernas en máquina', group: 'piernas', equipment: 'Máquinas' },
   { name: 'Flexión en la pared', group: 'superior' },
   { name: 'Remo con mancuernas', group: 'superior', equipment: 'Mancuernas' },
@@ -60,27 +63,34 @@ const movements: readonly Movement[] = [
   { name: 'Pasos laterales', group: 'ritmo' },
   { name: 'Elevación alterna de rodillas', group: 'ritmo' },
   { name: 'Pasos laterales con banda elástica', group: 'ritmo', equipment: 'Bandas' },
-  { name: 'Saltos laterales', group: 'ritmo', excludedBy: 'Sin saltos' },
+  { name: 'Saltos laterales', group: 'ritmo', jumps: true },
   { name: 'Marcha en el sitio', group: 'ritmo' },
+  { name: 'Abdominal corto', group: 'abdomen', floor: true, minLevel: 1 },
+  { name: 'Bicicleta abdominal', group: 'abdomen', floor: true, minLevel: 2 },
+  { name: 'Escalador de montaña', group: 'abdomen', floor: true, jumps: true, minLevel: 3 },
+  { name: 'Elevación de piernas', group: 'abdomen', floor: true, minLevel: 3 },
+  { name: 'Giro ruso sin peso', group: 'abdomen', floor: true, minLevel: 3 },
+  { name: 'Plancha de rodillas', group: 'plancha', floor: true },
+  { name: 'Plancha frontal', group: 'plancha', floor: true },
 ]
 
 function movement(name: string) {
-  const match = movements.find(item => item.name === name)
-  if (!match) throw new Error('El ejercicio no está disponible en el catálogo de entrenamiento.')
-  return match
+  return movements.find(item => item.name === name)
 }
 
 function compatible(item: Movement, today: Conditions) {
   return (!item.equipment || today.equipment.includes(item.equipment)) &&
-    (!item.excludedBy || !today.limitations.includes(item.excludedBy))
+    (!item.floor || !today.limitations.includes('Sin ejercicios de piso')) &&
+    (!item.jumps || !today.limitations.includes('Sin saltos'))
 }
 
 export function alternativeFor(name: string, today: Conditions, avoid: readonly string[] = []) {
-  const { group } = movement(name)
-  const options = movements.filter(item => item.group === group && item.name !== name && compatible(item, today))
+  const current = movement(name)
+  if (!current || current.group === 'plancha') return undefined
+  const options = movements.filter(item => item.group === current.group && item.name !== name &&
+    (item.minLevel ?? 1) <= (current.minLevel ?? 1) && (!item.floor || current.floor) && compatible(item, today))
   const next = options.find(item => !avoid.includes(item.name)) ?? options[0]
-  if (!next) throw new Error('No hay un cambio compatible disponible.')
-  return next.name
+  return next?.name
 }
 
 function conditions(profile: TrainingProfile, today: Today): Conditions {
@@ -109,27 +119,30 @@ export function planSession(workout: Workout, profile: TrainingProfile, today: T
   const warmup = ['Marcha en el sitio', 'Movilidad de hombros'].includes(circuit[0]) && circuit.shift()
   const cooldown = circuit.at(-1) === 'Vuelta a la calma' && circuit.pop()
   if (!circuit.length) throw new Error('La rutina necesita al menos un ejercicio.')
-  const adapted: string[] = []
-  for (const name of circuit) {
-    adapted.push(compatible(movement(name), context)
-      ? name : alternativeFor(name, context, [...circuit, ...adapted]))
-  }
-
-  // Reservar ambos extremos y el descanso de cada serie, incluso el último
-  // para que también sea posible corregirlo. Solo se agregan series enteras.
-  const blocks: Block[] = []
+  // Reservar ambos extremos y un descanso por bloque. Los 30 s son el tope de la demo.
   const edgeMs = minutes === 1 ? 15_000 : 30_000
   const budget = minutes * 60_000 - (warmup ? edgeMs : 0) - (cooldown ? edgeMs : 0)
   const workMs = Math.min(seriesMs, Math.floor(budget / 2 / repMs) * repMs)
   const pauseMs = Math.min(restMs, budget - workMs)
+  const adapted: Block[] = []
+  const avoid = [...circuit]
+  for (const originalExercise of circuit) {
+    const item = movement(originalExercise)
+    if (!item) throw new Error('El ejercicio no está disponible en el catálogo de entrenamiento.')
+    const exercise = compatible(item, context) ? originalExercise : alternativeFor(originalExercise, context, avoid)
+    if (!exercise) continue
+    avoid.push(exercise)
+    adapted.push(item.group === 'plancha'
+      ? { kind: 'hold', exercise, durationMs: workMs }
+      : { kind: 'work', exercise, originalExercise, target: workMs / repMs, durationMs: workMs })
+  }
+  if (!adapted.length) throw new Error('La rutina no tiene ejercicios compatibles con tus limitaciones.')
+
+  const blocks: Block[] = []
   if (warmup) blocks.push({ kind: 'warmup', exercise: warmup, durationMs: edgeMs })
   const count = Math.floor(budget / (workMs + pauseMs))
   for (let i = 0; i < count; i++) {
-    const index = i % circuit.length
-    blocks.push({
-      kind: 'work', exercise: adapted[index], originalExercise: circuit[index],
-      target: workMs / repMs, durationMs: workMs,
-    }, { kind: 'rest', durationMs: pauseMs })
+    blocks.push(adapted[i % adapted.length], { kind: 'rest', durationMs: pauseMs })
   }
   if (cooldown) blocks.push({ kind: 'cooldown', exercise: cooldown, durationMs: edgeMs })
   return {
