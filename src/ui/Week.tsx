@@ -358,7 +358,6 @@ export function Dashboard({
               onError={(e) => (e.currentTarget.hidden = true)}
             />
           )}
-          <ExerciseLibrary answers={snapshot.answers} />
           <h2>{w?.title ?? 'Descanso'}</h2>
           {w && (
             <span>
@@ -386,6 +385,7 @@ export function Dashboard({
             <ChevronRight size={18} />
           </button>
         ))}
+      {page === 'Entrenamiento' && <ExerciseLibrary answers={snapshot.answers} />}
       {page === 'Entrenamiento' && day && (
         <div className="panel">
           <h2>{w?.title ?? (paused ? 'Descanso programado' : 'Día de descanso')}</h2>
