@@ -194,7 +194,7 @@ El mismo trabajo de CI prepara un anuncio simulado dentro de la APK anterior de 
 
 El guion cancela la primera selección y luego elige la APK de ensayo desde Descargas. CI comprobó que cancelar conserve la versión anterior y que la APK válida habilite el botón de instalación. El flujo de API 36 añade el permiso por origen y el instalador del sistema. Su resultado se verifica aparte de la instalación en un teléfono físico. [Resultado del selector](https://github.com/rseguranot/HomeGym/actions/runs/50141909899/job/154616226324). [Selector de documentos de Android](https://developer.android.com/training/data-storage/shared/documents-files).
 
-CI confirmó la actualización a 0.14.0 desde el instalador del sistema después de conceder el permiso en Ajustes en el emulador Android 16. El ensayo se detuvo al buscar **Mi perfil** después de la instalación. Queda por comprobar el regreso a HomeGym y la conservación del plan usando esa vía de instalación. [Ejecución del instalador](https://github.com/rseguranot/HomeGym/actions/runs/50161394222/job/154685023212).
+En Android 16, CI completó la selección en Descargas, el permiso por origen concedido desde Ajustes y la instalación de 0.14.0 mediante el instalador del sistema. Después de volver a HomeGym, **Mi perfil** mostró la nueva versión. Se conservaron el perfil de Ana, la semana de prueba, tres sesiones previstas y el conteo de comidas. Queda pendiente repetir el recorrido en un teléfono físico. [Ejecución del instalador](https://github.com/rseguranot/HomeGym/actions/runs/50162515809/job/154689012815).
 
 ### Compatibilidad en Android 14 y Android 7
 
