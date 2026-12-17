@@ -1,0 +1,40 @@
+# Cuentas e invitaciones · E2
+
+La rama de integración es `codex/e2-cuentas`. Hay tres formas de probar HomeGym.
+
+| Entorno | Identidad y persistencia |
+| --- | --- |
+| APK y web predeterminadas | Demostración E1. Perfiles ficticios en IndexedDB, independientes del laboratorio. |
+| Laboratorio E2 | Identidades ficticias predefinidas. El servidor conserva los datos en memoria hasta que se detiene. Accesible solo desde esta computadora. |
+| Web con Google | Requiere [configurar el entorno](infra-e2.md). El servidor valida la identidad y procesa cambios en DynamoDB. Activación y prueba con el proveedor pendientes. |
+
+## Repetir la prueba en Windows
+
+Con Node 26, ejecutar `npm.cmd ci` y `npm.cmd run lab`. Abrir http://127.0.0.1:4185 en el navegador. Si ese puerto está ocupado, elegir otro antes de iniciar el proceso con `$env:HG_LAB_PORT='4186'`.
+
+1. Entrar como Alex. Crear una familia y el primer hogar. En Mi perfil, invitar a `ana@example.test` y copiar el enlace. Abrirlo en una ventana privada del mismo equipo.
+2. Intentar aceptar como Juan. Debe fallar sin consumir la invitación. Cambiar a Ana y aceptar con 16 años ficticios. Elegir el perfil femenino y comprobar la bienvenida de Sofía sin meta de adelgazamiento.
+3. Volver a entrar como Ana desde un contexto nuevo. Debe conservar el avance y mostrar dos de cinco cupos. Ana no puede invitar. Al volver a Alex, su cuestionario sigue separado.
+4. Verificar salida y nueva invitación, recuperación, exportación y borrado con los casos de `tests/accounts`. Evitar pegar invitaciones, credenciales o exportaciones en el repositorio.
+
+```powershell
+npm.cmd test
+npx.cmd playwright install chromium webkit
+npm.cmd run test:accounts
+node scripts/check-oauth.mjs
+npm.cmd run api:build
+npm.cmd --prefix infra ci
+npm.cmd --prefix infra run typecheck
+npm.cmd --prefix infra test
+npm.cmd --prefix infra run synth
+```
+
+El ensayo de autorización comprueba la redirección con PKCE, el canje simulado, la invitación al volver y el cierre al vencer la sesión. El servidor se prueba con una clave efímera y rechaza firmas incorrectas, otro emisor o cliente, credenciales vencidas, tokens de acceso y cuentas sin correo verificado o sin Google. El recorrido de navegador usa el servidor de laboratorio. Las pruebas locales de infraestructura revisan la plantilla sintetizada. Quedan pendientes el recorrido federado con proveedores reales y las operaciones simultáneas contra una tabla de prueba.
+
+## Controles y límites
+
+- Solo el propietario autoriza nuevos administradores. Cada administrador invita a su propia familia, con cinco lugares en total entre todos sus hogares. Los miembros no pueden crear otras familias. Al salir se libera el lugar y para regresar se necesita una nueva invitación.
+- La cuenta se recupera desde una identidad nueva, con revisión del propietario. La solicitud vence a los siete días. Definir la verificación de identidad fuera de la app antes de habilitarla en producción.
+- Mientras se decide la transferencia de administración, se bloquea la salida que dejaría a familiares sin administrador. La cuenta raíz requiere un procedimiento de sucesión. El borrado de datos de la aplicación debe complementarse con la baja de la identidad en Cognito antes de abrir el servicio.
+- La demostración contempla adolescentes de 15 a 17 años. El entorno en nube los mantiene deshabilitados por defecto hasta revisar sus protecciones.
+- En Android falta completar el retorno seguro al dispositivo después de entrar con Google. Probar instalación y actualización con la misma firma en un teléfono real antes de distribuir.

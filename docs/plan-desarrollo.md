@@ -1,6 +1,29 @@
 # HomeGym · Cierre del análisis y plan de desarrollo
 
-16 de diciembre de 2026 · E1 tiene implementación local en `codex/e1-homegym`. Consultar el [README](../README.md) y los [casos de aceptación](alcance-funcional.md). Cada entrega posterior requiere sus propias verificaciones.
+16 de diciembre de 2026 · Rama de integración `codex/e2-cuentas`. Consultar el [README](../README.md) y los [casos de aceptación](alcance-funcional.md). Cada entrega requiere sus propias verificaciones.
+
+## Estado y responsables
+
+| Entrega y chat | Alcance disponible | Próxima comprobación |
+| --- | --- | --- |
+| E1 · 00–03 | Web y APK de depuración con datos ficticios. Ver [compilación](compilacion-pruebas.md). | Instalación física y actualización con la misma firma. |
+| E2 · 00 | Integración de cuenta, laboratorio, API, adaptador de DynamoDB y automatización. | [Prueba de cuentas](cuentas.md) y acceso federado en entorno aislado. |
+| E2 · 01 | Panel de familia y perfil en `src/ui/accounts`. | Probar invitación con dos dispositivos. |
+| E2 · 02 | Reglas en `server/accounts` y pruebas en `tests/accounts`. | Repetir la contención por el último cupo en DynamoDB. |
+| E2 · 03 | [Infraestructura](infra-e2.md) en `infra/`. | Configurar Google y validar el retorno web y móvil. |
+| E3 · 04 | Motor, almacenamiento local, cola y adaptador de audio en `src/training`. | Elegir [distribución](pantallas.md), conectar reproducción, verificar voz y música en teléfonos. |
+| E4 · 05 | Lógica de menús, restricciones, registro y compras en `src/food`. | Conectar al plan aceptado, revisar catálogo, validar porciones y cambios de hogar. |
+| E5 · 02 y 03 | [Presupuestos y memoria](../src/coach/README.md) en `src/coach`. Lógica de programación de avisos en `src/reminders`. | Persistencia, envío real de avisos y pruebas controladas de fotos y voz con límites efectivos. |
+| E6 · 06 | Cálculos y vistas de datos de progreso en `src/progress`. | Integrar gráficas, privacidad y reconocimientos con datos de sesiones reales de prueba. |
+| E7 · 00 | Pendiente de integración de E2–E6. | Semana completa con cuentas de prueba en Android y iPhone. |
+
+E3–E6 son módulos de lógica con pruebas independientes. Aún falta conectarlos al recorrido de la aplicación. El integrador conserva la configuración, dependencias y publicación. Cada responsable mantiene las pruebas de su módulo en la carpeta homónima de `tests/`.
+
+### Pruebas entre entregas
+
+Ejecutar `npm.cmd test -- tests/integration`. La semana se genera con el reloj del servidor y la zona del dispositivo. Una prueba simula el domingo por la noche en América del Sur cuando ya es lunes en UTC. Otra verifica el cierre del domingo tras un entrenamiento adicional. Se conserva el desayuno modificado al pasar a [Alimentación](../src/food/README.md), se revisan las porciones que falten y se respeta el nuevo horario al calcular recordatorios. El resumen personal en `src/integration/weekly.ts` usa la revisión más reciente de cada sesión y las repeticiones corregidas. El registro de actividad familiar omite comentarios y repeticiones. La zona horaria debe acompañar cada generación de plan. Para clientes anteriores sin ese dato se usa UTC.
+
+### Responsabilidades iniciales de E1
 
 | Chat | Responsabilidad y archivos | Dependencia | Resultado y prueba de salida |
 | --- | --- | --- | --- |
@@ -65,4 +88,4 @@ Estas son recomendaciones de implementación, reversibles y pendientes de valida
 - **Calidad.** Revisar el catálogo de ejercicios y recetas. Repetir los casos de la [prueba del coach](prueba-coach.md), incluida una dieta vegetariana, y bloquear recomendaciones incompatibles aunque el modelo las proponga. Validar las estimaciones para adultos antes de mostrarlas.
 - **Operación.** Elegir arquitectura y región, verificar la identidad del perfil personal antes de modificar AWS y fijar montos concretos. Medir costos de voz y fotos. Verificar avisos y límites con solicitudes simultáneas. Mantener recursos visuales y musicales en S3 privado y datos personales fuera del repositorio.
 
-**Punto de reanudación.** Recuperar los medios y ejecutar las pruebas de E1. Falta instalar y comprobar en teléfonos físicos, incluida una actualización de una versión previa firmada con la misma clave. Siguiente bloque E2, diseñar y probar primero el contrato de invitación de un solo uso y el alta simultánea por el último cupo. Mantener la demostración separada de las cuentas reales y preparar acceso autenticado antes de compartir la aplicación con la familia.
+**Punto de reanudación.** Recuperar los medios, ejecutar las pruebas y abrir el [laboratorio E2](cuentas.md). Antes de activar el acceso real, determinar si se utilizará un proyecto de Google existente o nuevo y configurar el entorno privado. La transferencia de administración sigue pendiente. Mientras tanto se puede avanzar en los adaptadores independientes de E3–E6. Mantener separada la demostración de las cuentas reales.

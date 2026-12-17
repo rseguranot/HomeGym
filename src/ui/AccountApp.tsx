@@ -10,6 +10,7 @@ import {
   restoreAccount,
   sendCommand,
   signOut,
+  watchExpiry,
   Expired,
 } from '../data/accountClient'
 import { AccountPanel } from './accounts/AccountPanel'
@@ -28,6 +29,16 @@ export default function AccountApp() {
   const generation = useRef(0)
   const pending = useRef(false)
   const [identity, choose] = useState(labProfiles[0].sub)
+  const authenticated = Boolean(view)
+  useEffect(() => {
+    if (!authenticated) return
+    return watchExpiry(() => {
+      generation.current++
+      open(false)
+      setView(null)
+      report('La sesión venció. Vuelve a entrar con Google.')
+    })
+  }, [authenticated])
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     localStorage.setItem('hg-theme', theme)
@@ -113,7 +124,8 @@ export default function AccountApp() {
   const snapshot = view?.status === 'active' ? view.snapshot : undefined
   const coach = snapshot?.answers.gender === 'Masculino' ? 'Leo' : 'Sofía'
   const apply = async (action: Action) => {
-    if (snapshot) await send({ type: 'planner', revision: snapshot.revision, action })
+    if (snapshot) await send({ type: 'planner', revision: snapshot.revision, action,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
   }
   const panel = view ? <AccountPanel view={view} token={token} send={send} logout={logout} /> : null
   useEffect(() => {

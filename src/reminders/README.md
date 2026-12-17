@@ -1,0 +1,41 @@
+# Avisos locales · E5
+
+La entrada pública es [index.ts](index.ts). Las funciones calculan datos en memoria. El adaptador aporta la hora local, las preferencias y los avisos pendientes. También se encarga de persistir el resultado y de entregarlo cuando haya permiso.
+
+## Integración
+
+Usar el `Snapshot` de E1 y las entradas confirmadas del diario personal. Este ejemplo usa una fecha ficticia y activa dos franjas de comida.
+
+```ts
+import { planReminders, reconcileReminders, type ReminderInput } from './reminders'
+
+const input: ReminderInput = {
+  snapshot,
+  now: { date: '2026-12-16', time: '07:00' },
+  enabled: true,
+  nextWeekReady: true,
+  sundayTime: '17:30',
+  mealTimes: { Desayuno: '08:00', Cena: '19:45' },
+  confirmedMeals: diary.entries,
+  deliveredKeys,
+}
+
+const expected = planReminders(input)
+const { cancel, schedule, next } = reconcileReminders(input, pending)
+```
+
+- `planReminders` calcula la lista completa de este perfil, ordenada desde el minuto actual inclusive. Solo considera `snapshot.active`. Indicar `enabled: false` al retirar el permiso.
+- `reconcileReminders` compara la lista con los avisos pendientes. Retirar primero las claves de `cancel` y después programar los elementos de `schedule`. Una corrección del plato puede reemplazar el contenido bajo la misma clave. Tras aplicar los cambios, guardar `next` únicamente para ese perfil y conservar los demás. Repetir con `next` y la misma entrada produce dos listas de cambios vacías.
+- Recalcular después de aceptar o modificar el plan, confirmar o retirar un consumo, cambiar las preferencias o recibir el plan siguiente. Pasar en `deliveredKeys` las claves ya entregadas para evitar repeticiones en el mismo minuto.
+
+## Reglas
+
+Cada sesión tiene un aviso 15 minutos antes de empezar, aunque caiga el día anterior. Moverla cambia su clave y retira la hora antigua. Una revisión sin cambios de agenda conserva las claves.
+
+Activar `nextWeekReady` cuando esté preparado el plan que comienza el lunes siguiente a la semana activa. El aviso se programa ese domingo a las 17:00 salvo que se indique otra hora. El motor descarta los avisos cuya hora ya pasó.
+
+Las comidas quedan desactivadas si se omite `mealTimes`. Las claves de esa opción son los nombres de las franjas de E1. El título del aviso identifica la franja y el cuerpo contiene el plato sugerido. Una entrada confirmada para el mismo perfil, fecha y franja cancela el aviso, aunque el plato haya sido otro. Mantener las consultas y los borradores fuera de `confirmedMeals`.
+
+Las fechas usan `YYYY-MM-DD` y las horas `HH:mm` locales. Resolver la zona horaria del perfil y los cambios de horario de verano al convertir los avisos en instantes de entrega.
+
+Para probar desde la raíz del proyecto, ejecutar `npx.cmd vitest run tests/reminders`.

@@ -1,4 +1,18 @@
-# Primer recorrido con Sofía
+# Pantallas de HomeGym
+
+## Cuentas y entrenamiento
+
+La vista de acceso y la de familia reutilizan los controles y la identidad deportiva de E1. Las capturas del laboratorio usan datos ficticios. Para recuperarlas junto con los bocetos de entrenamiento, ejecutar `./scripts/recuperar-medios.ps1 -Verificar` desde la raíz en PowerShell 7. El inventario histórico `docs/medios-e1.sha256` incluye las nuevas versiones. El script verifica la cuenta personal y los objetos de S3 privado bajo `diseno/pantallas/`.
+
+| Archivo en `design/pantallas/` | Uso |
+| --- | --- |
+| `e2-acceso-v1.png` | Acceso local al laboratorio. |
+| `e2-familia-v1.png` | Prueba de invitaciones y cupos. |
+| `sesion-abc-v1.png` | Tres propuestas estáticas de la sesión. Pendiente elegir A, B, C o una combinación. |
+
+Conservar el monograma HG B1-A, grafito, lima y tipografía deportiva. La elección de la distribución de la sesión es independiente del personaje realista con músculos resaltados, que ya se aprobó. Para cada nueva decisión visual se muestran tres opciones comparables y se espera la elección antes de implementarla.
+
+## Primer recorrido con Sofía
 
 Primera maqueta estática para revisar antes del desarrollo. Los datos de Ana son ficticios. Esta propuesta usa verde petróleo en los controles y coral para señalar el progreso y el área muscular. Esta versión histórica precede a la elección de la identidad B y de las cinco secciones.
 

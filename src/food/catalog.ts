@@ -1,0 +1,113 @@
+import type { Answers, ISODate, Meal } from '../contracts'
+import { dailyMeals, mealAlternatives } from '../domain/menu'
+import { saveAnswers } from '../domain/questionnaire'
+import { mondayOf } from './calendar'
+
+export interface Exclusion {
+  readonly kind: 'dish' | 'ingredient'
+  readonly name: string
+  readonly from: ISODate
+  readonly duration: 'week' | 'permanent'
+}
+
+export interface FoodProfile {
+  readonly id: string
+  readonly householdId: string
+  readonly diet: Answers['diet']
+  readonly allergies: readonly string[]
+  readonly intolerances?: readonly string[]
+  readonly professionalAvoid?: readonly string[]
+  readonly exclusions?: readonly Exclusion[]
+  readonly portions: number
+}
+
+export type Recipe = Readonly<Pick<Meal, 'slot' | 'title'>> & { readonly ingredients: readonly string[] }
+
+function catalog(diet: string, allergies: string[]) {
+  const preferences = { diet, allergies }
+  return dailyMeals(preferences, 'catalog', 0).map(first =>
+    [first, ...mealAlternatives(preferences, first)])
+}
+
+const all = catalog('Variada', ['Ninguna'])
+export const slots: readonly string[] = all.map(group => group[0].slot)
+const titles = new Set(all.flat().map(recipe => key(recipe.title)))
+const ingredients = new Set(all.flat().flatMap(recipe => recipe.ingredients))
+
+export function matchesRecipe(slot: number, meal: Recipe) {
+  return all[slot].some(recipe => recipe.slot === meal.slot && recipe.title === meal.title &&
+    recipe.ingredients.length === meal.ingredients.length &&
+    recipe.ingredients.every((name, index) => name === meal.ingredients[index]))
+}
+
+export function key(value: string) {
+  return value.trim().toLowerCase().normalize('NFC')
+}
+
+export function validQuantity(value: number) {
+  return Number.isFinite(value) && value > 0
+}
+
+// Relaciones declaradas solo para el catálogo ficticio de E1.
+const groups = new Map<string, readonly string[]>([
+  ['leche', ['leche', 'yogur de leche']],
+  ['gluten', ['pan de trigo', 'pasta de trigo']],
+  ['trigo', ['pan de trigo', 'pasta de trigo']],
+  ['garbanzos', ['garbanzos', 'harina de garbanzo', 'puré de garbanzo']],
+  ['maíz', ['maíz', 'tortilla de maíz', 'choclo']],
+  ['arroz', ['arroz', 'bebida de arroz']],
+])
+
+function expand(name: string) {
+  const id = key(name)
+  if (groups.has(id)) return groups.get(id)!
+  if (!ingredients.has(id)) throw new Error('Revisa el ingrediente fuera del catálogo.')
+  return [id]
+}
+
+export function profileRules(profile: FoodProfile) {
+  if (!validQuantity(profile.portions)) throw new Error('Revisa la cantidad de porciones.')
+  return { portions: profile.portions, ...dietaryRules(profile) }
+}
+
+// El plan aceptado de E1 permite comprobar restricciones antes de conocer la porción.
+export function dietaryRules(profile: Omit<FoodProfile, 'portions'>) {
+  const { id, householdId, diet } = profile
+  const allergies = [...profile.allergies]
+  if (!id.trim() || !householdId.trim() || !diet) throw new Error('Revisa el perfil, el hogar y la dieta.')
+  saveAnswers({}, { diet, allergies }, 0)
+  const avoid = new Set([
+    ...allergies.filter(name => name !== 'Ninguna'),
+    ...(diet === 'Vegana' ? ['huevo', 'leche'] : []),
+    ...(diet !== 'Variada' ? ['pollo', 'trucha'] : []),
+    ...(profile.intolerances ?? []),
+    ...(profile.professionalAvoid ?? []),
+  ].flatMap(expand))
+  const exclusions = (profile.exclusions ?? []).map(rule => {
+    const monday = mondayOf(rule.from)
+    if ((rule.duration !== 'week' && rule.duration !== 'permanent') ||
+        (rule.kind !== 'dish' && rule.kind !== 'ingredient') ||
+        (rule.kind === 'dish' && !titles.has(key(rule.name)))) {
+      throw new Error('Revisa la exclusión del menú.')
+    }
+    const blocked = rule.kind === 'ingredient' ? expand(rule.name) : []
+    return { ...rule, monday, blocked }
+  })
+  const options = catalog(diet, allergies)
+  return {
+    known: (name: string) => ingredients.has(key(name)),
+    restricted: (name: string) => avoid.has(key(name)),
+    options(slot: number, date: ISODate, index: number): Recipe[] {
+      const recipes = options[slot]
+      const start = index % recipes.length
+      const active = exclusions.filter(rule => date >= rule.from &&
+        (rule.duration === 'permanent' || rule.monday === mondayOf(date)))
+      return [...recipes.slice(start), ...recipes.slice(0, start)].filter(recipe =>
+        !recipe.ingredients.some(name => avoid.has(name)) &&
+        !active.some(rule => rule.kind === 'dish'
+          ? key(recipe.title) === key(rule.name)
+          : recipe.ingredients.some(name => rule.blocked.includes(name))),
+      )
+    },
+  }
+}

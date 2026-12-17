@@ -1,0 +1,89 @@
+import type { ISODate, Meal, Plan, Snapshot } from '../contracts'
+import { beforeWorkout, civilDate, compareTime, sundayOf, validateTime, type LocalTime } from './local'
+
+export type { LocalTime } from './local'
+
+export interface Reminder extends LocalTime {
+  readonly key: string
+  readonly profileId: Plan['profileId']
+  readonly kind: 'workout' | 'weekly' | 'meal'
+  readonly title: string
+  readonly body: string
+}
+
+export interface ReminderInput {
+  readonly snapshot: Pick<Snapshot, 'profile' | 'active'>
+  readonly now: LocalTime
+  readonly enabled: boolean
+  /** Habilitar solo cuando esté listo el plan que comienza el lunes siguiente. */
+  readonly nextWeekReady?: boolean
+  readonly sundayTime?: string
+  /** Cada franja se activa al indicar su hora. Omitirla para desactivar su aviso. */
+  readonly mealTimes?: Readonly<Partial<Record<Meal['slot'], string>>>
+  /** Admite directamente las entradas confirmadas de FoodDiary.entries. */
+  readonly confirmedMeals?: readonly { profileId: string; date: ISODate; slot: Meal['slot'] }[]
+  readonly deliveredKeys?: readonly string[]
+}
+
+function key(...parts: string[]) {
+  return parts.map(encodeURIComponent).join(':')
+}
+
+/** Devuelve los avisos del perfil desde el minuto indicado, en orden local. */
+export function planReminders(input: ReminderInput): Reminder[] {
+  const { profile, active } = input.snapshot
+  if (!input.enabled || !active) return []
+  if (!profile.id.trim() || profile.id !== active.profileId) throw new Error('El plan no pertenece al perfil.')
+  civilDate(input.now.date)
+  validateTime(input.now.time)
+  const sunday = sundayOf(active.monday)
+  const delivered = new Set(input.deliveredKeys)
+  const confirmed = new Set(input.confirmedMeals?.filter(entry => entry.profileId === profile.id)
+    .map(entry => key(entry.date, entry.slot)))
+  const reminders = new Map<string, Reminder>()
+
+  function add(kind: Reminder['kind'], source: string[], at: LocalTime, title: string, body: string) {
+    const id = key(profile.id, kind, ...source)
+    if (compareTime(at, input.now) < 0 || delivered.has(id)) return
+    reminders.set(id, { key: id, profileId: profile.id, kind, ...at, title, body })
+  }
+
+  for (const { date, workout, meals } of active.days) {
+    if (date < active.monday || date > sunday) throw new Error('El día no pertenece a la semana del plan.')
+    civilDate(date)
+    if (workout) {
+      // Una sesión movida origina otro aviso, aunque conserve su identificador.
+      add('workout', [workout.id, date, workout.time], beforeWorkout(date, workout.time),
+        'Entrenas en 15 minutos', `${workout.title} a las ${workout.time}.`)
+    }
+    for (const meal of meals) {
+      const time = input.mealTimes?.[meal.slot]
+      if (time === undefined || confirmed.has(key(date, meal.slot))) continue
+      validateTime(time)
+      add('meal', [date, meal.slot], { date, time }, meal.slot, meal.title)
+    }
+  }
+  if (input.nextWeekReady) {
+    const time = input.sundayTime ?? '17:00'
+    validateTime(time)
+    add('weekly', [sunday], { date: sunday, time }, 'Tu semana está lista', 'Revisa el plan que empieza mañana.')
+  }
+  return [...reminders.values()].sort((a, b) => compareTime(a, b) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+}
+
+/** Aplicar cancelaciones antes de programar. Solo se concilia el perfil indicado. */
+export function reconcileReminders(input: ReminderInput, pending: readonly Reminder[]) {
+  const next = planReminders(input)
+  const previous = new Map(pending.filter(item => item.profileId === input.snapshot.profile.id)
+    .map(item => [item.key, item]))
+  const schedule: Reminder[] = []
+  for (const reminder of next) {
+    const old = previous.get(reminder.key)
+    if (old && compareTime(old, reminder) === 0 && old.title === reminder.title && old.body === reminder.body) {
+      previous.delete(reminder.key)
+    } else {
+      schedule.push(reminder)
+    }
+  }
+  return { cancel: [...previous.keys()].sort(), schedule, next }
+}

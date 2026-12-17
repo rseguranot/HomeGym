@@ -1,0 +1,46 @@
+# E5 · Gasto y memoria del coach
+
+Módulo de servidor en TypeScript. Usa [Store](../../server/port.ts) y no realiza llamadas de IA, red o AWS. Las pruebas usan [memoryStore](../../server/store.ts). Desde la raíz ejecutar `npm.cmd test -- tests/coach` y `npm.cmd run typecheck`. No hay integración con rutas, interfaz, proveedores ni entrega de notificaciones.
+
+## Contrato de confianza
+
+El servidor debe verificar la identidad y resolver una cuenta activa antes de cada operación. Pasar la cuenta obtenida en el servidor como `CoachAccount`. El módulo usa `snapshot.profile.id` y `familyId` de esa cuenta. Nunca aceptar el rol, la cuenta, la familia, el reloj, los importes ni `ownerSub` desde el cuerpo enviado por un usuario. La administración exige que `access.identity.sub` coincida con el propietario configurado. El administrador familiar no obtiene esos permisos.
+
+Las funciones abren transacciones propias. Evitar envolverlas en otro `Store.run` o invocar proveedores desde una transacción que pueda repetirse. La comprobación de membresía anterior debe mantenerse vigente hasta autorizar la operación. Al conectar las rutas, revisar la posible salida o baja de la cuenta durante una solicitud.
+
+## Presupuesto
+
+Crear `const budget = coachBudget(store)`. Para pruebas se puede inyectar un reloj que devuelve milisegundos desde la época Unix. Las cantidades se expresan en microdólares enteros. El mes contable es UTC. Ambas son convenciones de implementación propuestas.
+
+| Operación | Resultado |
+| --- | --- |
+| `setLimit(access, 'global', amount)` y `setLimit(access, { familyId }, amount)` | Fija el límite del mes y de los siguientes hasta que se cambie. Si falta un límite o vale cero se bloquean nuevas conversaciones. Bajar el tope conserva los cargos y compromisos anteriores. |
+| `usage(access, familyId)` | Consulta el mes actual y los dos ámbitos. `spent` es el gasto confirmado, `held` lo reservado y `available` el saldo libre. |
+| `availability(account)` | Informa si queda saldo general y familiar para texto y voz. Los planes guardados siguen disponibles. Consultar el estado no reserva dinero. |
+| `reserve(account, { id, channel, maximum })` | Bloquea el máximo simultáneamente en ambos ámbitos o lo deniega sin afectar los saldos. El canal admite `text` y `voice`. Solo `start === true` permite iniciar una llamada. |
+| `settle(id, actual)` | Liquida el gasto real en el mes de la reserva y devuelve la diferencia a ambos saldos. Rechaza superar el máximo. |
+| `release(id)` | Libera ambos saldos si se confirmó que no hubo gasto. Tanto la liberación como el cierre son operaciones internas del servidor. |
+| `takeAlerts(access, familyId, period?)` | Retira atómicamente avisos pendientes del propietario para la familia y el ámbito general. El mes opcional usa `AAAA-MM` y permite recoger cierres tardíos. |
+
+Generar un identificador global por intento lógico, por ejemplo un UUID, y conservarlo durante los reintentos. Una respuesta repetida nunca vuelve a autorizar la llamada. Cambiar perfil, grupo, canal o máximo con el mismo identificador produce un conflicto. Un nuevo intento después de una denegación requiere otro identificador. Repetir la misma liquidación o liberación devuelve `changed: false`. Los resultados incompatibles se rechazan.
+
+El máximo debe cubrir toda la solicitud, incluidos los límites efectivos de salida y tiempo de voz. Para voz prolongada, reservar previamente cada segmento acotado. Si se desconoce el costo tras una interrupción, conservar la reserva y conciliarla con el proveedor. No liberar automáticamente una llamada que pueda haberse cobrado. El cálculo de tarifas, la conciliación de solicitudes pendientes y la retención de comprobantes siguen pendientes. Los registros de solicitud contienen identificadores y cantidades, sin mensajes.
+
+Los avisos se generan al alcanzar o superar el 80 % del gasto confirmado en cada ámbito y mes. Una reserva puede agotar temporalmente el saldo sin producir un aviso. El retiro del aviso es único en el almacén. La entrega externa fiable requerirá confirmación de recepción o una cola persistente. El límite general y los familiares se aplican a texto y voz. Sigue abierta la política de fotos y planes nuevos.
+
+## Memoria privada
+
+Crear `const memory = coachMemory(store, account, timeZone)` con una zona IANA verificada del perfil. El cuarto argumento opcional es el reloj de pruebas. La memoria sigue al identificador estable del perfil. No existe un método de lectura por familia.
+
+| Operación | Resultado |
+| --- | --- |
+| `view()` | Devuelve `{ revision, entries }` con los resúmenes vigentes. |
+| `add(revision, text, scope)` | Guarda una nota breve ya resumida. El alcance explícito es `profile` o `today`. |
+| `correct(revision, id, text)` | Modifica la nota existente conservando su vencimiento. |
+| `remove(revision, id)` | Elimina la nota y su texto. |
+| `summary()` | Reconstruye el contexto con las notas vigentes más recientes, sin fragmentar una nota ni recuperar versiones antiguas. |
+| `eraseProfileMemory(tx, profileId)` | Elimina la memoria completa dentro de la transacción de baja definitiva. Falta incorporar esta llamada y la exportación al flujo de cuentas. |
+
+Usar la revisión devuelta por la última lectura o edición. Ante un conflicto, consultar de nuevo antes de decidir qué conservar. No reinsertar automáticamente una nota anterior. El módulo no genera resúmenes a partir de conversaciones ni decide qué recordar.
+
+Se proponen 64 notas por perfil, 320 caracteres por nota y 1600 por contexto, contando puntos de código Unicode. Las notas de hoy caducan al cambiar la fecha en la zona original y se retiran en la siguiente operación. Falta definir la retención general y el borrado físico en ausencia de actividad. No incorporar datos reales hasta integrar los controles de cuenta y privacidad.

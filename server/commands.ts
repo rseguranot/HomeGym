@@ -63,7 +63,8 @@ const commands = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('delete'), confirm: z.literal(true) }),
   z.strictObject({ type: z.literal('requestRecovery'), previousEmail: email }),
   z.strictObject({ type: z.literal('approveRecovery'), requestId: id, identityChecked: z.literal(true) }),
-  z.strictObject({ type: z.literal('planner'), revision: z.number().int().nonnegative(), action }),
+  z.strictObject({ type: z.literal('planner'), revision: z.number().int().nonnegative(), action,
+    timeZone: z.string().min(1).max(96).optional() }),
 ])
 export function parseCommand(body: string): AccountCommand {
   if (Buffer.byteLength(body) > 16384) throw new Denied('Solicitud demasiado grande.', 413)

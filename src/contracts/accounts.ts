@@ -18,7 +18,7 @@ export type AccountCommand =
   | { type: 'delete'; confirm: true }
   | { type: 'requestRecovery'; previousEmail: string }
   | { type: 'approveRecovery'; requestId: string; identityChecked: true }
-  | { type: 'planner'; revision: number; action: Action }
+  | { type: 'planner'; revision: number; action: Action; timeZone?: string }
 export interface AccountView {
   status: 'invitedOnly' | 'active' | 'inactive' | 'needsFamily'
   role?: Role

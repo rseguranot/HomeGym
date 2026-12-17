@@ -1,0 +1,193 @@
+import { describe, expect, it } from 'vitest'
+import { memoryStore } from '../../server/store'
+import { coachBudget, type Conversation } from '../../src/coach'
+import { ana, juan, owner, rosa } from './fixtures'
+
+const request = (id: string, maximum: number, channel: Conversation['channel'] = 'text') =>
+  ({ id, maximum, channel })
+const january = Date.UTC(2027, 0, 31, 23, 59)
+async function setup(global = 100, family = 100) {
+  const store = memoryStore()
+  let now = january
+  const budget = coachBudget(store, () => now)
+  await budget.setLimit(owner, 'global', global)
+  for (const familyId of ['norte', 'sur']) await budget.setLimit(owner, { familyId }, family)
+  return { store, budget, nextMonth: () => { now += 60_000 } }
+}
+
+describe('Topes de conversaciones de IA', () => {
+  it('deniega sin topes, con cero, con cuenta inactiva o sin autorización del propietario', async () => {
+    const budget = coachBudget(memoryStore())
+    expect((await budget.reserve(ana, request('r1', 1))).state).toBe('denied')
+    await budget.setLimit(owner, 'global', 90)
+    await budget.setLimit(owner, { familyId: 'norte' }, 0)
+    expect((await budget.reserve(ana, request('r2', 1, 'voice'))).start).toBe(false)
+    const other = { ...owner, identity: { ...owner.identity, sub: 'admin' } }
+    expect(() => budget.setLimit(other, 'global', 1000)).toThrow(/propietario/)
+    expect(() => budget.usage(other, 'norte')).toThrow(/propietario/)
+    expect(() => budget.takeAlerts(other, 'norte')).toThrow(/propietario/)
+    expect(() => budget.reserve({ ...ana, status: 'inactive' }, request('r3', 1))).toThrow(/activa/)
+  })
+
+  it('reserva ambos máximos juntos y devuelve la diferencia al cerrar', async () => {
+    const { budget } = await setup(100, 50)
+    expect((await budget.reserve(ana, request('r1', 51))).start).toBe(false)
+    expect((await budget.usage(owner, 'norte')).global.held).toBe(0)
+    expect((await budget.reserve(ana, request('r2', 50))).start).toBe(true)
+    expect(await budget.availability(juan)).toEqual({ text: false, voice: false, savedPlans: true })
+    expect((await budget.availability(rosa)).voice).toBe(true)
+    expect(await budget.takeAlerts(owner, 'norte')).toEqual([])
+    await budget.settle('r2', 13)
+    const totals = await budget.usage(owner, 'norte')
+    expect(totals.family).toMatchObject({ held: 0, spent: 13, available: 37 })
+    expect(totals.global).toMatchObject({ held: 0, spent: 13, available: 87 })
+    expect((await budget.reserve(ana, request('r3', 37, 'voice'))).start).toBe(true)
+    await budget.release('r3')
+    expect((await budget.usage(owner, 'norte')).family).toMatchObject({ held: 0, spent: 13, available: 37 })
+  })
+
+  it('serializa dos familias que compiten por el último saldo general', async () => {
+    const { budget } = await setup()
+    const accepted = await Promise.all([budget.reserve(ana, request('r1', 80)),
+      budget.reserve(rosa, request('r2', 80, 'voice'))])
+    const winner = accepted.findIndex(r => r.start)
+    expect(accepted.filter(r => r.start)).toHaveLength(1)
+    expect((await budget.usage(owner, winner ? 'norte' : 'sur')).family.held).toBe(0)
+    expect((await budget.usage(owner, 'norte')).global.held).toBe(80)
+    await budget.settle(winner ? 'r2' : 'r1', 80)
+    expect((await budget.reserve(juan, request('r3', 20))).start).toBe(true)
+    await budget.settle('r3', 20)
+    for (const actor of [ana, rosa]) {
+      expect(await budget.availability(actor)).toEqual({ text: false, voice: false, savedPlans: true })
+    }
+    const alerts = (await Promise.all([budget.takeAlerts(owner, 'norte'), budget.takeAlerts(owner, 'sur')])).flat()
+    expect(alerts.filter(a => a.scope === 'global')).toHaveLength(1)
+  })
+
+  it('protege el último cupo de la familia, sin alterar el plan ni bloquear a otra familia', async () => {
+    const { store, budget } = await setup(500, 100)
+    const saved = { training: ['sesión de ejemplo'], menu: ['comida de ejemplo'] }
+    await store.run(async tx => tx.put('account:a', saved))
+    const results = await Promise.all([budget.reserve(ana, request('r1', 100)),
+      budget.reserve(juan, request('r2', 100, 'voice'))])
+    expect(results.filter(r => r.start)).toHaveLength(1)
+    await budget.settle(results[0].start ? 'r1' : 'r2', 100)
+    expect(await budget.availability(ana)).toEqual({ text: false, voice: false, savedPlans: true })
+    expect((await budget.reserve(rosa, request('r3', 100))).start).toBe(true)
+    expect(await store.run(tx => tx.get('account:a'))).toEqual(saved)
+    expect((await budget.usage(owner, 'norte')).global).toMatchObject({ spent: 100, held: 100 })
+  })
+
+  it('un único inicio y un único cobro incluso si hay reintentos concurrentes', async () => {
+    const { budget } = await setup()
+    const reserve = () => budget.reserve(ana, request('r1', 90))
+    const results = await Promise.all([reserve(), reserve(), reserve()])
+    expect(results.filter(r => r.start)).toHaveLength(1)
+    expect((await budget.usage(owner, 'norte')).global.held).toBe(90)
+    await expect(budget.reserve(rosa, request('r1', 90))).rejects.toThrow(/conflicto/)
+    await expect(budget.reserve(juan, request('r1', 90))).rejects.toThrow(/conflicto/)
+    await expect(budget.reserve(ana, request('r1', 91))).rejects.toThrow(/conflicto/)
+    await expect(budget.reserve(ana, request('r1', 90, 'voice'))).rejects.toThrow(/conflicto/)
+    const settled = await Promise.all([budget.settle('r1', 86), budget.settle('r1', 86)])
+    expect(settled.filter(r => r.changed)).toHaveLength(1)
+    expect(await reserve()).toMatchObject({ start: false, state: 'settled' })
+    await expect(budget.settle('r1', 87)).rejects.toThrow(/cerró/)
+    await expect(budget.release('r1')).rejects.toThrow(/cerró/)
+    expect((await budget.usage(owner, 'norte')).family).toMatchObject({ spent: 86, held: 0 })
+  })
+
+  it('una liberación duplicada y un cierre simultáneo no dejan saldo negativo', async () => {
+    const { budget } = await setup()
+    await budget.reserve(ana, request('a', 100))
+    expect((await budget.reserve(juan, request('b', 10))).state).toBe('denied')
+    await budget.release('a')
+    expect((await budget.release('a')).changed).toBe(false)
+    expect((await budget.reserve(juan, request('b', 10))).state).toBe('denied')
+    await expect(budget.settle('b', 0)).rejects.toThrow(/reserva/)
+    await budget.reserve(juan, request('c', 90))
+    const results = await Promise.allSettled([budget.settle('c', 53), budget.release('c')])
+    expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1)
+    const { family, global } = await budget.usage(owner, 'norte')
+    expect(family.held).toBe(0)
+    expect([0, 53]).toContain(family.spent)
+    expect(global).toEqual(family)
+  })
+
+  it('avisa al alcanzar exactamente el 80 % consumido una vez por ámbito y por mes', async () => {
+    const { budget, nextMonth } = await setup()
+    await budget.reserve(ana, request('r1', 100))
+    await budget.settle('r1', 79)
+    expect(await budget.takeAlerts(owner, 'norte')).toEqual([])
+    await budget.reserve(juan, request('r2', 1))
+    await budget.settle('r2', 1)
+    const alerts = (await Promise.all([budget.takeAlerts(owner, 'norte'), budget.takeAlerts(owner, 'norte')])).flat()
+    expect(alerts.map(alert => alert.scope)).toEqual(['global', { familyId: 'norte' }])
+    expect(alerts.every(a => a.spent === 80 && a.period === '2027-01')).toBe(true)
+    await budget.reserve(ana, request('r3', 20))
+    await budget.settle('r3', 20)
+    expect(await budget.takeAlerts(owner, 'norte')).toEqual([])
+    nextMonth()
+    expect((await budget.usage(owner, 'norte')).global.available).toBe(100)
+    await budget.reserve(ana, request('r4', 90))
+    await budget.settle('r4', 90)
+    expect((await budget.takeAlerts(owner, 'norte')).map(a => a.period)).toEqual(['2027-02', '2027-02'])
+  })
+
+  it('liquida en el mes original aunque la sesión termine al mes siguiente', async () => {
+    const { budget, nextMonth } = await setup()
+    await budget.reserve(ana, request('ene', 96))
+    nextMonth()
+    await budget.reserve(ana, request('feb', 100))
+    await budget.settle('ene', 91)
+    expect((await budget.usage(owner, 'norte')).family).toMatchObject({ spent: 0, held: 100 })
+    expect(await budget.takeAlerts(owner, 'norte')).toEqual([])
+    expect(await budget.takeAlerts(owner, 'norte', '2027-01')).toHaveLength(2)
+    expect(await budget.reserve(ana, request('ene', 96))).toMatchObject({ start: false, period: '2027-01' })
+  })
+
+  it('ajustar topes no borra el consumo ni duplica el aviso cuando se vuelve a cruzar el umbral', async () => {
+    const { budget, nextMonth } = await setup(100, 100)
+    await budget.reserve(ana, request('r1', 75))
+    await budget.settle('r1', 75)
+    await budget.setLimit(owner, { familyId: 'norte' }, 75)
+    expect((await budget.availability(juan)).text).toBe(false)
+    expect((await budget.availability(rosa)).text).toBe(true)
+    expect(await budget.takeAlerts(owner, 'norte')).toEqual([
+      expect.objectContaining({ scope: { familyId: 'norte' }, spent: 75, limit: 75 }),
+    ])
+    await budget.setLimit(owner, { familyId: 'norte' }, 200)
+    await budget.setLimit(owner, { familyId: 'norte' }, 90)
+    expect((await budget.usage(owner, 'norte')).family.available).toBe(15)
+    expect(await budget.takeAlerts(owner, 'norte')).toHaveLength(0)
+    nextMonth()
+    expect((await budget.usage(owner, 'norte')).family.available).toBe(90)
+  })
+
+  it('una instancia nueva conserva la idempotencia y separa una reserva de su consumo real', async () => {
+    const { store, budget } = await setup(101, 101)
+    const retry = coachBudget(store, () => january)
+    await budget.reserve(ana, request('texto', 100))
+    expect((await retry.reserve(ana, request('texto', 100))).start).toBe(false)
+    await retry.settle('texto', 80)
+    expect(await budget.takeAlerts(owner, 'norte')).toEqual([])
+    await budget.reserve(ana, request('voz', 1, 'voice'))
+    await retry.settle('voz', 1)
+    expect(await budget.takeAlerts(owner, 'norte')).toHaveLength(2)
+  })
+
+  it('rechaza importes inválidos y mantiene la reserva si el gasto excede el máximo', async () => {
+    const { budget } = await setup()
+    for (const value of [-1, NaN, Infinity, 0.1, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(() => budget.setLimit(owner, 'global', value)).toThrow()
+      expect(() => budget.reserve(ana, request('r1', value))).toThrow()
+      expect(() => budget.settle('r1', value)).toThrow()
+    }
+    expect(() => budget.reserve(ana, request('r1', 0))).toThrow()
+    await budget.reserve(ana, request('r1', 10))
+    await expect(budget.settle('r1', 11)).rejects.toThrow(/máximo/)
+    await budget.setLimit(owner, 'global', 5)
+    expect((await budget.usage(owner, 'norte')).global).toMatchObject({ held: 10, available: 0 })
+    await budget.settle('r1', 0)
+    expect((await budget.usage(owner, 'norte')).global.available).toBe(5)
+  })
+})

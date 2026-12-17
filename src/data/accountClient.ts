@@ -87,6 +87,38 @@ async function key() {
   }
   return user.id_token
 }
+// Los tokens viven en la pestaña. Al volver del segundo plano el reloj puede haber avanzado.
+export function watchExpiry(onExpired: () => void) {
+  if (laboratory) return () => {}
+  let stopped = false
+  let timer: number | undefined
+  const check = async () => {
+    const auth = await manager()
+    const current = await auth.getUser()
+    if (stopped) return
+    window.clearTimeout(timer)
+    const until = 1000 * Math.min(current?.expires_at ?? 0, current?.profile.exp ?? 0)
+    const delay = until - Date.now()
+    if (delay > 0) {
+      timer = window.setTimeout(refresh, Math.min(delay, 2_147_483_647))
+    } else {
+      onExpired()
+      await auth.removeUser()
+    }
+  }
+  function refresh() {
+    void check().catch(() => { if (!stopped) onExpired() })
+  }
+  window.addEventListener('pageshow', refresh)
+  document.addEventListener('visibilitychange', refresh)
+  refresh()
+  return () => {
+    stopped = true
+    window.clearTimeout(timer)
+    window.removeEventListener('pageshow', refresh)
+    document.removeEventListener('visibilitychange', refresh)
+  }
+}
 export async function signOut() {
   if (laboratory) {
     const token = sessionStorage.getItem(sessionKey)

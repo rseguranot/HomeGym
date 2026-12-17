@@ -4,6 +4,7 @@ import { chromium } from 'playwright'
 import { readFile } from 'node:fs/promises'
 import { resolve, extname } from 'node:path'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 
 const base = 'https://app.example.test'
 const cognito = 'https://homegym-fixture.auth.us-east-1.amazoncognito.com'
@@ -27,6 +28,19 @@ const browser = await chromium.launch()
 try {
   const page = await browser.newPage({ serviceWorkers: 'block' })
   let request
+  let exchanged = false
+  let loaded = false
+  const now = Math.floor(Date.now() / 1000)
+  const encode = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url')
+  // El navegador solo procesa el retorno. La validación criptográfica se prueba en el servidor.
+  const id = [encode({ alg: 'RS256' }), encode({
+    sub: 'fixture', aud: testConfig.VITE_COGNITO_CLIENT_ID,
+    iss: testConfig.VITE_COGNITO_ISSUER, iat: now, exp: now + 300,
+  }), 'fixture'].join('.')
+  const headers = {
+    'access-control-allow-origin': base, 'access-control-allow-methods': 'POST',
+    'access-control-allow-headers': 'authorization, content-type',
+  }
   const types = {
     '.css': 'text/css',
     '.html': 'text/html',
@@ -41,6 +55,23 @@ try {
     if (url.origin === cognito && url.pathname === '/oauth2/authorize') {
       request = url
       return route.fulfill({ body: 'Acceso de prueba', contentType: 'text/html' })
+    }
+    if (url.href === cognito + '/oauth2/token' || url.href === testConfig.VITE_ACCOUNT_API) {
+      const req = route.request()
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+      if (url.origin === cognito) {
+        const body = new URLSearchParams(req.postData())
+        const proof = createHash('sha256').update(body.get('code_verifier') ?? '').digest('base64url')
+        exchanged = body.get('code') === 'prueba' && proof === request.searchParams.get('code_challenge')
+        if (!exchanged) return route.fulfill({ status: 400, headers })
+        return route.fulfill({ headers, json: {
+          id_token: id, access_token: 'local', token_type: 'Bearer', expires_in: 300,
+        } })
+      }
+      loaded = req.headers().authorization === 'Bearer ' + id && req.postDataJSON().type === 'view'
+      return route.fulfill({ headers, json: {
+        view: { status: 'invitedOnly', name: 'Ana', email: 'ana@example.test' },
+      } })
     }
     if (url.origin !== base) return route.abort()
     const filename = url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
@@ -79,7 +110,16 @@ try {
   await page.goto(base + '/?code=ejemplo&state=desconocido')
   await page.getByRole('alert').waitFor({ timeout: 5000 })
   assert.equal(page.url(), base + '/')
-  console.log('Inicio PKCE verificado y retorno con estado desconocido rechazado. Red externa bloqueada.')
+  assert(!exchanged && !loaded)
+  await page.clock.install()
+  await page.goto(base + '/?code=prueba&state=' + encodeURIComponent(args.get('state')))
+  await page.getByLabel('Edad en años cumplidos').waitFor({ timeout: 5000 })
+  assert(exchanged && loaded)
+  assert.equal(page.url(), base + '/')
+  await page.clock.fastForward(301000)
+  await login.waitFor({ timeout: 5000 })
+  assert.equal(await page.getByLabel('Edad en años cumplidos').count(), 0)
+  console.log('PKCE, estado, retorno, invitación y cierre por vencimiento verificados sin red externa.')
 } finally {
   await browser.close()
 }

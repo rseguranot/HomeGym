@@ -39,7 +39,7 @@ function adjust(snapshot: Snapshot, plan: Plan, action: Adjustment): Plan {
 }
 
 // El estado proviene de IndexedDB. Del cliente solo se toma la revisión que vio.
-export function transition(state: Snapshot, expected: number, action: Action): Snapshot {
+export function transition(state: Snapshot, expected: number, action: Action, today?: Date): Snapshot {
   const { draft, active } = state
   if (action.type === 'accept' && active && (expected === active.revision || expected === state.revision)) {
     return state
@@ -55,7 +55,7 @@ export function transition(state: Snapshot, expected: number, action: Action): S
       const answers = saveAnswers(state.answers, action.answers, action.step)
       return { ...state, answers, step: action.step, revision }
     }
-    const plan = generatePlan(state.profile.id, action.answers, revision)
+    const plan = generatePlan(state.profile.id, action.answers, revision, today)
     return { ...state, answers: action.answers, revision, draft: plan }
   }
   if (!draft) throw new PlannerError('Completa el cuestionario para obtener un borrador.')

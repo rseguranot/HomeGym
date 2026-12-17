@@ -14,6 +14,18 @@ import { approveRecovery, clearRecoveries, listRecoveries, requestRecovery } fro
 
 const maxHouseholds = 5
 
+// El dispositivo aporta su zona. La hora de referencia siempre procede del servidor.
+function plannerDay(at: number, timeZone = 'UTC') {
+  try {
+    const parts = new Intl.DateTimeFormat('en', { timeZone, year: 'numeric', month: 'numeric', day: 'numeric' })
+      .formatToParts(at)
+    const read = (type: string) => Number(parts.find(part => part.type === type)?.value)
+    return new Date(read('year'), read('month') - 1, read('day'), 12)
+  } catch {
+    throw new Denied('Revisa la zona horaria del dispositivo.', 400)
+  }
+}
+
 async function view(tx: Tx, access: Access, actor?: Account): Promise<AccountView> {
   if (!actor) {
     const { name, email } = access.identity
@@ -97,7 +109,8 @@ function updatePlanner(tx: Tx, access: Access, actor: Account, cmd: Extract<Acco
     validateAge(declared, actor.role, access.allowTeens)
   }
   try {
-    const next = transition(actor.snapshot, revision, action)
+    const day = action.type === 'generate' ? plannerDay(access.now, cmd.timeZone) : undefined
+    const next = transition(actor.snapshot, revision, action, day)
     if (next !== actor.snapshot) {
       actor.snapshot = next
       tx.put(accountKey(next.profile.id), actor)

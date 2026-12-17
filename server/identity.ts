@@ -1,5 +1,10 @@
 import { z } from 'zod'
+import { CognitoJwtVerifier } from 'aws-jwt-verify'
 import type { Identity } from '../src/contracts/accounts'
+
+export function accountVerifier(userPoolId: string, clientId: string) {
+  return CognitoJwtVerifier.create({ userPoolId, tokenUse: 'id', clientId })
+}
 // Solo se usa después de verificar firma, emisor, aplicación, expiración y token_use.
 const federation = z.object({
   sub: z.string().uuid(),

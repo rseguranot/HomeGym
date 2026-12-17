@@ -1,0 +1,141 @@
+import { choices, type Answers, type Coach, type Workout } from '../contracts'
+
+export type TrainingProfile = Pick<Answers, 'gender' | 'goal' | 'equipment' | 'location' | 'limitations'>
+export interface Today {
+  readonly minutes?: number
+  readonly location?: string
+  readonly equipment?: readonly string[]
+}
+
+export type Block =
+  | { readonly kind: 'warmup' | 'cooldown'; readonly exercise: string; readonly durationMs: number }
+  | { readonly kind: 'work'; readonly exercise: string; readonly originalExercise: string
+      readonly target: number; readonly durationMs: number }
+  | { readonly kind: 'rest'; readonly durationMs: number }
+
+interface Conditions {
+  readonly location: string
+  readonly equipment: readonly string[]
+  readonly limitations: readonly string[]
+}
+
+export interface SessionPlan extends Conditions {
+  readonly workoutId: string
+  readonly title: string
+  readonly time: string
+  readonly goal: string
+  readonly coach: Coach
+  readonly originalMinutes: number
+  readonly minutes: number
+  readonly durationMs: number
+  readonly blocks: readonly Block[]
+}
+
+// Valores de simulación para probar el reloj y el reproductor de E3.
+export const repMs = 3_000
+const seriesMs = 30_000
+const restMs = 30_000
+
+// Workout de E1 identifica los movimientos por nombre. No inferir compatibilidad
+// de nombres desconocidos ni introducir movimientos fuera del catálogo local.
+interface Movement {
+  name: string
+  group: 'piernas' | 'superior' | 'ritmo'
+  equipment?: string
+  excludedBy?: string
+}
+
+const movements: readonly Movement[] = [
+  { name: 'Media sentadilla', group: 'piernas' },
+  { name: 'Bisagra de cadera', group: 'piernas' },
+  { name: 'Elevación de talones', group: 'piernas' },
+  { name: 'Puente de glúteos en el piso', group: 'piernas', excludedBy: 'Sin ejercicios de piso' },
+  { name: 'Prensa de piernas en máquina', group: 'piernas', equipment: 'Máquinas' },
+  { name: 'Flexión en la pared', group: 'superior' },
+  { name: 'Remo con mancuernas', group: 'superior', equipment: 'Mancuernas' },
+  { name: 'Curl de bíceps de pie con mancuernas', group: 'superior', equipment: 'Mancuernas' },
+  { name: 'Remo con banda elástica', group: 'superior', equipment: 'Bandas' },
+  { name: 'Remo en máquina', group: 'superior', equipment: 'Máquinas' },
+  { name: 'Movilidad de hombros', group: 'superior' },
+  { name: 'Pasos laterales', group: 'ritmo' },
+  { name: 'Elevación alterna de rodillas', group: 'ritmo' },
+  { name: 'Pasos laterales con banda elástica', group: 'ritmo', equipment: 'Bandas' },
+  { name: 'Saltos laterales', group: 'ritmo', excludedBy: 'Sin saltos' },
+  { name: 'Marcha en el sitio', group: 'ritmo' },
+]
+
+function movement(name: string) {
+  const match = movements.find(item => item.name === name)
+  if (!match) throw new Error('El ejercicio no está disponible en el catálogo de entrenamiento.')
+  return match
+}
+
+function compatible(item: Movement, today: Conditions) {
+  return (!item.equipment || today.equipment.includes(item.equipment)) &&
+    (!item.excludedBy || !today.limitations.includes(item.excludedBy))
+}
+
+export function alternativeFor(name: string, today: Conditions, avoid: readonly string[] = []) {
+  const { group } = movement(name)
+  const options = movements.filter(item => item.group === group && item.name !== name && compatible(item, today))
+  const next = options.find(item => !avoid.includes(item.name)) ?? options[0]
+  if (!next) throw new Error('No hay un cambio compatible disponible.')
+  return next.name
+}
+
+function conditions(profile: TrainingProfile, today: Today): Conditions {
+  const location = today.location ?? profile.location
+  const selected = today.equipment ?? profile.equipment
+  const equipment = selected.filter(item => item !== 'Máquinas' || location === 'Gimnasio')
+  const limitations = [...profile.limitations]
+  if (!choices.location.some(item => item === location) ||
+      selected.some(value => !choices.equipment.some(item => item === value)) ||
+      (selected.includes('Sin equipo') && selected.length > 1) ||
+      limitations.some(value => !choices.limitations.some(item => item === value))) {
+    throw new Error('Revisa el lugar, el equipo y las limitaciones.')
+  }
+  return { location, equipment: equipment.length ? equipment : ['Sin equipo'], limitations }
+}
+
+/** Genera solo la sesión de este Workout. No modifica el plan ni el perfil. */
+export function planSession(workout: Workout, profile: TrainingProfile, today: Today = {}): SessionPlan {
+  const minutes = today.minutes ?? workout.minutes
+  if (!workout.id.trim() || !Number.isInteger(workout.minutes) || workout.minutes > 60 ||
+      !Number.isInteger(minutes) || minutes < 1 || minutes > workout.minutes) {
+    throw new Error('Revisa la sesión y los minutos disponibles hoy.')
+  }
+  const context = conditions(profile, today)
+  const circuit = [...workout.exercises]
+  const warmup = ['Marcha en el sitio', 'Movilidad de hombros'].includes(circuit[0]) && circuit.shift()
+  const cooldown = circuit.at(-1) === 'Vuelta a la calma' && circuit.pop()
+  if (!circuit.length) throw new Error('La rutina necesita al menos un ejercicio.')
+  const adapted: string[] = []
+  for (const name of circuit) {
+    adapted.push(compatible(movement(name), context)
+      ? name : alternativeFor(name, context, [...circuit, ...adapted]))
+  }
+
+  // Reservar ambos extremos y el descanso de cada serie, incluso el último
+  // para que también sea posible corregirlo. Solo se agregan series enteras.
+  const blocks: Block[] = []
+  const edgeMs = minutes === 1 ? 15_000 : 30_000
+  const budget = minutes * 60_000 - (warmup ? edgeMs : 0) - (cooldown ? edgeMs : 0)
+  const workMs = Math.min(seriesMs, Math.floor(budget / 2 / repMs) * repMs)
+  const pauseMs = Math.min(restMs, budget - workMs)
+  if (warmup) blocks.push({ kind: 'warmup', exercise: warmup, durationMs: edgeMs })
+  const count = Math.floor(budget / (workMs + pauseMs))
+  for (let i = 0; i < count; i++) {
+    const index = i % circuit.length
+    blocks.push({
+      kind: 'work', exercise: adapted[index], originalExercise: circuit[index],
+      target: workMs / repMs, durationMs: workMs,
+    }, { kind: 'rest', durationMs: pauseMs })
+  }
+  if (cooldown) blocks.push({ kind: 'cooldown', exercise: cooldown, durationMs: edgeMs })
+  return {
+    ...context, workoutId: workout.id, title: workout.title, time: workout.time,
+    goal: profile.goal, coach: profile.gender === 'Femenino' ? 'Sofía' : 'Leo',
+    originalMinutes: workout.minutes, minutes, blocks,
+    durationMs: blocks.reduce((total, block) => total + block.durationMs, 0),
+  }
+}

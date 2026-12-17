@@ -1,12 +1,16 @@
 # HomeGym
 
+**Rama de integración [codex/e2-cuentas](https://github.com/rseguranot/HomeGym/tree/codex/e2-cuentas).** Para probar cuentas e invitaciones en Windows, ejecutar `npm.cmd ci` y `npm.cmd run lab`. Abrir [el laboratorio local](http://127.0.0.1:4185) con perfiles ficticios. El servidor pierde su estado cuando se detiene. Consultar la [guía de cuentas](docs/cuentas.md), la [plantilla de AWS](docs/infra-e2.md) y el [estado de cada entrega](docs/plan-desarrollo.md).
+
+La APK y la web predeterminadas siguen en modo demostración. Google requiere configurar el entorno de prueba antes del primer acceso real. No usar datos personales ni compartir el laboratorio por internet.
+
 Proyecto de app móvil en español para entrenar en casa. La idea es poder empezar una sesión sin equipo, ver cómo se hace cada ejercicio y ajustar la siguiente rutina con lo que ocurrió durante el entrenamiento.
 
 **Demostración E1 · 16 de diciembre de 2026.** Web instalable y APK de depuración con dos perfiles ficticios, cuestionario reanudable, revisión de la semana y calendario. La cuenta de Google, las invitaciones y el coach están simulados. Los datos permanecen en IndexedDB en ese navegador o instalación. Usar exclusivamente datos ficticios. Las secciones Progreso y Familia muestran el alcance pendiente.
 
 ## Probar la demostración
 
-En la rama `codex/e1-homegym`, con Node.js 26, npm y PowerShell 7, ejecutar desde la raíz del proyecto.
+En la rama de integración, con Node.js 26, npm y PowerShell 7, ejecutar desde la raíz del proyecto.
 
 ```powershell
 npm.cmd ci
