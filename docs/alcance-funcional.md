@@ -2,7 +2,7 @@
 
 **Fuera de la primera versión.** Se posponen la creación manual de rutinas y el seguimiento del sueño, la hidratación y el nivel de energía.
 
-El [documento principal](../README.md) registra las decisiones. El [plan de desarrollo](plan-desarrollo.md) separa las propuestas de implementación de los acuerdos y ordena el trabajo. Los casos siguientes son pruebas por ejecutar.
+El [documento principal](../README.md) registra las decisiones. El [plan de desarrollo](plan-desarrollo.md) separa las propuestas de implementación de los acuerdos y enlaza los resultados de las pruebas ejecutadas. Los casos siguientes guían la verificación.
 
 ## Una semana de uso
 
@@ -55,3 +55,25 @@ Comprobar que la descarga incluye solo el historial de quien la solicita. Verifi
 Comprobar el límite de cinco integrantes por grupo. Con un administrador y tres familiares, se admite a un cuarto familiar. Con los cinco cupos ocupados, no se admite a una sexta persona, incluso si se aceptan dos invitaciones al mismo tiempo o se crea otro hogar dentro del grupo.
 
 Una persona debe poder completar una semana, resolver imprevistos y recibir la siguiente planificación sin perder su historial. Para evaluar los flujos familiares, contemplar dos integrantes de un mismo hogar y un tercero de otra casa. Verificar que las compras y comidas compartidas respeten esa separación y que el tablón familiar muestre las métricas acordadas.
+
+## Ensayo familiar de una semana y la siguiente
+
+Usar cuatro perfiles ficticios. El titular y un invitado comparten hogar, otro invitado vive en una segunda casa del mismo grupo y el cuarto perfil pertenece a una familia independiente. Usar sesiones independientes y anotar el lunes de la semana, los días de entrenamiento confirmados y el menú aceptado de cada perfil para poder compararlos después.
+
+1. **Primer ingreso.** Aceptar las invitaciones con sus respectivos titulares. Retomar un cuestionario desde otro navegador. Aceptar el plan y comprobar que las compras compartidas incluyan solo las porciones autorizadas del mismo hogar. La otra casa conserva sus compras y la familia independiente conserva su tablón.
+2. **Durante la semana.** Confirmar una comida, corregirla y revisar el total. Iniciar una sesión, perder la conexión y cerrarla desde el mismo equipo. Volver a conectar y verificar el resultado en un segundo equipo. El titular encuentra un solo cierre. Un miembro del grupo puede reaccionar al cierre público y el registro privado se mantiene fuera del tablón.
+3. **Cierre y semana siguiente.** Consultar el resumen privado y preparar la semana siguiente. Antes de activarla, volver a la semana actual y comprobar que conserva sus días y comidas. Tras activarla, recargar, recuperar el plan anterior y su único cierre desde el historial, y verificar las 35 comidas de la nueva semana. Confirmar que los otros perfiles conservan su propio plan.
+
+En el laboratorio, `npm.cmd run test:accounts` cubre estos tramos con datos ficticios. Pasaron los 20 casos anteriores de Chromium y WebKit en la revisión `ad8e2cb`. El nuevo [recorrido integrado](../tests/accounts-mobile/family-week.spec.ts) pasó en ambos motores con cuatro perfiles y avance simulado del lunes al jueves, domingo y lunes siguiente. Comprueba el cierre sin red y posterior sincronización, la reacción del grupo, las compras con doble consentimiento, la recuperación de una rutina y la conservación del historial al activar otra semana. La prueba del diario sigue en tramos separados. Quedan siete días de uso real y las comprobaciones en dispositivos. El [laboratorio de cuentas](cuentas.md) y el [simulador público](simulador.md) tienen orígenes y datos independientes.
+
+### Comprobaciones en los dispositivos
+
+| Prueba | Evidencia de aprobación |
+| --- | --- |
+| Actualización en Android | Instalar sobre la versión anterior del mismo canal y certificado. Conservar el perfil y la semana aceptada. Abrir sin red y recuperar una sesión en pausa. [Operación Android](android-operacion.md#4-criterios-de-salida). |
+| Instalación web en iPhone | Añadir HomeGym a Inicio desde el origen HTTPS que sirve la compilación web instalable. Abrir desde el icono, conservar los datos tras cerrar y reabrir y repetir el tramo sin conexión después de la primera carga. El origen del simulador usa el mecanismo de actualización web del simulador. |
+| Audio y voz durante una sesión | Escuchar el conteo con música y comprobar que la voz y el contador se pausan y reanudan juntos. Probar los controles táctiles y los comandos de voz en cada dispositivo, según las voces y el reconocimiento local que exponga el sistema. [Guía de entrenamiento](entrenamiento-e3.md#probar-la-demo-030). |
+| Avisos y privacidad | En Android, conceder el permiso al guardar, recibir un aviso con la app en segundo plano y comprobar en la pantalla bloqueada que no muestra datos personales. Desactivar y comprobar que se retira la programación pendiente. En iPhone, comprobar los avisos dentro de la app. [Ensayo Android](android-operacion.md#programar-y-retirar-avisos-en-android-16). |
+| Fotos y acceso | En el entorno privado de pruebas, usar imágenes sintéticas y comprobar selección, comparación y borrado. Un perfil del mismo hogar y el administrador no pueden leer el archivo privado de otra persona. [Prueba de fotos](piloto-fotos.md). |
+
+Registrar para cada prueba el entorno, la revisión o versión instalada, el sistema del dispositivo, el resultado y el paso donde se detuvo. Mantener los registros de prueba libres de credenciales, fotos reales y datos familiares.

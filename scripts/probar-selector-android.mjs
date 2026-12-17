@@ -71,12 +71,17 @@ function capture() {
   assert.doesNotMatch(result, /(?:^|\n)\s*ERROR:/i, 'UI Automator no produjo una captura nueva.')
   const dom = new JSDOM(device(['exec-out', 'cat', dump]), { contentType: 'text/xml' })
   try {
-    return Array.from(dom.window.document.querySelectorAll('node'), node => ({
+    const elements = [...dom.window.document.querySelectorAll('node')]
+    const indices = new Map(elements.map((node, index) => [node, index]))
+    return elements.map(node => ({
       pkg: node.getAttribute('package'),
       labels: ['text', 'content-desc'].map(attr => (node.getAttribute(attr) ?? '').replace(/\s+/g, ' ').trim()),
       className: node.getAttribute('class'),
+      resource: node.getAttribute('resource-id') ?? '',
+      parent: indices.get(node.parentElement),
       bounds: node.getAttribute('bounds'),
       enabled: node.getAttribute('enabled') === 'true',
+      clickable: node.getAttribute('clickable') === 'true',
     }))
   } finally {
     dom.window.close()
@@ -212,6 +217,174 @@ async function openSelector() {
   await find('selector del sistema', isPicker)
 }
 
+const pickerControls = {
+  downloads: /^(Downloads|Descargas)$/i,
+  folder: /^Download$/i,
+  recent: /^(Recent|Recents|Recientes)$/i,
+  drawerOpen: /^(Show roots|Open (?:navigation drawer|drawer|from)|Mostrar raíces|Abrir (?:desde|menú de navegación))$/i,
+  drawerClose: /^(Hide roots|Close (?:navigation drawer|drawer)|Ocultar raíces|Cerrar (?:menú de navegación|panel de navegación))$/i,
+  menu: /^(More options|Más opciones)$/i,
+  showStorage: /^(Show internal storage|Mostrar (?:almacenamiento|almac\.) interno)$/i,
+  hideStorage: /^(Hide internal storage|Ocultar (?:almacenamiento|almac\.) interno)$/i,
+  storage: /^(Internal(?: shared)? storage|Almacenamiento interno(?: compartido)?)$/i,
+}
+const filenameStem = filename.slice(0, -4)
+const fileType = /^(?:\.?APK(?: file)?|Archivo APK|application\/vnd\.android\.package-archive)$/i
+
+function pickerTarget(node, nodes) {
+  if (!node.enabled || !node.bounds) return null
+  const parent = nodes[node.parent]
+  return !node.clickable && isPicker(parent ?? {}) && parent.enabled && parent.clickable && parent.bounds
+    ? parent : node
+}
+
+function fixtureDocument(nodes) {
+  const matches = new Map()
+  for (const node of nodes) {
+    if (!isPicker(node) || !node.enabled) continue
+    const exact = node.labels.includes(filename)
+    const row = nodes[node.parent]
+    const splitName = node.labels.includes(filenameStem) &&
+      (node.labels.some(label => fileType.test(label)) ||
+        (row?.clickable && isPicker(row) && nodes.some(neighbor => neighbor.parent === node.parent &&
+          isPicker(neighbor) && neighbor.labels.some(label => fileType.test(label)))))
+    if (!exact && !splitName) continue
+    const target = pickerTarget(node, nodes)
+    if (target) matches.set(target.bounds, target)
+  }
+  if (matches.size > 1) return { ambiguous: true }
+  return matches.values().next().value
+}
+
+function pickerControl(nodes, control) {
+  const candidates = nodes.filter(node => node.enabled && pickerLabel(pickerControls[control])(node))
+  if (control === 'drawerOpen') {
+    // «Open from» también puede ser el título del cajón, separado del botón real.
+    const button = candidates.find(node => node.clickable || /(?:Image)?Button$/.test(node.className ?? ''))
+    return button ? pickerTarget(button, nodes) : null
+  }
+  if (control === 'downloads') {
+    const row = candidates.find(node => node.clickable || nodes[node.parent]?.clickable)
+    if (row) return pickerTarget(row, nodes)
+  }
+  return candidates.length ? pickerTarget(candidates[0], nodes) : null
+}
+
+const rootsVisible = nodes => Boolean(pickerControl(nodes, 'drawerClose')) ||
+  nodes.some(node => isPicker(node) && /:id\/roots_list$/.test(node.resource))
+
+function describePicker(nodes, storageNames) {
+  const picker = nodes.filter(isPicker)
+  const controls = Object.entries(pickerControls).filter(([, pattern]) =>
+    picker.some(node => labelMatches(node, pattern))).map(([name]) => name)
+  if (picker.some(node => node.labels.some(label => storageNames.has(label)))) controls.push('deviceStorage')
+  if (rootsVisible(nodes)) controls.push('rootsList')
+  const names = picker.filter(node => node.labels.includes(filename) || node.labels.includes(filenameStem))
+  return {
+    packages: [...new Set(nodes.map(node => node.pkg).filter(pkg => /^[a-zA-Z0-9_.]+$/.test(pkg ?? '')))].slice(0, 4),
+    controls,
+    fixture: names.slice(0, 4).map(node => ({
+      name: node.labels.includes(filename) ? 'complete' : 'stem',
+      enabled: node.enabled,
+      clickable: node.clickable,
+      apkType: node.labels.some(label => fileType.test(label)) || Boolean(nodes[node.parent]?.clickable &&
+        picker.some(neighbor => neighbor.parent === node.parent && neighbor.labels.some(label => fileType.test(label)))),
+    })),
+  }
+}
+
+async function selectFixtureDocument(legacy) {
+  const storageNames = new Set()
+  if (legacy) {
+    for (const args of [['settings', 'get', 'global', 'device_name'], ['getprop', 'ro.product.model']]) {
+      try {
+        const name = device(['shell', ...args], 4000).replace(/\s+/g, ' ').trim()
+        if (name && name !== 'null') storageNames.add(name)
+      } catch {}
+    }
+  }
+  const history = []
+  async function read(stage, choose) {
+    for (let attempt = 0; attempt < 7; attempt++) {
+      let nodes
+      try { nodes = capture() } catch { await wait(350); continue }
+      const summary = JSON.stringify(describePicker(nodes, storageNames))
+      if (history.at(-1) !== summary) {
+        history.push(summary)
+        if (history.length > 4) history.shift()
+      }
+      const result = choose(nodes)
+      if (result?.ambiguous) throw new Error('Documentos mostró varias filas para el nombre del fixture.')
+      if (result) return result
+      await wait(350)
+    }
+    throw new Error('Android no mostró ' + stage + '.')
+  }
+
+  const root = nodes => {
+    const node = nodes.find(node => isPicker(node) && node.enabled && (node.clickable || nodes[node.parent]?.clickable) &&
+      node.labels.some(label => pickerControls.storage.test(label) || storageNames.has(label)))
+    return node ? pickerTarget(node, nodes) : null
+  }
+  const control = (nodes, key) => pickerControl(nodes, key)
+  try {
+    if (legacy) {
+      const initial = await read('el archivo o la navegación de Documentos', nodes => {
+        const file = fixtureDocument(nodes)
+        if (file) return file.ambiguous ? file : { file }
+        const navigation = root(nodes) || control(nodes, 'drawerOpen') || rootsVisible(nodes) || control(nodes, 'menu')
+        return navigation ? { nodes } : null
+      })
+      if (initial.file) { tap(initial.file); return }
+      let nodes = initial.nodes
+      if (!root(nodes) && !rootsVisible(nodes) && !control(nodes, 'menu') && control(nodes, 'drawerOpen')) {
+        tap(control(nodes, 'drawerOpen'))
+        nodes = await read('las raíces de Documentos', nodes =>
+          root(nodes) || rootsVisible(nodes) ? nodes : null)
+      }
+      if (!root(nodes)) {
+        const close = control(nodes, 'drawerClose')
+        if (close) tap(close)
+        else if (rootsVisible(nodes)) device(['shell', 'input', 'keyevent', 'KEYCODE_BACK'])
+        tap(await read('Más opciones de Documentos', nodes => control(nodes, 'menu')))
+        const storageOption = await read('la opción de almacenamiento interno', nodes => {
+          const show = control(nodes, 'showStorage')
+          return show ? { show } : control(nodes, 'hideStorage') ? { alreadyShown: true } : null
+        })
+        if (storageOption.show) tap(storageOption.show)
+        else device(['shell', 'input', 'keyevent', 'KEYCODE_BACK'])
+        // Según la imagen, habilitar el almacenamiento deja el cajón abierto o
+        // vuelve al contenido. Identificar de nuevo el control antes de tocarlo.
+        const location = await read('el almacenamiento interno o el botón de raíces', nodes => {
+          const storage = root(nodes)
+          const drawer = control(nodes, 'drawerOpen')
+          return storage ? { storage } : drawer ? { drawer } : null
+        })
+        if (location.drawer) tap(location.drawer)
+        tap(location.storage ?? await read('la raíz de almacenamiento interno', root))
+      } else {
+        tap(root(nodes))
+      }
+      tap(await read('la carpeta Download del almacenamiento interno', nodes =>
+        rootsVisible(nodes) ? null : control(nodes, 'folder')))
+    } else {
+      const initial = await read('el archivo o la navegación del selector', nodes => {
+        const file = fixtureDocument(nodes)
+        if (file) return file.ambiguous ? file : { file }
+        const drawer = control(nodes, 'drawerOpen')
+        const downloads = control(nodes, 'downloads')
+        return drawer ? { drawer } : downloads ? { downloads } : null
+      })
+      if (initial.file) { tap(initial.file); return }
+      if (initial.drawer) tap(initial.drawer)
+      tap(initial.downloads ?? await read('la raíz Descargas', nodes => control(nodes, 'downloads')))
+    }
+    tap(await read(legacy ? 'la APK exacta en almacenamiento interno → Download' : 'la APK exacta en Descargas', fixtureDocument))
+  } catch (error) {
+    throw new Error(error.message + ' Últimas pantallas de Documentos: ' + (history.join(' → ') || '(ninguna)'))
+  }
+}
+
 const anterior = release(apkAnterior)
 const actual = release(apkActual)
 assert(actual.code > anterior.code)
@@ -235,16 +408,8 @@ try {
   device(['push', apkActual, download], 90000)
   assertTransferredApk()
   await openSelector()
-  const downloads = pickerLabel(/^(Downloads|Descargas)$/i)
-  const candidate = node => isPicker(node) && node.labels.includes(filename)
-  const drawer = pickerLabel(/^(Show roots|Open (?:navigation drawer|drawer|from)|Mostrar raíces|Abrir (?:desde|menú de navegación))$/i)
-  const initial = await find('archivo o navegación del selector', node =>
-    candidate(node) || (downloads(node) && node.enabled) || drawer(node))
-  if (!candidate(initial)) {
-    if (!downloads(initial)) tap(initial)
-    tap(downloads(initial) ? initial : await find('raíz Descargas', downloads))
-  }
-  tap(await find('la APK exacta en Descargas', candidate))
+  const sdkVersion = Number(device(['shell', 'getprop', 'ro.build.version.sdk']))
+  await selectFixtureDocument(sdkVersion === 24)
   await expectVerifiedSelection()
   assert.equal(installedCode(), anterior.code, 'La verificación cambió la versión instalada.')
   console.log('Selector real: cancelación y validación de ' + actual.version + ' correctas. Sigue instalada ' + anterior.version + '.')

@@ -246,6 +246,35 @@ function Invoke-FixtureReminders {
         throw "No se encontró el control visible y alcanzable «$($Label -join '/')»."
     }
 
+    function Save-ReminderPreferences {
+        $label = 'Guardar avisos'
+        try {
+            Send-UiTap (Find-ReminderControl $label -InDialog -Scroll Down)
+            return
+        } catch {
+            if ($_.Exception.Message -cne "No se encontró el control visible y alcanzable «$label».") { throw }
+        }
+
+        # WebView puede exponer un botón en el formulario sin un área tocable.
+        # Solo activar con Enter si el diálogo confirma el foco del botón exacto.
+        for ($attempt = 0; $attempt -le 18; $attempt++) {
+            $tree = Get-EmulatorScreen
+            $scope = Get-ReminderScope $tree -InDialog
+            if ($null -eq $scope) { throw 'El diálogo de avisos se cerró antes de guardar.' }
+            $focused = @($scope.Node.SelectNodes('.//node[@focused="true"]') | Where-Object {
+                $_.GetAttribute('package') -ceq $packageId
+            })
+            if ($focused.Count -eq 1 -and $focused[0].GetAttribute('class') -ceq 'android.widget.Button' -and
+                $focused[0].GetAttribute('enabled') -ceq 'true' -and (Get-UiLabel $focused[0]) -ceq $label) {
+                $null = Invoke-EmulatorAdb @('shell','input','keyevent','KEYCODE_ENTER') 6
+                Write-Host 'Avisos nativos: se confirmó el foco de Guardar avisos antes de pulsar Enter.'
+                return
+            }
+            if ($attempt -lt 18) { $null = Invoke-EmulatorAdb @('shell','input','keyevent','KEYCODE_TAB') 6 }
+        }
+        throw "No se encontró «$label» con foco. Captura: $(Get-ReminderTreeDiagnostic $tree $label)."
+    }
+
     function Test-NotificationGrant {
         Get-NotificationGrant (Invoke-EmulatorAdb @('shell','dumpsys','package',$packageId) 8)
     }
@@ -297,7 +326,7 @@ function Invoke-FixtureReminders {
         Send-UiTap (Find-ReminderControl 'Inicio')
         $phase = 'abrir Mis recordatorios'
         Send-UiTap (Find-ReminderControl 'Mis recordatorios' -Scroll Down)
-        $phase = 'activar la casilla y comprobar el aviso dominical'
+        $phase = 'confirmar el horario del aviso dominical y activar la casilla'
         $background = 'Avisos con la app cerrada'
         $localTime = Invoke-EmulatorAdb @('shell','date','+%u-%H%M') 4
         if ($localTime -notmatch '^[1-7]-[0-2][0-9][0-5][0-9]$' -or
@@ -308,12 +337,9 @@ function Invoke-FixtureReminders {
         Assert-ReminderCheckboxState $checkbox $false 'Los avisos con la app cerrada ya estaban activos.'
         Send-UiTap $checkbox
         Assert-ReminderCheckboxState (Get-ReminderCheckbox $background) $true 'La casilla no se activó.'
-        # El aviso dominical vive debajo del formulario. Revisar la casilla antes
-        # de bajar hasta ese aviso, mientras el diálogo aún está en su inicio.
-        $null = Find-ReminderControl 'Tu semana está lista' -InDialog -Scroll Down -Announcement
         $phase = 'guardar la activación'
         if (Test-NotificationGrant) { throw 'El permiso cambió antes de guardar la preferencia.' }
-        Send-UiTap (Find-ReminderControl 'Guardar avisos' -InDialog -Scroll Up)
+        Save-ReminderPreferences
         $phase = 'aceptar el permiso de Android'
         Accept-NotificationDialog
         $permissionDeadline = [Diagnostics.Stopwatch]::StartNew()
@@ -339,7 +365,7 @@ function Invoke-FixtureReminders {
         Send-UiTap $checkbox
         Assert-ReminderCheckboxState (Get-ReminderCheckbox $background) $false 'La casilla no se desactivó.'
         $phase = 'guardar la desactivación'
-        Send-UiTap (Find-ReminderControl 'Guardar avisos' -InDialog -Scroll Down)
+        Save-ReminderPreferences
         $phase = 'comprobar la retirada en AlarmManager'
         $null = Wait-ReminderAlarmState $false
         if (!(Test-NotificationGrant)) { throw 'Al desactivar los avisos también se perdió el permiso de Android.' }
@@ -351,6 +377,7 @@ function Invoke-FixtureReminders {
         $phase = 'reabrir y cerrar Mis recordatorios sin guardar'
         Send-UiTap (Find-ReminderControl 'Mis recordatorios' -Scroll Down)
         Assert-ReminderCheckboxState (Get-ReminderCheckbox $background) $false 'La desactivación guardada no se conservó.'
+        $null = Find-ReminderControl 'Tu semana está lista' -InDialog -Scroll Down -Announcement
         Send-UiTap (Find-ReminderControl 'Cerrar' -InDialog -Scroll Up)
         $phase = 'comprobar que las alarmas no reaparecen'
         $null = Wait-ReminderAlarmState $false -ConfirmAfterReload

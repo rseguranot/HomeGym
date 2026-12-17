@@ -223,6 +223,10 @@ La siguiente ejecución confirmó de nuevo las tres rutinas de 20 minutos, abri�
 
 El ensayo recupera la copia exacta de Descargas mediante `adb pull` y compara su SHA-256 en el equipo que ejecuta CI. Las pruebas locales comprobaron copias idénticas, alteradas y parciales.
 
+En la primera ejecución con `adb pull`, la comparación SHA-256 pasó y el selector se abrió. El explorador de Android 7 no mostró la APK copiada en la vista de Descargas. Quedan la selección del archivo, la verificación en la app y la persistencia tras actualizar. [Explorador de Android 7](https://github.com/rseguranot/HomeGym/actions/runs/50182264071/job/154757973736).
+
+En API 24, el ensayo busca el archivo desde la raíz de almacenamiento interno y su carpeta `Download`. La vista de Descargas del proveedor antiguo puede omitir archivos copiados directamente por ADB. El nombre, la suma de la copia y la verificación de la APK por HomeGym siguen siendo obligatorios. [Proveedor de Descargas de Android 7](https://raw.githubusercontent.com/aosp-mirror/platform_packages_providers_downloadprovider/android-7.0.0_r1/src/com/android/providers/downloads/DownloadStorageProvider.java).
+
 El trabajo web de CI comprueba el arranque y el cuestionario a partir de `dist` generado por `android:sync`. Antes de cargar la app, la prueba retira las API que faltan en Chrome 69. Comprueba la clonación de datos, las operaciones de listas y la generación de UUID. El recorrido nativo sigue en el emulador. [Prueba de compatibilidad](../scripts/check-android-compat.mjs).
 
 Para compilar los recursos de una APK Release, `npm run android:sync:release` usa el modo `android-release`. El canal de actualizaciones queda apagado cuando falta `VITE_ANDROID_UPDATE_URL`. El ensayo verifica que una URL de prueba explícita llegue a la APK y que el canal de depuración quede fuera de los recursos Release. [Validación de compilaciones](../scripts/check-build-isolation.mjs).
@@ -238,6 +242,8 @@ La siguiente ejecución volvió a completar el selector y la instalación median
 Una captura posterior encontró la casilla habilitada, con su rótulo y coordenadas. UI Automator informó `checkable=false` incluso para «Cierre semanal», que en el ejemplo comienza activo. El ensayo debe verificar el resultado mediante el permiso del sistema y el estado de AlarmManager cuando WebView omite el estado marcado. [Captura del panel de avisos](https://github.com/rseguranot/HomeGym/actions/runs/50176752974/job/154738780125).
 
 El siguiente ensayo conservó el plan durante la actualización y se detuvo en el panel de avisos al intentar tocar un control que UI Automator reportó sin área visible. Todavía falta comprobar el permiso de notificaciones y la programación y cancelación de alarmas. [Ensayo del panel](https://github.com/rseguranot/HomeGym/actions/runs/50179151909/job/154747151487).
+
+El guion acotado llegó a «Guardar avisos» y no encontró un área alcanzable en la captura. El nuevo recorrido busca el botón hacia el final del formulario. Si WebView sigue omitiendo el área, solo confirma con Enter cuando el foco corresponde al botón exacto del diálogo de avisos. [Ensayo al guardar](https://github.com/rseguranot/HomeGym/actions/runs/50181731190/job/154756102550).
 
 ```powershell
 git push origin HEAD:refs/heads/codex/verificacion-android-api34

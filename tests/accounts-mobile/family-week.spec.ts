@@ -1,0 +1,298 @@
+import { spawn } from 'node:child_process'
+import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { devices, expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import type { AccountCommand, AccountResult } from '../../src/contracts/accounts'
+import { example } from '../domain/example'
+
+const monday = '2026-12-14'
+const thursday = '2026-12-17'
+const sunday = '2026-12-20'
+const nextMonday = '2026-12-21'
+const zone = 'America/Santo_Domingo'
+const privateNote = 'Valoración personal de la semana ficticia'
+const time = (date: string, hour = '08:00') => new Date(date + 'T' + hour + ':00-04:00')
+const button = (page: Page | Locator, name: string) => page.getByRole('button', { name, exact: true })
+const activity = (page: Page) => page.getByRole('dialog', { name: 'Actividad familiar' })
+
+async function account(request: APIRequestContext, origin: string, name: string) {
+  const login = await request.post(origin + '/session', { headers: { origin }, data: { sub: 'lab-' + name } })
+  await expect(login).toBeOK()
+  const headers = { origin, authorization: 'Bearer ' + (await login.json()).key }
+  const post = (data: AccountCommand) => request.post(origin + '/account', { headers, data })
+  async function send(data: AccountCommand): Promise<AccountResult> {
+    const response = await post(data)
+    await expect(response, data.type).toBeOK()
+    return response.json()
+  }
+  return { send, post }
+}
+
+async function prepare(request: APIRequestContext, origin: string) {
+  type Account = Awaited<ReturnType<typeof account>>
+  const owner = await account(request, origin, 'alex')
+  async function invite(inviter: Account, name: string, role: 'admin' | 'member', householdId?: string) {
+    const invited = await account(request, origin, name)
+    const { invitationToken } = await inviter.send({
+      type: 'invite', role, email: name + '@example.test', householdId,
+    })
+    await invited.send({ type: 'acceptInvite', token: invitationToken!, age: example.age })
+    return invited
+  }
+  const mar = await invite(owner, 'mar', 'admin')
+  const luis = await invite(owner, 'luis', 'admin')
+  await mar.send({ type: 'createFamily', name: 'Ceibas', household: 'Norte' })
+  const { view } = await mar.send({ type: 'addHousehold', name: 'Sur' })
+  const householdId = (name: string) => view.family!.households.find(home => home.name === name)!.id
+  const ana = await invite(mar, 'ana', 'member', householdId('Norte'))
+  const eva = await invite(mar, 'eva', 'member', householdId('Sur'))
+  await luis.send({ type: 'createFamily', name: 'Palmas', household: 'Centro' })
+  for (const actor of [mar, ana, eva, luis]) {
+    const { view: before } = await actor.send({ type: 'view' })
+    const { view: draft } = await actor.send({
+      type: 'planner', revision: before.snapshot!.revision, timeZone: zone,
+      action: { type: 'generate', answers: { ...example, minutes: 10, days: [0, 2, 6] } },
+    })
+    const { view: accepted } = await actor.send({
+      type: 'planner', revision: draft.snapshot!.revision, action: { type: 'accept' },
+    })
+    expect(accepted.snapshot!.active!.monday).toBe(monday)
+  }
+  return { mar, ana, eva, luis }
+}
+
+async function openKitchen(page: Page, portions: number) {
+  await button(page, 'Alimentación').click()
+  const confirm = button(page, 'Confirmar porciones')
+  await expect(confirm.or(page.getByLabel('Período del menú')).first()).toBeVisible()
+  if (await confirm.isVisible()) {
+    await page.getByLabel('Porciones por persona').fill(String(portions))
+    await confirm.click()
+  }
+  await expect(page.getByLabel('Período del menú')).toBeVisible()
+  await button(page, 'Compras').click()
+  await button(page, 'Compra conjunta').click()
+  return page.getByRole('dialog', { name: 'Compras del hogar', exact: true })
+}
+
+async function shareDinner(kitchen: Locator, partner: string) {
+  await kitchen.getByRole('checkbox', { name: partner, exact: true }).check()
+  await kitchen.locator('summary').filter({ hasText: /^Turnos compartidos/ }).click()
+  await kitchen.locator('label').filter({ hasText: /^Cena/ }).locator('select').selectOption('shared')
+  await kitchen.getByRole('checkbox', { name: /Autorizo la compra conjunta/ }).check()
+  await button(kitchen, 'Confirmar permiso').click()
+  await expect(kitchen.getByText('Compras con ' + partner + '.', { exact: true })).toBeVisible()
+}
+
+async function closeWorkout(page: Page, note: string, offline = false) {
+  const player = page.getByRole('dialog', { name: 'Entrenamiento guiado' })
+  await page.bringToFront()
+  await button(page, 'Entrenamiento').click()
+  await button(page, 'Empezar entrenamiento').click()
+  await expect(button(player, 'Pausar')).toBeVisible()
+  if (offline) await page.context().setOffline(true)
+  try {
+    await page.clock.fastForward(10 * 60_000 + 3_000)
+    await player.getByRole('radio', { name: 'Adecuada' }).check()
+    await player.getByLabel('¿Cómo te sentiste?').fill(note)
+    await button(player, 'Guardar valoración').click()
+    await button(player, 'Cerrar resumen').click()
+  } finally {
+    if (offline) await page.context().setOffline(false)
+  }
+}
+
+test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el historial', async ({
+  browser, browserName, request,
+}) => {
+  test.setTimeout(145_000)
+  const port = browserName === 'webkit' ? 4204 : 4203
+  const origin = 'http://127.0.0.1:' + port
+  const dir = await mkdtemp(join(tmpdir(), 'homegym-e7-'))
+  const clockFile = join(dir, 'clock')
+  const serverTime = async (date: string, hour = '09:00') => {
+    const pending = join(dir, 'clock-next')
+    await writeFile(pending, String(time(date, hour).getTime()))
+    await rename(pending, clockFile)
+  }
+  await serverTime(monday)
+  const server = spawn(process.execPath, ['--import', 'tsx', 'tests/accounts-mobile/family-week-server.ts'], {
+    env: { ...process.env, HG_LAB_PORT: String(port), HG_E7_CLOCK: clockFile },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  })
+  const stopped = new Promise<void>((resolve) => server.once('close', () => resolve()))
+  const ready = new Promise<void>((resolve, reject) => {
+    const deadline = setTimeout(() => reject(new Error('El laboratorio E7 no inició a tiempo.')), 12_000)
+    deadline.unref()
+    server.once('error', reject)
+    server.once('exit', code => reject(new Error('El laboratorio E7 salió antes de iniciar (' + code + ').')))
+    let output = ''
+    server.stdout.on('data', (chunk: Buffer) => {
+      output += chunk.toString()
+      if (output.includes('HomeGym · Laboratorio de cuentas · ' + origin)) {
+        clearTimeout(deadline)
+        resolve()
+      }
+    })
+    server.stderr.resume()
+  })
+  const contexts: Awaited<ReturnType<typeof browser.newContext>>[] = []
+  try {
+    await ready
+    const accounts = await prepare(request, origin)
+    async function open(name: keyof typeof accounts, date = monday, hour = '08:00') {
+      const context = await browser.newContext({
+        ...devices[browserName === 'webkit' ? 'iPhone 14' : 'Pixel 7'], locale: 'es-DO', timezoneId: zone,
+      })
+      context.setDefaultTimeout(10_000)
+      contexts.push(context)
+      const page = await context.newPage()
+      await page.clock.install({ time: time(date, hour) })
+      await page.goto(origin)
+      await page.getByLabel('Cuenta simulada').selectOption('lab-' + name)
+      await button(page, 'Entrar al laboratorio').click()
+      await expect(button(page, 'Inicio')).toBeVisible()
+      return page
+    }
+    const mar = await open('mar')
+    const ana = await open('ana')
+    const eva = await open('eva')
+    const luis = await open('luis')
+    const initialAna = (await accounts.ana.send({ type: 'view' })).view.snapshot
+    const initialEva = (await accounts.eva.send({ type: 'view' })).view.snapshot
+    const initialLuis = (await accounts.luis.send({ type: 'view' })).view.snapshot
+
+    await test.step('Lunes: entrenamiento sin red, reacción y compras por hogar', async () => {
+      await closeWorkout(mar, privateNote, true)
+      await expect.poll(async () => (await accounts.mar.send({ type: 'workoutHistory' })).workouts)
+        .toMatchObject([{ scheduledDate: monday, complete: true }])
+
+      await button(eva, 'Familia').click()
+      await button(eva, 'Ver actividad familiar').click()
+      const marRow = activity(eva).getByRole('region', { name: 'Mar', exact: true })
+      await expect(marRow.getByText('1 sesión · 10 min')).toBeVisible()
+      await marRow.getByText(/10 min · Reacciones \(0\)$/).click()
+      const reaction = eva.waitForRequest(req => req.url() === origin + '/account' &&
+        req.method() === 'POST' && req.postDataJSON().type === 'support')
+      await button(marRow, 'Aplausos').click()
+      await expect(marRow.getByText('Eva · Aplausos')).toBeVisible()
+      await expect(activity(eva)).not.toContainText(privateNote)
+      const { targetId } = (await reaction).postDataJSON()
+      expect((await accounts.luis.post({ type: 'support', targetId, support: '👏' })).status()).toBe(403)
+      await button(activity(eva), 'Cerrar').click()
+
+      await button(luis, 'Familia').click()
+      await button(luis, 'Ver actividad familiar').click()
+      await expect(activity(luis).getByRole('region')).toHaveCount(1)
+      await expect(activity(luis).getByRole('region', { name: 'Luis', exact: true })).toBeVisible()
+      await expect(activity(luis)).not.toContainText(/Mar|Eva|Aplausos/)
+      await button(activity(luis), 'Cerrar').click()
+
+      const northMar = await openKitchen(mar, 1)
+      const northAna = await openKitchen(ana, 1.5)
+      await expect(northMar.getByRole('checkbox', { name: /Eva|Luis/ })).toHaveCount(0)
+      await shareDinner(northMar, 'Ana')
+      await expect(northMar.getByText(/La lista aparecerá cuando todos confirmen/)).toBeVisible()
+      await expect(northMar.getByRole('region', { name: 'Lista conjunta' })).toHaveCount(0)
+      await shareDinner(northAna, 'Mar')
+      await button(northMar, 'Actualizar lista').click()
+      for (const kitchen of [northMar, northAna]) {
+        const list = kitchen.getByRole('region', { name: 'Lista conjunta' })
+        await list.getByText(/Preparaciones de tus turnos/).click()
+        await expect(list).toContainText(/2[.,]5 porciones/)
+        await expect(list).toContainText('En común')
+      }
+      const { kitchen: north } = await accounts.mar.send({ type: 'kitchen' })
+      for (const isolated of [initialEva, initialLuis]) {
+        const result = await accounts.mar.post({
+          type: 'shareKitchen', revision: north!.revision,
+          share: { ...north!.share!, profileIds: [...north!.share!.profileIds, isolated!.profile.id] },
+        })
+        expect(result.status()).toBe(403)
+      }
+      for (const [page, household] of [[eva, 'Sur'], [luis, 'Centro']] as const) {
+        const ownKitchen = await openKitchen(page, 1)
+        await expect(ownKitchen.getByText(household, { exact: true })).toBeVisible()
+        await expect(ownKitchen).toContainText('Para comprar juntos necesitas otra persona en este hogar.')
+        await expect(ownKitchen.getByRole('region', { name: 'Lista conjunta' })).toHaveCount(0)
+      }
+      await button(northMar, 'Cerrar').click()
+    })
+
+    await test.step('Jueves: recuperar la rutina perdida sin cambiar menús ni sumar sesiones', async () => {
+      await serverTime(thursday, '06:00')
+      await mar.clock.setSystemTime(time(thursday, '06:00'))
+      await button(mar, 'Inicio').click()
+      await mar.locator('.calendar').getByRole('button', { name: /^miércoles\D+16\b/i }).click()
+      await button(mar, 'Entrenamiento').click()
+      await button(mar, 'Recuperar sesión').click()
+      const recovery = mar.getByRole('dialog', { name: 'Recuperar sesión', exact: true })
+      await expect(recovery).toContainText(/jueves\D+17\b.*07:30/i)
+      const before = (await accounts.mar.send({ type: 'view' })).view.snapshot!.active!
+      const recovered = mar.waitForResponse(res => res.url() === origin + '/account' &&
+        res.request().method() === 'POST' && res.request().postDataJSON().type === 'reschedule')
+      await button(recovery, 'Confirmar cambio').click()
+      expect((await recovered).status()).toBe(200)
+      const after = (await accounts.mar.send({ type: 'view' })).view.snapshot!.active!
+      expect(after.days.map(day => day.meals)).toEqual(before.days.map(day => day.meals))
+      expect(after.days.flatMap(day => day.workout ? [day.date] : [])).toEqual([monday, thursday, sunday])
+      await serverTime(thursday)
+      await mar.clock.setSystemTime(time(thursday))
+      await closeWorkout(mar, 'Rutina recuperada')
+    })
+
+    await test.step('Domingo: cerrar la semana y revisar el lunes sin activar', async () => {
+      await serverTime(sunday, '17:50')
+      await mar.clock.setSystemTime(time(sunday, '17:00'))
+      await button(mar, 'Inicio').click()
+      await mar.locator('.calendar').getByRole('button', { name: /^domingo\D+20\b/i }).click()
+      await closeWorkout(mar, 'Último entrenamiento de la semana')
+      await expect.poll(async () => (await accounts.mar.send({ type: 'workoutHistory' })).workouts?.length).toBe(3)
+      await button(mar, 'Progreso').click()
+      await expect(mar.getByText('3 de 3 sesiones completadas', { exact: true })).toBeVisible()
+      await button(mar, 'Preparar próxima semana').click()
+      const preview = mar.getByRole('dialog', { name: 'Próxima semana', exact: true })
+      await expect(preview.getByRole('heading', { name: /lunes\D+21\b/i })).toBeVisible()
+      await expect(preview.locator('details p')).toHaveCount(35)
+      await button(preview, 'Cerrar').click()
+      expect((await accounts.mar.send({ type: 'view' })).view.snapshot!.active!.monday).toBe(monday)
+      expect((await accounts.mar.send({ type: 'kitchen' })).kitchen?.combined).toBeDefined()
+    })
+
+    await test.step('Lunes siguiente: semana nueva, historial propio y cuentas intactas', async () => {
+      await serverTime(nextMonday)
+      await mar.clock.setSystemTime(time(nextMonday))
+      await button(mar, 'Preparar próxima semana').click()
+      await button(mar, 'Activar próxima semana').click()
+      await expect(mar.locator('.calendar').getByRole('button', { name: /^lunes\D+21\b/i, pressed: true })).toBeVisible()
+      const fresh = await open('mar', nextMonday)
+      await button(fresh, 'Progreso').click()
+      await expect(fresh.getByText('0 de 3 sesiones completadas', { exact: true })).toBeVisible()
+      await fresh.getByText('Semanas anteriores', { exact: true }).click()
+      await expect(fresh.locator('details > summary').filter({ hasText: /lunes\D+14\b/i })).toBeVisible()
+
+      const history = await accounts.mar.send({ type: 'weekHistory' })
+      expect(history.weeks).toEqual([expect.objectContaining({ monday })])
+      const { workouts } = await accounts.mar.send({ type: 'workoutHistory' })
+      expect(workouts!.map(row => row.scheduledDate).sort()).toEqual([monday, thursday, sunday])
+      expect(workouts!.every(row => row.complete)).toBe(true)
+      expect(new Set(workouts!.map(row => row.workoutId)).size).toBe(3)
+      expect((await accounts.mar.send({ type: 'kitchen' })).kitchen?.share).toBeNull()
+      expect((await accounts.ana.send({ type: 'kitchen' })).kitchen?.share).toBeNull()
+      for (const [actor, previous] of [[accounts.ana, initialAna], [accounts.eva, initialEva], [accounts.luis, initialLuis]] as const) {
+        expect((await actor.send({ type: 'view' })).view.snapshot).toEqual(previous)
+        expect((await actor.send({ type: 'workoutHistory' })).workouts).toEqual([])
+      }
+    })
+  } finally {
+    try {
+      await Promise.all(contexts.map(context => context.close()))
+    } finally {
+      server.kill()
+      await stopped
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+})

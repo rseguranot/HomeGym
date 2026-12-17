@@ -65,7 +65,7 @@ Ejecutar `npm.cmd test -- tests/integration`. La semana se genera con el reloj d
 | 4. Alimentación y compras | Conservar cinco comidas al día en menús semanales, quincenales de 14 días o de mes calendario. Probar exclusiones, porciones, cocina por hogar y compras. Revisar siempre antes de registrar. Separar consultas, planes y consumo real. |
 | 5. Coach y planificación | Integrar texto, fotos y voz detrás de los controles de costos. Aplicar reglas de la aplicación a las respuestas, comprobar restricciones y probar español latino. Completar la guía por voz del ingreso, memoria, ajustes del día, avisos y cierre del domingo. |
 | 6. Progreso y Familia | Validar gráficas, línea de tiempo, fotos privadas, tablón, reacciones, medallas y preferencias. Comprobar qué puede ver cada rol y que el peso adolescente nunca salga en vistas familiares. |
-| 7. Prueba familiar e instalación | Recorrer una semana completa y el inicio de la siguiente en Android y iPhone, con dos hogares y una familia independiente. Verificar instalación por enlace, permisos, cámara, audio, avisos, desconexiones y recuperación. |
+| 7. Prueba familiar e instalación | Recorrer una semana completa y el inicio de la siguiente en Android y iPhone, con dos hogares y una familia independiente. Verificar instalación por enlace, permisos, cámara, audio, avisos, desconexiones y recuperación. [Procedimiento de aceptación](alcance-funcional.md#ensayo-familiar-de-una-semana-y-la-siguiente). |
 
 Las entregas son acumulativas. Los controles de acceso deben estar activos antes de usar datos reales. Los límites de gasto deben estar activos antes de habilitar llamadas de IA en la aplicación.
 
