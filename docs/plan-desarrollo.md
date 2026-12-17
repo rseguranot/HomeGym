@@ -172,7 +172,7 @@ En el laboratorio de cuentas, Progreso permite revisar los siete días, las 35 c
 
 En Semanas anteriores, el simulador usa los cierres locales y las cuentas consultan solo sus propios días y cierres sincronizados. Una sesión enviada tarde se valida contra su plan original y queda fuera del tablón actual. La exportación incluye las semanas aceptadas del perfil y la baja definitiva borra el archivo. Las cuentas del laboratorio son ficticias y siguen separadas del simulador público.
 
-El archivo del piloto admite 48 semanas de hasta 48 KiB cada una. Si se agota el espacio se conserva el historial y se rechaza el avance. Antes de extender el piloto se requiere paginación y borrado por lotes para respetar el límite de la transacción. Las pruebas móviles de navegador usan Chromium y WebKit.
+El archivo del piloto usa hasta 48 bloques de 48 KiB. Cada bloque admite hasta ocho semanas según su tamaño. Si no cabe la siguiente, se conserva el historial y se rechaza el avance. Para ampliar ese volumen quedan pendientes la paginación y el borrado por lotes. Las pruebas móviles de navegador usan Chromium y WebKit.
 
 ### Cuestionario por pasos y tarjetas B
 
@@ -206,4 +206,10 @@ Validación con los recorridos next-week.spec.ts del laboratorio y unidad-perfil
 
 En Progreso → Peso y medidas → Línea de tiempo, la cuenta consulta progressTimeline al abrir el historial. El servidor usa el perfil de la sesión, los planes aceptados, los entrenamientos sincronizados y la bitácora. Muestra la fecha del cierre en Santo Domingo, los tiempos y las repeticiones corregidas. Omite los comentarios personales y las medidas de la etapa adolescente. Una respuesta para otro perfil se descarta. Reabrir vuelve a consultar. Los cierres sin enviar se incorporan después de sincronizar y volver a abrir. La demo mantiene su propia línea de tiempo local.
 
-Pruebas con perfiles ficticios en tests/accounts/timeline.test.ts y tests/progress/account-timeline.test.ts. El recorrido next-week.spec.ts verifica en un segundo navegador la semana activa, la archivada y la conversión de medidas. Sin despliegue de la API de cuentas ni datos reales. El historial usa la misma ventana de hasta 48 semanas archivadas del piloto.
+Pruebas con perfiles ficticios en tests/accounts/timeline.test.ts y tests/progress/account-timeline.test.ts. El recorrido next-week.spec.ts verifica en un segundo navegador la semana activa, la archivada y la conversión de medidas. Sin despliegue de la API de cuentas ni datos reales. El historial usa el archivo de semanas del piloto.
+
+### Historial de más de un año en cuentas privadas
+
+El índice de segunda versión conserva la primera fecha de cada bloque como clave física. El lector acepta el índice anterior. La siguiente escritura agrupa las semanas cuando hay espacio en una fila. Una rutina enviada tarde todavía requiere dos lecturas para recuperar su plan. La exportación y la baja verifican todos los bloques antes de devolver o quitar registros. El archivo sigue usando como máximo 49 claves contando el índice. Una versión anterior del servidor no puede leer el índice nuevo. Para una reversión hay que conservar el lector compatible.
+
+En memoria, tests/accounts/year-history.test.ts verifica 54 cambios consecutivos, la exportación, el historial, 55 planes en la línea de tiempo y el aislamiento al eliminar una cuenta. tests/accounts/archive.test.ts verifica además la ampliación desde 48 filas antiguas, el rechazo de bloques inconsistentes y el borrado con otras 51 claves en la transacción. Falta verificar tamaños y latencia con la persistencia real del piloto.

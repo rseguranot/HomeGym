@@ -7,9 +7,10 @@ import { Denied, type Tx } from '../port'
 
 // Una baja o exportación también toca membresía, invitaciones (hasta 32), fotos
 // y otros datos. De las 100 claves de Store, el archivo usa como máximo 49.
-// El tope por semana deja el conjunto de copias en 2,25 MiB de JSON como máximo.
-const maxWeeks = 48
-const maxWeekBytes = 48 * 1024
+// El tope por bloque deja el conjunto de copias en 2,25 MiB de JSON como máximo.
+const maxPages = 48
+const maxPerPage = 8
+const maxPageBytes = 48 * 1024
 const indexKey = (id: string) => 'weeks:' + id
 const weekKey = (id: string, monday: string) => `week:${id}:${monday}`
 const invalid = () => new Denied('No se pudo verificar la semana del perfil.', 409)
@@ -73,61 +74,106 @@ function copyWeek(value: unknown, profileId: string, expectedMonday?: string) {
   }
   if (expected.size) throw invalid()
   const json = JSON.stringify(parsed.data)
-  if (Buffer.byteLength(json) > maxWeekBytes) throw new Denied('La semana supera el tamaño permitido en el piloto.', 409)
+  if (Buffer.byteLength(json) > maxPageBytes) throw new Denied('La semana supera el tamaño permitido en el piloto.', 409)
   // También independiza answers y omite propiedades undefined como el adaptador persistente.
   return JSON.parse(json) as Snapshot & { active: NonNullable<Snapshot['active']> }
 }
 
-const indexSchema = z.object({ profileId: profileIdSchema, mondays: z.array(monday).max(maxWeeks) })
+// La primera fecha identifica la clave física, aunque llegue otra semana anterior.
+const pageSchema = z.strictObject({
+  mondays: z.array(monday).min(1).max(maxPerPage),
+  bytes: z.int().positive().max(maxPageBytes).optional(),
+})
+type Page = z.infer<typeof pageSchema>
+const indexSchema = z.union([
+  z.strictObject({ profileId: profileIdSchema, version: z.literal(2), pages: z.array(pageSchema).max(maxPages) }),
+  z.strictObject({ profileId: profileIdSchema, mondays: z.array(monday).max(maxPages) }),
+])
+const size = (value: unknown) => Buffer.byteLength(JSON.stringify(value))
 
-async function readIndex(tx: Tx, profileId: string) {
+async function readIndex(tx: Tx, profileId: string): Promise<Page[]> {
   if (!profileIdSchema.safeParse(profileId).success) throw invalid()
   const value = await tx.get<unknown>(indexKey(profileId))
   if (value === undefined) return []
   const parsed = indexSchema.safeParse(value)
   if (!parsed.success || parsed.data.profileId !== profileId) throw invalid()
-  const { mondays } = parsed.data
-  if (new Set(mondays).size !== mondays.length) throw invalid()
-  return mondays.sort()
+  const pages = 'pages' in parsed.data ? parsed.data.pages :
+    parsed.data.mondays.map(day => ({ mondays: [day] }))
+  const dates = pages.flatMap(page => page.mondays)
+  if (new Set(dates).size !== dates.length) throw invalid()
+  return pages
+}
+
+async function readPage(tx: Tx, profileId: string, page: Page) {
+  const raw = await tx.get<unknown>(weekKey(profileId, page.mondays[0]))
+  const items = page.mondays.length === 1 ? [raw] : raw
+  if (!Array.isArray(items) || items.length !== page.mondays.length) throw invalid()
+  const weeks = items.map((item, i) => copyWeek(item, profileId, page.mondays[i]))
+  const bytes = size(weeks.length === 1 ? weeks[0] : weeks)
+  if (bytes > maxPageBytes || (page.bytes !== undefined && page.bytes !== bytes)) throw invalid()
+  return weeks
 }
 
 /** El llamador aporta el estado del titular que resolvió en esta misma transacción. */
 export async function archiveWeek(tx: Tx, snapshot: Snapshot): Promise<void> {
   const profileId = snapshot?.profile?.id
   const week = copyWeek(snapshot, profileId)
-  const monday = week.active.monday
-  const mondays = await readIndex(tx, profileId)
-  const key = weekKey(profileId, monday)
-  const previous = await tx.get<unknown>(key)
-  if (mondays.includes(monday)) {
-    if (isDeepStrictEqual(copyWeek(previous, profileId, monday), week)) return
+  const date = week.active.monday
+  const pages = await readIndex(tx, profileId)
+  const found = pages.find(page => page.mondays.includes(date))
+  if (found) {
+    const existing = await readPage(tx, profileId, found)
+    if (isDeepStrictEqual(existing[found.mondays.indexOf(date)], week)) return
     throw new Denied('Ya se archivó una versión distinta de esa semana.', 409)
   }
-  if (previous !== undefined) throw invalid()
-  if (mondays.length >= maxWeeks) {
-    throw new Denied(`El archivo del piloto llegó a ${maxWeeks} semanas. Se conserva todo el historial.`, 409)
+  const key = weekKey(profileId, date)
+  if (await tx.get(key) !== undefined) throw invalid()
+  const bytes = size(week)
+  const saveIndex = () => tx.put(indexKey(profileId), { profileId, version: 2, pages })
+  // Aprovechar primero el último bloque. Las filas antiguas se agrupan al escribir,
+  // sin migración masiva y sin separar la actualización del plan de su archivo.
+  for (let i = pages.length - 1; i >= 0; i--) {
+    const page = pages[i]
+    if (page.mondays.length >= maxPerPage || (page.bytes ?? 0) + bytes > maxPageBytes) continue
+    const existing = await readPage(tx, profileId, page)
+    const block = [...existing, week]
+    const total = size(block)
+    if (total > maxPageBytes) continue
+    tx.put(weekKey(profileId, page.mondays[0]), block)
+    pages[i] = { mondays: [...page.mondays, date], bytes: total }
+    saveIndex()
+    return
   }
+  if (pages.length >= maxPages)
+    throw new Denied('No queda espacio en el archivo del piloto. Se conserva todo el historial.', 409)
   tx.put(key, week)
-  tx.put(indexKey(profileId), { profileId, mondays: [...mondays, monday].sort() })
+  pages.push({ mondays: [date], bytes })
+  saveIndex()
 }
 
 export async function archivedWeek(tx: Tx, profileId: string, workoutId: string): Promise<Snapshot | undefined> {
   const origin = workoutDate(profileId, workoutId)
   if (!origin) return
-  const monday = start(origin, 'week')
-  if (!(await readIndex(tx, profileId)).includes(monday)) return
-  const week = copyWeek(await tx.get(weekKey(profileId, monday)), profileId, monday)
+  const date = start(origin, 'week')
+  const page = (await readIndex(tx, profileId)).find(row => row.mondays.includes(date))
+  if (!page) return
+  const week = (await readPage(tx, profileId, page))[page.mondays.indexOf(date)]
   if (week.active.days.some(day => (day.workout ?? day.pausedWorkout)?.id === workoutId)) return week
 }
 
+async function loadArchive(tx: Tx, profileId: string) {
+  const pages = await readIndex(tx, profileId)
+  const blocks = await Promise.all(pages.map(page => readPage(tx, profileId, page)))
+  return { pages, blocks }
+}
+
 export async function exportWeeks(tx: Tx, profileId: string): Promise<Snapshot[]> {
-  const mondays = await readIndex(tx, profileId)
-  return Promise.all(mondays.map(async monday =>
-    copyWeek(await tx.get(weekKey(profileId, monday)), profileId, monday)))
+  const { blocks } = await loadArchive(tx, profileId)
+  return blocks.flat().sort((a, b) => a.active.monday.localeCompare(b.active.monday))
 }
 
 export async function eraseWeeks(tx: Tx, profileId: string): Promise<void> {
-  const weeks = await exportWeeks(tx, profileId)
-  for (const week of weeks) tx.remove(weekKey(profileId, week.active!.monday))
+  const { pages } = await loadArchive(tx, profileId)
+  for (const page of pages) tx.remove(weekKey(profileId, page.mondays[0]))
   tx.remove(indexKey(profileId))
 }

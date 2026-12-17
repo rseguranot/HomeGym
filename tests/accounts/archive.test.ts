@@ -164,16 +164,59 @@ describe('Archivo privado de semanas del piloto', () => {
     })
   })
 
-  it('rechaza una copia demasiado grande en bytes y conserva todos los lunes al alcanzar el tope', async () => {
+  it('amplía un índice anterior lleno sin migración, mantiene dos lecturas y borra por bloque', async () => {
+    const { store, save, list, find } = archive()
+    const id = 'perfil-1'
+    const weeks = Array.from({ length: 48 }, (_, i) => week(id, shift(monday, i * 7)))
+    await store.run(async tx => {
+      tx.put('weeks:' + id, { profileId: id, mondays: weeks.map(w => w.active.monday) })
+      for (const w of weeks) tx.put('week:' + id + ':' + w.active.monday, w)
+    })
+    const extra = week(id, shift(monday, 48 * 7))
+    await save(extra)
+    await save(extra)
+    expect(await list(id)).toEqual([...weeks, extra])
+    expect(await find(id, weeks[47].active.days[0].workout!.id)).toEqual(weeks[47])
+    await store.run(async tx => {
+      const reads = vi.spyOn(tx, 'get')
+      expect(await archivedWeek(tx, id, extra.active.days[0].workout!.id)).toEqual(extra)
+      expect(reads).toHaveBeenCalledTimes(2)
+    })
+    await store.run(async tx => {
+      for (let i = 0; i < 51; i++) await tx.get('otra:' + i)
+      await eraseWeeks(tx, id)
+    })
+    expect(await list(id)).toEqual([])
+  })
+
+  it('impide exportar o borrar bloques truncados y semanas intercambiadas', async () => {
+    const { store, save, list, erase } = archive()
+    const a = week(), id = a.profile.id, b = week(id, next)
+    await save(a)
+    await save(b)
+    const key = 'week:' + id + ':' + monday
+    for (const block of [[a], [b, a], [a, week('otro', next)], [a, b, a]]) {
+      await store.run(async tx => tx.put(key, block))
+      await expect(list(id)).rejects.toMatchObject({ status: 409 })
+      await expect(erase(id)).rejects.toMatchObject({ status: 409 })
+    }
+    await store.run(async tx => tx.put(key, [a, b]))
+    expect(await list(id)).toEqual([a, b])
+  })
+
+  it('rechaza una copia demasiado grande en bytes y conserva todos los lunes al llenar los bloques', async () => {
     const { store, save, list } = archive()
     const id = 'perfil-1'
     const oversized = week()
     oversized.active.reason = 'á'.repeat(25_000)
     await expect(save(oversized)).rejects.toMatchObject({ status: 409 })
     const weeks = Array.from({ length: 48 }, (_, i) => week(id, shift(monday, i * 7)))
+    for (const w of weeks) w.active.reason = 'á'.repeat(18_000)
     for (const snapshot of weeks) await save(snapshot)
     await save(weeks[0])
-    await expect(save(week(id, shift(monday, 48 * 7)))).rejects.toMatchObject({ status: 409 })
+    const extra = week(id, shift(monday, 48 * 7))
+    extra.active.reason = 'á'.repeat(18_000)
+    await expect(save(extra)).rejects.toMatchObject({ status: 409 })
     expect(await list(id)).toEqual(weeks)
     await store.run(async tx => {
       // Las otras 51 claves representan el resto de la transacción de baja.
