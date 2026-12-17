@@ -16,7 +16,7 @@ import {
 } from '../data/accountClient'
 import { AccountPanel } from './accounts/AccountPanel'
 import { Brand, Portrait, Modal, label } from './Shared'
-import { withUnstarted } from '../data/planner'
+import { withBreakCheck, withUnstarted } from '../data/planner'
 import { Dashboard, Preview } from './Week'
 import Questionnaire from './questionnaire/Questionnaire'
 import { Updates } from '../updates/Updates'
@@ -195,7 +195,13 @@ export default function AccountApp() {
     lock(true)
     report('')
     try {
-      const response = await sendCommand(command)
+      const submit = () => {
+        if (current !== generation.current || currentHolder.current !== holder) throw new Error('Cambió la sesión.')
+        return sendCommand(command)
+      }
+      const response = command.type === 'planner' && snapshot
+        ? await withBreakCheck(snapshot, command.action, submit)
+        : await submit()
       const affected =
         command.type === 'move'
           ? command.memberId

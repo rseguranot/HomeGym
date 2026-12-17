@@ -155,12 +155,12 @@ export async function demoCoach(
       if (ticket.start) {
         const intent = command.type === 'ask' && localIntent(command.text)
         if (intent === 'pain') personalReply = discomfortReply
-        else if (intent === 'rest') personalReply = restAnswer(active)
+        else if (intent === 'rest') personalReply = restAnswer(active, account.snapshot.trainingBreaks)
         else if (intent === 'workout' && command.type === 'ask' && !/\bsemana\b/i.test(command.text)) {
           const id = profile.profileId
           const rows = weeklyResults(active, id, await readWorkouts(tx, id))
           personalReply = workoutAnswer(active, requestedDate(command.text, active, calendar.format(now)),
-            [], rows, { brief: preferBrief(await book.summary()) })
+            [], rows, { brief: preferBrief(await book.summary()), breaks: account.snapshot.trainingBreaks })
         } else if (intent === 'shopping' && readMenu && command.type === 'ask') {
           const plan = await readMenu(tx)
           personalReply = shoppingAnswer(command.text, plan, plan.stock, calendar.format(now), profile.profileId)

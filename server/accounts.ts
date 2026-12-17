@@ -12,6 +12,7 @@ import { detachKitchen, eraseKitchen, kitchen, ownKitchen } from './accounts/kit
 import { eraseProfileMemory, exportProfileMemory } from '../src/coach/memory'
 import type { AccountCommand, AccountResult, AccountView } from '../src/contracts/accounts'
 import { recover, recovery } from '../src/domain/recovery'
+import { breakConflict, workoutsToPause } from '../src/domain/breaks'
 import { transition } from '../src/domain/actions'
 import { PlannerError } from '../src/domain/questionnaire'
 import { Denied, type Access, type Tx } from './port'
@@ -166,7 +167,7 @@ async function depart(tx: Tx, actor: Account, cmd: Extract<AccountCommand, { typ
   return actor
 }
 
-function updatePlanner(tx: Tx, access: Access, actor: Account, cmd: Extract<AccountCommand, { type: 'planner' }>) {
+async function updatePlanner(tx: Tx, access: Access, actor: Account, cmd: Extract<AccountCommand, { type: 'planner' }>) {
   if (actor.status !== 'active') throw new Denied('Necesitas una membresía activa para usar el plan.')
   const { action, revision } = cmd
   const age = actor.snapshot.answers.age
@@ -181,6 +182,17 @@ function updatePlanner(tx: Tx, access: Access, actor: Account, cmd: Extract<Acco
   try {
     const day = action.type === 'generate' ? plannerDay(access.now, cmd.timeZone) : undefined
     const next = transition(actor.snapshot, revision, action, day)
+    if (next !== actor.snapshot && action.type === 'trainingBreak') {
+      const affected = workoutsToPause(actor.snapshot, action)
+      if (affected.length) {
+        const closed = await readWorkouts(tx, actor.snapshot.profile.id)
+        for (const { date, id } of affected) {
+          if (closed.some(row => row.workoutId === id)) throw new Denied(breakConflict(date), 409)
+          if (actor.reservations?.some(row => row.workoutId === id && row.expiresAt > access.now))
+            throw new Denied('Hay un entrenamiento reservado para el ' + date + '. Elige otras fechas o intenta más tarde.', 409)
+        }
+      }
+    }
     if (next !== actor.snapshot) {
       actor.snapshot = next
       tx.put(accountKey(next.profile.id), actor)
@@ -452,7 +464,7 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       await approveRecovery(tx, access, cmd.requestId, cmd.identityChecked)
       break
     case 'planner':
-      updatePlanner(tx, access, actor, cmd)
+      await updatePlanner(tx, access, actor, cmd)
       break
     default:
       throw new Denied('La acción no está disponible.', 400)

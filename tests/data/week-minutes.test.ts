@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Answers, Plan } from '../../src/contracts'
 import { planner, type DemoSnapshot, type WeekChange } from '../../src/data/planner'
 import { nextWeek } from '../../src/domain/next-week'
+import { trainingStore } from '../../src/training/storage'
+import { planSession } from '../../src/training/plan'
 import { example } from '../domain/example'
 
 const monday = '2026-12-21'
@@ -17,6 +19,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -127,5 +130,44 @@ describe('Duración reducida para una sola semana de la demo', () => {
     expect(normal.history).toEqual([juan.active])
     expect(await planner.open('ana', 'ana@example.test')).toEqual(saved)
     expect(await planner.open('juan', 'juan@example.test')).toEqual(normal)
+  })
+})
+
+describe('Descansos con sesiones locales', () => {
+  const action = { type: 'trainingBreak', from: '2026-12-14', through: '2026-12-18', paused: true } as const
+
+  it('lee la semana guardada aunque la copia visible omita la rutina iniciada y no pausa otros días', async () => {
+    const state = await start()
+    const workout = state.active!.days[2].workout!
+    const session = await trainingStore.start('ana', planSession(workout, example), Date.now())
+    const stale = structuredClone(state)
+    delete stale.active!.days[2].workout
+    await expect(planner.apply(stale, action)).rejects.toThrow(/16.*ya tiene actividad/)
+    expect(await planner.restore()).toEqual(state)
+    expect(await trainingStore.read('ana', workout.id)).toEqual(session)
+    const updated = await planner.apply(state, { ...action, through: '2026-12-15' })
+    expect(updated.active!.days[0].pausedWorkout).toEqual(state.active!.days[0].workout)
+    expect(updated.active!.days[2]).toEqual(state.active!.days[2])
+    const restored = await planner.apply(updated, { ...action, paused: false })
+    expect(restored.active).toEqual(state.active)
+  })
+
+  it('si no se puede comprobar la actividad conserva la agenda y permite reintentar', async () => {
+    const state = await start()
+    vi.spyOn(trainingStore, 'read').mockRejectedValueOnce(new Error('Lectura interrumpida'))
+    await expect(planner.apply(state, action)).rejects.toThrow()
+    expect(await planner.restore()).toEqual(state)
+    const updated = await planner.apply(state, action)
+    expect(durations(updated.active!)).toEqual(durations(state.active!))
+    expect(updated.active!.days.filter(d => d.pausedWorkout)).toHaveLength(3)
+  })
+
+  it('rechaza una pestaña ocupada sin poner la operación en espera', async () => {
+    const state = await start()
+    const request = vi.fn((_name, _options, cb) => cb(null))
+    vi.stubGlobal('navigator', { locks: { request } })
+    await expect(planner.apply(state, action)).rejects.toThrow(/entrenamiento abierto/)
+    expect(request).toHaveBeenCalledWith('homegym-workout', { ifAvailable: true }, expect.any(Function))
+    expect(await planner.restore()).toEqual(state)
   })
 })

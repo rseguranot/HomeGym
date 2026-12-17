@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { dailyProgress, workoutAnswer } from '../../src/coach/workout-answer'
+import { withBreaks } from '../../src/domain/breaks'
+import { dailyProgress, restAnswer, workoutAnswer } from '../../src/coach/workout-answer'
 import { requestedDate } from '../../src/coach/plan-date'
 import { generatePlan } from '../../src/domain/plan'
 import { planSession, startSession, stepSession } from '../../src/training'
@@ -32,4 +33,16 @@ it('un cierre conserva la corrección y la privacidad en cada etapa', () => {
   expect(reply).toContain('Sesión completada · 7 repeticiones · 1 min 0 s')
   expect(reply).not.toMatch(/Nota privada|Empiezas con/)
   expect(workoutAnswer(plan, date, [{ ...done, profileId: 'otro' }], [])).not.toContain('7 repeticiones')
+})
+
+it('distingue las fechas elegidas del descanso habitual incluso al cambiar de año', () => {
+  const breaks = [{ from: '2026-12-31', through: '2027-01-04' }]
+  const week = withBreaks(plan, breaks)
+  const answer = restAnswer(week, breaks)
+  expect(answer).toMatch(/Días libres de esta semana · martes,? 29 dic\.\s+Descansos programados/)
+  expect(answer).toMatch(/jueves,? 31 dic.*viernes,? 1 ene.*domingo,? 3 ene/)
+  expect(answer).not.toContain('lunes')
+  expect(workoutAnswer(week, '2027-01-04', [], [], { breaks })).toContain('descanso programado')
+  expect(workoutAnswer(week, '2027-01-05', [], [], { breaks })).toContain('fuera de tu semana')
+  expect(workoutAnswer(week, '2027-01-01', [], [])).toContain('descanso programado')
 })

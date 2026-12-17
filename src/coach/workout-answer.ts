@@ -1,4 +1,5 @@
-import type { Plan } from '../contracts'
+import type { Plan, TrainingBreak } from '../contracts'
+import { pausedOn } from '../domain/breaks'
 import type { WeeklyResult } from '../contracts/workout'
 import { combinedWeek } from '../progress/local-week'
 import type { Session } from '../training/session'
@@ -10,9 +11,13 @@ export function dailyProgress(text: string) {
 }
 
 export function workoutAnswer(plan: Plan, target: string, sessions: readonly Session[],
-  synced: readonly WeeklyResult[], { brief = false, history = false } = {}) {
+  synced: readonly WeeklyResult[], {
+    brief = false, history = false, breaks = [],
+  }: { brief?: boolean; history?: boolean; breaks?: readonly TrainingBreak[] } = {}) {
   const day = plan.days.find(d => d.date === target)
   const when = dateLabel(target)
+  if (!history && (day?.pausedWorkout || pausedOn(breaks, target)))
+    return 'El ' + when + ' tienes un descanso programado. Tu menú se mantiene.'
   if (!day) {
     const count = plan.days.filter(d => d.workout).length
     return 'El ' + when + ' queda fuera de tu semana activa. La semana del ' + plan.monday +
@@ -38,8 +43,18 @@ export function workoutAnswer(plan: Plan, target: string, sessions: readonly Ses
     '. En Inicio puedes elegir la fecha y en Entrenamiento ajustar la duración.'
 }
 
-export function restAnswer(plan: Plan) {
-  const free = plan.days.filter(day => !day.workout).map(day => dateLabel(day.date))
-  return (free.length ? 'Días libres de esta semana · ' + free.join(', ') + '.' : 'Tu plan tiene actividad todos los días.') +
-    ' Para cambiarlo, elige la fecha en Inicio y toca Programar descanso o Editar descanso.'
+export function restAnswer(plan: Plan, breaks: readonly TrainingBreak[] = []) {
+  const free: string[] = []
+  const scheduled: string[] = []
+  for (const day of plan.days) {
+    if (day.workout) continue
+    const list = day.pausedWorkout || pausedOn(breaks, day.date) ? scheduled : free
+    list.push(dateLabel(day.date))
+  }
+  const parts: string[] = []
+  if (free.length) parts.push('Días libres de esta semana · ' + free.join(', ') + '.')
+  if (scheduled.length) parts.push('Descansos programados esta semana · ' + scheduled.join(', ') + '.')
+  if (!parts.length) parts.push('Tu plan tiene actividad todos los días.')
+  parts.push('Para cambiarlo, elige la fecha en Inicio y toca Programar descanso o Editar descanso.')
+  return parts.join(' ')
 }

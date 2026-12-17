@@ -456,7 +456,7 @@ export function Dashboard({
       </button>
       {chat && (
         <Modal title={coach + ' · Demo'} close={() => show(false)}>
-          {!account && <LocalCoach minutes={snapshot.answers.minutes} key={plan.profileId} plan={plan} date={date} meals={meals} age={snapshot.answers.age} />}
+          {!account && <LocalCoach breaks={snapshot.trainingBreaks} minutes={snapshot.answers.minutes} key={plan.profileId} plan={plan} date={date} meals={meals} age={snapshot.answers.age} />}
           <p>{plan.reason}</p>
           {account && import.meta.env.MODE === 'lab' && <LabCoach />}
           <button className="row" onClick={() => go('Entrenamiento')}>

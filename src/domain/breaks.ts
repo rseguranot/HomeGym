@@ -6,6 +6,19 @@ export function pausedOn(breaks: readonly TrainingBreak[] | undefined, date: str
   return !!breaks?.some(({ from, through }) => from <= date && date <= through)
 }
 
+export function workoutsToPause(state: Snapshot, action: Extract<Action, { type: 'trainingBreak' }>) {
+  if (!action.paused) return []
+  return state.active?.days.flatMap(day => day.workout && action.from <= day.date && day.date <= action.through
+    ? [{ date: day.date, id: day.workout.id }] : []) ?? []
+}
+
+export function breakConflict(date: string) {
+  const label = new Date(date + 'T00:00:00Z').toLocaleDateString('es-DO', {
+    timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric',
+  })
+  return 'El entrenamiento del ' + label + ' ya tiene actividad. Elige otras fechas. Tu calendario sigue igual.'
+}
+
 // Intervalos inclusivos de fechas civiles. No se almacena el motivo de la ausencia.
 function updateBreaks(previous: TrainingBreak[], change: Extract<Action, { type: 'trainingBreak' }>) {
   const { from, through, paused } = change

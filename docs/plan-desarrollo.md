@@ -337,3 +337,9 @@ El recorrido de tests/simulator/update.spec.ts pasó en Chromium y WebKit con un
 ### Compras personales desde el coach
 
 La demo y las cuentas de laboratorio consultan el mismo cálculo de Compras para el período del menú. Se requiere confirmar las porciones. Se descuentan la despensa y lo comprado y se distingue entre faltantes del período y frescos de esta semana. La cuenta se consulta en la misma transacción que valida la membresía y el presupuesto simulado. La consulta no agrega productos, no comparte inventario ni usa IA de pago.
+
+### Descansos y rutinas iniciadas
+
+Al programar un descanso se revisan las rutinas que se retirarían del plan activo. Si alguna ya tiene una sesión local, incluso pausada, se rechaza el intervalo completo. Donde hay Web Locks, la revisión y el guardado comparten bloqueo con el inicio del entrenamiento. La demo relee el plan guardado y verifica la revisión antes de escribir. Se puede reactivar un intervalo anterior.
+
+En cuentas, el servidor comprueba también las reservas vigentes y los cierres sincronizados, incluidos los parciales. Un conflicto devuelve 409 sin cambiar la agenda. Sigue siendo posible que una sesión sin sincronizar en otro equipo sea desconocida al vencer la reserva de dos horas. La consulta al coach distingue descansos elegidos y días libres del plan.

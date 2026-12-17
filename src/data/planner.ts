@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb'
+import { breakConflict, workoutsToPause } from '../domain/breaks'
 import { advanceWeek } from '../domain/next-week'
 import { recover, type Recovery } from '../domain/recovery'
 import { trainingStore } from '../training/storage'
@@ -64,12 +65,29 @@ async function moveUnstarted(snapshot: Snapshot, action: Recovery) {
 }
 
 export async function withUnstarted<T>(snapshot: Snapshot, action: Recovery, commit: () => Promise<T>) {
-  async function move() {
+  return withCalendarLock(async () => {
     if (await trainingStore.read(snapshot.profile.id, action.workoutId) !== null) {
       throw new PlannerError('Esta sesión ya tiene actividad. Conservamos su fecha.')
     }
     return commit()
-  }
+  })
+}
+
+export function withBreakCheck<T>(snapshot: Snapshot, action: Action, commit: () => Promise<T>, demo = false) {
+  if (action.type !== 'trainingBreak' || !action.paused) return commit()
+  return withCalendarLock(async () => {
+    const current = demo ? await planner.restore() : snapshot
+    if (!current || current.profile.id !== snapshot.profile.id || current.revision !== snapshot.revision)
+      throw new PlannerError('El calendario cambió. Recarga tu semana.')
+    for (const { date, id } of workoutsToPause(current, action)) {
+      if (await trainingStore.read(current.profile.id, id) !== null)
+        throw new PlannerError(breakConflict(date))
+    }
+    return commit()
+  })
+}
+
+async function withCalendarLock<T>(move: () => Promise<T>) {
   // Compartir el bloqueo del reproductor sin esperar a que termine una sesión.
   const locks = globalThis.navigator?.locks
   if (!locks) return move()
@@ -124,7 +142,7 @@ export const planner: Omit<Planner, 'apply'> & {
   apply(snapshot, action) {
     if (action.type === 'recoverWorkout') return moveUnstarted(snapshot, action)
     const { profile: { id }, revision } = snapshot
-    return transact('readwrite', async tx => {
+    const commit = () => transact('readwrite', async tx => {
       const current = await tx.objectStore('session').get('current')
       if (current !== id) throw new PlannerError('La sesión cambió. Vuelve a abrir el perfil de ejemplo.')
       const store = tx.objectStore('profiles')
@@ -146,6 +164,7 @@ export const planner: Omit<Planner, 'apply'> & {
       if (next !== state) await store.put(next, id)
       return next
     })
+    return action.type === 'advanceWeek' ? commit() : withBreakCheck(snapshot, action, commit, true)
   },
 
   alternatives,

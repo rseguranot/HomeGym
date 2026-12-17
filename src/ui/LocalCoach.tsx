@@ -4,7 +4,7 @@ import { requestedDate } from '../coach/plan-date'
 import { dailyProgress, restAnswer, workoutAnswer } from '../coach/workout-answer'
 import { shoppingAnswer } from '../coach/shopping-answer'
 import { menuAnswer } from '../coach/menu-answer'
-import type { Plan } from '../contracts'
+import type { Plan, TrainingBreak } from '../contracts'
 import { diaryStore } from '../food/diary-store'
 import { diaryAnswer } from '../coach/diary-answer'
 import { localIntent } from '../coach/local-intent'
@@ -15,9 +15,9 @@ import { foodLine, useTrainingWeek } from './weekSummary'
 import { iso } from './Shared'
 import type { useMeals } from './FoodScreen'
 
-type Props = { plan: Plan; date: string; meals: ReturnType<typeof useMeals>; age?: number; minutes?: number }
+type Props = { plan: Plan; breaks?: readonly TrainingBreak[]; date: string; meals: ReturnType<typeof useMeals>; age?: number; minutes?: number }
 
-export function LocalCoach({ plan, date, meals, age = 0, minutes = 0 }: Props) {
+export function LocalCoach({ plan, breaks, date, meals, age = 0, minutes = 0 }: Props) {
   const [question, ask] = useState('')
   const [query, submit] = useState({ text: '' })
   const submitted = query.text
@@ -84,9 +84,9 @@ export function LocalCoach({ plan, date, meals, age = 0, minutes = 0 }: Props) {
       return menuAnswer(submitted, target, meals.food.plan,
         meals.food.status === 'ready' ? meals.food.diary : undefined)
     }
-    if (intent === 'rest') return restAnswer(plan)
+    if (intent === 'rest') return restAnswer(plan, breaks)
     if (!sessions) return error ?? 'Consultando tu entrenamiento…'
-    return workoutAnswer(plan, target, sessions, [])
+    return workoutAnswer(plan, target, sessions, [], { breaks })
   }
 
   const reply = answer()

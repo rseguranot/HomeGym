@@ -129,3 +129,9 @@ Durante una rutina quedan deshabilitados «Recargar app» y «Abrir ejemplo con 
 Acepta el ejemplo de Ana, abre Alimentación y confirma las porciones. Pregunta a Sofía «¿Qué me falta comprar?». La respuesta usa el período visible del menú y muestra las cantidades pendientes por ingrediente. En Compras registra 40 g de aguacate en Despensa y guarda. Vuelve a preguntar. Si el menú requiere 240 g, ahora deben faltar 200 g.
 
 Prueba «¿Qué frescos me faltan esta semana?» para consultar únicamente los frescos de la semana en curso dentro del menú. El cálculo reserva lo que ya corresponde a semanas anteriores del mismo período. No sumes la lista de frescos al total general. Esta consulta es personal y no modifica la cocina compartida.
+
+### Programar un viaje
+
+En Inicio selecciona una fecha, toca Programar descanso y elige Desde y Hasta. Los dos días cuentan. Si alguna rutina del intervalo ya tiene actividad guardada, se conserva el calendario completo y el aviso indica qué fecha revisar. Puedes elegir otro intervalo o reactivar una parte del viaje en Editar descanso. Las comidas y el horario habitual se conservan.
+
+Consulta «¿Qué días descanso esta semana?» para distinguir los días libres habituales de las fechas que programaste. La respuesta cubre la semana activa. El coach no modifica el calendario al responder.

@@ -128,3 +128,89 @@ describe('Reserva de entrenamientos entre dispositivos', () => {
     await expect(send(member, reserve(second, tablet), plan.durationMs)).resolves.toMatchObject(reserved)
   })
 })
+
+describe('Descansos sobre entrenamientos reservados o cerrados', () => {
+  function pause(view: AccountView, first: number, last = first) {
+    const { revision, active } = view.snapshot!
+    return {
+      type: 'planner', revision,
+      action: { type: 'trainingBreak', from: active!.days[first].date, through: active!.days[last].date, paused: true },
+    }
+  }
+
+  function closeMonday(view: AccountView, partial: boolean) {
+    const { profileId, monday } = view.snapshot!.active!
+    const plan = prepareAccountWorkout(view, monday, { minutes: 2 })
+    const atMs = start + (partial ? 40_000 : plan.durationMs)
+    let session = startSession(profileId, plan, start)
+    if (partial) {
+      for (const type of ['finish', 'confirm'] as const) {
+        session = stepSession(session, { type: 'command', source: 'touch', id: type, atMs, command: { type } }).session
+      }
+    }
+    session = stepSession(session, {
+      type: 'command', source: 'touch', id: 'valoración', atMs,
+      command: { type: 'feedback', feedback: { difficulty: 'Adecuada', feeling: 'Bien' } },
+    }).session
+    const idempotencyKey = 'cierre-prueba'
+    return { type: 'recordWorkout', idempotencyKey, report: workoutReport(profileId, { session, idempotencyKey }) }
+  }
+
+  it('rechaza el intervalo completo hasta un milisegundo antes del vencimiento y lo permite justo al vencer', async () => {
+    const { send, first } = await setup()
+    const interval = pause(first, 0, 4)
+    await send(owner, reserve(first, phone, 2))
+    const expiry = 120 * minute
+    await expect(send(owner, interval, expiry - 1)).rejects.toMatchObject({ status: 409 })
+    expect((await send(owner, { type: 'view' }, expiry - 1)).view.snapshot).toEqual(first.snapshot)
+    const { view } = await send(owner, interval, expiry)
+    expect(view.snapshot!.trainingBreaks).toEqual([{ from: interval.action.from, through: interval.action.through }])
+    for (const index of [0, 2, 4]) {
+      const day = view.snapshot!.active!.days[index]
+      expect(day.workout).toBeUndefined()
+      expect(day.pausedWorkout).toEqual(first.snapshot!.active!.days[index].workout)
+    }
+  })
+
+  it('incluye el último día al revisar reservas y conserva un descanso previo si rechaza la ampliación', async () => {
+    const { send, first } = await setup()
+    const { view } = await send(owner, pause(first, 1))
+    expect(view.snapshot!.trainingBreaks).toEqual([{ from: '2026-12-15', through: '2026-12-15' }])
+    await send(owner, reserve(view, phone, 2))
+    await expect(send(owner, pause(view, 0, 2))).rejects.toMatchObject({ status: 409 })
+    expect((await send(owner, { type: 'view' })).view.snapshot).toEqual(view.snapshot)
+  })
+
+  it.each([
+    { kind: 'parcial', partial: true }, { kind: 'completo', partial: false },
+  ])('un cierre $kind mantiene el rechazo de todo el intervalo después de vencer la reserva', async ({ partial }) => {
+    const { send, first } = await setup()
+    await send(owner, reserve(first, phone))
+    const close = closeMonday(first, partial)
+    const elapsed = close.report.endedAtMs - start
+    await send(owner, close, elapsed)
+    const feedback = await send(owner, { type: 'weeklyFeedback' }, elapsed)
+    expect(feedback.weeklyFeedback).toMatchObject([{ workoutId: close.report.workoutId, complete: !partial }])
+    for (const time of [elapsed, 120 * minute + 1]) {
+      await expect(send(owner, pause(first, 0, 2), time)).rejects.toMatchObject({ status: 409 })
+      expect((await send(owner, { type: 'view' }, time)).view.snapshot).toEqual(first.snapshot)
+      expect((await send(owner, { type: 'weeklyFeedback' }, time)).weeklyFeedback).toEqual(feedback.weeklyFeedback)
+    }
+  })
+
+  it('permite descansar en otro perfil y en días sin actividad del mismo perfil', async () => {
+    const { send, first, second } = await setup()
+    await send(owner, reserve(first, phone, 2))
+    const close = closeMonday(first, true)
+    await send(owner, close, minute)
+    const other = (await send(member, pause(second, 0, 2), minute)).view.snapshot!
+    for (const index of [0, 2]) {
+      expect(other.active!.days[index].pausedWorkout).toEqual(second.snapshot!.active!.days[index].workout)
+    }
+    const idle = (await send(owner, pause(first, 3, 4), minute)).view.snapshot!
+    expect(idle.trainingBreaks).toEqual([{ from: '2026-12-17', through: '2026-12-18' }])
+    expect(idle.active!.days[4].pausedWorkout).toEqual(first.snapshot!.active!.days[4].workout)
+    for (const index of [0, 2]) expect(idle.active!.days[index]).toEqual(first.snapshot!.active!.days[index])
+    await expect(send(owner, reserve(first, tablet, 2), minute)).rejects.toMatchObject({ status: 409 })
+  })
+})
