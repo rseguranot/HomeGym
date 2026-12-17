@@ -1,4 +1,5 @@
 import { ProgressTimeline } from './ProgressTimeline'
+import { coachSummary } from '../progress/coach-summary'
 import type { DemoSnapshot } from '../data/planner'
 import { TrendChart } from './TrendChart'
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
@@ -125,6 +126,7 @@ function ProfileJournal({ profileId, age, snapshot }: Props) {
 
   const history = [...(journal?.records ?? [])].reverse()
   const trends = journalTrends(history, age, unit, today)
+  const coach = snapshot?.answers.gender === 'Masculino' ? 'Leo' : 'Sofía'
   return (
     <section aria-label="Peso y medidas">
       <h2>Peso y medidas</h2>
@@ -136,6 +138,9 @@ function ProfileJournal({ profileId, age, snapshot }: Props) {
         reload(value => value + 1)
       }}>Volver a intentar</button>}
       {notice && <p role="status">{notice}</p>}
+      {notice === 'Registro guardado.' && trends.length > 0 && <p>
+        <strong>{coach} · </strong>{coachSummary(history, age, unit, today, 'all')}
+      </p>}
       {journal && <>
         <button type="button" className="large secondary" disabled={busy}
           onClick={() => show({ mode: 'edit', unit })}>Registrar peso y medidas</button>

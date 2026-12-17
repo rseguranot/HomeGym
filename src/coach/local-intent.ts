@@ -1,4 +1,6 @@
-type Intent = 'progress' | 'workout' | 'food' | 'rest' | 'pain' | 'help'
+import type { BodyPart } from '../progress'
+
+type Intent = 'progress' | 'journal' | 'workout' | 'food' | 'rest' | 'pain' | 'help'
 
 // Vocabulario local. Las expresiones se aplican sobre palabras completas sin tildes.
 const discomfort = [
@@ -27,6 +29,45 @@ const progress = [
   /\b(sesiones|rutinas|entrenos|entrenamientos|minutos|repeticiones|series) (?:\w+ ){0,3}(?:esta semana|semanales|completad[oa]s?|realizad[oa]s?|llevo|complete|hice|cumpli|he hecho|faltan|quedan|pendientes)\b/,
 ]
 
+const metrics: [BodyPart | 'weight', RegExp][] = [
+  ['weight', /\b(peso|pesajes?|pesaba|pese|he pesado)\b/],
+  ['waist', /\bcintura\b/],
+  ['abdomen', /\b(abdomen|abdominal)\b/],
+  ['chest', /\bpecho\b/],
+  ['arms', /\bbrazos?\b/],
+  ['legs', /\bpiernas?\b/],
+]
+const measurements = /\b(medidas?|medicion(?:es)?)\b/
+
+// «#» marca la métrica en una pregunta ya limpia de signos. Se exige que sea
+// el tema de la consulta para distinguir «cómo van mis ejercicios de brazos».
+const journalQueries = [
+  /\b(?:como|que tal) (?:van?|andan?|estan?|voy (?:de|con)|me (?:va|ha ido|fue) con) #/,
+  /\b(?:como|cuanto) (?:me |se )?(?:han? )?(?:cambi(?:ado|o|aron)|vari(?:ado|o|aron)|evolucion(?:ado|o|aron)|movido) #/,
+  /# (?:han? )?(?:cambiado|variado|evolucionado|cambio|vario|evoluciono)\b/,
+  /\b(?:historial|registros?|historia|evolucion|tendencia|progreso|resumen|cambios?|variacion|grafica|seguimiento|comparacion) (?:de|del|en) #/,
+  /\b(?:muestrame|ensename|dime|ver|consultar|compara|comparar|cuales (?:son|eran|fueron)|cual (?:es|era|fue)) #/,
+  /\b(?:que|cuant[oa]s?) # (?:me )?(?:registre|anote|guarde|tengo (?:registrad|anotad|guardad)[oa]s?|he registrado|he anotado)\b/,
+  /\bque cambios (?:hay|hubo|he tenido) en #/,
+  /\b(?:primer|primeras?|ultim[oa]s?) #|# (?:corporal(?:es)? )?(?:registrad[oa]s?|anotad[oa]s?|guardad[oa]s?|anterior(?:es)?|inicial(?:es)?|actual(?:es)?)\b/,
+  /\bcuanto (?:media|midio|mide|miden|median) #/,
+]
+
+function journalQuery(text: string) {
+  if (/\b(cuanto (?:pesaba|pese|he pesado)|cuando me pese)\b/.test(text)) return true
+  if (!measurements.test(text) && !metrics.some(([, pattern]) => pattern.test(text))) return false
+  let subject = text.replace(measurements, '#')
+  for (const [, pattern] of metrics) subject = subject.replace(pattern, '#')
+  return matches(journalQueries, subject.replace(/\b(?:mis?|el|la|los|las) (?=#)/g, ''))
+}
+
+const outsideJournal = [
+  /\b(no|nunca|tampoco|sin|olvida|borra\w*|elimina\w*|corrige|corregir|edita\w*|modifica\w*|actualiza\w*|registrar?|guardar?)\b/,
+  /\b(salud\w*|ideal\w*|normal\w*|debo|deberia\w*|recomiend\w*|objetivos?|metas?|predec\w*|predic\w*|proye\w*|estima\w*|pronostic\w*|para mi edad|para mi estatura)\b/,
+  /\b(manana|proxim[oa]s?|futur[oa]s?|voy a|va a|van a|sera|seran|pesare|pesaria|cambiara\w*|si sigo|de aqui a|en (?:\d+|un|una|dos|tres) (?:dias?|semanas?|meses|mes|anos?))\b/,
+  /\b(peso muerto|pesas?|mancuernas?|barra|press|levant\w*|carg\w*|repeticiones|series)\b/,
+]
+
 const food = [
   /\b(menus?|comidas?|alimentacion|platos?|recetas?|desayun[oa]s?|almuerzos?|meriendas?|cenas?|picadera|snacks?)\b/,
   /\b(comer|comere|comemos|desayunar|desayunamos|almorzar|almorzamos|merendar|meriendo|cenar|cenamos|ceno|cocinar|cocinamos)\b/,
@@ -48,13 +89,26 @@ const training = [
 const day = /\b(hoy|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/
 const schedule = /\b(que (?:me |nos )?toca|que hago|que hacemos|que hay|que tengo|que tenemos|que (?:voy|vamos) a hacer|le damos)\b/
 
+const normalize = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const words = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 const matches = (rules: RegExp[], text: string) => rules.some(rule => rule.test(text))
+
+/** Para consultas ya clasificadas como journal. Varias métricas requieren el resumen. */
+export function journalMetric(text: string): 'weight' | BodyPart | 'all' {
+  const query = words(normalize(text))
+  const found = metrics.filter(([, pattern]) => pattern.test(query))
+  if (found.length !== 1) return 'all'
+  // «Mediciones de peso» pide solo el peso. «Peso y medidas» pide el resumen.
+  if (found[0][0] === 'weight' && measurements.test(query) &&
+      !/\b(?:medidas?|medicion(?:es)?) (?:de mi|de|del) peso\b/.test(query)) return 'all'
+  return found[0][0]
+}
 
 function topic(text: string): Intent | undefined {
   const report = matches(progress, text)
   const menu = matches(food, text)
   const pause = matches(rest, text)
+  if (journalQuery(text)) return menu || pause || matches(training, text) ? 'help' : 'journal'
   if ([report, menu, pause].filter(Boolean).length > 1) return 'help'
   // En «¿qué como después de entrenar?» la sesión solo indica el momento de la comida.
   if (menu) {
@@ -69,7 +123,7 @@ function topic(text: string): Intent | undefined {
 
 /** Solo identifica el tema. La respuesta y cualquier cambio del plan quedan fuera del clasificador. */
 export function localIntent(question: string): Intent {
-  const normalized = question.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  const normalized = normalize(question)
   const text = words(normalized)
   if (matches(discomfort, text)) return 'pain'
   if (matches(unsupported, text)) return 'help'
@@ -82,5 +136,6 @@ export function localIntent(question: string): Intent {
     if (intent && intent !== current) return 'help'
     intent = current
   }
+  if (intent === 'journal' && matches(outsideJournal, text)) return 'help'
   return intent ?? 'help'
 }

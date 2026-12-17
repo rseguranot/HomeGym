@@ -142,3 +142,9 @@ Incluye la línea de tiempo y [recordatorios locales opcionales](../src/reminder
 Avance posterior al corte Android a11d919. En Mis recordatorios, solo los adultos pueden solicitar por separado peso semanal y medidas mensuales. Ambos están desactivados inicialmente. Horarios de prueba en la semana activa según hora local, domingo a las 09:00 y primer domingo del mes a las 09:15. Se omite el aviso si el registro de adulto correspondiente ya existe. El control de fotos mensuales queda pendiente del flujo privado. En la web los avisos solo aparecen con la aplicación visible.
 
 Base Android [a11d919 en Actions](https://github.com/rseguranot/HomeGym/actions/runs/50056675821). El paquete local de depuración 0.7.0 tiene el certificado de 0.6.0. Se verificaron las firmas v2 y v3, el registro del complemento nativo y 88 archivos web. El aviso de seguimiento corporal se agregó después de este corte y requiere una compilación posterior.
+
+### Coach local y duración de hoy
+
+En la demo, un adulto puede consultar «¿Cómo va mi peso?» o «¿Cómo ha cambiado mi cintura?». La respuesta usa los registros disponibles en ese dispositivo, expresa las unidades y evita atribuir causas o predecir metas. Probar con datos ficticios en Progreso, corregirlos y borrarlos antes de repetir la consulta. Los perfiles adolescentes conservan su resumen de actividad sin esta consulta de medidas.
+
+En Entrenamiento se ofrece una versión corta únicamente antes de iniciar la sesión de hoy. Criterio provisional de prueba para sesiones de al menos diez minutos, dos respuestas explícitas de falta de tiempo entre los últimos tres cierres de los últimos 21 días. Se propone la mitad de los minutos redondeada hacia abajo, hasta 15 minutos. El cambio se puede deshacer y conserva el horario semanal. Estas funciones locales no llaman a Bedrock.

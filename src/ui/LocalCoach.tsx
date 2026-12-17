@@ -1,23 +1,58 @@
 import { useNarration } from '../training/narration'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { weekdays, type Plan } from '../contracts'
-import { localIntent } from '../coach/local-intent'
+import { journalMetric, localIntent } from '../coach/local-intent'
+import { coachSummary } from '../progress/coach-summary'
+import { readJournal, readUnit, unitEvent } from '../progress/journal'
 import { foodLine, trainingLine, useTrainingWeek } from './weekSummary'
 import { iso, label } from './Shared'
 import { mealRows, type useMeals } from './FoodScreen'
 
-type Props = { plan: Plan; date: string; meals: ReturnType<typeof useMeals> }
+type Props = { plan: Plan; date: string; meals: ReturnType<typeof useMeals>; age?: number }
 
-export function LocalCoach({ plan, date, meals }: Props) {
+export function LocalCoach({ plan, date, meals, age = 0 }: Props) {
   const [question, ask] = useState('')
-  const [submitted, submit] = useState('')
+  const [query, submit] = useState({ text: '' })
+  const submitted = query.text
+  const intent = localIntent(submitted)
+  const adult = Number.isInteger(age) && age >= 18 && age <= 110
+  const [result, setResult] = useState<{ query: typeof query; profileId: string; reply: string }>()
   const { summary, error } = useTrainingWeek(plan)
+
+  useEffect(() => {
+    if (!adult || intent !== 'journal') return
+    const profileId = plan.profileId
+    let revision = 0
+    async function refresh() {
+      const current = ++revision
+      setResult(undefined)
+      try {
+        const { records } = await readJournal(profileId)
+        if (revision !== current) return
+        const reply = coachSummary(records, age, readUnit(profileId), iso(new Date()), journalMetric(query.text))
+        setResult({ query, profileId, reply })
+      } catch {
+        if (revision === current) setResult({ query, profileId, reply: 'No pude leer tu bitácora. Intenta consultar de nuevo.' })
+      }
+    }
+    void refresh()
+    const events = ['homegym:journal', unitEvent, 'focus', 'storage']
+    events.forEach(name => window.addEventListener(name, refresh))
+    return () => {
+      revision++
+      events.forEach(name => window.removeEventListener(name, refresh))
+    }
+  }, [query, adult, age, plan.profileId, intent])
 
   function answer() {
     if (!submitted) return ''
-    const intent = localIntent(submitted)
+    if (intent === 'journal') {
+      if (!adult) return 'Puedes consultar tu actividad y tu constancia en Progreso. No comparo medidas en este perfil.'
+      return result?.query === query && result.profileId === plan.profileId ? result.reply : 'Consultando tu bitácora…'
+    }
     if (intent === 'pain') return 'Detente si sientes dolor. Durante la rutina, usa «Tengo una molestia» para pausarla. Si te preocupa o persiste, consulta con un profesional de salud.'
-    if (intent === 'help') return 'Puedes preguntarme «¿Cómo voy esta semana?», «¿Qué me toca hoy?» o «¿Qué hay de cena?».'
+    if (intent === 'help') return 'Puedes preguntarme «¿Cómo voy esta semana?», «¿Qué me toca hoy?» o «¿Qué hay de cena?».' +
+      (adult ? ' También puedes consultar «¿Cómo van mis medidas?».' : '')
     if (intent === 'progress') {
       if (!summary) return error ?? 'Consultando tu semana…'
       const seconds = Math.floor(summary.activeMs / 1000)
@@ -68,7 +103,7 @@ export function LocalCoach({ plan, date, meals }: Props) {
     <p className="eyebrow">Demo local · Sin IA</p>
     <form onSubmit={event => {
       event.preventDefault()
-      if (question.trim()) submit(question.trim())
+      if (question.trim()) submit({ text: question.trim() })
     }}>
       <label>Pregunta sobre tu plan
         <input value={question} onChange={e => ask(e.target.value)} required maxLength={320}

@@ -1,5 +1,87 @@
 import { describe, expect, it } from 'vitest'
-import { localIntent } from '../../src/coach/local-intent'
+import { journalMetric, localIntent } from '../../src/coach/local-intent'
+
+describe('Consultas explícitas de la bitácora', () => {
+  it.each([
+    ['¿Cómo va mi peso?', 'weight'],
+    ['¿Cómo van mis medidas?', 'all'],
+    ['¿Cómo ha cambiado mi cintura?', 'waist'],
+    ['¿Cuánto peso registré?', 'weight'],
+    ['¡Sofía! ¿Qué peso anoté la última vez?', 'weight'],
+    ['Leo, ¿cómo voy de peso?', 'weight'],
+    ['¿Cuánto pesaba al principio?', 'weight'],
+    ['¿Cuánto pesé la última vez?', 'weight'],
+    ['Muéstrame mi historial de peso.', 'weight'],
+    ['¿Cuál fue mi último pesaje?', 'weight'],
+    ['Compara mis dos últimos registros de peso.', 'weight'],
+    ['¿Cómo ha variado mi peso esta semana?', 'weight'],
+    ['¿Qué tal va mi peso?', 'weight'],
+    ['¿Cómo me ha ido con el peso?', 'weight'],
+    ['¿Cuál fue mi última medición de peso?', 'weight'],
+    ['¿Cuánto he pesado según la bitácora?', 'weight'],
+    ['¿Qué medidas tengo guardadas?', 'all'],
+    ['¿Qué cambios hubo en mis medidas?', 'all'],
+    ['¿Cuánto me cambió la cintura?', 'waist'],
+    ['¿Cuál fue la última medida de mi abdomen?', 'abdomen'],
+    ['¿Cómo ha evolucionado mi pecho este mes?', 'chest'],
+    ['¿Cuánto medía mi brazo?', 'arms'],
+    ['¿Cómo han cambiado mis brazos?', 'arms'],
+    ['Muéstrame el historial de mi pierna.', 'legs'],
+    ['¿Cómo van las medidas de mis piernas?', 'legs'],
+    ['¿Mi cintura ha cambiado desde el registro anterior?', 'waist'],
+    ['¿Cuáles son mis últimas mediciones?', 'all'],
+    ['¿Cómo van mi peso y mis medidas?', 'all'],
+    ['Enséñame la evolución de mi cintura y abdomen.', 'all'],
+    ['¿Cómo van mis medidas de pecho y piernas?', 'all'],
+    ['  ¿CÓMO...\nHA  CAMBIADO\tMI  CINTURA? '.normalize('NFD'), 'waist'],
+  ])('elige la métrica de «%s»', (question, metric) => {
+    expect(localIntent(question)).toBe('journal')
+    expect(journalMetric(question)).toBe(metric)
+  })
+
+  it.each([
+    'Me duele la cintura, ¿cómo ha cambiado mi peso?',
+    '¿Cómo van mis medidas? Me siento mareada.',
+    '¿Cómo va mi peso? Me molesta el pecho.',
+  ])('antepone la molestia en «%s»', question => {
+    expect(localIntent(question)).toBe('pain')
+  })
+
+  it.each([
+    'Quiero perder grasa en los brazos.',
+    '¿Cómo va mi peso si tengo diabetes?',
+    '¿Mi último peso es saludable?',
+    '¿Cuál es mi peso ideal?',
+    '¿Cuánto peso voy a perder?',
+    '¿Cómo cambiará mi cintura el próximo mes?',
+    'Predice mi peso según mis registros de peso.',
+    '¿Cómo van mis medidas y cuánto pesaré en un mes?',
+    'No me muestres mi historial de peso.',
+    'No quiero ver mis medidas.',
+    'Borra mi último peso registrado.',
+    'Quiero registrar mi peso actual.',
+    '¿Cómo van mis medidas si sigo así?',
+    '¿Cómo está mi peso para mi estatura?',
+    '¿Cómo registro mi peso?',
+    '¿Cuánto peso registré en press de banca?',
+    '¿Cómo va mi peso y qué hay de cena?',
+    '¿Cómo van mis medidas? ¿Qué me toca hoy?',
+    'Pecho y brazos.',
+    'Mi peso.',
+  ])('evita consultar la bitácora en «%s»', question => {
+    expect(localIntent(question)).toBe('help')
+  })
+
+  it.each([
+    'Quiero entrenar brazos.',
+    '¿Qué ejercicios de piernas tengo hoy?',
+    '¿Cómo van mis ejercicios de pecho?',
+    '¿Tengo que entrenar con peso?',
+    'Enséñame la rutina para abdomen y cintura.',
+  ])('conserva la intención de entrenar en «%s»', question => {
+    expect(localIntent(question)).toBe('workout')
+  })
+})
 
 describe('Preguntas locales del coach', () => {
   it.each([

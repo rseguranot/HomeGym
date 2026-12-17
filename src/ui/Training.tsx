@@ -7,7 +7,8 @@ import { beginDeviceWorkout } from '../integration/device-workout'
 import { prepareWorkout } from '../integration/prepare'
 import { trainingStore, sessionSummary, type Command, type Session } from '../training'
 import { SessionPlayer } from './SessionPlayer'
-import { label } from './Shared'
+import { iso, label } from './Shared'
+import { shorterToday } from '../training/time-suggestion'
 
 type Device = Awaited<ReturnType<typeof beginDeviceWorkout>>
 
@@ -25,6 +26,7 @@ export function Training({
   const profileId = snapshot.profile.id
   const [saved, save] = useState<Session | null>()
   const [minutes, duration] = useState(String(workout.minutes))
+  const [suggested, suggest] = useState<number>()
   const [location, place] = useState(snapshot.answers.location)
   const [equipment, equip] = useState(snapshot.answers.equipment ?? [])
   const [error, fail] = useState('')
@@ -49,6 +51,14 @@ export function Training({
       void player.current?.close().catch(() => {})
     }
   }, [profileId, workout.id])
+  useEffect(() => {
+    if (saved !== null || date !== iso(new Date())) return
+    let active = true
+    void trainingStore.finished(profileId).then(history => {
+      if (active) suggest(shorterToday(profileId, workout, history, Date.now()))
+    }).catch(() => { /* Un historial no disponible no impide entrenar. */ })
+    return () => { active = false }
+  }, [saved, profileId, workout, date])
   const today = { minutes: Number(minutes), location, equipment }
   let preview = saved?.plan
   if (saved === null) {
@@ -130,6 +140,15 @@ export function Training({
           {i + 1}. {name}
         </p>
       ))}
+      {saved === null && suggested && preview && date === iso(new Date()) &&
+        (preview.minutes === workout.minutes || preview.minutes === suggested) && <>
+          <p>En dos sesiones recientes me dijiste que te faltó tiempo. ¿Probamos una versión corta hoy?</p>
+          <button type="button" className="row" disabled={busy} onClick={() =>
+            duration(String(preview.minutes === suggested ? workout.minutes : suggested))}>
+            {preview.minutes === suggested ? 'Volver a ' + workout.minutes + ' minutos' :
+              'Probar ' + suggested + ' minutos solo hoy'}
+          </button>
+        </>}
       {saved === null && (
         <details>
           <summary className="row">Ajustar solo esta sesión</summary>
