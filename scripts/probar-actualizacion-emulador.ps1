@@ -362,6 +362,88 @@ function Get-FixtureLaunchDiagnostic {
     "Primer plano: $($where | ConvertTo-Json -Compress). Error nativo: $crashClass."
 }
 
+function Get-FixtureWebViewDiagnostic {
+    $appProcess = ''
+    try {
+        $reported = Invoke-EmulatorAdb @('shell', 'pidof', $packageId) 4
+        if ($reported -match '^[0-9]{1,10}$') { $appProcess = $reported }
+    } catch { }
+    if (!$appProcess) {
+        try {
+            $processes = Invoke-EmulatorAdb @('shell', 'ps') 4
+            $pattern = '(?m)^[ \t]*\S+[ \t]+([0-9]{1,10})[ \t]+[^\r\n]*[ \t]' +
+                [regex]::Escape($packageId) + '[ \t]*\r?$'
+            $appProcess = [regex]::Match($processes, $pattern).Groups[1].Value
+        } catch { }
+    }
+
+    $provider = [ordered]@{ State = 'unreported' }
+    $console = [ordered]@{ State = 'process-unreported'; Events = @() }
+    if ($appProcess) {
+        $console.State = 'unavailable'
+        try {
+            $log = Invoke-EmulatorAdb @('logcat', '-b', 'main', '-d', '-t', '1000', '-v', 'brief',
+                'chromium:V', 'WebViewFactory:I', '*:S') 6
+            $pidField = '\([ \t]*' + $appProcess + '[ \t]*\)'
+            $loadedPattern = '(?m)^[A-Z]/WebViewFactory[ \t]*' + $pidField +
+                ':[ \t]*Loading[ \t]+([A-Za-z0-9_.]+)[ \t]+version[ \t]+(\d{1,4}(?:\.\d{1,12}){1,4})[ \t]+\('
+            $loaded = [regex]::Matches($log, $loadedPattern)
+            if ($loaded.Count) {
+                $entry = $loaded[$loaded.Count - 1]
+                $provider = [ordered]@{ State = 'loaded-by-app'; Package = $entry.Groups[1].Value; Version = $entry.Groups[2].Value }
+            }
+
+            $consolePattern = '(?m)^[A-Z]/chromium[ \t]*' + $pidField +
+                ':[ \t]+\[[A-Z]+:CONSOLE\(([0-9]{1,8})\)\][ \t]*"([^\r\n]*)'
+            $messages = [regex]::Matches($log, $consolePattern)
+            $console.State = if ($messages.Count) { 'observed' } else { 'no-console-records' }
+            $console.Events = @($messages | Select-Object -Last 12 | ForEach-Object {
+                # La consola incluye el texto y la URL de origen. Emitir solo categorías fijas.
+                $message = $_.Groups[2].Value
+                $kind = [regex]::Match($message, '^(?:Uncaught(?: \(in promise\))?[ \t]+)?(SyntaxError|TypeError|ReferenceError|RangeError|SecurityError|NotSupportedError|InvalidStateError|Error)\b').Groups[1].Value
+                if (!$kind) {
+                    $kind = switch -Regex ($message) {
+                        '^(?:Failed to load (?:module script|resource)|net::ERR_)' { 'load'; break }
+                        '^(?:Refused to (?:load|execute|connect)|Content Security Policy)' { 'policy'; break }
+                        default { 'other' }
+                    }
+                }
+                $event = [ordered]@{ Kind = $kind; Line = [int]$_.Groups[1].Value }
+                switch -Regex ($message) {
+                    '^(?:Uncaught )?SyntaxError: Unexpected token\b' { $event.Detail = 'unexpected-token'; break }
+                    '^(?:Uncaught )?SyntaxError: .*outside a module\b' { $event.Detail = 'outside-module'; break }
+                    '^(?:Uncaught(?: \(in promise\))? )?TypeError: .* is not a function\b' { $event.Detail = 'not-a-function'; break }
+                    '^Failed to load module script\b' { $event.Detail = 'module-script'; break }
+                }
+                $event
+            })
+        } catch { }
+    }
+    if ($provider.State -eq 'unreported') {
+        try {
+            $service = Invoke-EmulatorAdb @('shell', 'dumpsys', 'webviewupdate') 4
+            $current = [regex]::Match($service, '(?mi)^[ \t]*Current WebView package \(name, version\):[ \t]*\(([A-Za-z0-9_.]+),[ \t]*(\d{1,4}(?:\.\d{1,12}){1,4})\)')
+            if ($current.Success) {
+                $provider = [ordered]@{ State = 'system-selected'; Package = $current.Groups[1].Value; Version = $current.Groups[2].Value }
+            }
+        } catch { }
+    }
+    if ($provider.State -eq 'unreported') {
+        # En Android 7 la configuración puede estar disponible aunque el servicio no emita un dump.
+        try {
+            $configured = Invoke-EmulatorAdb @('shell', 'settings', 'get', 'global', 'webview_provider') 4
+            if ($configured -match '^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$') {
+                $metadata = Invoke-EmulatorAdb @('shell', 'dumpsys', 'package', $configured) 4
+                $versionName = [regex]::Match($metadata, '(?m)^[ \t]*versionName=(\d{1,4}(?:\.\d{1,12}){1,4})[ \t]*\r?$')
+                if ($versionName.Success) {
+                    $provider = [ordered]@{ State = 'configured'; Package = $configured; Version = $versionName.Groups[1].Value }
+                }
+            }
+        } catch { }
+    }
+    [ordered]@{ Provider = $provider; Console = $console } | ConvertTo-Json -Depth 5 -Compress
+}
+
 function Start-FixtureApp([switch]$Restart) {
     $arguments = @('shell', 'am', 'start', '-W')
     if ($Restart) { $arguments += '-S' }
@@ -431,8 +513,18 @@ try {
     if ((Invoke-EmulatorAdb @('install', $oldFile) 90) -notmatch '(?m)^Success\s*$') { throw 'Falló la instalación inicial.' }
     Assert-InstalledFixture $old
     Write-Host "Fecha local del emulador: $(Invoke-EmulatorAdb @('shell', 'date', '+%Y-%m-%d'))."
-    Start-FixtureApp
-    Select-UiLabel 'Entrar como Ana'
+    try {
+        Start-FixtureApp
+        Select-UiLabel 'Entrar como Ana'
+    } catch {
+        try {
+            Write-Host (Get-FixtureLaunchDiagnostic)
+            Write-Host "Arranque WebView: $(Get-FixtureWebViewDiagnostic)"
+        } catch {
+            Write-Host 'Diagnóstico de arranque de Android no disponible.'
+        }
+        throw
+    }
     Assert-FixtureProfileVersion $old.Version
     Send-UiTap (Find-UiNode '^Edad ficticia en años$')
     $null = Invoke-EmulatorAdb @('shell', 'input', 'text', '28')
