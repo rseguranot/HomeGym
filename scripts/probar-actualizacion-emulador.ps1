@@ -78,7 +78,8 @@ function Assert-InstalledFixture($ApkInfo) {
 }
 
 function Get-EmulatorScreen {
-    $null = Invoke-EmulatorAdb @('shell', 'uiautomator', 'dump', $dumpPath) 15
+    $result = Invoke-EmulatorAdb @('shell', 'uiautomator', 'dump', $dumpPath) 15
+    if ($result -match '(?m)^\s*ERROR:') { throw 'UI Automator no produjo una captura nueva.' }
     $raw = Invoke-EmulatorAdb @('exec-out', 'cat', $dumpPath) 10
     if (!$raw.StartsWith('<?xml') -and !$raw.StartsWith('<hierarchy')) { throw 'La captura de accesibilidad está vacía.' }
     [xml]$raw
@@ -90,7 +91,20 @@ function Get-UiLabel($Node) {
     ($Node.GetAttribute('content-desc') -replace '\s+', ' ').Trim()
 }
 
-function Find-UiNode([string]$Pattern, [string]$ResourcePattern = '', [switch]$Scroll, [switch]$ScrollBack, [int]$Attempts = 7) {
+function Get-UiCheckbox($Node) {
+    if ($Node.GetAttribute('checkable') -eq 'true') { return $Node }
+
+    # WebView puede exponer el rótulo al lado de un checkbox sin texto.
+    # Solo asociarlo dentro de un contenedor local con una única casilla.
+    $parent = $Node.ParentNode
+    if ($parent -is [System.Xml.XmlElement]) {
+        $options = @($parent.SelectNodes('.//node[@checkable="true"]'))
+        if ($options.Count -eq 1) { return $options[0] }
+    }
+}
+
+function Find-UiNode([string]$Pattern, [string]$ResourcePattern = '', [switch]$Scroll, [switch]$ScrollBack,
+        [int]$Attempts = 7, [switch]$Checkbox) {
     $visible = @()
     for ($i = 0; $i -lt $Attempts; $i++) {
         try { $tree = Get-EmulatorScreen } catch {
@@ -104,6 +118,12 @@ function Find-UiNode([string]$Pattern, [string]$ResourcePattern = '', [switch]$S
             if ($label -and $node.GetAttribute('package') -ceq $packageId) { $visible += $label }
             if (($Pattern -and ($label -match $Pattern -or $description -match $Pattern)) -or
                 ($ResourcePattern -and $node.GetAttribute('resource-id') -match $ResourcePattern)) {
+                if ($Checkbox) {
+                    if ($node.GetAttribute('package') -cne $packageId) { continue }
+                    $control = Get-UiCheckbox $node
+                    if ($null -eq $control -or $control.GetAttribute('enabled') -ne 'true') { continue }
+                    return $control
+                }
                 return $node
             }
         }
@@ -137,6 +157,41 @@ function Select-UiLabel([string]$Label) {
     Send-UiTap (Find-UiNode ('^' + [regex]::Escape($Label) + '$') -Scroll)
 }
 
+$weekdays = @('Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo')
+$fixtureDays = @('Lunes', 'Miércoles', 'Viernes')
+
+function Get-DayCheckbox([string]$Day, [switch]$ScrollBack) {
+    $pattern = '^' + [regex]::Escape($Day) + '$'
+    try { Find-UiNode $pattern -Checkbox -Scroll:(!$ScrollBack) -ScrollBack:$ScrollBack -Attempts 5 }
+    catch { Find-UiNode $pattern -Checkbox -Scroll:$ScrollBack -ScrollBack:(!$ScrollBack) }
+}
+
+function Set-FixtureTrainingDays {
+    $null = Find-UiNode '^¿Qué días quieres entrenar\?$'
+    $initial = @()
+    foreach ($day in $weekdays) {
+        $control = Get-DayCheckbox $day
+        $checked = $control.GetAttribute('checked') -eq 'true'
+        if ($checked) { $initial += $day }
+        $wanted = $day -cin $fixtureDays
+        for ($attempt = 0; $attempt -lt 3 -and $checked -ne $wanted; $attempt++) {
+            Send-UiTap $control
+            $control = Get-DayCheckbox $day
+            $checked = $control.GetAttribute('checked') -eq 'true'
+        }
+        if ($checked -ne $wanted) { throw "Android no cambió el estado de $day al tocar su casilla." }
+    }
+    $selected = @()
+    for ($index = $weekdays.Count - 1; $index -ge 0; $index--) {
+        $day = $weekdays[$index]
+        if ((Get-DayCheckbox $day -ScrollBack).GetAttribute('checked') -eq 'true') { $selected = @($day) + $selected }
+    }
+    Write-Host "Casillas marcadas antes de tocarlas: $($initial -join ', '). Selección confirmada: $($selected -join ', ')."
+    if (($selected -join '|') -cne ($fixtureDays -join '|')) {
+        throw 'Las casillas confirmadas no coinciden con los tres días del ensayo.'
+    }
+}
+
 function Select-QuestionAnswer([string]$Label) {
     Select-UiLabel $Label
     Select-UiLabel 'Continuar'
@@ -165,10 +220,15 @@ function Get-SavedWeek {
     $null = Find-UiNode '^(?:Hola,\s*)?Ana$'
     Select-UiLabel 'Progreso'
     $week = Get-UiLabel (Find-UiNode '^Semana del\s+.+$' -Scroll)
-    try { $null = Find-UiNode '\b3 sesiones previstas\b' -Scroll -Attempts 4 }
-    catch { $null = Find-UiNode '\b3 sesiones previstas\b' -ScrollBack }
-    $null = Find-UiNode '^0 de 35 comidas registradas$' -Scroll
-    $week
+    $countPattern = '\b(?<count>\d+) sesi(?:ón prevista|ones previstas)\b'
+    try { $sessions = Find-UiNode $countPattern -Scroll -Attempts 4 }
+    catch { $sessions = Find-UiNode $countPattern -ScrollBack }
+    $sessionText = @((Get-UiLabel $sessions), $sessions.GetAttribute('content-desc')) |
+        ForEach-Object { $_ -replace '\s+', ' ' } | Where-Object { $_ -match $countPattern } | Select-Object -First 1
+    $count = [int][regex]::Match($sessionText, $countPattern, 'IgnoreCase').Groups['count'].Value
+    if ($count -ne $fixtureDays.Count) { throw "$week informa $count sesiones. El ensayo confirmó $($fixtureDays.Count) días." }
+    $meals = Get-UiLabel (Find-UiNode '^0 de 35 comidas registradas$' -Scroll)
+    [pscustomobject]@{ Week = $week; Sessions = $count; Meals = $meals }
 }
 
 $old = Get-FixtureApk $oldFile
@@ -188,6 +248,7 @@ try {
     Write-Host "Instalando la Release anterior $($old.Version)."
     if ((Invoke-EmulatorAdb @('install', $oldFile) 90) -notmatch '(?m)^Success\s*$') { throw 'Falló la instalación inicial.' }
     Assert-InstalledFixture $old
+    Write-Host "Fecha local del emulador: $(Invoke-EmulatorAdb @('shell', 'date', '+%Y-%m-%d'))."
     Start-FixtureApp
     Select-UiLabel 'Entrar como Ana'
     Assert-FixtureProfileVersion $old.Version
@@ -206,7 +267,7 @@ try {
     Select-QuestionAnswer 'Principiante'
     Skip-Question '¿Cuánto pesas?'
     Skip-Question '¿Cuál es tu estatura?'
-    foreach ($day in 'Lunes', 'Miércoles', 'Viernes') { Select-UiLabel $day }
+    Set-FixtureTrainingDays
     Select-UiLabel 'Continuar'
     Send-UiTap (Find-UiNode '^Hora de entrenamiento$')
     # El selector de hora del WebView arranca con valores válidos en el emulador.
@@ -223,6 +284,7 @@ try {
     Skip-Question '¿Qué alimentos prefieres evitar?'
     Select-QuestionAnswer 'Dame ánimo'
     Skip-Question '¿Cómo más puedo motivarte?' 'Ver mi plan'
+    $null = Find-UiNode '\bpreparé 3 sesiones de 20 minutos\b' -Scroll
     Select-UiLabel 'Aceptar mi plan'
 
     if ($ProbarSelector) {
@@ -242,7 +304,10 @@ try {
     Assert-InstalledFixture $new
     Start-FixtureApp
     Assert-FixtureProfileVersion $new.Version
-    if ((Get-SavedWeek) -cne $week) { throw 'El plan aceptado cambió de semana al actualizar.' }
+    $restored = Get-SavedWeek
+    if ($restored.Week -cne $week.Week -or $restored.Sessions -ne $week.Sessions -or $restored.Meals -cne $week.Meals) {
+        throw 'La semana, las sesiones o los registros del plan aceptado cambiaron al actualizar.'
+    }
     Write-Output "Release $($old.Version) → $($new.Version). Mi perfil muestra ambas versiones en su momento y se conservaron Ana, su semana y sus conteos de Progreso."
 } finally {
     try { $null = Invoke-EmulatorAdb @('shell', 'rm', '-f', $dumpPath) 10 } catch {
