@@ -31,7 +31,7 @@ function run(program, args, timeout = 20000) {
   assert.equal(result.status, 0, 'Falló ' + args[0] + ' (' + result.status + '). ' + result.stderr.trim())
   return result.stdout.trim()
 }
-const device = args => run(adb, ['-s', values.serial, ...args])
+const device = (args, timeout) => run(adb, ['-s', values.serial, ...args], timeout)
 
 function release(apk) {
   const info = run(aapt, ['dump', 'badging', realpathSync(apk)])
@@ -49,18 +49,18 @@ function installed() {
   }
 }
 
-function foreground() {
-  const info = device(['shell', 'dumpsys', 'activity', 'activities'])
-  const lines = info.split(/\r?\n/)
-  const resumed = lines.find(line => /\btopResumedActivity\s*[=:]/.test(line)) ??
-    lines.find(line => /\bmResumedActivity\s*[=:]/.test(line))
-  return /\bu\d+\s+([A-Za-z0-9_.]+)\//.exec(resumed ?? '')?.[1]
+function foregroundActivity() {
+  const info = device(['shell', 'dumpsys', 'activity', 'activities'], 4000)
+  const match = /^\s*topResumedActivity\s*[=:][^\r\n]*\bu\d+\s+([A-Za-z0-9_.]+)\/([A-Za-z0-9_.$]+)/m.exec(info) ??
+    /^\s*mResumedActivity\s*[=:][^\r\n]*\bu\d+\s+([A-Za-z0-9_.]+)\/([A-Za-z0-9_.$]+)/m.exec(info)
+  return match ? { package: match[1], class: match[2], state: 'resumed' } : { state: 'unreported' }
 }
+const foreground = () => foregroundActivity().package
 
-function capture() {
-  const result = device(['shell', 'uiautomator', 'dump', dump])
+function capture(timeout) {
+  const result = device(['shell', 'uiautomator', 'dump', dump], timeout)
   assert.doesNotMatch(result, /(?:^|\n)\s*ERROR:/i, 'UI Automator no produjo una captura nueva.')
-  const dom = new JSDOM(device(['exec-out', 'cat', dump]), { contentType: 'text/xml' })
+  const dom = new JSDOM(device(['exec-out', 'cat', dump], timeout), { contentType: 'text/xml' })
   try {
     const elements = [...dom.window.document.querySelectorAll('node')]
     const indices = new Map(elements.map((node, index) => [node, index]))
@@ -105,6 +105,8 @@ const unknownAppsTitle = /^(Install unknown apps|Instalar (?:apps|aplicaciones) 
 const switchClass = /(?:^|[.$])(?:Switch|SwitchCompat|SwitchMaterial|CompoundButton)$/i
 const switchId = /(?:^|[:/])(?:switch_widget|switchWidget|switch_bar|switchWidgetView|switch)$/i
 const isNativeSwitch = node => switchClass.test(node.className) || switchId.test(node.id)
+const openAfterInstall = /^(Abrir|Open)$/i
+const doneAfterInstall = /^(Listo|Done|Hecho)$/i
 
 function sameRow(left, right) {
   const a = bounds(left)
@@ -186,6 +188,43 @@ function tap(node) {
   device(['shell', 'input', 'tap', String(Math.floor((left + right) / 2)), String(Math.floor((top + bottom) / 2))])
 }
 
+async function finishInstaller() {
+  let current = { state: 'unreported' }
+  let controls = []
+  let stage = 'pantalla-final'
+  try {
+    const result = await find('cierre o pantalla final del instalador', () => {
+      current = foregroundActivity()
+      if (!current.package) return null
+      if (!installer.test(current.package)) return { current }
+      controls = capture(5000).filter(node => node.pkg === current.package &&
+        (labels(node, doneAfterInstall) || labels(node, openAfterInstall)))
+      const button = controls.find(node => node.enabled && bounds(node) && labels(node, doneAfterInstall)) ??
+        controls.find(node => node.enabled && bounds(node) && labels(node, openAfterInstall))
+      return button ? { current, button } : null
+    }, 8)
+    if (result.button) {
+      stage = 'cierre-confirmado'
+      tap(result.button)
+      current = await find('salida del instalador en primer plano', () => {
+        const activity = foregroundActivity()
+        return activity.package && !installer.test(activity.package) ? activity : null
+      }, 12)
+    }
+    console.log('Primer plano tras la instalación: ' + JSON.stringify(current))
+  } catch {
+    try { current = foregroundActivity() } catch { current = { state: 'unreported' } }
+    console.warn('No se confirmó el cierre del instalador (' + stage + '). Actividad: ' +
+      JSON.stringify(current) + '. Controles finales: ' +
+      JSON.stringify(controls.slice(0, 4).map(node => ({
+        package: node.pkg,
+        class: /^[\w.$]+$/.test(node.className) ? node.className : undefined,
+        enabled: node.enabled,
+        action: labels(node, doneAfterInstall) ? 'done' : 'open',
+      }))))
+  }
+}
+
 const anterior = release(values.anterior)
 const actual = release(values.actual)
 assert(actual.code > anterior.code)
@@ -243,6 +282,7 @@ try {
     const found = installed()
     return found.code === actual.code && found.version === actual.version
   }, 30)
+  await finishInstaller()
   console.log('Instalador Android: permiso requerido, ajuste explícito, reintento y actualización a ' + actual.version + '.')
 } finally {
   try {

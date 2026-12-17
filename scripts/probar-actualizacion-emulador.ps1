@@ -30,6 +30,7 @@ $Aapt = (Get-Item -LiteralPath $Aapt).FullName
 $oldFile = (Get-Item -LiteralPath $Anterior).FullName
 $newFile = (Get-Item -LiteralPath $Actual).FullName
 $dumpPath = '/data/local/tmp/homegym-ui-' + [guid]::NewGuid().ToString('N') + '.xml'
+$afterReleaseRestart = $false
 
 function Invoke-EmulatorTool([string]$Program, [string[]]$Arguments, [int]$TimeoutSeconds = 35) {
     $start = [Diagnostics.ProcessStartInfo]::new($Program)
@@ -264,6 +265,7 @@ function Find-UiNode([string]$Pattern, [string]$ResourcePattern = '', [switch]$S
     if ($Day) {
         throw "No se encontró un control alcanzable para $Day.$lastCheckboxBounds Capturas de días: $($dayDiagnostics -join ' → ')"
     }
+    if ($afterReleaseRestart) { throw "No se encontró el control esperado en Android ($Pattern $ResourcePattern)." }
     $observed = ($visible | Where-Object { $_.Length -le 100 } | Select-Object -Unique -First 20) -join ' | '
     throw "No se encontró el control esperado en Android ($Pattern $ResourcePattern).$lastCheckboxBounds Controles del ensayo: $observed"
 }
@@ -335,9 +337,51 @@ function Skip-Question([string]$Heading, [string]$Action = 'Responder después')
     Select-UiLabel $Action
 }
 
-function Start-FixtureApp {
-    $result = Invoke-EmulatorAdb @('shell', 'am', 'start', '-W', '-n', "$packageId/.MainActivity")
-    if ($result -notmatch '(?m)^Status:\s*ok\s*$') { throw 'Android no pudo abrir HomeGym.' }
+function Get-FixtureForeground {
+    $report = Invoke-EmulatorAdb @('shell', 'dumpsys', 'activity', 'activities') 4
+    foreach ($key in 'topResumedActivity', 'mResumedActivity') {
+        $entry = [regex]::Match($report, ('(?m)^\s*' + $key + '\s*[:=][^\r\n]*\bu\d+\s+([A-Za-z0-9_.]+)/([A-Za-z0-9_.$]+)'))
+        if ($entry.Success) {
+            return [pscustomobject]@{ Package = $entry.Groups[1].Value; Class = $entry.Groups[2].Value; State = 'resumed' }
+        }
+    }
+    [pscustomobject]@{ Package = ''; Class = ''; State = 'unreported' }
+}
+
+function Get-FixtureLaunchDiagnostic {
+    $where = try { Get-FixtureForeground } catch { [pscustomobject]@{ State = 'unreported' } }
+    $crashClass = 'sin registro de error en la app'
+    try {
+        $crashes = Invoke-EmulatorAdb @('logcat', '-b', 'crash', '-d', '-t', '80', '-v', 'brief') 6
+        # Conservar únicamente la clase de excepción vinculada a este proceso.
+        $regex = '(?m)Process:\s*' + [regex]::Escape($packageId) +
+            ',\s*PID:\s*\d+\s*\r?\n[^\r\n]*?:\s*([A-Za-z0-9_.$]+(?:Exception|Error))\b'
+        $matches = [regex]::Matches($crashes, $regex)
+        if ($matches.Count) { $crashClass = $matches[$matches.Count - 1].Groups[1].Value }
+    } catch { $crashClass = 'registro nativo no disponible' }
+    "Primer plano: $($where | ConvertTo-Json -Compress). Error nativo: $crashClass."
+}
+
+function Start-FixtureApp([switch]$Restart) {
+    $arguments = @('shell', 'am', 'start', '-W')
+    if ($Restart) { $arguments += '-S' }
+    $arguments += @('-n', "$packageId/.MainActivity")
+    try { $result = Invoke-EmulatorAdb $arguments 25 }
+    catch { throw 'Android no pudo iniciar la actividad de HomeGym.' }
+    if ($result -notmatch '(?m)^Status:\s*ok\s*$') {
+        $status = [regex]::Match($result, '(?m)^Status:\s*([a-z]{2,16})\s*$', 'IgnoreCase').Groups[1].Value
+        if (!$status) { $status = 'unreported' }
+        throw "Android no pudo abrir HomeGym (estado: $status)."
+    }
+    if (!$Restart) { return }
+
+    $deadline = [Diagnostics.Stopwatch]::StartNew()
+    while ($deadline.Elapsed.TotalSeconds -lt 20) {
+        $activity = try { Get-FixtureForeground } catch { $null }
+        if ($null -ne $activity -and $activity.Package -ceq $packageId) { return }
+        Start-Sleep -Milliseconds 400
+    }
+    throw 'HomeGym no volvió al primer plano tras el relanzamiento.'
 }
 
 function Assert-FixtureProfileVersion([string]$Version) {
@@ -440,11 +484,21 @@ try {
         if ((Invoke-EmulatorAdb @('install', '-r', $newFile) 90) -notmatch '(?m)^Success\s*$') { throw 'Falló la actualización de la APK.' }
     }
     Assert-InstalledFixture $new
-    Start-FixtureApp
-    Assert-FixtureProfileVersion $new.Version
-    $restored = Get-SavedWeek
-    if ($restored.Week -cne $week.Week -or $restored.Sessions -ne $week.Sessions -or $restored.Meals -cne $week.Meals) {
-        throw 'La semana, las sesiones o los registros del plan aceptado cambiaron al actualizar.'
+    $afterReleaseRestart = $true
+    $phase = 'relanzamiento'
+    try {
+        Start-FixtureApp -Restart
+        $phase = 'versión visible en Mi perfil'
+        Assert-FixtureProfileVersion $new.Version
+        $phase = 'perfil y plan conservados'
+        $restored = Get-SavedWeek
+        if ($restored.Week -cne $week.Week -or $restored.Sessions -ne $week.Sessions -or $restored.Meals -cne $week.Meals) {
+            throw 'La semana, las sesiones o los registros del plan aceptado cambiaron al actualizar.'
+        }
+    } catch {
+        $failure = if ($phase -eq 'relanzamiento') { $_.Exception.Message } else { "Falló la comprobación de $phase." }
+        $diagnostic = Get-FixtureLaunchDiagnostic
+        throw "$failure $diagnostic"
     }
     Write-Output "Release $($old.Version) → $($new.Version). Mi perfil muestra ambas versiones en su momento y se conservaron Ana, su semana y sus conteos de Progreso."
 } finally {
