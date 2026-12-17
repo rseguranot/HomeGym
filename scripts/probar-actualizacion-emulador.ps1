@@ -89,14 +89,17 @@ function Get-UiLabel($Node) {
 }
 
 function Find-UiNode([string]$Pattern, [string]$ResourcePattern = '', [switch]$Scroll, [switch]$ScrollBack, [int]$Attempts = 7) {
+    $visible = @()
     for ($i = 0; $i -lt $Attempts; $i++) {
         try { $tree = Get-EmulatorScreen } catch {
             if ($i -eq $Attempts - 1) { throw }
             continue
         }
+        $visible = @()
         foreach ($node in $tree.SelectNodes('//node')) {
             $label = Get-UiLabel $node
             $description = ($node.GetAttribute('content-desc') -replace '\s+', ' ').Trim()
+            if ($label -and $node.GetAttribute('package') -ceq $packageId) { $visible += $label }
             if (($Pattern -and ($label -match $Pattern -or $description -match $Pattern)) -or
                 ($ResourcePattern -and $node.GetAttribute('resource-id') -match $ResourcePattern)) {
                 return $node
@@ -116,7 +119,8 @@ function Find-UiNode([string]$Pattern, [string]$ResourcePattern = '', [switch]$S
             }
         }
     }
-    throw "No se encontró el control esperado en Android ($Pattern $ResourcePattern)."
+    $observed = ($visible | Where-Object { $_.Length -le 100 } | Select-Object -Unique -First 20) -join ' | '
+    throw "No se encontró el control esperado en Android ($Pattern $ResourcePattern). Controles del ensayo: $observed"
 }
 
 function Send-UiTap($Node) {
@@ -159,7 +163,8 @@ function Get-SavedWeek {
     $null = Find-UiNode '^(?:Hola,\s*)?Ana$'
     Select-UiLabel 'Progreso'
     $week = Get-UiLabel (Find-UiNode '^Semana del\s+.+$' -Scroll)
-    $null = Find-UiNode '^3 sesiones previstas$' -Scroll
+    try { $null = Find-UiNode '\b3 sesiones previstas\b' -Scroll -Attempts 4 }
+    catch { $null = Find-UiNode '\b3 sesiones previstas\b' -ScrollBack }
     $null = Find-UiNode '^0 de 35 comidas registradas$' -Scroll
     $week
 }
@@ -217,12 +222,12 @@ try {
     Select-QuestionAnswer 'Dame ánimo'
     Skip-Question '¿Cómo más puedo motivarte?' 'Ver mi plan'
     Select-UiLabel 'Aceptar mi plan'
-    $week = Get-SavedWeek
 
     if ($ProbarSelector) {
         & node "$PSScriptRoot/probar-selector-android.mjs" --serial $Serial --anterior $oldFile --actual $newFile --adb $Adb --aapt $Aapt
         if ($LASTEXITCODE -ne 0) { throw 'Falló el ensayo del selector de APK.' }
     }
+    $week = Get-SavedWeek
     Write-Host "Actualizando a $($new.Version) sobre el mismo perfil."
     $null = Invoke-EmulatorAdb @('shell', 'am', 'force-stop', $packageId)
     if ((Invoke-EmulatorAdb @('install', '-r', $newFile) 90) -notmatch '(?m)^Success\s*$') { throw 'Falló la actualización de la APK.' }
