@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { memoryStore } from '../../server/store'
-import { coachBudget, type Conversation } from '../../src/coach'
+import { coachBudget, type Conversation, type ProviderEvidence } from '../../src/coach'
 import { ana, juan, owner, rosa } from './fixtures'
 
 const request = (id: string, maximum: number, channel: Conversation['channel'] = 'text') =>
@@ -254,5 +254,104 @@ describe('Topes de conversaciones de IA', () => {
     expect((await budget.usage(owner, 'norte')).global).toMatchObject({ held: 10, available: 0 })
     await budget.settle('r1', 0)
     expect((await budget.usage(owner, 'norte')).global.available).toBe(5)
+  })
+})
+
+describe('Conciliación de solicitudes del proveedor', () => {
+  const provider = { attemptId: 'envio-a', rateVersion: 'tarifa-a' }
+  const reserved = { ...request('proveedor-a', 100), provider }
+  const charge = { ...provider, source: 'fixture', evidenceId: 'recibo-a', kind: 'usage', actual: 84 } as const
+  const noCharge = { ...provider, source: 'fixture', evidenceId: 'recibo-b', kind: 'noCharge' } as const
+
+  it('conserva el intento y la tarifa e impide el cierre sin comprobante', async () => {
+    const { budget, store } = await setup()
+    expect((await budget.reserve(ana, reserved)).start).toBe(true)
+    expect((await budget.reserve(ana, { ...reserved, provider: { ...provider } })).start).toBe(false)
+    for (const attempt of [undefined, { ...provider, attemptId: 'envio-b' }, { ...provider, rateVersion: 'tarifa-b' }]) {
+      await expect(budget.reserve(ana, { ...reserved, provider: attempt })).rejects.toThrow(/conflicto/)
+    }
+    const key = 'coach:request:' + reserved.id
+    await expect(budget.settle(reserved.id, 80)).rejects.toThrow(/requiere un comprobante/)
+    await expect(budget.release(reserved.id)).rejects.toThrow(/requiere un comprobante/)
+    expect(await store.run(tx => tx.get(key))).toMatchObject({ provider, state: 'held' })
+    expect((await budget.usage(owner, 'norte')).family).toMatchObject({ held: 100, spent: 0 })
+  })
+
+  it('guarda el comprobante y cobra en el mes original tras la baja del titular', async () => {
+    const { budget, store, nextMonth } = await setup()
+    const account = { ...ana }
+    await budget.reserve(account, reserved)
+    account.status = 'inactive'
+    nextMonth()
+    expect(() => budget.reserve(account, reserved)).toThrow(/activa/)
+    const restarted = coachBudget(store, () => Date.UTC(2027, 1, 1))
+    const results = await Promise.all([budget.reconcile(reserved.id, charge), restarted.reconcile(reserved.id, charge)])
+    expect(results.filter(result => result.changed)).toHaveLength(1)
+    const stored = await store.run(tx => tx.get('coach:request:' + reserved.id))
+    expect(stored).toMatchObject({
+      provider, receipt: charge, period: '2027-01', familyId: 'norte', state: 'settled', actual: 84,
+    })
+    const original = await coachBudget(store, () => january).usage(owner, 'norte')
+    expect(original.global).toMatchObject({ held: 0, spent: 84, alert: { scope: 'global' } })
+    expect(original.family).toMatchObject({ held: 0, spent: 84, alert: { scope: { familyId: 'norte' } } })
+    expect((await restarted.usage(owner, 'norte')).family).toMatchObject({ carriedHeld: 0, spent: 0, available: 100 })
+    expect((await restarted.usage(owner, 'sur')).family.spent).toBe(0)
+    await expect(restarted.settle(reserved.id, 84)).rejects.toThrow(/requiere un comprobante/)
+    for (const conflict of [
+      { ...charge, actual: 83 }, { ...charge, source: 'otra-fuente' }, { ...charge, evidenceId: 'otro-recibo' }, noCharge,
+    ]) {
+      await expect(restarted.reconcile(reserved.id, conflict)).rejects.toThrow(/cerró/)
+    }
+  })
+
+  it('libera con evidencia de no cobro y admite el reintento después de perder el acuse del Store', async () => {
+    const { budget, store } = await setup()
+    await budget.reserve(ana, reserved)
+    const withoutAck = coachBudget({
+      async run(fn) {
+        await store.run(fn)
+        throw new Error('acuse perdido')
+      },
+    }, () => january)
+    await expect(withoutAck.reconcile(reserved.id, noCharge)).rejects.toThrow('acuse perdido')
+    const restarted = coachBudget(store, () => january)
+    await expect(restarted.reconcile(reserved.id, { ...noCharge })).resolves.toEqual({ changed: false })
+    const key = 'coach:request:' + reserved.id
+    expect(await store.run(tx => tx.get(key))).toMatchObject({ receipt: noCharge, state: 'released' })
+    await expect(restarted.reconcile(reserved.id, { ...charge, actual: 0 })).rejects.toThrow(/cerró/)
+    expect((await restarted.usage(owner, 'norte')).global).toMatchObject({ held: 0, spent: 0, available: 100 })
+  })
+
+  it('rechaza intentos, tarifas, pruebas e importes incompatibles sin alterar la reserva', async () => {
+    const { budget, store } = await setup()
+    await budget.reserve(ana, reserved)
+    await expect(budget.reconcile(reserved.id, { ...charge, attemptId: 'envio-b' })).rejects.toThrow(/intento/)
+    await expect(budget.reconcile(reserved.id, { ...charge, rateVersion: 'tarifa-b' })).rejects.toThrow(/tarifa/)
+    await expect(budget.reconcile(reserved.id, { ...charge, actual: 101 })).rejects.toThrow(/máximo/)
+    const malformed: ProviderEvidence[] = [
+      { ...charge, actual: -1 },
+      { ...charge, actual: NaN },
+      { ...charge, actual: 0.5 },
+      { ...charge, evidenceId: '' },
+      { ...charge, source: 'x'.repeat(129) },
+      { ...noCharge, actual: 0 } as ProviderEvidence,
+    ]
+    for (const evidence of malformed) await expect(budget.reconcile(reserved.id, evidence)).rejects.toThrow()
+    const key = 'coach:request:' + reserved.id
+    expect(await store.run(tx => tx.get(key))).toMatchObject({ state: 'held' })
+    expect(await store.run(tx => tx.get(key))).not.toHaveProperty('receipt')
+    expect((await budget.usage(owner, 'norte')).family).toMatchObject({ held: 100, spent: 0, available: 0 })
+  })
+
+  it('mantiene las solicitudes del laboratorio y las denegadas fuera de la conciliación', async () => {
+    const { budget } = await setup()
+    await budget.reserve(ana, request('lab', 50))
+    expect((await budget.reserve(ana, reserved)).state).toBe('denied')
+    expect(() => budget.reserve(ana, { ...reserved, provider: { ...provider, rateVersion: '' } })).toThrow()
+    await expect(budget.reserve(ana, { ...reserved, id: 'lab', maximum: 50 })).rejects.toThrow(/conflicto/)
+    await expect(budget.reconcile('lab', charge)).rejects.toThrow(/intento/)
+    await expect(budget.reconcile(reserved.id, charge)).rejects.toThrow(/reserva/)
+    await expect(budget.reconcile('desconocido', charge)).rejects.toThrow(/reserva/)
+    await expect(budget.settle('lab', 20)).resolves.toEqual({ changed: true })
   })
 })

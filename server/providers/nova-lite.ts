@@ -29,7 +29,7 @@ export type ConverseTransport = (
 
 export interface NovaOptions {
   enabled?: boolean
-  budget: Pick<ReturnType<typeof coachBudget>, 'reserve' | 'settle'>
+  budget: Pick<ReturnType<typeof coachBudget>, 'reserve' | 'reconcile'>
   converse: ConverseTransport
   microsPerMillion: { input: number; output: number }
   timeoutMs?: number
@@ -108,6 +108,12 @@ function readUsage(response: unknown) {
   return { inputTokens, outputTokens, totalTokens }
 }
 
+function transportRequestId(response: unknown) {
+  if (!record(response) || !record(response.$metadata)) return undefined
+  const { requestId } = response.$metadata
+  return typeof requestId === 'string' && /^[!-~]{1,128}$/.test(requestId) ? requestId : undefined
+}
+
 function readReply(response: unknown) {
   const invalid = () => new Denied('No se pudo validar la respuesta del coach.', 502)
   if (!record(response) || response.stopReason !== 'end_turn' || !record(response.output) ||
@@ -133,7 +139,7 @@ export function createNovaLite(options?: NovaOptions) {
 
   async function ask(account: CoachAccount, question: NovaQuestion) {
     if (enabled !== true || typeof converse !== 'function' || typeof budget?.reserve !== 'function' ||
-        typeof budget.settle !== 'function' || !Number.isInteger(timeoutMs) || timeoutMs < 1 ||
+        typeof budget.reconcile !== 'function' || !Number.isInteger(timeoutMs) || timeoutMs < 1 ||
         timeoutMs > 30_000 || !input || !output || !Number.isSafeInteger(input) ||
         !Number.isSafeInteger(output) || input < 0 || output < 0) {
       throw new Denied('El proveedor del coach no está habilitado.', 503)
@@ -146,11 +152,14 @@ export function createNovaLite(options?: NovaOptions) {
     }
     const request = prepare(question)
     const id = hash(JSON.stringify(['nova-2-lite', profile.profileId, profile.familyId, question.id]))
+    const attemptId = hash(JSON.stringify(['nova-lite-attempt-v1', modelId, id]))
+    const rateVersion = hash(JSON.stringify(['nova-lite-rate-v1', modelId, input, output]))
+    const provider = { attemptId, rateVersion }
     // Redondear hacia arriba una sola vez por consulta, en microdólares enteros.
     const cost = (sent: number, received: number) =>
       Number((BigInt(sent) * BigInt(input) + BigInt(received) * BigInt(output) + 999_999n) / 1_000_000n)
     const maximum = cost(maxInputTokens, maxTokens)
-    const ticket = await budget.reserve(account, { id, channel: 'text', maximum })
+    const ticket = await budget.reserve(account, { id, channel: 'text', maximum, provider })
     if (ticket.state === 'denied') throw new Denied('El coach está en pausa por el límite mensual.', 429)
     if (ticket.start !== true || ticket.state !== 'held') throw new Denied('Ya recibí esta consulta.', 409)
 
@@ -159,7 +168,12 @@ export function createNovaLite(options?: NovaOptions) {
     const response = await invoke(converse, request, timeoutMs)
     const usage = readUsage(response)
     const costMicros = cost(usage.inputTokens, usage.outputTokens)
-    await budget.settle(id, costMicros)
+    const source = 'nova-converse-response'
+    const evidenceId = hash(JSON.stringify([
+      source, attemptId, rateVersion, transportRequestId(response) ?? null,
+      usage.inputTokens, usage.outputTokens, usage.totalTokens,
+    ]))
+    await budget.reconcile(id, { ...provider, source, evidenceId, kind: 'usage', actual: costMicros })
     if (!usage.outputTokens) throw new Denied('El coach no devolvió una respuesta.', 502)
     return { reply: readReply(response), usage, costMicros }
   }

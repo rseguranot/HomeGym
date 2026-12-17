@@ -12,14 +12,15 @@ const answer = { stopReason: 'end_turn', output: { message }, usage }
 const microsPerMillion = { input: 250_000, output: 1_500_000 }
 
 async function setup(global = 5000, family = 5000) {
-  const budget = coachBudget(memoryStore(), () => Date.UTC(2027, 0, 1))
+  const store = memoryStore()
+  const budget = coachBudget(store, () => Date.UTC(2027, 0, 1))
   await budget.setLimit(owner, 'global', global)
   await budget.setLimit(owner, { familyId: 'norte' }, family)
   const converse = vi.fn<ConverseTransport>().mockResolvedValue(answer)
   const options = { enabled: true, converse, budget, microsPerMillion }
   const { ask } = createNovaLite(options)
   const totals = () => budget.usage(owner, 'norte')
-  return { ask, budget, converse, options, totals }
+  return { ask, budget, converse, options, store, totals }
 }
 
 describe('Nova 2 Lite en el servidor privado', () => {
@@ -42,7 +43,8 @@ describe('Nova 2 Lite en el servidor privado', () => {
   })
 
   it('reserva en ambos ámbitos antes de llamar y liquida el consumo una vez, sin enviar la cuenta', async () => {
-    const { ask, converse, totals } = await setup()
+    const { ask, budget, converse, store, totals } = await setup()
+    const reconcile = vi.spyOn(budget, 'reconcile')
     converse.mockImplementationOnce(async () => {
       const { global, family } = await totals()
       expect(global).toMatchObject({ held: 1600, spent: 0 })
@@ -63,10 +65,62 @@ describe('Nova 2 Lite en el servidor privado', () => {
     const { global, family } = await totals()
     expect(global).toMatchObject({ held: 0, spent: 30 })
     expect(family).toEqual(global)
+    const [id, receipt] = reconcile.mock.calls[0]
+    expect(receipt).toEqual({
+      attemptId: expect.stringMatching(/^[a-f0-9]{64}$/),
+      rateVersion: expect.stringMatching(/^[a-f0-9]{64}$/),
+      source: 'nova-converse-response',
+      evidenceId: expect.stringMatching(/^[a-f0-9]{64}$/),
+      kind: 'usage',
+      actual: 30,
+    })
+    expect(await store.run(tx => tx.get('coach:request:' + id))).toMatchObject({ state: 'settled', receipt })
     await expect(ask(ana, question)).rejects.toMatchObject({ status: 409 })
     expect(converse).toHaveBeenCalledTimes(1)
     await ask(juan, question)
     expect((await totals()).family.spent).toBe(60)
+  })
+
+  it('genera una huella estable del uso, con el identificador interno de respuesta cuando existe', async () => {
+    async function receipt(response: unknown) {
+      const { ask, budget, converse } = await setup()
+      const reconcile = vi.spyOn(budget, 'reconcile')
+      converse.mockResolvedValueOnce(response)
+      await ask(ana, question)
+      return reconcile.mock.calls[0][1]
+    }
+    const first = await receipt({ ...answer, $metadata: { requestId: 'respuesta-a' } })
+    expect(await receipt({
+      ...answer,
+      output: { message: { ...message, content: [{ text: 'Contenido distinto' }] } },
+      $metadata: { requestId: 'respuesta-a' },
+    })).toEqual(first)
+    const withoutId = await receipt(answer)
+    expect(withoutId.evidenceId).not.toBe(first.evidenceId)
+    expect(await receipt({ ...answer, $metadata: { requestId: 'x'.repeat(129) } })).toEqual(withoutId)
+    expect((await receipt({ ...answer, $metadata: { requestId: 'respuesta-b' } })).evidenceId)
+      .not.toBe(first.evidenceId)
+    // Dos usos válidos con el mismo coste redondeado siguen siendo comprobantes distintos.
+    const otherUsage = { ...usage, inputTokens: 100, totalTokens: 103 }
+    expect(await receipt({ ...answer, usage: otherUsage, $metadata: { requestId: 'respuesta-a' } }))
+      .toMatchObject({ actual: 30, evidenceId: expect.not.stringMatching(first.evidenceId) })
+  })
+
+  it('vincula la tarifa a los importes aunque el máximo redondeado sea igual', async () => {
+    const { ask, budget, converse, options } = await setup()
+    const reserve = vi.spyOn(budget, 'reserve')
+    await ask(ana, question)
+    const priced = createNovaLite({
+      ...options,
+      microsPerMillion: { input: microsPerMillion.input + 1, output: microsPerMillion.output - 11 },
+    })
+    await expect(priced.ask(ana, question)).rejects.toThrow(/conflicto/)
+    const first = reserve.mock.calls[0][1]
+    const changed = reserve.mock.calls[1][1]
+    expect(first.maximum).toBe(changed.maximum)
+    expect(first.provider?.attemptId).toBe(changed.provider?.attemptId)
+    expect(first.provider?.rateVersion).not.toBe(changed.provider?.rateVersion)
+    expect(converse).toHaveBeenCalledTimes(1)
   })
 
   it('rechaza cuentas inactivas y consultas o campos ajenos al contrato antes de reservar', async () => {
@@ -103,7 +157,8 @@ describe('Nova 2 Lite en el servidor privado', () => {
   })
 
   it('corta la espera aunque el transporte ignore el aborto y no procesa la respuesta tardía', async () => {
-    const { options, converse, totals } = await setup()
+    const { options, budget, converse, totals } = await setup()
+    const reconcile = vi.spyOn(budget, 'reconcile')
     let complete!: (result: unknown) => void
     converse.mockImplementationOnce(() => new Promise(resolve => { complete = resolve }))
     vi.useFakeTimers()
@@ -119,6 +174,7 @@ describe('Nova 2 Lite en el servidor privado', () => {
       complete(answer)
       await expect(ask(ana, question)).rejects.toMatchObject({ status: 409 })
       expect(converse).toHaveBeenCalledTimes(1)
+      expect(reconcile).not.toHaveBeenCalled()
       expect((await totals()).global).toMatchObject({ held: 1600, spent: 0 })
       expect(vi.getTimerCount()).toBe(0)
     } finally {
@@ -136,7 +192,7 @@ describe('Nova 2 Lite en el servidor privado', () => {
 
   it('no entrega la respuesta si falla el cierre y conserva la reserva para conciliar', async () => {
     const { ask, converse, budget, totals } = await setup()
-    vi.spyOn(budget, 'settle').mockRejectedValueOnce(new Error('cierre pendiente'))
+    vi.spyOn(budget, 'reconcile').mockRejectedValueOnce(new Error('cierre pendiente'))
     await expect(ask(ana, question)).rejects.toThrow('cierre pendiente')
     await expect(ask(ana, question)).rejects.toMatchObject({ status: 409 })
     expect(converse).toHaveBeenCalledTimes(1)

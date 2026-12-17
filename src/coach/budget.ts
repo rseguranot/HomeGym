@@ -2,7 +2,16 @@ import type { Access, Store, Tx } from '../../server/port'
 import { activeProfile, validId, type CoachAccount } from './profile'
 
 export type BudgetScope = 'global' | { familyId: string }
-export type Conversation = { id: string; channel: 'text' | 'voice'; maximum: number }
+export type ProviderAttempt = { attemptId: string; rateVersion: string }
+export type ProviderEvidence = ProviderAttempt & { source: string; evidenceId: string } & (
+  { kind: 'usage'; actual: number } | { kind: 'noCharge' }
+)
+export type Conversation = {
+  id: string
+  channel: 'text' | 'voice'
+  maximum: number
+  provider?: ProviderAttempt
+}
 export type BudgetAlert = { id: string; period: string; scope: BudgetScope; spent: number; limit: number }
 type Owner = Pick<Access, 'identity' | 'ownerSub'>
 type Usage = {
@@ -18,6 +27,7 @@ type Ticket = Conversation & {
   period: string
   state: 'held' | 'denied' | 'settled' | 'released'
   actual?: number
+  receipt?: ProviderEvidence
 }
 export type Reservation = { start: boolean; state: Ticket['state']; period: string }
 
@@ -34,6 +44,33 @@ function amount(value: number) {
 
 function validAmount(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+function providerAttempt(attempt: ProviderAttempt): ProviderAttempt {
+  if (!attempt) throw new Error('Se requiere un intento del proveedor.')
+  return { attemptId: validId(attempt.attemptId), rateVersion: validId(attempt.rateVersion) }
+}
+
+function providerEvidence(evidence: ProviderEvidence): ProviderEvidence {
+  const attempt = providerAttempt(evidence)
+  const reference = { ...attempt, source: validId(evidence.source), evidenceId: validId(evidence.evidenceId) }
+  if (evidence.kind === 'usage') return { ...reference, kind: 'usage', actual: amount(evidence.actual) }
+  if (evidence.kind === 'noCharge' && !Object.hasOwn(evidence, 'actual')) {
+    return { ...reference, kind: 'noCharge' }
+  }
+  throw new Error('Comprobante del proveedor inválido.')
+}
+
+function sameAttempt(first?: ProviderAttempt, second?: ProviderAttempt) {
+  if (!first || !second) return first === second
+  return first.attemptId === second.attemptId && first.rateVersion === second.rateVersion
+}
+
+function sameReceipt(first?: ProviderEvidence, second?: ProviderEvidence) {
+  if (!first || !second) return first === second
+  return first.kind === second.kind && first.source === second.source &&
+    first.evidenceId === second.evidenceId && sameAttempt(first, second) &&
+    (first.kind === 'noCharge' || (second.kind === 'usage' && first.actual === second.actual))
 }
 
 function scopeKey(scope: BudgetScope) {
@@ -104,14 +141,22 @@ export function coachBudget(store: Store, clock: () => number = Date.now) {
     return result
   }
 
-  async function finish(id: string, actual?: number) {
+  async function finish(id: string, actual?: number, receipt?: ProviderEvidence) {
     const key = ticketKey(id)
     const state = actual === undefined ? 'released' : 'settled'
     const paid = amount(actual ?? 0)
     return checked(async tx => {
       const ticket = await tx.get<Ticket>(key)
       if (!ticket || ticket.state === 'denied') throw new Error('La solicitud no tiene reserva.')
-      if (ticket.state === state && ticket.actual === actual) return { changed: false }
+      if (ticket.provider !== undefined && !receipt) {
+        throw new Error('La reserva del proveedor requiere un comprobante.')
+      }
+      if (receipt && !sameAttempt(ticket.provider, receipt)) {
+        throw new Error('El comprobante no corresponde al intento y la tarifa de la reserva.')
+      }
+      if (ticket.state === state && ticket.actual === actual && sameReceipt(ticket.receipt, receipt)) {
+        return { changed: false }
+      }
       if (ticket.state !== 'held') throw new Error('La reserva ya se cerró con otro resultado.')
       if (paid > ticket.maximum) throw new RangeError('El consumo excede el máximo reservado.')
       const { period, familyId } = ticket
@@ -120,7 +165,7 @@ export function coachBudget(store: Store, clock: () => number = Date.now) {
           balances.family.usage.held < ticket.maximum) return null
       adjust(tx, 'global', period, balances.global, -ticket.maximum, paid)
       adjust(tx, { familyId }, period, balances.family, -ticket.maximum, paid)
-      tx.put(key, { ...ticket, state, actual })
+      tx.put(key, { ...ticket, state, actual, ...(receipt && { receipt }) })
       return { changed: true }
     })
   }
@@ -183,12 +228,13 @@ export function coachBudget(store: Store, clock: () => number = Date.now) {
       if (!amount(maximum) || (channel !== 'text' && channel !== 'voice')) {
         throw new RangeError('Se requiere un máximo positivo para texto o voz.')
       }
+      const provider = request.provider === undefined ? undefined : providerAttempt(request.provider)
       const period = current()
       return checked<Reservation>(async tx => {
         const prior = await tx.get<Ticket>(key)
         if (prior) {
           if (prior.familyId !== familyId || prior.profileId !== profileId ||
-              prior.channel !== channel || prior.maximum !== maximum) {
+              prior.channel !== channel || prior.maximum !== maximum || !sameAttempt(prior.provider, provider)) {
             throw new Error('Identificador de solicitud en conflicto.')
           }
           return { start: false, state: prior.state, period: prior.period }
@@ -202,12 +248,18 @@ export function coachBudget(store: Store, clock: () => number = Date.now) {
           adjust(tx, { familyId }, period, family, maximum)
         }
         const state = start ? 'held' : 'denied'
-        tx.put(key, { id, profileId, familyId, channel, maximum, period, state } satisfies Ticket)
+        tx.put(key, { id, profileId, familyId, channel, maximum, period, state,
+          ...(provider && { provider }) } satisfies Ticket)
         return { start, state, period }
       })
     },
 
     settle: (id: string, actual: number) => finish(id, amount(actual)),
     release: (id: string) => finish(id),
+    // Recibe comprobantes verificados por el servidor. Los ámbitos salen del ticket original.
+    async reconcile(id: string, evidence: ProviderEvidence) {
+      const receipt = providerEvidence(evidence)
+      return finish(id, receipt.kind === 'usage' ? receipt.actual : undefined, receipt)
+    },
   }
 }
