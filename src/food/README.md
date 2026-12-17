@@ -1,6 +1,6 @@
 # Alimentación y compras · E4
 
-Motor local de demostración. La entrada pública es `src/food/index.ts`. Las funciones reciben fechas civiles y devuelven datos nuevos o conservan el estado en un reintento idéntico. No leen el reloj, guardan información ni llaman a servicios.
+Motor local de demostración. La entrada pública de las funciones puras es `src/food/index.ts`. Reciben fechas civiles y devuelven datos nuevos o conservan el estado en un reintento idéntico. La [integración de E4](../../docs/alimentacion-e4.md) añade almacenamiento en IndexedDB mediante adaptadores separados.
 
 ## Importar una semana aceptada desde E2
 
@@ -30,6 +30,6 @@ Se rechazan las cuentas inactivas, los borradores sin plan aceptado, las discrep
 - Si no hay plato común se proponen preparaciones individuales marcadas `separate`. Si una persona queda sin opciones se detiene la propuesta con el turno y la fecha afectados.
 - Las cantidades de `recipeAmounts` y la clasificación de frescos son ficticias. Cada ingrediente tiene una unidad fija, sin conversiones ni redondeo a paquetes. Se consume primero el stock de las semanas más próximas. Lo comprado se considera disponible y adicional a la despensa. Registrar cada existencia una sola vez. Los sobrantes quedan en `leftovers`. Falta acordar cambios por ausencias y compras ya marcadas.
 - El motor no estima calorías, porciones clínicas ni metas. El adaptador aporta los datos revisados. El coach podrá usar el saldo y los turnos pendientes actualizados para proponer ajustes. Corregir un registro mantiene intacto el plan.
-- Quedan fuera la interfaz, el reconocimiento de medios, la autorización, la persistencia y la sincronización. El adaptador debe vincular el perfil a la sesión, validar el hogar y guardar los cambios de revisión de forma atómica.
+- El adaptador local vincula el perfil a la sesión y guarda cada revisión en una transacción de su almacén. Faltan la interfaz, el reconocimiento de medios, la autorización remota y la sincronización entre dispositivos.
 
 Pruebas aisladas desde la raíz con `.\node_modules\.bin\vitest.cmd run tests/food/ --no-cache --configLoader native`.

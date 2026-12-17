@@ -1,6 +1,6 @@
 # HomeGym
 
-**En curso · [Alimentación E4](docs/plan-desarrollo.md)** en `codex/e4-alimentacion`. La [demo E3 verificada](https://github.com/rseguranot/HomeGym/commit/24e8e348db53a4ecbaf97478dd4ec91b0e8fa66c) se conserva como referencia para las pruebas. Los [tres bocetos de alimentación](docs/pantallas.md) están en el inventario privado.
+**En curso · [Alimentación E4](docs/alimentacion-e4.md)** en `codex/e4-alimentacion`. La [demo E3 verificada](https://github.com/rseguranot/HomeGym/commit/24e8e348db53a4ecbaf97478dd4ec91b0e8fa66c) se conserva como referencia para las pruebas. E4 incluye adaptadores locales de menús, diario y compras con pruebas de navegador. La nueva pantalla espera la elección entre los [tres bocetos](docs/pantallas.md).
 
 **Entrenamiento E3 · [codex/e3-entrenamiento](https://github.com/rseguranot/HomeGym/tree/codex/e3-entrenamiento) · demo 0.3.0.** Acepta la semana, elige una fecha con rutina y entra en **Entrenamiento → Empezar entrenamiento**. La [guía de entrenamiento](docs/entrenamiento-e3.md) explica cómo retomar sin conexión, corregir el conteo, configurar el audio y consultar el resultado en Progreso. Incluye referencias estáticas para dos movimientos si recuperas los [medios privados](docs/pantallas.md). La versión de GitHub Actions usa las guías en texto.
 

@@ -12,10 +12,11 @@
 | E2 · 02 | Reglas en `server/accounts` y pruebas en `tests/accounts`. Último cupo comprobado con [DynamoDB Local](cuentas.md). | Repetir la contención con el rol de la aplicación en un entorno aislado de AWS. |
 | E2 · 03 | [Infraestructura](infra-e2.md) en `infra/`. | Configurar Google y validar el retorno web y móvil. |
 | E3 · 00–04 | [Reproductor A](entrenamiento-e3.md) conectado a la semana, guardado local, audio, valoración y sincronización de cierres en cuentas. | Validar teléfonos físicos y demostraciones en movimiento. Resolver conflictos entre cierres distintos. |
-| E4 · 00 y 01 | [Tres bocetos](pantallas.md) en S3 privado. | Esperar elección para la interfaz. Integrar adaptadores y recorrer la demo en ambos navegadores. |
-| E4 · 05 | Semana del plan aceptado en `src/food/snapshot.ts`. | Importar sin perder el desayuno elegido, conservar restricciones y resolver porciones. |
-| E4 · 02 | Diario local en `src/food/diary-store.ts`. | Confirmar, editar y eliminar una sola vez por perfil, incluso con reintentos. |
-| E4 · 06 | Despensa local en `src/food/stock-store.ts`. | Verificar cantidades, concurrencia y aislamiento entre hogares y perfiles. |
+| E4 · 00 y 01 | [Integración del menú](alimentacion-e4.md) y preparación de las 33 recetas. [Tres bocetos](pantallas.md) en S3 privado. | Esperar elección para la interfaz. Conectar el menú de Inicio al estado revisado. |
+| E4 · 05 | Semana aceptada y proyección interna de compras por hogar en `server/accounts/household-food.ts`. | Conectar al servidor con autorizaciones verificadas antes de compartir entre cuentas. |
+| E4 · 02 | Diario local con revisión, edición y borrado por perfil. | Vincular el resumen privado a las comidas confirmadas. |
+| E4 · 03 | Pruebas de adaptadores en Chromium y WebKit con recarga sin conexión. | Recorrer la interfaz y revisar avisos con registro y corrección. |
+| E4 · 06 | Despensa por hogar y perfil con protección frente a cambios concurrentes. | Revisar las compras en pantalla tras cambiar de período y de hogar. |
 | E5 · 02 y 03 | [Presupuestos y memoria](../src/coach/README.md) en `src/coach`. Lógica de programación de avisos en `src/reminders`. | Persistencia, envío real de avisos y pruebas controladas de fotos y voz con límites efectivos. |
 | E6 · 06 | Cálculos y vistas de datos de progreso en `src/progress`. | Integrar gráficas, privacidad y reconocimientos con datos de sesiones reales de prueba. |
 | E7 · 00 | Pendiente de integración de E2–E6. | Semana completa con cuentas de prueba en Android y iPhone. |

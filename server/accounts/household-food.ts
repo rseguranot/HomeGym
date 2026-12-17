@@ -1,0 +1,169 @@
+import type { ISODate } from '../../src/contracts'
+import type { AccountView } from '../../src/contracts/accounts'
+import {
+  acceptedFoodAgenda, dishAlternatives, planMenu, profileMenu, recipeAmounts, shoppingList,
+  type AgendaProfile, type FoodAgenda, type FoodProfile, type KitchenDish, type Menu, type SharedMeals, type Stock,
+} from '../../src/food'
+import { Denied } from '../port'
+import { normalize } from './model'
+
+interface Cook {
+  readonly view: AccountView
+  readonly profile: AgendaProfile & { readonly portions: number }
+}
+
+interface Turn {
+  readonly date: ISODate
+  readonly slot: string
+}
+
+export interface HouseholdFoodRequest {
+  readonly holder: Cook
+  /** Autorización del servidor para sumar la compra de la semana y cocinar los turnos elegidos. */
+  readonly participants: readonly (Cook & { readonly authorized: true })[]
+  /** Una entrada por fecha y turno. Si se omiten los IDs, participan todos. */
+  readonly shared: readonly (Turn & { readonly profileIds?: readonly string[] })[]
+  /** Elimina una porción de la proyección sin alterar el plan individual aceptado. */
+  readonly absences?: readonly (Turn & { readonly profileId: string })[]
+  readonly stock: Stock
+}
+
+function deny(): never {
+  throw new Denied('No se pudo verificar la participación en el hogar.')
+}
+
+function checkHousehold({ holder, participants, stock }: HouseholdFoodRequest) {
+  const people = [holder, ...participants]
+  const familyId = holder.view.family?.id
+  const householdId = holder.profile.householdId
+  const ids = people.map(person => person.profile.id)
+  if (!familyId?.trim() || !householdId.trim() || stock.householdId !== householdId ||
+      participants.some(p => p.authorized !== true) || new Set(ids).size !== ids.length ||
+      new Set(people.map(p => normalize(p.view.email))).size !== people.length) deny()
+  // La compra conjunta abarca exactamente el conjunto autorizado.
+  const buyers = stock.profileIds
+  if (buyers && (buyers.length !== ids.length || !ids.every(id => buyers.includes(id)))) deny()
+  for (const { view, profile } of people) {
+    const { snapshot, family } = view
+    if (view.status !== 'active' || !snapshot || family?.id !== familyId ||
+        profile.householdId !== householdId || profile.id !== snapshot.profile.id ||
+        snapshot.active?.profileId !== profile.id || !normalize(view.email) ||
+        normalize(snapshot.profile.email) !== normalize(view.email) || snapshot.profile.name !== view.name ||
+        family.households.filter(h => h.id === householdId).length !== 1) deny()
+    // Un traslado o una salida pueden dejar vistas desactualizadas. Comprobar ambos sentidos.
+    for (const person of people) {
+      const members = family.members.filter(member => member.id === person.profile.id)
+      if (members.length !== 1 || members[0].householdId !== householdId ||
+          members[0].role !== person.view.role || members[0].name !== person.view.name) deny()
+    }
+  }
+  return people
+}
+
+function prepare({ view, profile }: Cook) {
+  const agenda = acceptedFoodAgenda(view, profile)
+  // Solo las incompatibilidades admiten buscar otro plato. No inventar recetas ni porciones.
+  if (agenda.days.some(day => day.meals.some(meal => meal.issues.some(issue => issue !== 'restricted')))) {
+    throw new Denied('La semana necesita revisión antes de combinar las compras.', 409)
+  }
+  const { diet, allergies } = view.snapshot!.answers
+  const diets = [diet, profile.diet]
+  const excluded = new Set([...allergies!, ...(profile.allergies ?? [])])
+  excluded.delete('Ninguna')
+  const rules: FoodProfile = {
+    ...profile,
+    diet: diets.includes('Vegana') ? 'Vegana' : diets.includes('Vegetariana') ? 'Vegetariana' : 'Variada',
+    allergies: excluded.size ? [...excluded] : ['Ninguna'],
+  }
+  return { agenda, rules }
+}
+
+function attendance(request: HouseholdFoodRequest, days: FoodAgenda['days'], ids: readonly string[]) {
+  const absences = new Map<string, Set<string>>()
+  const groups = new Map<string, string[]>()
+  const shared: SharedMeals[] = []
+  const turn = (date: ISODate, slot: string) => {
+    const index = days.findIndex(day => day.date === date)
+    if (index < 0 || !days[index].meals.some(meal => meal.slot === slot)) {
+      throw new Denied('Revisa la fecha y el turno de la comida.', 400)
+    }
+    return { index, key: date + ':' + slot }
+  }
+  for (const absence of request.absences ?? []) {
+    const { key } = turn(absence.date, absence.slot)
+    if (!ids.includes(absence.profileId)) deny()
+    const absent = absences.get(key) ?? new Set<string>()
+    absent.add(absence.profileId)
+    absences.set(key, absent)
+  }
+  for (const { date, slot, profileIds = ids } of request.shared) {
+    const { index, key } = turn(date, slot)
+    if (profileIds.some(id => !ids.includes(id))) deny()
+    if (groups.has(key) || profileIds.length < 2 || new Set(profileIds).size !== profileIds.length) {
+      throw new Denied('Revisa los turnos compartidos y sus participantes.', 400)
+    }
+    const present = ids.filter(id => profileIds.includes(id) && !absences.get(key)?.has(id))
+    groups.set(key, present)
+    if (present.length > 1) shared.push({ weekdays: [index], slots: [slot], profileIds: present })
+  }
+  return { absences, groups, shared }
+}
+
+function project(request: HouseholdFoodRequest) {
+  const people = checkHousehold(request).map(prepare)
+  const { monday, profileId, days } = people[0].agenda
+  if (people.some(p => p.agenda.monday !== monday)) throw new Denied('Las semanas no coinciden.', 409)
+  const profiles = people.map(p => p.rules)
+  const agendas = new Map(people.map(p => [p.rules.id, p.agenda]))
+  const { absences, groups, shared } = attendance(request, days, [...agendas.keys()])
+  const proposed = planMenu({ period: { start: monday, days: 7 }, profiles, shared })
+  const menu: Menu = {
+    ...proposed,
+    days: proposed.days.map(({ date, dishes }, index) => ({
+      date,
+      dishes: dishes.flatMap((dish): KitchenDish[] => {
+        const absent = absences.get(date + ':' + dish.slot)
+        const diners = dish.servings.filter(s => !absent?.has(s.profileId))
+        if (!diners.length) return []
+        const choices = diners.map(({ profileId }) =>
+          agendas.get(profileId)!.days[index].meals.find(meal => meal.slot === dish.slot)!)
+        // Preferir la elección compatible del titular y después las de los demás en orden.
+        const options = choices[0].title === dish.title ? [dish] :
+          [dish, ...dishAlternatives(proposed, profiles, diners[0].mealId)]
+        const recipe = choices.map(choice => options.find(option => option.title === choice.title))
+          .find(Boolean) ?? dish
+        return [{
+          slot: dish.slot, cooking: dish.cooking, title: recipe.title, ingredients: recipe.ingredients,
+          servings: diners.map(({ profileId }, i) => ({
+            profileId, mealId: choices[i].id, portions: choices[i].portions!,
+          })),
+        }]
+      }),
+    })),
+  }
+
+  // De los demás solo salen cantidades agregadas y preparaciones en las que participa el titular.
+  const cooking = menu.days.flatMap(({ date, dishes }) => dishes.flatMap(dish => {
+    if (dish.cooking === 'individual' || !groups.get(date + ':' + dish.slot)?.includes(profileId)) return []
+    const portions = Number(dish.servings.reduce((sum, item) => sum + item.portions, 0).toPrecision(12))
+    return [{
+      date, slot: dish.slot, title: dish.title, cooking: dish.cooking,
+      portions, ingredients: recipeAmounts(dish, portions),
+    }]
+  }))
+  return { monday, personal: profileMenu(menu, profileId), cooking, shopping: shoppingList(menu, request.stock) }
+}
+
+/**
+ * Proyección interna, sin escrituras. El servidor aporta vistas vigentes y autorizaciones
+ * verificadas para la compra de la semana y los turnos elegidos. No aceptar vistas del cliente.
+ */
+export function projectHouseholdFood(request: HouseholdFoodRequest) {
+  try {
+    return project(request)
+  } catch (error) {
+    if (error instanceof Denied) throw error
+    // Los errores internos de validación pueden referirse a preferencias de otro perfil.
+    throw new Denied('Revisa los datos de cocina y compras del hogar.', 400)
+  }
+}

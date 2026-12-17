@@ -20,6 +20,7 @@ import Questionnaire from './questionnaire/Questionnaire'
 import { Updates } from '../updates/Updates'
 import { watchTrainingSync } from '../integration/sync'
 import { trainingStore } from '../training/storage'
+import { deleteFoodProfile } from '../integration/food'
 
 export default function AccountApp() {
   const [view, setView] = useState<AccountView | null>()
@@ -131,7 +132,10 @@ export default function AccountApp() {
     try {
       const response = await sendCommand(command)
       if (command.type === 'delete' && response.deletedProfileId) {
-        await trainingStore.deleteProfile(response.deletedProfileId).catch(() => {
+        await Promise.all([
+          trainingStore.deleteProfile(response.deletedProfileId),
+          deleteFoodProfile(response.deletedProfileId),
+        ]).catch(() => {
           setPurgeIssue(true)
         })
       }
