@@ -196,7 +196,7 @@ function Get-QuestionnaireFooterTop($Tree, $Viewport) {
 }
 
 function Find-UiNode([string]$Pattern, [string]$ResourcePattern = '', [switch]$Scroll, [switch]$ScrollBack,
-        [int]$Attempts = 7, [string]$Day) {
+        [int]$Attempts = 7, [string]$Day, [switch]$ReadDay) {
     $visible = @()
     $lastCheckboxBounds = ''
     $dayDiagnostics = [Collections.Generic.List[string]]::new()
@@ -233,6 +233,13 @@ function Find-UiNode([string]$Pattern, [string]$ResourcePattern = '', [switch]$S
                 $target = $control ?? $node
                 $bounds = Get-UiBounds $target
                 if ($null -eq $bounds -or $null -eq $viewport) { continue }
+                # El pie puede ocultar el centro de una casilla que UI Automator aún identifica.
+                # Su estado sirve para leer el plan, pero para tocarla hay que despejarla.
+                if ($ReadDay -and $null -ne $control -and
+                    $bounds.CenterY -ge $viewport.Top -and $bounds.CenterY -lt $viewport.Bottom -and
+                    $bounds.CenterX -ge $viewport.Left -and $bounds.CenterX -lt $viewport.Right) {
+                    return [pscustomobject]@{ Node = $control; Checked = ($control.GetAttribute('checked') -ceq 'true') }
+                }
                 $lastCheckboxBounds = " Centro del control: ($($bounds.CenterX), $($bounds.CenterY)); inicio estimado del pie: $footerTop."
                 if ($null -eq $footerTop) { continue }
                 if ($bounds.CenterY -lt $viewport.Top) { $moveToUncover = 'up'; continue }
@@ -283,11 +290,11 @@ function Select-UiLabel([string]$Label) {
 $weekdays = @('Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo')
 $fixtureDays = @('Lunes', 'Miércoles', 'Viernes')
 
-function Get-DayCheckbox([string]$Day, [switch]$ScrollBack) {
-    try { Find-UiNode -Day $Day -Scroll:(!$ScrollBack) -ScrollBack:$ScrollBack -Attempts 5 }
+function Get-DayCheckbox([string]$Day, [switch]$ScrollBack, [switch]$ReadDay) {
+    try { Find-UiNode -Day $Day -Scroll:(!$ScrollBack) -ScrollBack:$ScrollBack -Attempts 5 -ReadDay:$ReadDay }
     catch {
         $first = $_.Exception.Message
-        try { Find-UiNode -Day $Day -Scroll:$ScrollBack -ScrollBack:(!$ScrollBack) }
+        try { Find-UiNode -Day $Day -Scroll:$ScrollBack -ScrollBack:(!$ScrollBack) -ReadDay:$ReadDay }
         catch { throw "$first Retorno: $($_.Exception.Message)" }
     }
 }
@@ -297,19 +304,21 @@ function Set-FixtureTrainingDays {
     $initial = @()
     $withoutState = @()
     foreach ($day in $weekdays) {
-        $control = Get-DayCheckbox $day
+        $control = Get-DayCheckbox $day -ReadDay
         $wanted = $day -cin $fixtureDays
         if ($null -eq $control.Checked) {
             $withoutState += $day
             # Perfil nuevo sin días guardados. Tocar el rótulo una sola vez
             # cuando se quiere marcar el día y validar luego la propuesta.
-            if ($wanted) { Send-UiTap $control.Node }
+            if ($wanted) { Send-UiTap (Get-DayCheckbox $day).Node }
             continue
         }
         if ($control.Checked) { $initial += $day }
         for ($attempt = 0; $attempt -lt 3 -and $null -ne $control.Checked -and $control.Checked -ne $wanted; $attempt++) {
-            Send-UiTap $control.Node
-            $control = Get-DayCheckbox $day
+            $tapTarget = Get-DayCheckbox $day
+            if ($null -eq $tapTarget.Checked -or $tapTarget.Checked -eq $wanted) { $control = $tapTarget; break }
+            Send-UiTap $tapTarget.Node
+            $control = Get-DayCheckbox $day -ReadDay
         }
         if ($null -eq $control.Checked) { $withoutState += $day }
         elseif ($control.Checked -ne $wanted) { throw "Android no cambió el estado de $day al tocar su casilla." }
@@ -318,7 +327,7 @@ function Set-FixtureTrainingDays {
     $unconfirmed = @()
     for ($index = $weekdays.Count - 1; $index -ge 0; $index--) {
         $day = $weekdays[$index]
-        $checked = (Get-DayCheckbox $day -ScrollBack).Checked
+        $checked = (Get-DayCheckbox $day -ScrollBack -ReadDay).Checked
         if ($null -eq $checked) { $unconfirmed = @($day) + $unconfirmed; continue }
         if ($checked) { $selected = @($day) + $selected }
         if ($checked -ne ($day -cin $fixtureDays)) { throw "La casilla confirmada de $day no coincide con el ensayo." }
