@@ -33,6 +33,14 @@ El ensayo OAuth usa el piloto web con un proveedor simulado, firmas efímeras, l
 
 El piloto conserva el ingreso con la misma cuenta de Google. La transferencia de perfil a otro correo permanece desactivada mientras se define cómo verificar la identidad fuera de HomeGym. El laboratorio local habilita la transferencia con cuentas ficticias. Con la opción apagada, la API rechaza las solicitudes y aprobaciones de transferencia, y la vista omite esos controles. Las invitaciones y el reingreso con la misma cuenta conservan sus recorridos.
 
+## Baja de la identidad federada
+
+Salir de la familia conserva la cuenta y su historial. Eliminar la cuenta borra los datos de HomeGym y encola el retiro de las fotos. El ensayo interno de baja federada agrega en la misma transacción un trabajo privado para la identidad de Cognito y una marca para impedir el uso posterior del token de ese perfil. Un trabajo pendiente impide aceptar una invitación con la misma identidad federada bajo otra generación.
+
+La API de ensayo obtiene el usuario de Cognito del JWT de ID verificado. El comando HTTP no puede elegir otro usuario ni enviar un pool. La cola conserva la referencia necesaria para ejecutar la baja sin almacenar el correo ni el token. El módulo de guardia de alta rechaza un nombre bloqueado y falla de forma cerrada si la consulta no se puede completar. [Atributos e identidad de Cognito](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-settings-attributes.html).
+
+En la función desplegable de cuentas sigue apagada la conexión de esta cola. Faltan conectar la guardia al alta del pool de ensayo, el ejecutor con permisos del pool y la conciliación si se pierde la respuesta del servicio. Antes de habilitar la operación real, comprobar que la baja solo se ejecute para la generación solicitada y que un reintento antiguo no borre un usuario reinscrito. [Operación administrativa de Cognito](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_AdminDeleteUser.html).
+
 ## Verificación opcional de DynamoDB Local
 
 Con Java 21 y el paquete ZIP de [DynamoDB Local de AWS](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html) extraído en una carpeta de prueba, indicar esa ruta en el último argumento. Comparar el SHA-256 de la descarga con el publicado por AWS antes de usarla. Se verificó el ZIP de Windows de la serie 2.x con suma `667CDE09F96F4785CEDE4D107D8066011E5EECEB5DD4566EA8C74C0D378FE919`. Las descargas posteriores pueden cambiar.

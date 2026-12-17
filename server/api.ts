@@ -3,19 +3,24 @@ import type { AndroidDownload } from '../src/contracts/android-download'
 import { PlannerError } from '../src/domain/questionnaire'
 import { Denied, type Store, type Tx, type Access } from './port'
 import { parseCommand } from './commands'
+import {
+  isCognitoSignupBlocked, isCognitoSubRevoked, stageCognitoErasure, type CognitoErasureIdentity,
+} from './accounts/cognito-erasure'
 
 export type Execute = (tx: Tx, access: Access, cmd: AccountCommand) => Promise<AccountResult>
+type AuthenticatedIdentity = Identity & { cognito?: CognitoErasureIdentity }
 export interface AuthenticatedSettings {
   store: Store
   ownerSub: string
   allowTeens: boolean
   origin: string
-  authenticate: (token: string) => Promise<Identity>
+  authenticate: (token: string) => Promise<AuthenticatedIdentity>
 }
 
 export interface ApiSettings extends AuthenticatedSettings {
   execute: Execute
   allowCrossAccountRecovery?: boolean
+  cognitoErasurePoolId?: string
 }
 export type RequestData = { method: string; headers: Record<string, string | undefined>; body: string }
 export const headers = {
@@ -27,7 +32,7 @@ function result(statusCode: number, data: unknown) {
   return { statusCode, headers, body: JSON.stringify(data) }
 }
 export function authenticated({ origin, ownerSub, authenticate, allowTeens }: AuthenticatedSettings,
-  run: (access: Access, body: string) => Promise<unknown>) {
+  run: (access: Access & { identity: AuthenticatedIdentity }, body: string) => Promise<unknown>) {
   return async (r: RequestData) => {
     try {
       if (!origin || !ownerSub) throw new Denied('El acceso aún no está configurado.', 503)
@@ -53,11 +58,33 @@ export function authenticated({ origin, ownerSub, authenticate, allowTeens }: Au
 }
 
 export function createApi(settings: ApiSettings) {
+  const { cognitoErasurePoolId: poolId, allowCrossAccountRecovery } = settings
+  if (poolId && allowCrossAccountRecovery === true) {
+    throw new Error('La transferencia requiere validar la baja de la identidad anterior.')
+  }
   return authenticated(settings, (access, body) => {
     const command = parseCommand(body)
-    return settings.store.run(tx => settings.execute(tx, {
-      ...access, allowCrossAccountRecovery: settings.allowCrossAccountRecovery === true,
-    }, command))
+    const cognito = poolId ? access.identity.cognito : undefined
+    if (poolId && (cognito?.poolId !== poolId || cognito.sub !== access.identity.sub)) {
+      throw new Denied('Vuelve a entrar con tu cuenta de Google.', 401)
+    }
+    return settings.store.run(async tx => {
+      if (cognito) {
+        if (await isCognitoSubRevoked(tx, cognito.poolId, cognito.sub)) {
+          throw new Denied('Esta sesión terminó. Vuelve a entrar con tu cuenta de Google.', 401)
+        }
+        if (command.type === 'acceptInvite' && await isCognitoSignupBlocked(tx, cognito.poolId, cognito.username)) {
+          throw new Denied('La baja anterior todavía está en curso.', 409)
+        }
+      }
+      const response = await settings.execute(tx, {
+        ...access, allowCrossAccountRecovery: allowCrossAccountRecovery === true,
+      }, command)
+      if (cognito && command.type === 'delete' && response.deletedProfileId) {
+        await stageCognitoErasure(tx, cognito, access.now)
+      }
+      return response
+    })
   })
 }
 

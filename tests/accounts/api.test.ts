@@ -3,22 +3,32 @@ import { createApi } from '../../server/api'
 import { memoryStore, dynamoStore } from '../../server/store'
 import { googleIdentity } from '../../server/identity'
 import { execute } from '../../server/accounts'
+import { isCognitoSubRevoked, pendingCognitoErasures, stageCognitoErasure } from '../../server/accounts/cognito-erasure'
 import { labProfiles } from '../../src/contracts/lab'
 import type { AccountResult } from '../../src/contracts/accounts'
 
-function setup(store = memoryStore(), allowCrossAccountRecovery?: boolean) {
+const erasurePool = 'us-east-1_ErasureFixture'
+const federated = (index: number) => ({
+  poolId: erasurePool, username: 'Google_fixture_' + (index === 3 ? 1 : index),
+  sub: '00000000-0000-4000-8000-' + String(index).padStart(12, '0'),
+})
+
+function setup(store = memoryStore(), allowCrossAccountRecovery?: boolean, cognitoErasurePoolId?: string) {
   const origin = 'https://app.example.test'
   const api = createApi({
     store,
-    ownerSub: labProfiles[0].sub,
+    ownerSub: cognitoErasurePoolId ? federated(0).sub : labProfiles[0].sub,
     allowTeens: true,
     allowCrossAccountRecovery,
+    cognitoErasurePoolId,
     origin,
     execute,
     authenticate: async (sub) => {
       const p = labProfiles.find((x) => x.sub === sub)
       if (!p) throw new Error('secreto')
-      return p
+      if (!cognitoErasurePoolId) return p
+      const cognito = federated(labProfiles.indexOf(p))
+      return { ...p, sub: cognito.sub, cognito }
     },
   })
   const post = async (index: number, cmd: unknown, extra: Record<string, string> = {}) => {
@@ -38,6 +48,50 @@ function setup(store = memoryStore(), allowCrossAccountRecovery?: boolean) {
   return post
 }
 describe('API familiar', () => {
+  it('encola la baja de Cognito junto con el borrado del perfil y bloquea el token y la reinscripción', async () => {
+    const store = memoryStore()
+    const post = setup(store, false, erasurePool)
+    await post(0, { type: 'createFamily', name: 'Los Robles', household: 'Centro' })
+    const invite = (i: number) => post(0, { type: 'invite', role: 'member', email: labProfiles[i].email })
+    const accept = (i: number, token?: string) => post(i, { type: 'acceptInvite', token, age: 28 })
+    const first = await accept(1, (await invite(1)).data.invitationToken)
+    expect(first.status).toBe(200)
+    expect((await post(1, { type: 'leave', confirm: true })).status).toBe(200)
+    expect(await store.run(pendingCognitoErasures)).toEqual([])
+
+    const deleted = await post(1, { type: 'delete', confirm: true })
+    expect(deleted.status).toBe(200)
+    expect(deleted.data.deletedProfileId).toBe(first.data.view.snapshot?.profile.id)
+    const { poolId, username, sub } = federated(1)
+    for (const cloudId of [poolId, username, sub]) expect(JSON.stringify(deleted.data)).not.toContain(cloudId)
+    expect(await store.run(pendingCognitoErasures)).toHaveLength(1)
+    expect(await store.run(tx => isCognitoSubRevoked(tx, poolId, sub))).toBe(true)
+    expect((await post(1, { type: 'view' })).status).toBe(401)
+    expect((await post(1, { type: 'delete', confirm: true })).status).toBe(401)
+    expect((await accept(3, (await invite(3)).data.invitationToken)).status).toBe(409)
+    expect((await post(3, { type: 'view' })).data.view.status).toBe('invitedOnly')
+    expect(await store.run(pendingCognitoErasures)).toHaveLength(1)
+  })
+
+  it('revierte la baja si su nombre de Cognito pertenece a otra generación en cola', async () => {
+    const store = memoryStore()
+    const post = setup(store, false, erasurePool)
+    await post(0, { type: 'createFamily', name: 'Los Robles', household: 'Centro' })
+    const { data } = await post(0, { type: 'invite', role: 'member', email: labProfiles[1].email })
+    const accepted = await post(1, { type: 'acceptInvite', token: data.invitationToken, age: 28 })
+    expect(accepted.status).toBe(200)
+    await store.run(tx => stageCognitoErasure(tx, federated(3), Date.now()))
+    expect((await post(1, { type: 'delete', confirm: true })).status).toBe(409)
+    expect((await post(1, { type: 'view' })).data.view.snapshot).toEqual(accepted.data.view.snapshot)
+    expect(await store.run(tx => isCognitoSubRevoked(tx, erasurePool, federated(1).sub))).toBe(false)
+  })
+
+  it('solo acepta identidad de baja autenticada en el pool configurado', async () => {
+    expect(() => setup(memoryStore(), true, erasurePool)).toThrow()
+    const post = setup(memoryStore(), false, 'us-east-1_WrongPool')
+    expect((await post(0, { type: 'view' })).status).toBe(401)
+  })
+
   it('oculta recuperación cruzada por defecto y mantiene invitaciones y reingreso con el mismo Google', async () => {
     const store = memoryStore()
     const lab = setup(store, true)
