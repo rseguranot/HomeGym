@@ -19,6 +19,8 @@ interface Turn {
 
 export interface HouseholdFoodRequest {
   readonly holder: Cook
+  /** Orden lexicográfico por ID. De forma predeterminada tiene prioridad el titular. */
+  readonly stableOrder?: boolean
   /** Autorización del servidor para sumar la compra de la semana y cocinar los turnos elegidos. */
   readonly participants: readonly (Cook & { readonly authorized: true })[]
   /** Una entrada por fecha y turno. Si se omiten los IDs, participan todos. */
@@ -80,7 +82,7 @@ function prepare({ view, profile }: Cook) {
 
 function attendance(request: HouseholdFoodRequest, days: FoodAgenda['days'], ids: readonly string[]) {
   const absences = new Map<string, Set<string>>()
-  const groups = new Map<string, string[]>()
+  const turns = new Set<string>()
   const shared: SharedMeals[] = []
   const turn = (date: ISODate, slot: string) => {
     const index = days.findIndex(day => day.date === date)
@@ -99,23 +101,29 @@ function attendance(request: HouseholdFoodRequest, days: FoodAgenda['days'], ids
   for (const { date, slot, profileIds = ids } of request.shared) {
     const { index, key } = turn(date, slot)
     if (profileIds.some(id => !ids.includes(id))) deny()
-    if (groups.has(key) || profileIds.length < 2 || new Set(profileIds).size !== profileIds.length) {
+    if (turns.has(key) || profileIds.length < 2 || new Set(profileIds).size !== profileIds.length) {
       throw new Denied('Revisa los turnos compartidos y sus participantes.', 400)
     }
     const present = ids.filter(id => profileIds.includes(id) && !absences.get(key)?.has(id))
-    groups.set(key, present)
+    turns.add(key)
     if (present.length > 1) shared.push({ weekdays: [index], slots: [slot], profileIds: present })
   }
-  return { absences, groups, shared }
+  return { absences, shared }
 }
 
 function project(request: HouseholdFoodRequest) {
-  const people = checkHousehold(request).map(prepare)
-  const { monday, profileId, days } = people[0].agenda
+  const profileId = request.holder.profile.id
+  const verified = checkHousehold(request)
+  if (request.stableOrder === true) {
+    // El mismo orden alimenta la planificación, las alternativas y las sumas de compras.
+    verified.sort(({ profile: a }, { profile: b }) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  }
+  const people = verified.map(prepare)
+  const { monday, days } = people[0].agenda
   if (people.some(p => p.agenda.monday !== monday)) throw new Denied('Las semanas no coinciden.', 409)
   const profiles = people.map(p => p.rules)
   const agendas = new Map(people.map(p => [p.rules.id, p.agenda]))
-  const { absences, groups, shared } = attendance(request, days, [...agendas.keys()])
+  const { absences, shared } = attendance(request, days, [...agendas.keys()])
   const proposed = planMenu({ period: { start: monday, days: 7 }, profiles, shared })
   const menu: Menu = {
     ...proposed,
@@ -127,7 +135,7 @@ function project(request: HouseholdFoodRequest) {
         if (!diners.length) return []
         const choices = diners.map(({ profileId }) =>
           agendas.get(profileId)!.days[index].meals.find(meal => meal.slot === dish.slot)!)
-        // Preferir la elección compatible del titular y después las de los demás en orden.
+        // Preferir la primera elección compatible en el orden de planificación.
         const options = choices[0].title === dish.title ? [dish] :
           [dish, ...dishAlternatives(proposed, profiles, diners[0].mealId)]
         const recipe = choices.map(choice => options.find(option => option.title === choice.title))
@@ -142,9 +150,9 @@ function project(request: HouseholdFoodRequest) {
     })),
   }
 
-  // De los demás solo salen cantidades agregadas y preparaciones en las que participa el titular.
+  // Compartir el turno no da acceso a las preparaciones separadas de otros comensales.
   const cooking = menu.days.flatMap(({ date, dishes }) => dishes.flatMap(dish => {
-    if (dish.cooking === 'individual' || !groups.get(date + ':' + dish.slot)?.includes(profileId)) return []
+    if (dish.cooking === 'individual' || !dish.servings.some(s => s.profileId === profileId)) return []
     const portions = Number(dish.servings.reduce((sum, item) => sum + item.portions, 0).toPrecision(12))
     return [{
       date, slot: dish.slot, title: dish.title, cooking: dish.cooking,

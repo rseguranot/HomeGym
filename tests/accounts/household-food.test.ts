@@ -139,20 +139,74 @@ describe('Proyección interna de cocina y compras', () => {
     expect(result.cooking.flatMap(d => d.ingredients).some(i => i.ingredient.includes('trigo'))).toBe(false)
   })
 
-  it('si no hay cena común propone platos separados y aplica las exclusiones en la fecha elegida', () => {
+  it.each([undefined, true])('si no hay cena común solo muestra la preparación propia (stableOrder %s)', stableOrder => {
     const { request, guest } = data
     const { holder } = request
     const professionalAvoid = ['pollo', 'lentejas', 'pasta de trigo', 'garbanzos', 'trucha', 'frijoles', 'tofu', 'arvejas']
-    const result = projectHouseholdFood({ ...request, shared: [dinner],
-      holder: { ...holder, profile: { ...holder.profile, professionalAvoid } },
-      participants: [{ ...guest, profile: { ...guest.profile, exclusions: [
+    const a = { ...holder, authorized: true as const, profile: { ...holder.profile, professionalAvoid } }
+    const b = { ...guest, profile: { ...guest.profile, exclusions: [
         { kind: 'ingredient', name: 'huevo', from: monday, duration: 'week' },
-      ] } }],
-    })
-    expect(result.cooking).toMatchObject([
-      { cooking: 'separate', title: 'Tortilla de espinaca', portions: 1 },
-      { cooking: 'separate', title: 'Guiso de lentejas', portions: 1.5 },
-    ])
+    ] as const } }
+    const common = { shared: [dinner], stock: request.stock, stableOrder }
+    const first = projectHouseholdFood({ ...common, holder: a, participants: [b] })
+    const second = projectHouseholdFood({ ...common, holder: b, participants: [a] })
+    expect(first.cooking).toMatchObject([{ cooking: 'separate', title: 'Tortilla de espinaca', portions: 1 }])
+    expect(second.cooking).toMatchObject([{ cooking: 'separate', title: 'Guiso de lentejas', portions: 1.5 }])
+    expect(JSON.stringify(first)).not.toContain('Guiso de lentejas')
+    expect(JSON.stringify(second)).not.toContain('Tortilla de espinaca')
+    expect(first.shopping.general.some(item => item.ingredient === 'lentejas')).toBe(true)
+    expect(second.shopping.general.some(item => item.ingredient === 'huevo')).toBe(true)
+    if (stableOrder) expect(first.shopping).toEqual(second.shopping)
+  })
+
+  it('ordena por ID para resolver elecciones y compras, sin cambiar la agenda privada de quien consulta', () => {
+    const { request, guest } = data
+    const holder = { ...request.holder, authorized: true as const }
+    const ids = [holder.profile.id, guest.profile.id]
+    const reversed = [...ids].reverse()
+    const expected = ids[0] < ids[1] ? 'Pasta con tomate' : 'Guiso de lentejas'
+    const forward = {
+      ...request, stableOrder: true, shared: [{ ...dinner, profileIds: reversed }],
+      stock: { ...request.stock, profileIds: ids },
+    }
+    const inverse = {
+      ...forward, holder: guest, participants: [holder], shared: [{ ...dinner, profileIds: ids }],
+      stock: { ...request.stock, profileIds: reversed },
+    }
+    const original = structuredClone([forward, inverse])
+    const first = projectHouseholdFood(forward)
+    const second = projectHouseholdFood(inverse)
+    expect(first.cooking).toMatchObject([{ title: expected, cooking: 'shared', portions: 2.5 }])
+    expect(second.cooking).toEqual(first.cooking)
+    expect(second.shopping).toEqual(first.shopping)
+    expect(first.personal[0].meals[0].title).toBe('Arepa con palta')
+    expect(second.personal[0].meals[0].title).toBe('Chía con mango')
+    expect(first.personal[0].meals[4]).toMatchObject({ title: expected, portions: 1 })
+    expect(second.personal[0].meals[4]).toMatchObject({ title: expected, portions: 1.5 })
+    expect(JSON.stringify(first)).not.toContain(guest.profile.id)
+    expect(JSON.stringify(second)).not.toContain(holder.profile.id)
+    expect([forward, inverse]).toEqual(original)
+    expect(projectHouseholdFood({ ...forward, stableOrder: false }).cooking[0].title).toBe('Pasta con tomate')
+    expect(projectHouseholdFood({ ...inverse, stableOrder: false }).cooking[0].title).toBe('Guiso de lentejas')
+  })
+
+  it('mantiene la alternativa y los totales al invertir tres vistas y el orden de los participantes', () => {
+    const { request, guest, third } = data
+    const a = { ...request.holder, authorized: true as const,
+      profile: { ...request.holder.profile, professionalAvoid: ['lentejas'], portions: 0.1 } }
+    const b = { ...guest, profile: { ...guest.profile, allergies: ['Gluten'], portions: 0.2 } }
+    const c = { ...third, profile: { ...third.profile, portions: 0.3 } }
+    const common = { ...request, stableOrder: true, absences: [{ ...request.shared[1], profileId: c.profile.id }] }
+    const first = projectHouseholdFood({ ...common, holder: a, participants: [b, c] })
+    const second = projectHouseholdFood({ ...common, holder: b, participants: [c, a] })
+    const last = projectHouseholdFood({ ...common, holder: c, participants: [b, a] })
+    expect(first.cooking[0].title).not.toMatch(/Pasta con tomate|Guiso de lentejas/)
+    expect(first.cooking[0].portions).toBe(0.6)
+    expect(first.cooking[1].portions).toBe(0.3)
+    expect(second.cooking).toEqual(first.cooking)
+    expect(last.cooking).toEqual(first.cooking.filter(dish => dish.date !== request.shared[1].date))
+    expect(second.shopping).toEqual(first.shopping)
+    expect(last.shopping).toEqual(first.shopping)
   })
 
   it('descuenta una ausencia solo en ese turno, mantiene lo comprado y muestra el sobrante', () => {

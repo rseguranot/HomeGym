@@ -31,7 +31,17 @@ Una revisión abierta se vuelve a comprobar al confirmar. Si cambió el menú en
 
 ## Cocina del hogar
 
-`projectHouseholdFood` es una función interna del servidor. Combina semanas coincidentes y personas autorizadas del mismo hogar, descuenta ausencias y calcula porciones por turno. Devuelve la agenda del titular, las preparaciones que le corresponden y la compra agregada. La función no constituye una ruta pública. El servidor debe obtener por sí mismo las cuentas vigentes y las autorizaciones. Nunca debe aceptar esas decisiones del dispositivo.
+El [contrato de cocina](../src/contracts/kitchen.ts) usa los comandos de cuenta del laboratorio. La aplicación debe pedir confirmación antes de compartir. El acceso a un grupo familiar por sí solo no activa la cocina conjunta.
+
+1. Consultar `kitchen` para obtener la revisión y la autorización propias. Se parte de `share: null`. Usar siempre la revisión devuelta, incluso si nunca se compartió el menú, porque una mudanza invalida los envíos anteriores. Construir una propuesta mediante `kitchenShare(food, choices)` desde los siete días aceptados, incluidos los ajustes del perfil aunque solo se muestre parte de la semana en el mes seleccionado.
+2. Tras la confirmación personal, enviar `shareKitchen` con `revision` y `share`. Incluye el hogar, los participantes elegidos, los 35 turnos con sus porciones, los turnos a compartir, ausencias y restricciones necesarias para cocinar. No incluye ingestas ni fotografías. Cada integrante confirma por sí mismo. Un reintento idéntico conserva la revisión. Un cambio concurrente incompatible requiere volver a leer.
+3. El [servidor](../server/accounts/kitchen.ts) comprueba la sesión, la familia y el hogar, contrasta los turnos con el plan aceptado y reconstruye los ingredientes desde el catálogo. Solo devuelve `combined` al consultar `kitchen` si todos autorizaron el mismo conjunto de personas y el mismo lunes. No revela quién falta por confirmar. El orden interno es estable para que todos reciban las mismas cantidades.
+4. Cada persona participa en los turnos que eligió, descontando sus ausencias. Si no hay un plato compatible se preparan alternativas separadas. La respuesta contiene el menú del titular, sus preparaciones y los ingredientes agregados. Otras personas no reciben su diario ni sus restricciones individuales. El total de ingredientes puede permitir inferir preferencias en hogares pequeños.
+5. La consulta opcional con `pantry` y `purchased` descuenta cada existencia una vez. El servidor no guarda esas cantidades. Para retirar el permiso enviar `shareKitchen` con la revisión vigente y `share: null`. Al cambiar de hogar, salir o eliminar el perfil se invalidan las autorizaciones afectadas. Regresar al hogar no las reactiva.
+
+**Alcance de prueba.** Se conserva una propuesta por titular para su semana aceptada en el servidor local efímero. La descarga individual incluye la propuesta propia si existe. Al sustituir platos localmente hay que volver a confirmar la propuesta para compartir los cambios. La compra conjunta se limita a esa semana. La quincena y el mes se calculan individualmente. La interfaz de autorización, el envío desde dispositivos reales y la sincronización automática entre equipos siguen pendientes.
+
+El laboratorio acepta grupos de dos a cinco perfiles. Para evitar pérdidas de precisión, las porciones compartidas admiten hasta tres decimales y un máximo técnico de 100. La solicitud completa tiene un límite de 16 KiB. Se rechazan las cantidades fuera de rango sin modificar el acuerdo vigente.
 
 ## Comprobación local
 
@@ -42,9 +52,10 @@ npm.cmd run typecheck
 .\node_modules\.bin\vitest.cmd run tests/food tests/integration/food tests/accounts/household-food.test.ts --no-cache
 npm.cmd run build
 npm.cmd run test:e2e -- food.spec.ts
+npm.cmd run test:accounts -- kitchen.spec.ts
 ```
 
-Los ensayos de navegador usan datos ficticios y un módulo temporal de pruebas. Verifican los adaptadores con IndexedDB y recarga sin conexión, sin abrir el micrófono ni enviar fotos. Mantener separadas estas pruebas de los recorridos de interfaz.
+Los ensayos de navegador usan datos ficticios y un módulo temporal de pruebas. Verifican los adaptadores con IndexedDB y recarga sin conexión, sin abrir el micrófono ni enviar fotos. El ensayo de cocina emplea dos contextos independientes contra el servidor de laboratorio en Chromium y WebKit. Mantener separadas estas pruebas de los recorridos de interfaz.
 
 ## Límites de la demostración
 

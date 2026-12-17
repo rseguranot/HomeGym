@@ -5,7 +5,7 @@ export default defineConfig({
   timeout: 60000,
   workers: 1,
   outputDir: 'test-results/accounts',
-  webServer: [4191, 4192, 4193, 4194].map((port) => ({
+  webServer: [4191, 4192, 4193, 4194, 4196, 4197].map((port) => ({
     command: 'npx tsx server/lab.ts',
     env: { HG_LAB_PORT: String(port) },
     url: baseURL(port),

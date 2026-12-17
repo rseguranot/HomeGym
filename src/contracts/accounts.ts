@@ -1,4 +1,5 @@
 import type { Action, Snapshot } from './index'
+import type { KitchenCommand, KitchenResult } from './kitchen'
 import type { StoredWorkout, WorkoutReceipt, WorkoutReport } from './workout'
 export class AccountRejection extends Error {
   constructor(readonly status: number, message: string) { super(message) }
@@ -10,6 +11,7 @@ export interface Identity {
   name: string
 }
 export type AccountCommand =
+  | KitchenCommand
   | { type: 'recordWorkout'; idempotencyKey: string; report: WorkoutReport }
   | { type: 'workoutHistory' }
   | { type: 'view' }
@@ -43,6 +45,7 @@ export interface AccountView {
   recoveries?: { id: string; previousEmail: string; newEmail: string }[]
 }
 export interface AccountResult {
+  kitchen?: KitchenResult
   view: AccountView
   deletedProfileId?: string
   workouts?: StoredWorkout[]

@@ -13,7 +13,7 @@
 | E2 · 03 | [Infraestructura](infra-e2.md) en `infra/`. | Configurar Google y validar el retorno web y móvil. |
 | E3 · 00–04 | [Reproductor A](entrenamiento-e3.md) conectado a la semana, guardado local, audio, valoración y sincronización de cierres en cuentas. | Validar teléfonos físicos y demostraciones en movimiento. Resolver conflictos entre cierres distintos. |
 | E4 · 00 y 01 | [Integración del menú](alimentacion-e4.md) y preparación de las 33 recetas. [Tres bocetos](pantallas.md) en S3 privado. | Esperar elección para la interfaz. Conectar el menú de Inicio al estado revisado. |
-| E4 · 05 | Semana aceptada y proyección interna de compras por hogar en `server/accounts/household-food.ts`. | Conectar al servidor con autorizaciones verificadas antes de compartir entre cuentas. |
+| E4 · 00, 02, 03, 05 y 06 | [Cocina del hogar](alimentacion-e4.md) con autorizaciones por cuenta, menú semanal, ausencias y lista agregada en el laboratorio. | Conectar a la interfaz tras la elección de diseño y validar entre teléfonos físicos. |
 | E4 · 02 | Diario local con revisión, edición y borrado por perfil. | Vincular el resumen privado a las comidas confirmadas. |
 | E4 · 03 | Pruebas de adaptadores en Chromium y WebKit con recarga sin conexión. | Recorrer la interfaz y revisar avisos con registro y corrección. |
 | E4 · 06 | Despensa por hogar y perfil con protección frente a cambios concurrentes. | Revisar las compras en pantalla tras cambiar de período y de hogar. |

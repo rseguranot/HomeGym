@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { eraseWorkouts, readWorkouts, recordWorkout } from './accounts/workouts'
+import { detachKitchen, eraseKitchen, kitchen, ownKitchen } from './accounts/kitchen'
 import { eraseProfileMemory, exportProfileMemory } from '../src/coach/memory'
 import type { AccountCommand, AccountResult, AccountView } from '../src/contracts/accounts'
 import { transition } from '../src/domain/actions'
@@ -110,6 +111,7 @@ async function changeFamily(tx: Tx, actor: Account, cmd: Extract<AccountCommand,
     if (!member || !family.households.some(item => item.id === cmd.householdId)) {
       throw new Denied('El integrante y el hogar deben pertenecer a tu grupo.')
     }
+    if (member.householdId !== cmd.householdId) await detachKitchen(tx, family, member.id)
     member.householdId = cmd.householdId
   }
   tx.put(familyKey(family.id), family)
@@ -124,6 +126,7 @@ async function depart(tx: Tx, actor: Account, cmd: Extract<AccountCommand, { typ
   if (cmd.type === 'leave' && actor.status !== 'active') throw new Denied('No tienes una membresía activa.')
   if (actor.familyId && (actor.status === 'active' || actor.role === 'admin')) {
     const family = await familyOf(tx, actor)
+    await detachKitchen(tx, family, id)
     family.members = family.members.filter(member => member.id !== id)
     if (actor.role === 'admin' && family.members.length) {
       throw new Denied('No puedes dejar al grupo sin administrador. Transfiere la administración a otro adulto antes de salir.', 409)
@@ -137,6 +140,7 @@ async function depart(tx: Tx, actor: Account, cmd: Extract<AccountCommand, { typ
     await clearRecoveries(tx, actor, now)
     eraseProfileMemory(tx, id)
     eraseWorkouts(tx, id)
+    eraseKitchen(tx, id)
     unlinkAccount(tx, actor)
     tx.remove(accountKey(id))
     return undefined
@@ -203,7 +207,8 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       : await view(tx, access, actor)
     const memories = await exportProfileMemory(tx, snapshot.profile.id, access.now)
     const workouts = await readWorkouts(tx, snapshot.profile.id)
-    return { view: own, exported: { role, status, snapshot, ...(memories.length ? { memories } : {}), ...(workouts.length ? { workouts } : {}) } }
+    const kitchenShare = await ownKitchen(tx, snapshot.profile.id)
+    return { view: own, exported: { role, status, snapshot, ...(memories.length ? { memories } : {}), ...(workouts.length ? { workouts } : {}), ...(kitchenShare ? { kitchenShare } : {}) } }
   }
   if (actor.status === 'inactive' && cmd.type !== 'view') {
     throw new Denied('Necesitas una nueva invitación para volver al grupo.')
@@ -212,6 +217,9 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
   if (actor.status === 'active' && age !== undefined) validateAge(age, actor.role, access.allowTeens)
   let invitationToken: string | undefined
   switch (cmd.type) {
+    case 'kitchen':
+    case 'shareKitchen':
+      return { view: await view(tx, access, actor), kitchen: await kitchen(tx, actor, access.allowTeens, cmd) }
     case 'workoutHistory':
     case 'recordWorkout': {
       if (actor.status !== 'active') throw new Denied('Se requiere una membresía activa.')

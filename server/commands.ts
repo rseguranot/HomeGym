@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { kitchenCommands } from './kitchen-schema'
 import type { AccountCommand } from '../src/contracts/accounts'
 import { Denied } from './port'
 import { choices } from '../src/contracts'
@@ -42,6 +43,7 @@ const action = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('replace'), mealId: id, title: label }),
 ])
 const commands = z.discriminatedUnion('type', [
+  ...kitchenCommands,
   z.strictObject({ type: z.literal('workoutHistory') }),
   z.strictObject({
     type: z.literal('recordWorkout'),

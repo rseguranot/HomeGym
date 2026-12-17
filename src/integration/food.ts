@@ -162,6 +162,16 @@ export async function loadFood(source: FoodSource) {
     inventory,
     purchases,
     day,
+    acceptedWeek() {
+      check()
+      const week = buildFoodPlan(
+        input,
+        { ...settings, period: { start: plan.agenda.monday, days: 7 } },
+        profile.exclusions ?? [],
+      )
+      if (week.status !== 'ready') throw new Error('Revisa la semana antes de compartir.')
+      return profileMenu(week.menu, id)
+    },
     /** Vista previa de la próxima semana. No activa un plan ni registra consumos. */
     nextWeek() {
       check()

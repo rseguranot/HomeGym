@@ -1,6 +1,6 @@
 # Cuentas e invitaciones · E2
 
-La rama de integración es `codex/e2-cuentas`. Hay tres formas de probar HomeGym.
+Las cuentas se integraron inicialmente en `codex/e2-cuentas`. La rama `codex/e4-alimentacion` añade la [autorización de cocina por hogar](alimentacion-e4.md) al laboratorio. Hay tres formas de probar HomeGym.
 
 | Entorno | Identidad y persistencia |
 | --- | --- |
