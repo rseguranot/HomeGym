@@ -1,6 +1,6 @@
 import type { BodyPart } from '../progress'
 
-type Intent = 'progress' | 'journal' | 'workout' | 'food' | 'rest' | 'pain' | 'help'
+type Intent = 'progress' | 'journal' | 'workout' | 'food' | 'diary' | 'rest' | 'pain' | 'help'
 
 // Vocabulario local. Las expresiones se aplican sobre palabras completas sin tildes.
 const discomfort = [
@@ -11,7 +11,7 @@ const discomfort = [
 ]
 
 const unsupported = [
-  /\b(dietas?|nutricion\w*|calorias?|kcal|macros?|deficit|suplementos?|dosis|medicamentos?)\b/,
+  /\b(dietas?|nutricion\w*|macros?|deficit|suplementos?|dosis|medicamentos?)\b/,
   /\b(diabet\w*|glucosa|insulina|hipertens\w*|presion alta|tension alta|colesterol|renal|gastritis|anemia|embaraz\w*)\b/,
   /\b(azucar alta|azucar baja|azucar en la sangre|higado graso|trigliceridos|lactancia|lactando)\b/,
   /\b(alerg\w*|intoleran\w*|celiac\w*|diagnostico|tratamiento|medic[oa]s?|clinic[oa])\b/,
@@ -74,6 +74,49 @@ const food = [
   /\b(comer|comere|comemos|desayunar|desayunamos|almorzar|almorzamos|merendar|meriendo|cenar|cenamos|ceno|cocinar|cocinamos)\b/,
   /\b(que como|que preparo|que cocino|que pico|lista de compras|compra del super|mangu|habichuelas|guandules|viveres)\b/,
 ]
+
+const meal = /\b(comidas?|alimentos?|platos?|desayunos?|almuerzos?|meriendas?|cenas?)\b/
+const ate = /\b((?:me )?comi|desayune|almorce|merende|cene|consumi|he (?:comido|desayunado|almorzado|merendado|cenado|consumido))\b/
+const calories = /\b(calorias?|kcal)\b/
+const diaryDate = /\b(?:(?:de |del |el |este )?(?:hoy|ayer|anoche|anteayer|lunes|martes|miercoles|jueves|viernes|sabado|domingo)|(?:de |en |durante )?(?:esta semana|la semana (?:pasada|anterior)))\b/
+const diaryQueries = [
+  /^(?:que|cuanto|lo que) comi$/,
+  /^(?:que|lo que) (?:comi|registre|tengo registrado) (?:en|de|como|para) (?:el |la |mi )?comida$/,
+  /^(?:que|cuant[oa]s|cuales) (?:comida|calorias) (?:ya )?(?:comi|registre|(?:tengo|llevo) registrado)$/,
+  /^(?:que|cuantas) calorias (?:comi|registre) (?:en|de|del) (?:el |la |mi )?comida$/,
+  /^ya registre (?:mi |el |la )?comida$/,
+  /^(?:mis? |las? |los? |el |cuantas? |cuantos? )?(?:comida|calorias) (?:registrado|que (?:registre|comi))$/,
+  /^(?:que (?:hay|tengo|registre) en )?(?:mi |el |mis )?(?:diario|historial|registros?|resumen) de (?:mis )?comida(?: registrado)?$/,
+]
+
+function diaryIntent(text: string, original: string): 'diary' | 'help' | undefined {
+  // «¿Qué ceno?» consulta el menú. «¿Qué cenó?» pregunta por otra persona.
+  if (/\b(?:desayun|cen)ó(?!\p{L})/iu.test(original.normalize('NFC')) ||
+      /\b(comio|almorzo|merendo|consumio|comieron|desayunaron|almorzaron|merendaron|cenaron)\b/.test(text) ||
+      /\b(comiste|desayunaste|almorzaste|merendaste|cenaste|consumiste)\b/.test(text)) return 'help'
+  const log = /\b(registr\w*|anot\w*|guard\w*|confirm\w*|consum\w*|diario|historial)\b/
+  const edit = /\b(agrega\w*|anadi\w*|anade|apunta\w*|cambia\w*|modifica\w*|edita\w*|borra\w*|elimina\w*|corrige|corregir|quita\w*|marca\w*)\b/
+  if (edit.test(text) && (meal.test(text) || matches(food, text))) return 'help'
+  if (!ate.test(text) && !calories.test(text) && !(meal.test(text) && log.test(text))) return
+
+  // Validar la consulta completa antes de separar temas. No abrir el diario
+  // por una frase aislada dentro de una edición, otra petición o una consulta ajena.
+  const query = text
+    .replace(/^(?:hola |buenas |buenos dias )?(?:(?:leo|sofia|coach) )?(?:por favor )?/, '')
+    .replace(/ (?:por favor|leo|sofia|coach)$/, '')
+    .replace(/^(?:dime|muestrame|ensename|recuerdame|quiero ver|puedes decirme|me puedes decir) /, '')
+    .replace(diaryDate, '')
+    .replace(/\b(merienda|merende|merendado) (?:(?:de|por) la (?:manana|tarde)|matutina|vespertina)\b/, '$1')
+    .replace(ate, 'comi')
+    .replace(/\b(registre|anote|guarde|confirme|he (?:registrado|anotado|guardado|confirmado))\b/, 'registre')
+    .replace(/\b(registrad|anotad|guardad|confirmad|consumid)[oa]s?\b/, 'registrado')
+    .replace(meal, 'comida')
+    .replace(calories, 'calorias')
+    .replace(/ +/g, ' ').trim()
+  // Sin pregunta, «registre mi cena» también puede ser una orden de escritura.
+  if (/^registre (?:mi |el |la )?comida$/.test(query)) return /[¿?]/.test(original) ? 'diary' : 'help'
+  return matches(diaryQueries, query) ? 'diary' : 'help'
+}
 
 const rest = [
   /\b(descans\w*|reposo|dias? libres?|vacaciones|viajes?|viajo|viajar|viajando|viajare|fuera de la ciudad)\b/,
@@ -139,6 +182,8 @@ export function localIntent(question: string): Intent {
   const text = words(normalized)
   if (matches(discomfort, text)) return 'pain'
   if (matches(unsupported, text)) return 'help'
+  const diary = diaryIntent(text, question)
+  if (diary) return diary
 
   // Un saludo puede acompañar la pregunta. Dos peticiones distintas requieren aclaración.
   let intent: Intent | undefined

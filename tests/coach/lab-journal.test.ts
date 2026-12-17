@@ -39,6 +39,29 @@ async function setup(memberAge = 25) {
   return { ask, coach, send }
 }
 
+it('consulta solo comidas confirmadas del titular, respeta correcciones y no guarda respuestas', async () => {
+  const { send, ask } = await setup()
+  const meal = {
+    id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', date: day.date, slot: 'Desayuno',
+    source: 'text' as const, title: 'Huevo hervido', portions: 1, estimatedKcal: 80, ingredientsVerified: true,
+    ingredients: [{ ingredient: 'huevo', quantity: 1, unit: 'unidad' as const }],
+  }
+  await send(owner, { type: 'saveMeal', mode: 'add', confirmed: true, revision: 0, meal })
+  const question = '¿Qué comí hoy?'
+  expect((await ask(member, 'diario_01', question)).reply).toContain('Sin comidas confirmadas')
+  const answer = await ask(owner, 'diario_01', question)
+  expect(answer.reply).toContain('Huevo hervido')
+  expect(answer.memory.entries).toEqual([])
+  expect((await ask(owner, 'diario_01', question)).repeated).toBe(true)
+  await send(owner, { type: 'saveMeal', mode: 'edit', confirmed: true, revision: 1,
+    meal: { ...meal, title: 'Huevos', estimatedKcal: 160, portions: 2 } })
+  const updated = await ask(owner, 'diario_02', '¿Cuántas calorías registré hoy?')
+  expect(updated.reply).toContain('160 kcal')
+  expect(updated.reply).not.toContain('Huevo hervido')
+  await send(owner, { type: 'removeMeal', revision: 2, mealId: meal.id })
+  expect((await ask(owner, 'diario_03', question)).reply).toContain('Sin comidas confirmadas')
+})
+
 function readings({ reply }: CoachResult) {
   expect(reply).toMatch(/\S/)
   return reply?.match(/\b\d+(?:[.,]\d+)?\s*(?:lb|kg|cm)\b/gi) ?? []

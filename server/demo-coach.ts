@@ -2,6 +2,8 @@ import { coachBudget, coachMemory } from '../src/coach'
 import { activeProfile } from '../src/coach/profile'
 import { localIntent } from '../src/coach/local-intent'
 import { discomfortReply, journalAnswer, privateMeasurements } from '../src/coach/journal-answer'
+import { diaryAnswer } from '../src/coach/diary-answer'
+import { loadDiary } from './accounts/diary'
 import { loadJournal } from './accounts/journal'
 import type { Coach, Plan } from '../src/contracts'
 import type { CoachCommand, CoachResult } from '../src/contracts/coach'
@@ -139,6 +141,10 @@ export async function demoCoach(
       if (ticket.start) {
         const intent = command.type === 'ask' && localIntent(command.text)
         if (intent === 'pain') personalReply = discomfortReply
+        else if (intent === 'diary' && command.type === 'ask') {
+          personalReply = diaryAnswer(command.text, await loadDiary(tx, profile.profileId),
+            profile.profileId, answers.age ?? 0, calendar.format(now))
+        }
         else if (intent === 'journal' && command.type === 'ask') {
           const age = answers.age ?? 0
           personalReply = Number.isInteger(age) && age >= 18 && age <= 110

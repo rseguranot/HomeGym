@@ -289,3 +289,9 @@ En una compilación Android configurada para cuentas, Inicio → Mis recordatori
 Los avisos usan texto genérico, la zona horaria local y la semana que ya se cargó. Cambios hechos en otro teléfono requieren volver a abrir la app y sincronizar. No hay entrega remota inmediata ni garantía de hora exacta. La web continúa usando avisos visibles. La APK pública de demostración sigue separada del piloto.
 
 Pruebas con adaptadores simulados en tests/ui/native-reminders.test.tsx y tests/reminders/android.test.ts. Pendiente instalar una compilación de cuentas en Android físico, verificar permiso concedido y denegado, entrega con pantalla bloqueada, cambio de perfil y cierre con programación pendiente.
+
+### Diario confirmado en el coach
+
+En la demo se consulta el diario local del perfil al preguntar y al volver a la ventana. En el laboratorio la consulta usa la identidad verificada y se procesa dentro de la transacción del coach, con presupuesto simulado. Se usa el reloj local en la demo y Santo Domingo en el laboratorio. El menú previsto y el diario son consultas diferentes. Las respuestas se leen en voz alta a petición. Los registros del diario no se incorporan a la memoria del coach.
+
+Si se omite la fecha, la consulta corresponde a hoy. El resumen muestra hasta cinco registros en orden de día y turno. La suma de calorías incluye todos los registros filtrados aunque haya más de cinco. Solo se calcula a petición de un adulto, sin estimar las comidas faltantes. Ver tests/coach/diary-answer.test.ts, tests/coach/lab-journal.test.ts y tests/simulator/coach-diary.spec.ts.

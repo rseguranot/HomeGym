@@ -1,6 +1,100 @@
 import { describe, expect, it } from 'vitest'
 import { journalMetric, journalMetrics, localIntent } from '../../src/coach/local-intent'
 
+describe('Consultas del diario de comidas', () => {
+  it.each([
+    '¿Qué comí hoy?',
+    '¿Qué desayuné ayer?',
+    '¿Qué cené el lunes?',
+    '¿Qué comidas registré esta semana?',
+    '¿Cuántas calorías registré hoy?',
+    '¿Qué registré de merienda?',
+    '¡Hola, Sofía! ¿Qué almorcé el miércoles?',
+    'Leo, dime qué he comido hoy.',
+    '¿Qué he cenado hoy?',
+    '¿Qué merendé por la tarde?',
+    'Muéstrame lo que comí la semana pasada.',
+    '¿Qué me comí de cena ayer?',
+    '¿Qué comí en el desayuno del viernes?',
+    '¿Qué registré de merienda de la mañana?',
+    '¿Qué anoté en la merienda de la tarde?',
+    '¿Qué he registrado como almuerzo?',
+    '¿Ya registré mi desayuno?',
+    '¿Registré mi almuerzo?',
+    '¿Qué tengo registrado para la cena?',
+    '¿Qué comidas tengo registradas esta semana?',
+    '¿Cuántas comidas confirmé hoy?',
+    '¿Cuántas kcal he registrado esta semana?',
+    '¿Cuántas calorías llevo registradas hoy?',
+    '¿Cuántas calorías consumí en el almuerzo?',
+    'Muéstrame mis comidas confirmadas de ayer.',
+    'Enséñame mi historial de comidas.',
+    '¿Qué he registrado en mi diario de comidas?',
+    'Quiero ver mi diario de comidas de la semana anterior.',
+    '  ¿QUE...\n  COMI\tHOY? ',
+    '¿CUÁNTAS CALORÍAS REGISTRÉ HOY?'.normalize('NFD'),
+  ])('identifica el consumo registrado en «%s»', question => {
+    expect(localIntent(question)).toBe('diary')
+  })
+
+  it.each([
+    '¿Qué como hoy?',
+    '¿Qué desayuno mañana?',
+    '¿Qué ceno el lunes?',
+    '¿Qué tenemos de merienda de la mañana?',
+    '¿Qué tenía para almorzar ayer?',
+    'Muéstrame las comidas previstas esta semana.',
+    '¿Qué me toca de cena según el menú?',
+  ])('conserva la consulta del menú en «%s»', question => {
+    expect(localIntent(question)).toBe('food')
+  })
+
+  it.each([
+    'Registra que comí mangú.',
+    'Registre mi cena, por favor.',
+    'Agrega una merienda.',
+    'Quiero registrar mi almuerzo.',
+    '¿Cómo edito la cena que registré?',
+    'Borra las comidas de ayer.',
+    'Cambia mi desayuno.',
+    'No me muestres lo que comí.',
+    'No quiero ver mis comidas registradas.',
+    '¿Qué comí hoy y qué me toca de cena?',
+    '¿Qué desayuné ayer? ¿Qué desayuno mañana?',
+    '¿Cómo va mi peso y qué comí hoy?',
+    '¿Qué comidas registré esta semana? Dame mi rutina.',
+    '¿Qué registré de merienda? Bórrala.',
+    '¿Qué comió Ana hoy?',
+    '¿Qué desayunó mi hija ayer?',
+    '¿Qué cenó Juan el lunes?',
+    '¿Qué comiste de cena?',
+    '¿Qué comieron de almuerzo?',
+    '¿Qué cenó ayer?'.normalize('NFD'),
+    '¿Qué comidas registró mi familia?',
+    '¿Qué registraste de merienda?',
+    'Muéstrame las comidas registradas de otra persona.',
+    '¿Qué comí yo y qué comió mi hermano?',
+    '¿Qué comí hoy si tengo diabetes?',
+    'Soy alérgica a las nueces, ¿qué desayuné ayer?',
+    '¿Cuántas calorías registré hoy y cuántas debo comer?',
+    '¿Cuántas calorías me quedan para la cena?',
+    '¿Cuántas calorías necesito para bajar de peso?',
+    '¿Cuántas calorías tiene el desayuno?',
+    '¿Qué comí mañana?',
+    '¿Qué registré?',
+  ])('evita leer el diario o confundirlo con el menú en «%s»', question => {
+    expect(localIntent(question)).toBe('help')
+  })
+
+  it.each([
+    'Me duele el estómago, ¿qué comí hoy?',
+    '¿Qué registré de merienda? Me siento mareado.',
+    'Tengo dolor y diabetes, ¿cuántas calorías registré hoy?',
+  ])('da prioridad a la molestia en «%s»', question => {
+    expect(localIntent(question)).toBe('pain')
+  })
+})
+
 describe('Consultas explícitas de la bitácora', () => {
   it.each([
     ['Cómo van mis brazos y piernas', ['arms', 'legs']],

@@ -1,6 +1,8 @@
 import { CoachReply } from './CoachReply'
 import { useEffect, useState } from 'react'
 import { weekdays, type Plan } from '../contracts'
+import { diaryStore } from '../food/diary-store'
+import { diaryAnswer } from '../coach/diary-answer'
 import { localIntent } from '../coach/local-intent'
 import { discomfortReply, journalAnswer, privateMeasurements } from '../coach/journal-answer'
 import { readJournal, readUnit, unitEvent } from '../progress/journal'
@@ -20,19 +22,20 @@ export function LocalCoach({ plan, date, meals, age = 0 }: Props) {
   const { summary, error } = useTrainingWeek(plan)
 
   useEffect(() => {
-    if (!adult || intent !== 'journal') return
+    if (intent !== 'diary' && (!adult || intent !== 'journal')) return
     const profileId = plan.profileId
     let revision = 0
     async function refresh() {
       const current = ++revision
       setResult(undefined)
       try {
-        const { records } = await readJournal(profileId)
+        const reply = intent === 'diary'
+          ? diaryAnswer(query.text, await diaryStore.read(profileId), profileId, age, iso(new Date()))
+          : journalAnswer(query.text, (await readJournal(profileId)).records, age, readUnit(profileId), iso(new Date()))
         if (revision !== current) return
-        const reply = journalAnswer(query.text, records, age, readUnit(profileId), iso(new Date()))
         setResult({ query, profileId, reply })
       } catch {
-        if (revision === current) setResult({ query, profileId, reply: 'No pude leer tu bitácora. Intenta consultar de nuevo.' })
+        if (revision === current) setResult({ query, profileId, reply: intent === 'diary' ? 'No pude leer tu diario. Intenta consultar de nuevo.' : 'No pude leer tu bitácora. Intenta consultar de nuevo.' })
       }
     }
     void refresh()
@@ -46,12 +49,15 @@ export function LocalCoach({ plan, date, meals, age = 0 }: Props) {
 
   function answer() {
     if (!submitted) return ''
+    if (intent === 'diary') {
+      return result?.query === query && result.profileId === plan.profileId ? result.reply : 'Consultando tu diario…'
+    }
     if (intent === 'journal') {
       if (!adult) return privateMeasurements
       return result?.query === query && result.profileId === plan.profileId ? result.reply : 'Consultando tu bitácora…'
     }
     if (intent === 'pain') return discomfortReply
-    if (intent === 'help') return 'Puedes preguntarme «¿Cómo voy esta semana?», «¿Qué me toca hoy?» o «¿Qué hay de cena?».' +
+    if (intent === 'help') return 'Puedes preguntarme «¿Cómo voy esta semana?», «¿Qué me toca hoy?», «¿Qué hay de cena?» o «¿Qué comí hoy?».' +
       (adult ? ' También puedes consultar «¿Cómo van mis medidas?».' : '')
     if (intent === 'progress') {
       if (!summary) return error ?? 'Consultando tu semana…'
