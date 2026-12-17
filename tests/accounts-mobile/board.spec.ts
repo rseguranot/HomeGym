@@ -1,0 +1,118 @@
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import type { AccountCommand, AccountResult } from '../../src/contracts/accounts'
+import { prepareAccountWorkout } from '../../src/integration/prepare'
+import { workoutReport } from '../../src/integration/sync'
+import { startSession, stepSession } from '../../src/training'
+import { example } from '../domain/example'
+
+const feeling = 'Comentario privado de la sesión de prueba'
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const board = (page: Page) => page.getByRole('dialog', { name: 'Actividad familiar' })
+const member = (page: Page, name: string) => board(page).getByRole('region', { name, exact: true })
+
+async function account(request: APIRequestContext, origin: string, name: string) {
+  const login = await request.post('/session', { headers: { origin }, data: { sub: 'lab-' + name } })
+  await expect(login).toBeOK()
+  const headers = { origin, authorization: 'Bearer ' + (await login.json()).key }
+  const post = (data: AccountCommand) => request.post('/account', { headers, data })
+  async function send(data: AccountCommand): Promise<AccountResult> {
+    const response = await post(data)
+    await expect(response).toBeOK()
+    return response.json()
+  }
+  return { send, post }
+}
+
+async function prepareFamilies(request: APIRequestContext, origin: string) {
+  // Alex solo autoriza administradores. Su propia familia queda disponible para family.spec.ts.
+  const owner = await account(request, origin, 'alex')
+  async function create(name: string, family: string) {
+    const admin = await account(request, origin, name)
+    const invite = await owner.send({ type: 'invite', role: 'admin', email: name + '@example.test' })
+    await admin.send({ type: 'acceptInvite', token: invite.invitationToken!, age: 25 })
+    await admin.send({ type: 'createFamily', name: family, household: 'Casa' })
+    return admin
+  }
+  const mar = await create('mar', 'Ceibas')
+  const luis = await create('luis', 'Palmas')
+  const eva = await account(request, origin, 'eva')
+  const invite = await mar.send({ type: 'invite', role: 'member', email: 'eva@example.test' })
+  await eva.send({ type: 'acceptInvite', token: invite.invitationToken!, age: 16 })
+  const draft = await eva.send({
+    type: 'planner', revision: 0, timeZone: 'America/Santo_Domingo',
+    action: { type: 'generate', answers: { ...example, age: 16 } },
+  })
+  const { view } = await eva.send({
+    type: 'planner', revision: draft.view.snapshot!.revision, action: { type: 'accept' },
+  })
+  const id = view.snapshot!.profile.id
+  const plan = prepareAccountWorkout(view, view.snapshot!.active!.monday, { minutes: 2 })
+  // El servidor decide la semana. El reloj del proceso de pruebas podría ir adelantado.
+  const end = Date.parse(view.snapshot!.active!.monday + 'T00:00:00-04:00')
+  const { session } = stepSession(startSession(id, plan, end - plan.durationMs), {
+    type: 'command', id: 'cierre', source: 'touch', atMs: end,
+    command: { type: 'feedback', feedback: { difficulty: 'Adecuada', feeling } },
+  })
+  const idempotencyKey = 'cierre-de-eva'
+  const report = workoutReport(id, { session, idempotencyKey })
+  expect(report.blockIndex).toBe(plan.blocks.length)
+  const saved = await eva.send({ type: 'recordWorkout', idempotencyKey, report })
+  expect(saved.receipt?.workoutId).toBe(report.workoutId)
+  const published = await eva.send({ type: 'familyBoard' })
+  expect(published.board?.members.find(row => row.id === id)?.sessions).toHaveLength(1)
+  return luis
+}
+
+async function openBoard(page: Page, name: string, from: 'Familia' | 'Mi perfil') {
+  await page.getByLabel('Cuenta simulada').selectOption('lab-' + name)
+  await button(page, 'Entrar al laboratorio').click()
+  await button(page, from).click()
+  await button(page, 'Ver actividad familiar').click()
+  await expect(board(page).getByText(/^Semana del lunes/i)).toBeVisible()
+}
+
+test('el ánimo llega a la sesión de Eva y se mantiene dentro de su familia', async ({
+  page, browser, request, baseURL,
+}) => {
+  const luis = await prepareFamilies(request, baseURL!)
+  const eva = await browser.newPage()
+  try {
+    await eva.goto(baseURL!)
+    await openBoard(eva, 'eva', 'Familia')
+    const own = member(eva, 'Eva')
+    await expect(own.getByText(/2 min · Reacciones \(0\)$/)).toBeVisible()
+
+    await page.goto('/')
+    await openBoard(page, 'mar', 'Mi perfil')
+    const activity = member(page, 'Eva')
+    await expect(activity.getByText('1 sesión · 2 min')).toBeVisible()
+    await expect(member(page, 'Mar')).toContainText('Sin sesiones esta semana.')
+    await expect(board(page)).not.toContainText(feeling)
+    await expect(board(page)).not.toContainText(/@example\.test|peso|\blb\b|\bkg\b/i)
+    await activity.getByText(/2 min · Reacciones \(0\)$/).click()
+    const applause = activity.getByRole('button', { name: 'Aplausos', exact: true })
+    const sent = page.waitForRequest(r => r.url().endsWith('/account') && r.postDataJSON().type === 'support')
+    await applause.click()
+    await expect(board(page).getByRole('status')).toHaveText('Reacción enviada.')
+    await expect(applause).toBeDisabled()
+    await expect(applause).toHaveAttribute('aria-pressed', 'true')
+    await expect(activity.getByText('Mar · Aplausos')).toBeVisible()
+
+    const { targetId } = (await sent).postDataJSON()
+    const denied = await luis.post({ type: 'support', targetId, support: '💪' })
+    expect(denied.status()).toBe(403)
+    await board(eva).getByRole('button', { name: 'Actualizar', exact: true }).click()
+    await own.getByText(/2 min · Reacciones \(1\)$/).click()
+    await expect(own.getByText('Mar · Aplausos')).toBeVisible()
+    await expect(own.getByRole('button', { name: 'Aplausos', exact: true })).toBeEnabled()
+
+    await board(page).getByRole('button', { name: 'Cerrar', exact: true }).click()
+    await button(page, 'Cerrar sesión').click()
+    await openBoard(page, 'luis', 'Mi perfil')
+    await expect(member(page, 'Luis')).toContainText('Sin sesiones esta semana.')
+    await expect(board(page).getByRole('region')).toHaveCount(1)
+    await expect(board(page)).not.toContainText(/Eva|Mar · Aplausos|Reacciones/)
+  } finally {
+    await eva.close()
+  }
+})

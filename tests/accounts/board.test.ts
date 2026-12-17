@@ -64,6 +64,19 @@ function closing(view: AccountView, date = monday, endedAtMs = time(date), parti
 }
 
 describe('Tablón privado de cuentas', () => {
+  it.each([[30000, 1], [30001, 0]])('limita el adelanto del reloj a 30 segundos (%i ms)', async (delay, count) => {
+    const { send, activate, family, at } = await setup()
+    const view = await activate(owner)
+    const now = Date.parse(monday + 'T23:59:59-04:00')
+    at(now)
+    const saved = closing(view, monday, now + delay)
+    await send(owner, saved)
+    await send(owner, saved)
+    const sessions = (await family()).members[0].sessions
+    expect(sessions).toHaveLength(count)
+    if (count) expect(sessions[0].date).toBe(monday)
+  })
+
   it('publica solo cierres completos nuevos, con el tiempo validado y sin información corporal o privada', async () => {
     const { store, join, send, activate, family, at } = await setup()
     await join(member, 17)

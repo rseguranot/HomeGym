@@ -73,9 +73,11 @@ export async function publishWorkout(tx: Tx, view: AccountView, report: WorkoutR
   const record = (await readWorkouts(tx, profile.id)).find(row =>
     row.profileId === profile.id && row.workoutId === report.workoutId && row.revision === report.revision)
   if (!record) throw new Denied('Falta el cierre guardado de esta rutina.', 409)
-  if (!record.complete || record.endedAtMs > now) return
+  // Un desfase breve del teléfono no debe ocultar un cierre ya confirmado.
+  // Para el tablón nunca adelantar la fecha respecto del servidor.
+  if (!record.complete || record.endedAtMs > now + 30_000) return
   const today = dateOf(now)
-  const date = dateOf(record.endedAtMs)
+  const date = dateOf(Math.min(record.endedAtMs, now))
   if (date < oldest(today)) return
   const day = active.days.find(day => day.date === record.scheduledDate)
   const workout = day?.workout ?? day?.pausedWorkout
