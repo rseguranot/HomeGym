@@ -203,9 +203,15 @@ Android 14 completó la cancelación y la verificación de la APK desde Descarga
 
 Android 7 confirmó el modo avión sin red predeterminada con Chrome 69.0.3497.100 como proveedor. Con los recursos compilados para ese motor, el ensayo verificó las dos APK Release firmadas, instaló 0.13.0 y completó el cuestionario y la aceptación del plan de tres sesiones. Se detuvo al esperar el anuncio de actualización. El script ficticio que ofrece ese anuncio se inserta después de compilar los recursos y contenía sintaxis posterior a Chrome 69. Ahora la prueba comprueba su compatibilidad antes de abrir el emulador. Falta repetir la verificación desde el selector y comprobar los datos tras actualizar. [Proveedor de API 24](https://github.com/rseguranot/HomeGym/actions/runs/50165795450/job/154700527092). [Recorrido hasta el anuncio](https://github.com/rseguranot/HomeGym/actions/runs/50168756820/job/154710862984). [Soporte de Android en Capacitor 8](https://capacitorjs.com/docs/v8/android#android-support).
 
+Una repetición encontró que UI Automator reportaba Sábado como desmarcado aunque el pie del cuestionario cubría el centro de la casilla. El guion acepta la lectura del estado y exige un centro despejado cuando necesita pulsarla. La propuesta todavía debe contener exactamente las tres sesiones previstas. [Captura de estados en CI](https://github.com/rseguranot/HomeGym/actions/runs/50170427956/job/154716693248).
+
 El trabajo web de CI comprueba el arranque y el cuestionario a partir de `dist` generado por `android:sync`. Antes de cargar la app, la prueba retira las API que faltan en Chrome 69. Comprueba la clonación de datos, las operaciones de listas y la generación de UUID. El recorrido nativo sigue en el emulador. [Prueba de compatibilidad](../scripts/check-android-compat.mjs).
 
 Para compilar los recursos de una APK Release, `npm run android:sync:release` usa el modo `android-release`. El canal de actualizaciones queda apagado cuando falta `VITE_ANDROID_UPDATE_URL`. El ensayo verifica que una URL de prueba explícita llegue a la APK y que el canal de depuración quede fuera de los recursos Release. [Validación de compilaciones](../scripts/check-build-isolation.mjs).
+
+### Programar y retirar avisos en Android 16
+
+El ensayo opcional `-ProbarAvisos` usa el mismo emulador desechable y empieza después de comprobar que la actualización conservó el plan ficticio. HomeGym solicita el permiso al guardar los avisos con la app cerrada. La prueba concede el permiso mediante el diálogo del sistema, observa las alarmas pendientes de HomeGym y las vuelve a consultar después de desactivar la opción. CI arranca el emulador en una zona horaria que deja el cierre semanal pendiente. La entrega y el contenido de una notificación en la pantalla bloqueada se comprueban por separado. [Permiso de notificaciones de Android](https://developer.android.com/develop/ui/compose/notifications/notification-permission). [Alarmas inexactas](https://developer.android.com/develop/background-work/services/alarms).
 
 ```powershell
 git push origin HEAD:refs/heads/codex/verificacion-android-api34

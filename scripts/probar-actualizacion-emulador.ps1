@@ -8,7 +8,8 @@ param(
     [string]$Adb,
     [string]$Aapt,
     [switch]$ProbarSelector,
-    [switch]$ProbarInstalador
+    [switch]$ProbarInstalador,
+    [switch]$ProbarAvisos
 )
 
 $ErrorActionPreference = 'Stop'
@@ -602,6 +603,10 @@ try {
         throw "$failure $diagnostic"
     }
     Write-Output "Release $($old.Version) → $($new.Version). Mi perfil muestra ambas versiones en su momento y se conservaron Ana, su semana y sus conteos de Progreso."
+    if ($ProbarAvisos) {
+        . "$PSScriptRoot/probar-avisos-android.ps1"
+        Invoke-FixtureReminders
+    }
 } finally {
     try { $null = Invoke-EmulatorAdb @('shell', 'rm', '-f', $dumpPath) 10 } catch {
         Write-Warning 'No se pudo retirar la captura temporal de accesibilidad del emulador.'
