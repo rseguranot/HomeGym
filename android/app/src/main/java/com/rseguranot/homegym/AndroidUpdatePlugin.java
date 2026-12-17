@@ -9,6 +9,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.pm.Signature;
+import android.content.res.Resources;
 import android.content.res.XmlResourceParser;
 import android.net.Uri;
 import android.os.Build;
@@ -16,6 +17,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
+import android.util.TypedValue;
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
@@ -33,6 +35,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -226,38 +229,71 @@ public class AndroidUpdatePlugin extends Plugin {
 
     private static void checkStandaloneManifest(PackageManager manager, PackageInfo candidate, File copy)
             throws RejectedApk {
-        candidate.applicationInfo.sourceDir = copy.getPath();
-        candidate.applicationInfo.publicSourceDir = copy.getPath();
         if (candidate.applicationInfo.metaData != null
                 && candidate.applicationInfo.metaData.getBoolean("com.android.vending.splits.required")) {
             throw new RejectedApk(VerificationStage.SPLIT);
         }
-        try (XmlResourceParser xml = manager.getResourcesForApplication(candidate.applicationInfo)
-                .getAssets().openXmlResourceParser("AndroidManifest.xml")) {
+        Optional<VerificationStage> failure;
+        try {
+            if (Build.VERSION.SDK_INT >= 35) {
+                // Abrir el manifiesto del archivo exacto, fuera de la búsqueda
+                // de recursos que también incluye el framework y sus APK.
+                failure = manager.parseAndroidManifest(copy, xml -> inspectManifest(xml, candidate.packageName));
+            } else {
+                candidate.applicationInfo.sourceDir = copy.getPath();
+                candidate.applicationInfo.publicSourceDir = copy.getPath();
+                Resources resources = manager.getResourcesForApplication(candidate.applicationInfo);
+                // El ícono del paquete señala su propio contenedor, no el primer
+                // AndroidManifest.xml que la búsqueda general pueda encontrar.
+                int icon = candidate.applicationInfo.icon;
+                if (icon == 0 || !candidate.packageName.equals(resources.getResourcePackageName(icon))) {
+                    throw new RejectedApk(VerificationStage.MANIFEST_READ);
+                }
+                TypedValue marker = new TypedValue();
+                resources.getValue(icon, marker, false);
+                if (marker.type != TypedValue.TYPE_STRING || marker.assetCookie <= 0
+                        || marker.string == null || !marker.string.toString().startsWith("res/")) {
+                    throw new RejectedApk(VerificationStage.MANIFEST_READ);
+                }
+                try (XmlResourceParser xml = resources.getAssets()
+                        .openXmlResourceParser(marker.assetCookie, "AndroidManifest.xml")) {
+                    failure = inspectManifest(xml, candidate.packageName);
+                }
+            }
+        } catch (RejectedApk error) {
+            throw error;
+        } catch (IOException | PackageManager.NameNotFoundException | RuntimeException error) {
+            throw new RejectedApk(VerificationStage.MANIFEST_READ);
+        }
+        if (failure == null) throw new RejectedApk(VerificationStage.MANIFEST_READ);
+        if (failure.isPresent()) throw new RejectedApk(failure.get());
+    }
+
+    private static Optional<VerificationStage> inspectManifest(XmlResourceParser xml, String packageName) {
+        try {
             int event;
             do {
                 event = xml.next();
             } while (event != XmlPullParser.START_TAG && event != XmlPullParser.END_DOCUMENT);
             if (event != XmlPullParser.START_TAG || !"manifest".equals(xml.getName())) {
-                throw new RejectedApk(VerificationStage.MANIFEST_READ);
+                return Optional.of(VerificationStage.MANIFEST_READ);
             }
-            if (!candidate.packageName.equals(xml.getAttributeValue(null, "package"))) {
-                throw new RejectedApk(VerificationStage.MANIFEST_ID);
+            if (!packageName.equals(xml.getAttributeValue(null, "package"))) {
+                return Optional.of(VerificationStage.MANIFEST_ID);
             }
-            if (xml.getAttributeValue(null, "split") != null) throw new RejectedApk(VerificationStage.SPLIT);
+            if (xml.getAttributeValue(null, "split") != null) return Optional.of(VerificationStage.SPLIT);
 
             while (event != XmlPullParser.END_DOCUMENT) {
                 if (event == XmlPullParser.START_TAG && ("uses-split".equals(xml.getName())
                         || xml.getAttributeBooleanValue(ANDROID_NS, "isSplitRequired", false)
                         || xml.getAttributeValue(ANDROID_NS, "requiredSplitTypes") != null)) {
-                    throw new RejectedApk(VerificationStage.SPLIT);
+                    return Optional.of(VerificationStage.SPLIT);
                 }
                 event = xml.next();
             }
-        } catch (RejectedApk error) {
-            throw error;
-        } catch (IOException | PackageManager.NameNotFoundException | XmlPullParserException | RuntimeException error) {
-            throw new RejectedApk(VerificationStage.MANIFEST_READ);
+            return Optional.empty();
+        } catch (IOException | XmlPullParserException | RuntimeException error) {
+            return Optional.of(VerificationStage.MANIFEST_READ);
         }
     }
 
