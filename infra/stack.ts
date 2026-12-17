@@ -4,9 +4,59 @@ import {
   CfnDynamicReference, CfnDynamicReferenceService, CfnOutput, CfnParameter,
   Duration, IgnoreMode, RemovalPolicy, Stack,
   aws_apigatewayv2 as http, aws_cognito as cognito, aws_dynamodb as dynamo,
-  aws_iam as iam, aws_lambda as lambda, aws_logs as logs,
+  aws_iam as iam, aws_lambda as lambda, aws_logs as logs, aws_s3 as s3,
 } from 'aws-cdk-lib'
 import type { Construct } from 'constructs'
+
+function configureProgressPhotos(stack: Stack, handler: lambda.Function, executionRole: iam.IRole) {
+  const bucket = new s3.Bucket(stack, 'ProgressPhotos', {
+    blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+    objectOwnership: s3.ObjectOwnership.BUCKET_OWNER_ENFORCED,
+    encryption: s3.BucketEncryption.S3_MANAGED, enforceSSL: true,
+    removalPolicy: RemovalPolicy.RETAIN,
+    // El borrado definitivo no debe dejar versiones recuperables de una foto.
+    versioned: false,
+    lifecycleRules: [{ id: 'AbortIncompleteUploads', abortIncompleteMultipartUploadAfter: Duration.days(1) }],
+  })
+
+  // El servidor actual no maneja fotos. Hasta integrarlo, se deniega todo acceso a los objetos.
+  let access: iam.Role | undefined
+  if (stack.node.tryGetContext('progressPhotoAccess') === 'enabled') {
+    const uuid = '????????-????-4???-????-????????????'
+    const actions = ['GetObject', 'PutObject', 'DeleteObject']
+    const caller = new iam.ArnPrincipal(executionRole.roleArn).withSessionTags().withConditions({
+      Null: { 'aws:TagKeys': 'false', 'sts:TransitiveTagKeys': 'true' },
+      'ForAllValues:StringEquals': { 'aws:TagKeys': ['hgProfileId', 'hgPhotoId', 'hgAction'] },
+      StringEquals: { 'aws:RequestTag/hgAction': actions },
+      // IAM comprueba la forma y los separadores. El servidor valida los UUID y la titularidad.
+      StringLike: { 'aws:RequestTag/hgProfileId': uuid, 'aws:RequestTag/hgPhotoId': uuid },
+      StringNotLike: { 'aws:RequestTag/hgProfileId': '*/*', 'aws:RequestTag/hgPhotoId': '*/*' },
+    })
+    const photo = bucket.arnForObjects('progress/v1/${aws:PrincipalTag/hgProfileId}/${aws:PrincipalTag/hgPhotoId}')
+    const statements = actions.map(action => new iam.PolicyStatement({
+      actions: [`s3:${action}`], resources: [photo],
+      conditions: {
+        StringEquals: {
+          'aws:PrincipalTag/hgAction': action, 's3:authType': 'REST-HEADER', 's3:ResourceAccount': stack.account,
+          ...(action === 'PutObject' && {
+            's3:if-none-match': '*', 's3:x-amz-server-side-encryption': 'AES256',
+          }),
+        },
+      },
+    }))
+    access = new iam.Role(stack, 'ProgressPhotoAccess', {
+      assumedBy: caller, inlinePolicies: { OnePhoto: new iam.PolicyDocument({ statements }) },
+    })
+    handler.addEnvironment('PROGRESS_PHOTOS_BUCKET', bucket.bucketName)
+    handler.addEnvironment('PROGRESS_PHOTOS_ROLE_ARN', access.roleArn)
+  }
+  bucket.addToResourcePolicy(new iam.PolicyStatement({
+    sid: 'IsolateProgressPhotos', effect: iam.Effect.DENY,
+    principals: [new iam.AnyPrincipal()], actions: ['s3:*'], resources: [bucket.arnForObjects('*')],
+    conditions: access ? { ArnNotEquals: { 'aws:PrincipalArn': access.roleArn } } : undefined,
+  }))
+  bucket.policy?.applyRemovalPolicy(RemovalPolicy.RETAIN)
+}
 
 export class AccountStack extends Stack {
   constructor(scope: Construct, id: string, backendDir: string) {
@@ -99,6 +149,7 @@ export class AccountStack extends Stack {
         OWNER_SUB: owner, APP_ORIGIN: origin, ALLOW_TEENS: 'false',
       },
     })
+    configureProgressPhotos(this, handler, role)
     const api = new http.HttpApi(this, 'AccountApi', {
       corsPreflight: {
         allowOrigins: [origin], allowMethods: [http.CorsHttpMethod.POST],

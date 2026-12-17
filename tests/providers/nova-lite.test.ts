@@ -1,0 +1,180 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createNovaLite, type ConverseTransport, type NovaQuestion } from '../../server/providers/nova-lite'
+import { memoryStore } from '../../server/store'
+import { coachBudget } from '../../src/coach'
+import { ana, juan, owner } from '../coach/fixtures'
+
+const question = { type: 'ask', id: 'consulta_01', text: '¿Cómo me organizo hoy?' } as const
+const usage = { inputTokens: 101, outputTokens: 3, totalTokens: 104 }
+const message = { role: 'assistant', content: [{ text: ' ¡Vamos' }, { text: ' allá! ' }] }
+const answer = { stopReason: 'end_turn', output: { message }, usage }
+// Tarifas ficticias. El máximo de 4096 entradas y 384 salidas cuesta 1600 microdólares.
+const microsPerMillion = { input: 250_000, output: 1_500_000 }
+
+async function setup(global = 5000, family = 5000) {
+  const budget = coachBudget(memoryStore(), () => Date.UTC(2027, 0, 1))
+  await budget.setLimit(owner, 'global', global)
+  await budget.setLimit(owner, { familyId: 'norte' }, family)
+  const converse = vi.fn<ConverseTransport>().mockResolvedValue(answer)
+  const options = { enabled: true, converse, budget, microsPerMillion }
+  const { ask } = createNovaLite(options)
+  const totals = () => budget.usage(owner, 'norte')
+  return { ask, budget, converse, options, totals }
+}
+
+describe('Nova 2 Lite en el servidor privado', () => {
+  it('requiere activación explícita y una configuración válida antes de reservar', async () => {
+    const { options, converse, budget } = await setup()
+    const reserve = vi.spyOn(budget, 'reserve')
+    await expect(createNovaLite().ask(ana, question)).rejects.toMatchObject({ status: 503 })
+    for (const change of [
+      { enabled: undefined }, { enabled: false }, { enabled: 'true' as unknown as boolean },
+      { timeoutMs: 0 }, { timeoutMs: 0.5 }, { timeoutMs: 30_001 },
+      { microsPerMillion: { input: 0, output: 1 } },
+      { microsPerMillion: { input: 1, output: Number.NaN } },
+      { microsPerMillion: { input: -1, output: 1 } },
+    ]) {
+      const provider = createNovaLite({ ...options, ...change })
+      await expect(provider.ask(ana, question)).rejects.toMatchObject({ status: 503 })
+    }
+    expect(reserve).not.toHaveBeenCalled()
+    expect(converse).not.toHaveBeenCalled()
+  })
+
+  it('reserva en ambos ámbitos antes de llamar y liquida el consumo una vez, sin enviar la cuenta', async () => {
+    const { ask, converse, totals } = await setup()
+    converse.mockImplementationOnce(async () => {
+      const { global, family } = await totals()
+      expect(global).toMatchObject({ held: 1600, spent: 0 })
+      expect(family).toEqual(global)
+      return { ...answer, trace: 'interno', usage: { ...usage, cacheReadInputTokens: 0 } }
+    })
+    await expect(ask(ana, { ...question, text: ' ¿Cómo  me organizo\nhoy? ' })).resolves.toEqual({
+      reply: '¡Vamos allá!', usage, costMicros: 30,
+    })
+    const [input, options] = converse.mock.calls[0]
+    expect(input).toEqual({
+      modelId: 'us.amazon.nova-2-lite-v1:0',
+      system: [{ text: expect.stringContaining('español dominicano') }],
+      messages: [{ role: 'user', content: [{ text: question.text }] }],
+      inferenceConfig: { maxTokens: 384, temperature: 0.1 },
+    })
+    expect(options.abortSignal.aborted).toBe(false)
+    const { global, family } = await totals()
+    expect(global).toMatchObject({ held: 0, spent: 30 })
+    expect(family).toEqual(global)
+    await expect(ask(ana, question)).rejects.toMatchObject({ status: 409 })
+    expect(converse).toHaveBeenCalledTimes(1)
+    await ask(juan, question)
+    expect((await totals()).family.spent).toBe(60)
+  })
+
+  it('rechaza cuentas inactivas y consultas o campos ajenos al contrato antes de reservar', async () => {
+    const { ask, budget, converse } = await setup()
+    const reserve = vi.spyOn(budget, 'reserve')
+    await expect(ask({ ...ana, status: 'inactive' }, question)).rejects.toThrow(/activa/)
+    for (const change of [
+      { id: 'corto' }, { type: 'voice' }, { text: ' \n ' }, { text: 'a\u0000b' },
+      { text: 'x\u202ey' }, { text: 'a'.repeat(321) }, { text: ' '.repeat(1280) + 'x' },
+      { text: 123 }, { familyId: 'sur' }, { maximum: 1 }, { modelId: 'otro' }, { system: [] },
+    ]) {
+      await expect(ask(ana, { ...question, ...change } as NovaQuestion)).rejects.toMatchObject({ status: 400 })
+    }
+    expect(reserve).not.toHaveBeenCalled()
+    expect(converse).not.toHaveBeenCalled()
+    await ask(ana, { ...question, text: '🏀'.repeat(320) })
+    expect(converse).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([[1599, 5000], [5000, 1599]])('respeta los topes general %i y familiar %i', async (g, f) => {
+    const { ask, converse, totals } = await setup(g, f)
+    await expect(ask(ana, question)).rejects.toMatchObject({ status: 429 })
+    expect(converse).not.toHaveBeenCalled()
+    expect((await totals()).global).toMatchObject({ held: 0, spent: 0 })
+  })
+
+  it('dos solicitudes simultáneas con el mismo ID hacen una sola llamada', async () => {
+    const { ask, converse, totals } = await setup()
+    const attempts = await Promise.allSettled([ask(ana, question), ask(ana, question)])
+    expect(attempts).toContainEqual(expect.objectContaining({ status: 'fulfilled' }))
+    expect(attempts).toContainEqual({ status: 'rejected', reason: expect.objectContaining({ status: 409 }) })
+    expect(converse).toHaveBeenCalledTimes(1)
+    expect((await totals()).global.spent).toBe(30)
+  })
+
+  it('corta la espera aunque el transporte ignore el aborto y no procesa la respuesta tardía', async () => {
+    const { options, converse, totals } = await setup()
+    let complete!: (result: unknown) => void
+    converse.mockImplementationOnce(() => new Promise(resolve => { complete = resolve }))
+    vi.useFakeTimers()
+    try {
+      const { ask } = createNovaLite({ ...options, timeoutMs: 50 })
+      const pending = expect(ask(ana, question)).rejects.toMatchObject({ status: 504 })
+      await vi.advanceTimersByTimeAsync(49)
+      const { abortSignal } = converse.mock.calls[0][1]
+      expect(abortSignal.aborted).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      await pending
+      expect(abortSignal.aborted).toBe(true)
+      complete(answer)
+      await expect(ask(ana, question)).rejects.toMatchObject({ status: 409 })
+      expect(converse).toHaveBeenCalledTimes(1)
+      expect((await totals()).global).toMatchObject({ held: 1600, spent: 0 })
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('no filtra errores del transporte, ni reintenta, ni libera un cobro incierto', async () => {
+    const { ask, converse, totals } = await setup()
+    converse.mockRejectedValueOnce(new Error('detalle privado del transporte'))
+    await expect(ask(ana, question)).rejects.toMatchObject({ status: 502, message: 'No se pudo consultar al coach.' })
+    expect(converse).toHaveBeenCalledTimes(1)
+    expect((await totals()).family).toMatchObject({ held: 1600, spent: 0 })
+  })
+
+  it('no entrega la respuesta si falla el cierre y conserva la reserva para conciliar', async () => {
+    const { ask, converse, budget, totals } = await setup()
+    vi.spyOn(budget, 'settle').mockRejectedValueOnce(new Error('cierre pendiente'))
+    await expect(ask(ana, question)).rejects.toThrow('cierre pendiente')
+    await expect(ask(ana, question)).rejects.toMatchObject({ status: 409 })
+    expect(converse).toHaveBeenCalledTimes(1)
+    expect((await totals()).global).toMatchObject({ held: 1600, spent: 0 })
+  })
+
+  it('liquida solo la entrada si no se generaron tokens de salida y descarta el texto', async () => {
+    const { ask, converse, totals } = await setup()
+    converse.mockResolvedValueOnce({ ...answer, usage: { inputTokens: 101, outputTokens: 0, totalTokens: 101 } })
+    await expect(ask(ana, question)).rejects.toMatchObject({ status: 502 })
+    expect((await totals()).family).toMatchObject({ held: 0, spent: 26 })
+  })
+
+  it.each([
+    undefined, null, {}, { ...usage, totalTokens: 1 }, { ...usage, cacheWriteInputTokens: 1 },
+    { ...usage, cacheDetails: [{}] },
+    { inputTokens: 4097, outputTokens: 3, totalTokens: 4100 },
+    { inputTokens: 1, outputTokens: 385, totalTokens: 386 },
+    { inputTokens: 0, outputTokens: 3, totalTokens: 3 },
+    { inputTokens: 1, outputTokens: -1, totalTokens: 0 },
+    { inputTokens: 1, outputTokens: 0.5, totalTokens: 1.5 },
+  ])('mantiene la reserva si el consumo no es verificable, caso %#', async invalid => {
+    const { ask, converse, totals } = await setup()
+    converse.mockResolvedValueOnce({ ...answer, usage: invalid })
+    await expect(ask(ana, question)).rejects.toMatchObject({ status: 502 })
+    expect((await totals()).global).toMatchObject({ held: 1600, spent: 0 })
+  })
+
+  it.each([
+    { stopReason: 'max_tokens' }, { stopReason: 'content_filtered' }, { stopReason: 'tool_use' },
+    { output: undefined }, { output: { message: { ...message, role: 'user' } } },
+    ...[[], [{ text: '\n' }], [{ text: 'abc\u0000' }], [{ text: 'á'.repeat(2049) }],
+      [{ text: 'ok', toolUse: {} }], [{ text: 'sí' }, { image: {} }]]
+      .map(content => ({ output: { message: { ...message, content } } })),
+  ])('liquida un consumo válido sin entregar contenido inválido, caso %#', async invalid => {
+    const { ask, converse, totals } = await setup()
+    converse.mockResolvedValueOnce({ ...answer, ...invalid })
+    await expect(ask(ana, question)).rejects.toMatchObject({ status: 502 })
+    expect((await totals()).family).toMatchObject({ held: 0, spent: 30 })
+  })
+})

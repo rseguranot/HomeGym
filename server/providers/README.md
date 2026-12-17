@@ -1,0 +1,35 @@
+# Nova 2 Lite · piloto privado
+
+[createNovaLite](nova-lite.ts) está deshabilitado por defecto. No hay transporte real, ruta HTTP, acceso desde la demo pública ni dependencia del SDK de Bedrock. Las pruebas usan un doble de Converse, imágenes sintéticas y el presupuesto de HomeGym en memoria.
+
+## Contrato del servidor
+
+El integrador resuelve la identidad, la membresía y el permiso para la consulta. Entrega un `CoachAccount` del servidor y un [coachBudget](../../src/coach/README.md) que compruebe la vigencia de la membresía al reservar. Ejecutar `ask` fuera de `Store.run` porque una transacción puede repetirse. Antes de entregar una respuesta privada, el servidor debe comprobar que el acceso sigue vigente.
+
+```ts
+const provider = createNovaLite({ enabled, budget, converse, microsPerMillion, timeoutMs })
+const result = await provider.ask(account, question)
+```
+
+- Solo `enabled === true` habilita las consultas. El servidor suministra los parámetros. El transporte `converse(input, { abortSignal })` debe respetar la señal y realizar un solo intento. El perfil estadounidense `us.amazon.nova-2-lite-v1:0` sigue la [prueba de texto anterior](../../docs/prueba-coach.md). Confirmar la región del piloto antes de conectarlo. Ver [perfiles del modelo](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-2-lite.html) y [Converse](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html).
+- La pregunta de texto acepta el comando existente `{ type: 'ask', id, text }`. La foto usa una variante interna `{ type: 'photo', id, photo: { format, bytes }, text? }`. No se amplía el contrato del laboratorio. Usar el mismo identificador de 8 a 96 caracteres al reintentar la misma consulta. Se admiten letras ASCII, números, guion y guion bajo.
+- El resultado contiene `{ reply, usage, costMicros }`. El consumo y costo se quedan en el servidor. El texto es una propuesta para revisión. No registra comidas, modifica planes ni escribe recuerdos. Antes de mostrarlo faltan los controles de negocio del piloto, incluidas las restricciones del perfil. El modelo recibe únicamente instrucciones fijas, la consulta y, si corresponde, una foto de comida.
+
+## Límites propuestos para las pruebas
+
+| Dato | Validación |
+| --- | --- |
+| Consulta | Hasta 1280 bytes UTF-8 antes de normalizar y 320 puntos de código después. |
+| Foto de comida | Una imagen JPEG o PNG estática en `Uint8Array`, hasta 2 MiB y 2048 px por lado. Se revisan estructura, dimensiones y formato, sin decodificar los píxeles. Se rechazan EXIF, comentarios y bloques desconocidos. Normalizar y quitar metadatos antes de enviar. |
+| Transporte | 15 segundos por defecto, configurable entre 1 y 30 000 ms. Sin reintentos automáticos. |
+| Respuesta | Hasta 384 tokens de salida. Solo se acepta `end_turn` del asistente con texto no vacío de hasta 4096 bytes y un máximo de ocho bloques de texto. |
+
+## Presupuesto y fallos
+
+El servidor configura `microsPerMillion` con tarifas `input` y `output` en microdólares enteros positivos por millón de tokens. No hay tarifas predeterminadas. El cálculo redondea el importe combinado hacia arriba al microdólar. Se reserva el equivalente de 4096 tokens de entrada y 384 de salida en los dos ámbitos. La entrada es un margen local que se comprueba contra el consumo informado. Antes de habilitar el piloto hay que verificar que cubra la carga máxima con las tarifas vigentes.
+
+Texto y foto usan provisionalmente el canal `text` y comparten la pausa por presupuesto. La política definitiva de fotos sigue pendiente. La reserva usa SHA-256 de `JSON.stringify(['nova-2-lite', profileId, familyId, id])`. Solo una reserva nueva con `start === true` y estado `held` permite invocar el transporte.
+
+Se liquida el [uso de tokens](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_TokenUsage.html) válido incluso si se descarta una respuesta filtrada o incompleta. Con tiempo agotado, fallo de transporte, consumo inesperado o cierre incierto hay que conciliar el comprobante. El adaptador nunca libera automáticamente el saldo. Sigue pendiente la conciliación persistente. No guardar preguntas, respuestas ni imágenes en registros de diagnóstico.
+
+Para verificar localmente, ejecutar `npm.cmd test -- tests/providers tests/coach --no-cache` y `npm.cmd run typecheck`.

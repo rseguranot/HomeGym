@@ -1,0 +1,91 @@
+# HomeGym en Android · Operación local
+
+Usar PowerShell desde la raíz del proyecto en Windows. Los dos scripts trabajan con archivos ya compilados. No instalan dependencias, aceptan licencias, crean una clave de distribución ni publican la APK. El integrador prepara la web y la base nativa de la misma versión. Usar datos ficticios y mantener todas las APK y fotos fuera de Git.
+
+| Uso | Identificador | Entrada | Salida |
+| --- | --- | --- | --- |
+| Prueba local con fotos | `com.rseguranot.homegym.debug` | `private/ci/app-debug.apk`, `SHA256SUMS` y `dist/` | `private/HomeGym-debug.apk` |
+| Distribución privada | `com.rseguranot.homegym` | `android/app/build/outputs/apk/release/app-release-unsigned.apk` y `dist/` | `private/HomeGym-<versión>-release.apk` |
+
+La APK de prueba y la privada se instalan por separado. La base de CI y la copia local de depuración comparten identificador, pero pueden tener certificados distintos. Conservar la identidad de cada instalación y evitar desinstalar para resolver un conflicto de firma. La variante de distribución tampoco activa las cuentas reales por sí sola.
+
+## 1. Revisar el equipo y las versiones
+
+```powershell
+$estado = .\scripts\android-verificar.ps1
+$estado | Format-List
+$estado.Faltantes
+```
+
+La inspección valida `versionName`, `versionCode`, la versión de `package.json` y las dos entradas raíz de `package-lock.json`. Comprueba el identificador de Capacitor y el sufijo de depuración. Antes de una actualización, añadir `-CodigoAnterior 4` si la última versión de ese mismo canal usaba el código 4. Usar el número real de la entrega anterior. El script exige un aumento cuando se proporciona. Para una primera entrega se puede omitir. Revisar también que la versión visible aumente según el [contrato de actualizaciones](actualizaciones-android.md).
+
+El diagnóstico enumera faltantes de los dos recorridos. `IndiceWebCoincide` compara solo el HTML de entrada de `dist` con el de Capacitor. Una diferencia indica que hace falta sincronizar para compilar desde Android. El empaquetador de depuración sustituye la web de CI directamente.
+
+- PowerShell 7.2 o superior, JDK 21 con JShell en `%LOCALAPPDATA%\HomeGym\jdk-21`, Node y paquetes del proyecto según la [guía de compilación](compilacion-pruebas.md). Para verificar y firmar la versión privada también se admite `JAVA_HOME` cuando falta el JDK local.
+- La inspección de la firma y del manifiesto binario usa `apksig` 8.13.0 de la caché de Gradle o de `%LOCALAPPDATA%\HomeGym\apk-tools`. El empaquetado de pruebas requiere también `zipflinger` 8.13.0 y `annotations` 31.13.0. Se validan las sumas fijadas en los scripts antes de usarlos. Si faltan, revisar la caché de la compilación nativa o recuperar los JAR de Google Maven mediante el procedimiento autorizado.
+- La vía nativa usa `ANDROID_HOME`, después `ANDROID_SDK_ROOT` y finalmente `%LOCALAPPDATA%\Android\Sdk`. Configurar la misma ruta para Gradle y para los scripts. Plataforma 36, Build Tools 35.0.0 y JDK 21 para compilar. Platform Tools aporta `adb` para pruebas en teléfono. El SDK no hace falta para inspeccionar la APK existente ni para combinar la base de CI con la web local.
+
+## 2. Preparar depuración con la identidad existente
+
+Obtener la base de la ejecución de confianza para la versión actual y conservar `app-debug.apk` y `SHA256SUMS` juntos en `private/ci/`. La suma detecta errores de copia. Verificar el origen de la ejecución por separado. Una base anterior con el código desactualizado se rechaza aunque la suma sea correcta.
+
+```powershell
+.\scripts\android-verificar.ps1 -Variante BaseCI
+npm.cmd run build
+if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación web.' }
+.\scripts\android-empaquetar.ps1 -Variante Debug -WhatIf
+.\scripts\android-empaquetar.ps1 -Variante Debug
+.\scripts\android-verificar.ps1 -Variante Debug -CompararWeb
+```
+
+`-WhatIf` comprueba los requisitos y la base antes de delegar la combinación en [apk-local.ps1](../scripts/apk-local.ps1). El paso efectivo necesita las fotos, el almacén y la contraseña protegida ya existentes en `%LOCALAPPDATA%\HomeGym\apk-debug`. Si falta alguno de los dos archivos de identidad, detenerse y recuperar el respaldo. El script nuevo no inicia el flujo de creación de claves. La salida de depuración se reemplaza al completarse la comprobación del empaquetador existente. Si hay un error, puede seguir allí la copia anterior.
+
+Comparar `CertificadoSHA256` con el certificado público registrado para las pruebas anteriores. Para exigir esa coincidencia, añadir `-CertificadoSHA256 $huellaDebug` al verificador. No distribuir este APK ni reutilizar su clave en la versión privada.
+
+Para comprobar una actualización local de 0.4.0 a 0.5.0 con una copia anterior de confianza, usar lo siguiente. La referencia debe ser una APK final firmada de versión y código inferiores. El modo de referencia no se admite para la base de CI ni para empaquetar.
+
+```powershell
+$anterior = .\scripts\android-verificar.ps1 -Variante Debug -Apk .\private\HomeGym-0.4.0-debug.apk -ReferenciaAnterior
+.\scripts\android-verificar.ps1 -Variante Debug -CodigoAnterior $anterior.VersionCode -CertificadoSHA256 $anterior.CertificadoSHA256 -CompararWeb
+```
+
+## 3. Preparar la versión privada
+
+Compilar la web para el destino acordado. Evitar el canal predeterminado `updates/android-debug.json`. Si aún no hay un canal privado autorizado, este ejemplo desactiva la consulta en una sesión nueva de PowerShell 7.5 o posterior, que conserva variables de entorno vacías. Un canal privado propio puede usar su URL HTTPS pública de metadatos. Nunca colocar secretos en variables `VITE_*`.
+
+```powershell
+$estado = .\scripts\android-verificar.ps1
+$env:JAVA_HOME = $estado.Jdk
+$env:ANDROID_HOME = $estado.Sdk
+$env:VITE_ANDROID_UPDATE_URL = ''
+if ($null -eq $env:VITE_ANDROID_UPDATE_URL) { throw 'La sesión no conservó el valor vacío.' }
+npm.cmd run android:sync
+if ($LASTEXITCODE -ne 0) { throw 'Falló la sincronización de Capacitor.' }
+.\android\gradlew.bat -p android :app:assembleRelease '-Pandroid.builder.sdkDownload=false' --no-daemon
+if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación nativa.' }
+.\scripts\android-verificar.ps1 -Variante ReleaseSinFirma -CompararWeb
+```
+
+Conservar el almacén de distribución y su respaldo fuera del repositorio y de carpetas sincronizadas. Tener a mano el alias y la huella SHA-256 del certificado público autorizado, obtenida por una vía de confianza. La huella consta de 64 caracteres hexadecimales sin separadores. El ejemplo solicita esos datos en la terminal. Introducir las contraseñas únicamente cuando las solicite [apksigner](https://developer.android.com/tools/apksigner).
+
+```powershell
+$firma = @{
+    Variante = 'Release'
+    Almacen = Read-Host 'Ruta absoluta del almacén privado existente'
+    AliasClave = Read-Host 'Alias de distribución'
+    CertificadoSHA256 = Read-Host 'Huella SHA-256 del certificado autorizado'
+}
+.\scripts\android-empaquetar.ps1 @firma -WhatIf
+$resultado = .\scripts\android-empaquetar.ps1 @firma
+$resultado | Format-List
+.\scripts\android-verificar.ps1 -Variante Release -Apk $resultado.Archivo -CertificadoSHA256 $firma.CertificadoSHA256 -CompararWeb
+```
+
+La vista previa no abre el almacén ni comprueba la contraseña. La ejecución efectiva usa [zipalign](https://developer.android.com/tools/zipalign) antes de firmar, revisa de nuevo la alineación del archivo firmado y verifica la firma y la huella antes de guardar el nombre final. Una salida privada existente no se sobrescribe. El script elimina sus archivos temporales al terminar. Evitar cualquier modificación posterior del APK firmado.
+
+## 4. Criterios de salida
+
+- Para cada APK revisada, comprobar paquete, atributo de depuración, versión, API mínima 24, destino 36, configuración de Capacitor y presencia de la web local. Se rechazan mapas de código y el directorio del simulador. Para release también se busca la referencia al canal de prueba en el JavaScript empaquetado. Esta revisión no certifica el acceso al servidor, la privacidad de cada recurso ni la configuración de cuentas.
+- La base de CI requiere firma v2. Las copias finales requieren v2 y v3 con un firmante. El verificador distingue la huella del certificado de `ApkSHA256`, la suma de los bytes del archivo. Usar esta última para comprobar la copia entregada. `ReleaseSinFirma` solo comprueba la entrada a la firma.
+- `-CompararWeb` compara cada archivo de `dist/` por SHA-256 y rechaza archivos adicionales en `assets/public/` salvo los dos archivos vacíos de Cordova que añade Capacitor. Repetirlo antes de reutilizar `dist/` para otra variante. El verificador sin ese parámetro sirve para revisar una copia de la versión actual independientemente del contenido de `dist/`.
+- En un teléfono autorizado, probar la instalación y la actualización sobre la variante anterior con la misma identidad, abrir sin conexión y verificar que persiste el perfil ficticio. Registrar la versión, el código, las dos huellas y los resultados en el registro privado de entregas. La verificación estática no sustituye esta prueba.
