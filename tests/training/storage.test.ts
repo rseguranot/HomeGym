@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { openDB } from 'idb'
 import { describe, expect, it, vi } from 'vitest'
 import { trainingStore as store, sessionSummary, type Command, type PendingSession } from '../../src/training'
 import { plan } from './device'
@@ -119,6 +120,65 @@ describe('Sesión persistente en IndexedDB', () => {
     expect(await store.restore('p1', plan.workoutId, 140_000)).toEqual(end.session)
     expect(await start()).toEqual(end.session)
     expect(sessionSummary(end.session)).toMatchObject({ feedback, complete: true, recordedReps: 20 })
+  })
+})
+
+describe('Historial local de entrenamiento', () => {
+  it('lee un solo perfil en una transacción de lectura e incluye cierres sincronizados y pendientes', async () => {
+    const synced = await finish('p1', 'semana-1')
+    await store.syncFinished('p1', async () => {})
+    const pending = await finish('p1', '\uffff-semana-2')
+    await finish('p10', 'semana-1')
+    const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction')
+    const open = vi.spyOn(IDBObjectStore.prototype, 'openCursor')
+    const history = await store.finished('p1')
+    expect(history).toHaveLength(2)
+    expect(history).toEqual(expect.arrayContaining([synced.session, pending.session]))
+    expect(transaction).toHaveBeenCalledOnce()
+    expect(transaction.mock.calls[0][1]).toBe('readonly')
+    expect(open).toHaveBeenCalledOnce()
+    const range = open.mock.calls[0][0] as IDBKeyRange
+    expect(range.includes(['p1', '\uffff-semana-2'])).toBe(true)
+    expect(range.includes(['p10', 'semana-1'])).toBe(false)
+    expect(range.includes(['p0', 'semana-1'])).toBe(false)
+    const send = vi.fn(async (_item: PendingSession) => {})
+    expect(await store.syncFinished('p1', send)).toEqual({ sent: 1, failed: 0 })
+    expect(send.mock.calls[0][0].session).toEqual(pending.session)
+  })
+
+  it('incluye un cierre anticipado solo al guardar la valoración y deja intactas las sesiones abiertas', async () => {
+    const running = await store.start('p1', { ...plan, workoutId: 'activa' }, 0)
+    await store.start('p1', { ...plan, workoutId: 'pausa' }, 0)
+    const paused = await store.step('p1', 'pausa', { type: 'close', atMs: 3_000 })
+    await start()
+    await touch(9_000, { type: 'finish' })
+    await touch(10_000, { type: 'confirm' })
+    expect(await store.finished('p1')).toEqual([])
+    const partial = await touch(11_000, {
+      type: 'feedback', feedback: { feeling: 'Faltó tiempo', difficulty: 'Adecuada', shortOnTime: true },
+    })
+    expect(await store.finished('p1')).toEqual([partial.session])
+    expect(await store.read('p1', 'activa')).toEqual(running)
+    expect(await store.read('p1', 'pausa')).toEqual(paused.session)
+    expect(await store.finished('sin-historial')).toEqual([])
+    await expect(store.finished('  ')).rejects.toThrow(/perfil/)
+  })
+
+  it('omite filas dañadas o con perfil o rutina distintos de la clave sin ocultar cierres válidos', async () => {
+    const { session } = await finish('p1', 'válida')
+    const db = await openDB('homegym-training', 1)
+    try {
+      const foreign = { ...session, profileId: 'p10', plan: { ...plan, workoutId: 'ajena' } }
+      await db.put('sessions', { session: foreign }, ['p1', 'ajena'])
+      await db.put('sessions', { session }, ['p1', 'otra-rutina'])
+      await db.put('sessions', { session }, ['p1', 'válida', 'extra'])
+      await db.put('sessions', { session: { ...session, plan: null } }, ['p1', 'sin-plan'])
+      await db.put('sessions', {}, ['p1', 'sin-sesión'])
+    } finally {
+      db.close()
+    }
+    expect(await store.finished('p1')).toEqual([session])
+    expect(await store.finished('p10')).toEqual([])
   })
 })
 

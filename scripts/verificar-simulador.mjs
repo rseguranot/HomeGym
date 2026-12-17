@@ -59,6 +59,8 @@ for (const engine of [chromium, webkit]) {
     await app.getByLabel('Peso (kg)', { exact:true }).fill('75')
     await button('Guardar registro').click()
     await expect(app.getByRole('img', { name:/Peso .*75 kg/ })).toBeVisible()
+    await app.getByText('Línea de tiempo', { exact:true }).click()
+    await expect(app.getByRole('list', { name:'Historial de progreso' })).toContainText('Peso 75 kg')
     await button('Preparar próxima semana').click()
     await expect(button('Activar próxima semana')).toBeVisible()
     await button('Cerrar').click()

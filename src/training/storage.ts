@@ -34,6 +34,12 @@ function key(profileId: string, id: string): Key {
   return [profileId, id]
 }
 
+function profileRange(profileId: string) {
+  if (!profileId.trim()) throw new TrainingStorageError('Falta el perfil.')
+  // En las claves compuestas cualquier cadena de la segunda posición precede a un arreglo.
+  return IDBKeyRange.bound([profileId], [profileId, []], false, true)
+}
+
 // No se abre IndexedDB al importar. Ninguna operación de transporte espera dentro de la transacción.
 async function transact<M extends Mode, T>(
   mode: M, run: (tx: Transaction<M>) => Promise<T>, signal?: AbortSignal,
@@ -158,6 +164,24 @@ export const trainingStore = {
       (await tx.objectStore('sessions').get(key(profileId, workoutId)))?.session ?? null)
   },
 
+  /** Historial local del perfil, incluidos los cierres que todavía esperan sincronización. */
+  finished(profileId: string): Promise<Session[]> {
+    return transact('readonly', async tx => {
+      const sessions: Session[] = []
+      let cursor = await tx.objectStore('sessions').openCursor(profileRange(profileId))
+      while (cursor) {
+        const [owner, workoutId] = cursor.key
+        const session = cursor.value?.session
+        if (cursor.key.length === 2 && owner === profileId && typeof workoutId === 'string' && workoutId.trim() &&
+            session?.mode?.type === 'finished' && session.profileId === owner && session.plan?.workoutId === workoutId) {
+          sessions.push(session)
+        }
+        cursor = await cursor.continue()
+      }
+      return sessions
+    })
+  },
+
   /** Un Workout de E1 corresponde a una sesión por perfil. Un segundo inicio no la reinicia. */
   start(profileId: string, plan: SessionPlan, atMs: number) {
     const initial = startSession(profileId, plan, atMs)
@@ -221,9 +245,7 @@ export const trainingStore = {
 
   async deleteProfile(profileId: string) {
     await transact('readwrite', async tx => {
-      if (!profileId.trim()) throw new TrainingStorageError('Falta el perfil.')
-      // En las claves compuestas cualquier cadena de la segunda posición precede a un arreglo.
-      const range = IDBKeyRange.bound([profileId], [profileId, []], false, true)
+      const range = profileRange(profileId)
       await tx.objectStore('sessions').delete(range)
       await tx.objectStore('volumes').delete(range)
     })

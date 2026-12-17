@@ -126,3 +126,9 @@ Progreso usa la línea de tendencia aprobada para adultos. Cada gráfica muestra
 El simulador público incorpora la gráfica desde d4bfac2. Verificación en Chromium y WebKit con datos ficticios. La APK 0.5.0 es anterior a la gráfica.
 
 En el laboratorio de cuentas, el tablón valida la membresía al recibir una reacción y registra sesiones sin compartir medidas. El titular puede ajustar topes simulados del grupo y generales. El servidor incluye el índice privado de fotos y deja pendientes los borrados en la misma transacción que elimina la cuenta. Faltan el transporte privado, la normalización, los reintentos programados y las pruebas en el piloto. La IA de pago sigue apagada.
+
+### Seguimiento de la versión 0.6.0
+
+La APK de depuración 0.6.0 (código 6) usa la [base 5f00264 de GitHub Actions](https://github.com/rseguranot/HomeGym/actions/runs/50054845267). Incluye gráfico de peso y medidas, lectura del coach local, aviso dominical y preferencias de la próxima semana. El empaquetado local verificó los 87 archivos web y las firmas v2 y v3. Conserva el paquete y certificado de la versión local 0.5.0. La prueba de instalación sobre 0.5.0 con datos ficticios permanece pendiente. El artefacto de CI es una base de compilación y tiene otra firma. Ninguna de estas APK es de distribución.
+
+Avance web posterior al corte de la APK. En Progreso → Peso y medidas → Línea de tiempo se combinan los planes aceptados, los cierres de sesiones y los registros de adulto. Se reutilizan la lista desplegable y el formato del historial. Cada sesión se ubica por fecha de cierre local, incluido el cierre anticipado. Los planes se ubican en el lunes de cada semana. Comprobar cambio de año, corrección y eliminación sin duplicar ni mezclar perfiles.

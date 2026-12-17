@@ -26,6 +26,11 @@ test('la semana se revisa antes de activar y se conserva el historial', async ({
   await expect(app.getByText(/^Semana del lunes\D+4/)).toBeVisible()
   await app.getByText('Semanas anteriores').click()
   await expect(app.getByText(/^Semana del lunes\D+28/)).toHaveCount(1)
+  await app.getByText('Línea de tiempo').click()
+  const events = app.getByRole('list', { name: 'Historial de progreso' }).getByRole('listitem')
+  await expect(events).toHaveCount(2)
+  await expect(events.first()).toContainText('Plan actual')
+  await expect(events.last()).toContainText('Plan aceptado')
 })
 
 test('la vista de la siguiente semana respeta los platos excluidos permanentemente', async ({ page }) => {

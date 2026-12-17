@@ -1,3 +1,5 @@
+import { ProgressTimeline } from './ProgressTimeline'
+import type { DemoSnapshot } from '../data/planner'
 import { TrendChart } from './TrendChart'
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { parts } from '../progress/core'
@@ -8,7 +10,7 @@ import {
 import type { BodyPart, WeightUnit } from '../progress'
 import { iso, local, Modal } from './Shared'
 
-type Props = { profileId: string; age: number }
+type Props = { profileId: string; age: number; snapshot?: DemoSnapshot }
 type Dialog =
   | { mode: 'edit'; unit: WeightUnit; record?: JournalRecord }
   | { mode: 'remove'; record: JournalRecord }
@@ -62,12 +64,12 @@ function values(form: HTMLFormElement, { record, unit }: Extract<Dialog, { mode:
   return { date: String(data.get('date')), weight, measures }
 }
 
-export function BodyJournal({ profileId, age }: Props) {
+export function BodyJournal({ profileId, age, snapshot }: Props) {
   if (!profileId.trim() || !Number.isInteger(age) || age < 15 || age > 110) return null
-  return <ProfileJournal key={JSON.stringify([profileId, age])} profileId={profileId} age={age} />
+  return <ProfileJournal key={JSON.stringify([profileId, age])} profileId={profileId} age={age} snapshot={snapshot} />
 }
 
-function ProfileJournal({ profileId, age }: Props) {
+function ProfileJournal({ profileId, age, snapshot }: Props) {
   const unit = useSyncExternalStore(subscribeUnit, () => readUnit(profileId), () => 'lb' as const)
   const [journal, setJournal] = useState<Journal>()
   const [dialog, open] = useState<Dialog>()
@@ -136,6 +138,7 @@ function ProfileJournal({ profileId, age }: Props) {
       {journal && <>
         <button type="button" className="large secondary" disabled={busy}
           onClick={() => show({ mode: 'edit', unit })}>Registrar peso y medidas</button>
+        {snapshot?.profile.id === profileId && <ProgressTimeline snapshot={snapshot} journal={journal} unit={unit} />}
         {!history.length && <p>Aún no tienes registros.</p>}
         {age >= 18 && history.length > 0 && <>
           <TrendChart records={history} unit={unit} today={today} names={names} />

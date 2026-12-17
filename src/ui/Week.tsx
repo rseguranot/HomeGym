@@ -429,7 +429,7 @@ export function Dashboard({
           <p>{foodLine(plan, meals.food, meals.error)}</p>
           <small>Cada comida del día cuenta una sola vez, aunque agregues varios platos.</small>
           {!account && snapshot.answers.age !== undefined &&
-            <BodyJournal key={plan.profileId} profileId={plan.profileId} age={snapshot.answers.age} />}
+            <BodyJournal key={plan.profileId} profileId={plan.profileId} age={snapshot.answers.age} snapshot={snapshot} />}
         </div>
       )}
       {page === 'Familia' &&

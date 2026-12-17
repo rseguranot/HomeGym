@@ -68,8 +68,13 @@ test('Ana registra peso y cintura, cambia la unidad en Mi perfil, edita y elimin
   await history.click()
   await expect(corrected).toBeVisible()
 
+  await journal.getByText('Línea de tiempo').click()
+  const timeline = journal.getByRole('list', { name: 'Historial de progreso' })
+  await expect(timeline).toContainText('Peso 160 lb · Cintura 81.5 cm')
   await journal.getByRole('button', { name: 'Eliminar', exact: true }).click()
   await dialog('Eliminar registro').getByRole('button', { name: 'Confirmar eliminación' }).click()
+  await expect(timeline).toContainText('Plan actual')
+  await expect(timeline).not.toContainText('Cintura')
   await expect(empty).toBeVisible()
   await reloadProgress()
   await expect(empty).toBeVisible()
