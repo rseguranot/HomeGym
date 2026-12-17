@@ -1,6 +1,7 @@
 // node scripts/probar-actualizacion.mjs private/web07 private/web08
 // node scripts/probar-actualizacion.mjs private/web08 private/web09 --desde-08
-// node scripts/probar-actualizacion.mjs private/web09 dist --desde-09
+// node scripts/probar-actualizacion.mjs private/web09 private/web10 --desde-09
+// node scripts/probar-actualizacion.mjs private/web10 dist --desde-10
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -13,9 +14,10 @@ const routes = new Map([
   [undefined, { source: '0.7.0', targets: ['0.8.0', '0.9.0'] }],
   ['--desde-08', { source: '0.8.0', targets: ['0.9.0'] }],
   ['--desde-09', { source: '0.9.0', targets: ['0.10.0'] }],
+  ['--desde-10', { source: '0.10.0', targets: ['0.11.0'] }],
 ])
 assert(args.length >= 2 && args.length <= 3 && routes.has(args[2]),
-  'Uso: node scripts/probar-actualizacion.mjs origen destino [--desde-08|--desde-09]')
+  'Uso: node scripts/probar-actualizacion.mjs origen destino [--desde-08|--desde-09|--desde-10]')
 const { source, targets } = routes.get(args[2])
 const cards = source !== '0.7.0'
 
@@ -89,7 +91,7 @@ async function verify(page, origin, replace) {
     assert(version, 'Se esperaba HomeGym ' + versions.join(' o ') + ' y se encontró ' + actual)
     return version
   }
-  async function checkCoach() {
+  async function checkCoach(target) {
     await button('Hablar con Sofía').click()
     const chat = page.getByRole('dialog')
     const question = chat.getByLabel('Pregunta sobre tu plan')
@@ -102,6 +104,18 @@ async function verify(page, origin, replace) {
     await button('Consultar').click()
     await expect(reply).toContainText(/martes\D+15\b.*Merienda de la tarde · \S/i)
     await expect(reply).not.toContainText('Merienda de la mañana')
+    if (target === '0.11.0') {
+      await button('Cerrar').click()
+      await button('Alimentación').click()
+      await page.getByLabel('Porciones por persona', { exact: true }).fill('1')
+      await button('Confirmar porciones').click()
+      await expect(page.getByRole('combobox', { name: 'Período del menú' })).toHaveValue('7')
+      await button('Hablar con Sofía').click()
+      await question.fill('¿Cómo preparo el desayuno del lunes?')
+      await button('Consultar').click()
+      await expect(reply).toContainText(/Desayuno del lunes\D+14\b/i)
+      await expect(reply).toContainText('Ingredientes para 1 porción')
+    }
   }
 
   await page.clock.setFixedTime(new Date('2026-12-14T08:00:00-04:00'))
@@ -170,9 +184,9 @@ async function verify(page, origin, replace) {
   await button('Entrar como Ana').click()
   await checkPlan()
   const target = await checkVersion(targets)
-  if (target === '0.10.0') {
+  if (target === '0.10.0' || target === '0.11.0') {
     await button('Cerrar').click()
-    await checkCoach()
+    await checkCoach(target)
   }
   return target
 }

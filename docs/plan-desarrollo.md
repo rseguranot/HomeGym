@@ -359,3 +359,9 @@ Progreso, la lectura semanal y la consulta semanal del coach reutilizan el comen
 ## Recetas en el coach
 
 La demo y las cuentas de laboratorio consultan la misma receta que Alimentación, con el menú vigente, porciones confirmadas, ingredientes, tiempo y pasos del catálogo. La consulta es de lectura. Si hay dos meriendas y falta el turno, el coach pide precisarlo. Se conserva el menú del día al pedir la lista de comidas. No se envían datos a IA.
+
+### Android y simulador 0.11.0 · código 11
+
+Base de [GitHub Actions 50109142541](https://github.com/rseguranot/HomeGym/actions/runs/50109142541) de 77882a2. La APK de depuración local comparte certificado con 0.10.0 y tiene firmas v2 y v3. Sus 159 archivos web coinciden con dist. Incluye las protecciones del calendario, consultas de compras, comentario de alimentación y recetas con porciones. El simulador público se verificó en Chromium y WebKit, sin contraseña y con origen privado. El piloto real y la IA paga siguen desactivados.
+
+Se verificaron las migraciones web 0.9.0 a 0.10.0 y 0.10.0 a 0.11.0 con los recursos de las APK en Chromium y WebKit. El borrador y el plan ajustado se conservaron. La prueba nueva confirmó una porción y consultó la receta del desayuno. [Pasos para repetir la prueba](android-operacion.md#verificar-la-migración-a-0110). Pendiente instalar sobre la versión previa en Android físico y comprobar apertura sin red, voz y entrega de avisos. ADB no detectó dispositivos. Las APK y las claves quedan fuera del repositorio.

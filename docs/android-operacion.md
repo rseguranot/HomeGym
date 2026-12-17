@@ -118,3 +118,24 @@ Copy-Item -LiteralPath .\private\HomeGym-debug.apk -Destination $actual
 ```
 
 En Chromium y WebKit se comprueban las respuestas del cuestionario en curso, el horario aceptado y las consultas al coach sobre el lunes y la merienda del martes. Las rutas históricas a 0.8.0 y 0.9.0 comparan los certificados y las versiones de ambas APK sin comparar con el dist actual. La prueba en un Android físico debe conservar los datos de la instalación previa y verificar la apertura sin conexión. El archivo de depuración queda fuera del canal de distribución familiar.
+
+## Verificar la migración a 0.11.0
+
+Se requiere la base de la [compilación 50109142541](https://github.com/rseguranot/HomeGym/actions/runs/50109142541) del commit 77882a2, la clave de depuración local y la APK 0.10.0. Conserva las versiones anteriores por separado. Tras verificar la procedencia y el SHA-256 del archivo de Actions y dejar la base con su SHA256SUMS en private/ci, sincroniza y empaqueta.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$old = 'private/HomeGym-0.10.0-debug.apk'
+$new = 'private/HomeGym-0.11.0-debug.apk'
+if (Test-Path -LiteralPath $new) { throw 'La copia de esta versión ya existe.' }
+npm.cmd run android:sync
+if ($LASTEXITCODE) { throw 'Falló la sincronización de Android.' }
+$ref = ./scripts/android-verificar.ps1 -Variante Debug -ReferenciaAnterior -Apk $old
+if ($ref.VersionCode -ne 10) { throw 'Revisa la referencia.' }
+./scripts/android-empaquetar.ps1 -Variante Debug -CodigoAnterior 10
+./scripts/android-verificar.ps1 -Variante Debug -CompararWeb -CodigoAnterior 10 -CertificadoSHA256 $ref.CertificadoSHA256
+Copy-Item -LiteralPath private/HomeGym-debug.apk -Destination $new
+./scripts/comprobar-migracion.ps1 -Anterior $old -Actual $new
+```
+
+La migración web compara el borrador de Juan y el horario ajustado de Ana en el mismo origen. Luego comprueba las consultas sobre entrenamiento, merienda y receta del desayuno con una porción. Para la prueba física, usa un único dispositivo Android autorizado con el paquete de depuración anterior. Revisa adb devices, instala con adb install -r y abre sin conexión. Si hay conflicto de firma, conserva la instalación y comprueba el certificado. Verifica el borrador, el plan, la lectura del coach y un recordatorio antes de dar por validado el dispositivo.
