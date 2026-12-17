@@ -1,10 +1,12 @@
 # Alcance funcional antes de programar
 
-**Fuera de la primera versión.** Se pospone el seguimiento del sueño, la hidratación y el nivel de energía.
+**Fuera de la primera versión.** Se posponen la creación manual de rutinas y el seguimiento del sueño, la hidratación y el nivel de energía.
 
 Se prioriza definir el recorrido completo. La prueba de una serie en el teléfono y la construcción de una app instalable quedan para después del análisis. El [documento principal](../README.md) reúne las decisiones confirmadas. Las soluciones de esta tabla son propuestas abiertas.
 
 ## Una semana de uso
+
+En Entrenamiento, abrir una demostración de la biblioteca sin iniciar ni registrar una sesión. Pedir al coach una rutina de piernas de veinte minutos sin equipo y comprobar que respeta el tiempo, las limitaciones del perfil y el resto del calendario.
 
 En el primer ingreso, comprobar que Leo o Sofía da la bienvenida y guía el cuestionario. Verificar que la persona pueda completarlo en pantalla sin habilitar el micrófono o responder por voz.
 

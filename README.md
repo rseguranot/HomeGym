@@ -104,6 +104,12 @@ Para la primera prueba se proponen las voces de Carlos para Leo y de Lupe para S
 
 La barra inferior tendrá cinco secciones en este orden, Inicio, Entrenamiento, Alimentación, Progreso y Familia. Un botón flotante permitirá hablar con Leo o Sofía desde cualquiera de ellas. Esta decisión actualiza la navegación de las primeras maquetas.
 
+## Entrenamiento
+
+La sección muestra la rutina de hoy, la duración estimada, los músculos que se trabajan, el equipo necesario y los ejercicios con sus demostraciones. La biblioteca permite consultar ejercicios en cualquier momento.
+
+La persona puede pedirle al coach una rutina para hoy indicando la zona que quiere trabajar y el tiempo disponible, por ejemplo, «Hoy quiero trabajar piernas durante veinte minutos». El coach toma en cuenta el equipo y las limitaciones del perfil sin modificar el horario habitual. La creación manual de rutinas queda para una versión posterior.
+
 ## Calendario personal
 
 **Confirmado.** El calendario reúne entrenamientos, descansos y comidas de cada día en el mismo perfil. Las comidas registradas también aparecen en los días sin entrenamiento. Las consultas al coach que no se hayan confirmado como consumo quedan fuera del registro.
