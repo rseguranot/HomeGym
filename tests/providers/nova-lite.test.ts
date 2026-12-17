@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createNovaLite, type ConverseTransport, type NovaQuestion } from '../../server/providers/nova-lite'
 import { memoryStore } from '../../server/store'
 import { coachBudget } from '../../src/coach'
-import { ana, juan, owner } from '../coach/fixtures'
+import { account, ana, juan, owner } from '../coach/fixtures'
 
 const question = { type: 'ask', id: 'consulta_01', text: '¿Cómo me organizo hoy?' } as const
 const usage = { inputTokens: 101, outputTokens: 3, totalTokens: 104 }
@@ -44,11 +44,16 @@ describe('Nova 2 Lite en el servidor privado', () => {
 
   it('reserva en ambos ámbitos antes de llamar y liquida el consumo una vez, sin enviar la cuenta', async () => {
     const { ask, budget, converse, store, totals } = await setup()
+    const reserve = vi.spyOn(budget, 'reserve')
     const reconcile = vi.spyOn(budget, 'reconcile')
-    converse.mockImplementationOnce(async () => {
+    converse.mockImplementationOnce(async ({ requestMetadata }) => {
       const { global, family } = await totals()
       expect(global).toMatchObject({ held: 1600, spent: 0 })
       expect(family).toEqual(global)
+      const [, reservation] = reserve.mock.calls[0]
+      expect(await store.run(tx => tx.get('coach:request:' + reservation.id))).toMatchObject({
+        state: 'held', provider: { attemptId: requestMetadata.hgAttempt },
+      })
       return { ...answer, trace: 'interno', usage: { ...usage, cacheReadInputTokens: 0 } }
     })
     await expect(ask(ana, { ...question, text: ' ¿Cómo  me organizo\nhoy? ' })).resolves.toEqual({
@@ -60,12 +65,14 @@ describe('Nova 2 Lite en el servidor privado', () => {
       system: [{ text: expect.stringContaining('español dominicano') }],
       messages: [{ role: 'user', content: [{ text: question.text }] }],
       inferenceConfig: { maxTokens: 384, temperature: 0.1 },
+      requestMetadata: { hgAttempt: reserve.mock.calls[0][1].provider?.attemptId },
     })
     expect(options.abortSignal.aborted).toBe(false)
     const { global, family } = await totals()
     expect(global).toMatchObject({ held: 0, spent: 30 })
     expect(family).toEqual(global)
     const [id, receipt] = reconcile.mock.calls[0]
+    expect(input.requestMetadata).toEqual({ hgAttempt: receipt.attemptId })
     expect(receipt).toEqual({
       attemptId: expect.stringMatching(/^[a-f0-9]{64}$/),
       rateVersion: expect.stringMatching(/^[a-f0-9]{64}$/),
@@ -79,6 +86,33 @@ describe('Nova 2 Lite en el servidor privado', () => {
     expect(converse).toHaveBeenCalledTimes(1)
     await ask(juan, question)
     expect((await totals()).family.spent).toBe(60)
+  })
+
+  it('envía la misma referencia opaca de reserva y cierre para la foto', async () => {
+    const { ask, budget, converse, store } = await setup()
+    const reserve = vi.spyOn(budget, 'reserve')
+    const reconcile = vi.spyOn(budget, 'reconcile')
+    // PNG sintético de un píxel, sin datos de cámara.
+    const bytes = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC',
+      'base64',
+    )
+    const profileId = 'perfil-ficticio'
+    await ask(account('norte', profileId), {
+      type: 'photo', id: 'foto_ficticia', text: '¿Ves arroz?', photo: { format: 'png', bytes },
+    })
+    const { requestMetadata } = converse.mock.calls[0][0]
+    const [, reservation] = reserve.mock.calls[0]
+    const [closed, receipt] = reconcile.mock.calls[0]
+    expect(requestMetadata).toEqual({ hgAttempt: expect.stringMatching(/^[a-f0-9]{64}$/) })
+    expect(requestMetadata).toEqual({ hgAttempt: reservation.provider?.attemptId })
+    expect(requestMetadata).toEqual({ hgAttempt: receipt.attemptId })
+    expect(requestMetadata.hgAttempt).not.toBe(reservation.id)
+    expect(closed).toBe(reservation.id)
+    expect(await store.run(tx => tx.get('coach:request:' + closed))).toMatchObject({
+      state: 'settled', provider: { attemptId: requestMetadata.hgAttempt },
+    })
+    expect(converse).toHaveBeenCalledTimes(1)
   })
 
   it('genera una huella estable del uso, con el identificador interno de respuesta cuando existe', async () => {
@@ -131,6 +165,7 @@ describe('Nova 2 Lite en el servidor privado', () => {
       { id: 'corto' }, { type: 'voice' }, { text: ' \n ' }, { text: 'a\u0000b' },
       { text: 'x\u202ey' }, { text: 'a'.repeat(321) }, { text: ' '.repeat(1280) + 'x' },
       { text: 123 }, { familyId: 'sur' }, { maximum: 1 }, { modelId: 'otro' }, { system: [] },
+      { requestMetadata: { hgAttempt: 'valor-cliente' } },
     ]) {
       await expect(ask(ana, { ...question, ...change } as NovaQuestion)).rejects.toMatchObject({ status: 400 })
     }

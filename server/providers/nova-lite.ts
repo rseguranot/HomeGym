@@ -21,6 +21,7 @@ export type ConverseInput = {
   system: { text: string }[]
   messages: { role: 'user'; content: Block[] }[]
   inferenceConfig: { maxTokens: number; temperature: number }
+  requestMetadata: { hgAttempt: string }
 }
 export type ConverseTransport = (
   input: ConverseInput,
@@ -45,7 +46,7 @@ const foodInstructions = [
   'Señala dudas y pide confirmar ingredientes, preparación y porción. No descartes alérgenos.',
 ].join(' ')
 
-function prepare(question: NovaQuestion): ConverseInput {
+function prepare(question: NovaQuestion): Omit<ConverseInput, 'requestMetadata'> {
   const invalid = () => new Denied('Revisa la consulta del coach.', 400)
   if (!question || (question.type !== 'ask' && question.type !== 'photo') ||
       typeof question.id !== 'string' || !/^[a-zA-Z0-9_-]{8,96}$/.test(question.id)) throw invalid()
@@ -165,7 +166,7 @@ export function createNovaLite(options?: NovaOptions) {
 
     // Una interrupción no demuestra que el proveedor no haya cobrado. Si el uso
     // es verificable se liquida incluso cuando el contenido sea inválido.
-    const response = await invoke(converse, request, timeoutMs)
+    const response = await invoke(converse, { ...request, requestMetadata: { hgAttempt: attemptId } }, timeoutMs)
     const usage = readUsage(response)
     const costMicros = cost(usage.inputTokens, usage.outputTokens)
     const source = 'nova-converse-response'
