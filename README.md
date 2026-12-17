@@ -1,6 +1,6 @@
 # HomeGym
 
-**[Versión familiar en desarrollo](docs/plan-desarrollo.md#versión-familiar--codexversion-familiar)** · Rama `codex/version-familiar`. [Simulador público](https://d21tf1ky39nnuh.cloudfront.net/simulador/) con datos ficticios. Prueba Mi perfil, Entrenamiento → Biblioteca de ejercicios y Progreso → Preparar próxima semana. En Progreso puedes abrir la línea de tiempo. APK de pruebas 0.7.0, código 7, con línea de tiempo y avisos locales opcionales en Android. La web puede recibir mejoras entre compilaciones.
+**[Versión familiar en desarrollo](docs/plan-desarrollo.md#versión-familiar--codexversion-familiar)** · Rama `codex/version-familiar`. [Simulador público](https://d21tf1ky39nnuh.cloudfront.net/simulador/) con datos ficticios. Prueba Mi perfil, Entrenamiento → Biblioteca de ejercicios y Progreso → Preparar próxima semana. En Progreso puedes abrir la línea de tiempo. APK de pruebas 0.8.0, código 8, con el cuestionario ilustrado y avisos locales opcionales en Android. La web añade Mis medallas en Progreso y Medallas del grupo en Familia. La web puede recibir mejoras entre compilaciones.
 
 **[Familia de ejemplo](docs/simulador.md#familia-de-ejemplo)** · Rama `codex/familia-demo`. Abre el [simulador sin contraseña](https://d21tf1ky39nnuh.cloudfront.net/simulador/), acepta el plan de ejemplo y entra a Familia para probar la vista previa de medallas y los mensajes de ánimo locales.
 

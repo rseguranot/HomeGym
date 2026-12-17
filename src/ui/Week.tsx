@@ -4,7 +4,7 @@ import { NextWeek } from './NextWeek'
 import { RecoveryControl } from './RecoveryControl'
 import type { Recovery } from '../domain/recovery'
 import type { WeekChange } from '../data/planner'
-import { DemoFamily } from './DemoFamily'
+import { DemoFamily, MedalCase } from './DemoFamily'
 import { foodLine } from './weekSummary'
 import { BreakControl } from './BreakControl'
 import { ReminderPanel } from './ReminderPanel'
@@ -437,6 +437,7 @@ export function Dashboard({
             {advance && <NextWeek snapshot={snapshot} account={account} busy={busy} apply={advance} />}
           </WeeklyActivity>
           {archive}
+          {!account && <MedalCase snapshot={snapshot} personal />}
           <h2>Alimentación</h2>
           <p>{foodLine(plan, meals.food, meals.error)}</p>
           <small>Cada comida del día cuenta una sola vez, aunque agregues varios platos.</small>
@@ -445,7 +446,7 @@ export function Dashboard({
         </div>
       )}
       {page === 'Familia' &&
-        (family ?? (!account && <DemoFamily key={plan.profileId} plan={plan} />))}
+        (family ?? (!account && <DemoFamily key={plan.profileId} plan={plan} snapshot={snapshot} />))}
       <button className="chat" aria-label={'Hablar con ' + coach} onClick={() => show(true)}>
         <MessageCircleMore />
       </button>
