@@ -4,6 +4,25 @@ La primera entrega usa perfiles ficticios y datos locales. El identificador de p
 
 **Verificación inicial en Windows, 16 de diciembre de 2026.** Se verificaron el JDK y el Wrapper con PowerShell y Git Bash. Gradle reconoció `assembleDebug` y `connectedDebugAndroidTest`. La sincronización de Capacitor pasó con el contenido local y también en una copia de los archivos visibles para Git, sin fotografías privadas y usando las dependencias ya instaladas. El intento de compilación del APK se detuvo con `SDK location not found`. En ese equipo queda pendiente la revisión de la licencia del SDK, la instalación de los paquetes y la prueba del APK.
 
+## APK local con fotografías para pruebas privadas
+
+El flujo [HomeGym E1](../.github/workflows/e1.yml) de GitHub Actions genera un APK de verificación sin fotos privadas. En Windows se puede combinar ese APK con la web local sin instalar el SDK. La salida `private/HomeGym-debug.apk` contiene imágenes privadas y usa una clave de depuración. **Solo para pruebas locales. No compartir, publicar ni usar para distribución.**
+
+1. Obtener el artefacto `HomeGym-demo-debug` de la ejecución de confianza correspondiente a la versión nativa. Colocar juntos `app-debug.apk` y `SHA256SUMS` en `private/ci/`. Conservar ambos originales. El hash detecta errores de copia, pero por sí solo no acredita el origen del artefacto.
+2. Preparar el JDK 21 en `%LOCALAPPDATA%\HomeGym\jdk-21`. Usar PowerShell 7.2 o superior y una compilación web local completa. Si hay cambios web, ejecutar `npm.cmd run build` con las imágenes de prueba disponibles. El script exige `dist/media/desayunos.webp`, los cuatro WebP de personajes y ejercicios, los dos íconos web y el resto de la compilación. Rechaza el antiguo `bowl.webp`.
+3. Desde la raíz ejecutar el primer comando para crear el APK y el segundo para volver a verificarlo sin sobrescribirlo. Repetir ambos tras cambiar la base de CI o recompilar la web.
+
+```powershell
+pwsh.exe -NoProfile -File .\scripts\apk-local.ps1
+pwsh.exe -NoProfile -File .\scripts\apk-local.ps1 -Verificar
+```
+
+[El script](../scripts/apk-local.ps1) usa `apksig` y `zipflinger` 8.13.0 junto con `annotations` 31.13.0. Primero busca los JAR en la caché de Gradle. Si faltan, los obtiene del repositorio Maven de Google en `%LOCALAPPDATA%\HomeGym\apk-tools` y comprueba sus SHA-256 antes de ejecutarlos. No modifica Gradle ni el SDK.
+
+[El empaquetador](../scripts/ApkLocal.java) comprueba el SHA-256 de CI, la firma, el identificador `com.rseguranot.homegym.debug` y que el manifiesto habilite la depuración. Sustituye el contenido de `assets/public/` por `dist/`, sin incorporar archivos externos. Comprueba la versión de la caché de `sw.js`, compara las entradas web y conserva los bytes comprimidos de todas las demás entradas. Antes de firmar aplica la [alineación de Android](https://developer.android.com/tools/zipalign) a los archivos sin comprimir, 4 bytes en general y 16 KiB para bibliotecas compartidas. Después comprueba la alineación, las firmas v2 y v3 y el certificado local. Solo entonces reemplaza la salida anterior. Si falla una comprobación, una copia anterior puede seguir presente.
+
+La primera ejecución crea una identidad de depuración estable fuera del repositorio en `%LOCALAPPDATA%\HomeGym\apk-debug`. La carpeta está restringida al usuario de Windows y la contraseña del almacén se protege con DPAPI. Conservar esa identidad para las actualizaciones locales. La firma de CI es distinta y una instalación de CI puede impedir actualizar directamente con la copia local. Para comparar ambas, usar dispositivos de prueba distintos. Los comandos imprimen las huellas SHA-256 del certificado y del APK. La prueba de instalación y apertura en Android se hace por separado.
+
 ## Entorno local en Windows x64
 
 | Herramienta | Versión o ajuste |
@@ -61,7 +80,7 @@ La primera compilación necesita conexión para resolver Gradle y las dependenci
 
 En la revisión inicial, [`ubuntu-latest` x64](https://github.com/actions/runner-images#available-images) apunta a [Ubuntu 26.04](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md). La imagen publica JDK 21, Android 36, Platform-Tools y Build Tools 35.0.0. La etiqueta puede cambiar. Verificar esos archivos en cada ejecución y dejar que falle la comprobación si falta alguno. El flujo no necesita ejecutar `sdkmanager` ni aceptar licencias.
 
-Tras descargar el repositorio y seleccionar Node 26, usar Bash desde la raíz. El siguiente bloque se propone para el workflow del integrador. La invocación con `sh` evita depender del permiso de ejecución de un archivo creado en Windows.
+Tras descargar el repositorio y seleccionar Node 26, usar Bash desde la raíz. El siguiente bloque permite repetir la compilación con comprobaciones adicionales. La invocación con `sh` evita depender del permiso de ejecución de un archivo creado en Windows.
 
 ```bash
 set -euo pipefail
@@ -88,7 +107,7 @@ unzip -t "$apk" assets/public/index.html
 sha256sum "$apk"
 ```
 
-La compilación y la comprobación con [`apksigner`](https://developer.android.com/tools/apksigner) y [`aapt2`](https://developer.android.com/tools/aapt2) quedan pendientes de una ejecución real de Actions. Una clave de depuración nueva en cada máquina puede impedir actualizar una instalación anterior con `adb install -r`.
+Actions ya produjo un APK de verificación sin fotos y comprobó su firma con [`apksigner`](https://developer.android.com/tools/apksigner). El bloque anterior añade una comprobación del identificador con [`aapt2`](https://developer.android.com/tools/aapt2) y de la presencia de la web en el APK. Una clave de depuración nueva en cada máquina puede impedir actualizar una instalación anterior con `adb install -r`.
 
 ### Archivos necesarios en un clon limpio
 

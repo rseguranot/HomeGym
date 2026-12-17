@@ -54,7 +54,13 @@ Derecha — sesión guiada en curso. Flecha atrás, "Serie 1 de 2" y altavoz. Ba
 
 </details>
 
-## Identidad visual de HomeGym
+## Identidad visual de HomeGym · E1
+
+Se conservó la dirección B y se concretó en **HG B1-A** con H lima y G blanca sobre grafito, inclinadas y atravesadas por una diagonal. El primer recorrido usa la **opción A de Inicio**, titulares deportivos, diagonales, fotografía de Leo o Sofía, temas claro, oscuro y automático. La elección A para las futuras demostraciones musculares es independiente. Las maquetas anteriores sirven de referencia histórica.
+
+El [inventario de medios](medios-e1.sha256) vincula cada archivo de E1 con su SHA-256. Las claves privadas siguen el patrón `diseno/pantallas/<archivo>`. Ejecutar `.\scripts\recuperar-medios.ps1 -Verificar` con PowerShell 7, AWS CLI y el perfil personal. El script valida la identidad y el propietario, comprueba las sumas y conserva archivos locales diferentes. Después ejecutar `npm.cmd run build`. La lámina `inicio-hg-abc-v1.png` contiene las alternativas originales. Los retratos, las dos fotos de entrenamiento y la lámina de desayunos se convierten a WebP localmente. El ícono web se genera a partir del vector de interfaz `public/hg.svg`.
+
+## Referencia de marca previa a E1
 
 Se eligió **B** en la lámina de identidad v1. La referencia central combina una H negra inclinada con corte diagonal sobre verde lima, el nombre HomeGym en letras deportivas y una interfaz grafito con acentos lima. Las alternativas A (casa y pesa) y C (iniciales entrelazadas) quedan como referencia. La imagen es una maqueta. Faltan el arte final del ícono, la variante clara y la validación de contraste. Conservar las cinco secciones acordadas y ambos coaches. La selección del estilo de demostración muscular corresponde a otra comparativa.
 

@@ -1,7 +1,7 @@
 # Instrucciones de HomeGym
 
 - El chat 00 coordina HomeGym y mantiene el plan maestro en docs/plan-desarrollo.md. Revisa las entregas y gestiona contratos, dependencias, Git y publicación. Los chats 01, 02 y 03 se encargan de interfaz, lógica de datos y Android respectivamente. Usar ramas codex/ con directorios aislados o archivos exclusivos en una carpeta compartida. Cada chat informa pruebas y bloqueos al integrador.
-- Para toda decisión visual nueva, presentar en el chat integrador exactamente tres imágenes A, B y C comparables (o tres secuencias para movimiento). Esperar elección antes de implementar ese diseño. Avanzar en lo independiente. Respetar la identidad B con iniciales HG, grafito y lima, y el estilo A de ejercicio realista con resaltado muscular. La variante HG Contraste aún es provisional.
+- Para toda decisión visual nueva, presentar en el chat integrador exactamente tres imágenes A, B y C comparables (o tres secuencias para movimiento). Esperar elección antes de implementar ese diseño. Avanzar en lo independiente. Respetar identidad B, logo HG B1-A de corte diagonal, grafito y lima. Aplicar el sistema A de tipografía deportiva y diagonales en E1. La elección A de ejercicios es independiente y corresponde a un personaje realista con resaltado muscular.
 
 - Trabaja y responde en español. Conserva los nombres de archivos, comandos e identificadores técnicos.
 - Al retomar el proyecto, lee `README.md` y revisa los últimos cambios. Mantén al día en GitHub las decisiones, sus motivos, los pendientes y el punto desde el que se puede continuar en otra computadora.

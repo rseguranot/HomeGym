@@ -1,6 +1,13 @@
 # HomeGym · Cierre del análisis y plan de desarrollo
 
-16 de diciembre de 2026 · El alcance permite iniciar la primera entrega local. Las decisiones de producto están en el [README](../README.md). Los [casos de aceptación](alcance-funcional.md) se comprobarán al construir cada función. Ninguna prueba de la futura aplicación figura como superada.
+16 de diciembre de 2026 · E1 tiene implementación local en `codex/e1-homegym`. Consultar el [README](../README.md) y los [casos de aceptación](alcance-funcional.md). Cada entrega posterior requiere sus propias verificaciones.
+
+| Chat | Responsabilidad y archivos | Dependencia | Resultado y prueba de salida |
+| --- | --- | --- | --- |
+| 00 | Integración, contratos, `src/main.tsx`, `src/ui/Week.tsx`, estilos y CI | 01–03 | Recorrido conectado desde la invitación hasta Inicio. Revisar los cambios de hora y desayuno tras recargar. |
+| 01 | `src/ui/questionnaire/`, `tests/e2e/{journey,mobile}.spec.ts` | Contratos de 00 | Cuestionario, foco, validaciones y pruebas móviles de temas, calendario y navegación. |
+| 02 | `src/domain/`, `src/data/`, verificador Android y pruebas de actualización | Contratos de 00 | Perfiles aislados, restricciones, aceptación idempotente, recuperación local y pruebas sin red. |
+| 03 | `android/`, `scripts/apk-local.ps1`, `scripts/ApkLocal.java` | Compilación y medios de 00 | Gradle en GitHub Actions y APK de depuración con recursos privados y verificación local de firma. |
 
 ## Primera entrega para mostrar en el teléfono
 
@@ -58,4 +65,4 @@ Estas son recomendaciones de implementación, reversibles y pendientes de valida
 - **Calidad.** Revisar el catálogo de ejercicios y recetas. Repetir los casos de la [prueba del coach](prueba-coach.md), incluida una dieta vegetariana, y bloquear recomendaciones incompatibles aunque el modelo las proponga. Validar las estimaciones para adultos antes de mostrarlas.
 - **Operación.** Elegir arquitectura y región, verificar la identidad del perfil personal antes de modificar AWS y fijar montos concretos. Medir costos de voz y fotos. Verificar avisos y límites con solicitudes simultáneas. Mantener recursos visuales y musicales en S3 privado y datos personales fuera del repositorio.
 
-**Punto de reanudación.** Comenzar por la entrega 1. Las validaciones para publicar y los ajustes de entregas posteriores no impiden construir la demostración local.
+**Punto de reanudación.** Recuperar los medios y ejecutar las pruebas de E1. Falta instalar y comprobar en teléfonos físicos, incluida una actualización de una versión previa firmada con la misma clave. Siguiente bloque E2, diseñar y probar primero el contrato de invitación de un solo uso y el alta simultánea por el último cupo. Mantener la demostración separada de las cuentas reales y preparar acceso autenticado antes de compartir la aplicación con la familia.

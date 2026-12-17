@@ -75,7 +75,26 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/')
 })
 
-test('bloquea el ingreso a los 14 años y permite corregir la edad sin cambiar de perfil', async ({ page }) => {
+test('rechaza la cuenta equivocada sin consumir la invitación y cierra otras pestañas', async ({
+  page,
+  context,
+}) => {
+  await page.getByText('Probar una invitación incorrecta').click()
+  await button(page, 'Usar la invitación de Ana como Juan').click()
+  await expect(page.getByRole('alert')).toContainText('El correo no coincide')
+  await button(page, 'Entrar como Ana').click()
+  await expect(page.getByRole('spinbutton')).toBeVisible()
+  const other = await context.newPage()
+  await other.goto('/')
+  await expect(other.getByRole('spinbutton')).toBeVisible()
+  await logout(other)
+  await expect(button(page, 'Entrar como Ana')).toBeVisible()
+  await expect(page.getByRole('spinbutton')).toHaveCount(0)
+})
+
+test('bloquea el ingreso a los 14 años y permite corregir la edad sin cambiar de perfil', async ({
+  page,
+}) => {
   await button(page, 'Entrar como Juan').click()
   const form = page.getByRole('form', { name: 'Cuestionario inicial' })
   const age = form.getByRole('spinbutton')
@@ -88,7 +107,9 @@ test('bloquea el ingreso a los 14 años y permite corregir la edad sin cambiar d
   await expect(form.getByRole('radio', { name: 'Masculino' })).toBeVisible()
 })
 
-test('reanuda el cuestionario, ajusta solo el lunes y conserva la semana al activar y recargar', async ({ page }) => {
+test('reanuda el cuestionario, ajusta solo el lunes y conserva la semana al activar y recargar', async ({
+  page,
+}) => {
   await fillQuestionnaire(page, 'Ana')
   const days = page.getByTestId('day')
   const monday = days.nth(0)

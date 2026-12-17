@@ -2,7 +2,26 @@
 
 Proyecto de app móvil en español para entrenar en casa. La idea es poder empezar una sesión sin equipo, ver cómo se hace cada ejercicio y ajustar la siguiente rutina con lo que ocurrió durante el entrenamiento.
 
-**Estado al 16 de diciembre de 2026** · Alcance funcional de la primera versión definido para iniciar el desarrollo. El [plan de desarrollo](docs/plan-desarrollo.md) ordena las entregas, distingue las propuestas de las decisiones confirmadas y define la primera demostración. Todavía no hay una aplicación ejecutable.
+**Demostración E1 · 16 de diciembre de 2026.** Web instalable y APK de depuración con dos perfiles ficticios, cuestionario reanudable, revisión de la semana y calendario. La cuenta de Google, las invitaciones y el coach están simulados. Los datos permanecen en IndexedDB en ese navegador o instalación. Usar exclusivamente datos ficticios. Las secciones Progreso y Familia muestran el alcance pendiente.
+
+## Probar la demostración
+
+En la rama `codex/e1-homegym`, con Node.js 26, npm y PowerShell 7, ejecutar desde la raíz del proyecto.
+
+```powershell
+npm.cmd ci
+# Opcional con el perfil AWS personal, para incluir las fotos privadas
+.\scripts\recuperar-medios.ps1 -Verificar
+npm.cmd test
+npm.cmd run build
+npx.cmd playwright install chromium webkit
+npm.cmd run test:e2e
+npm.cmd run preview -- --host 127.0.0.1 --port 4182 --strictPort
+```
+
+Abrir [la vista previa local](http://127.0.0.1:4182). Elegir Ana o Juan, avanzar hasta la propuesta y probar «Hacer ajustes» y «Hablar con mi coach» antes de aceptar. Para repetir desde cero usar un contexto de navegador nuevo. En un iPhone físico la web instalable requiere alojar `dist/` en la raíz de un origen HTTPS de prueba. El servidor local en 127.0.0.1 solo está disponible en la computadora.
+
+Consultar el [plan maestro](docs/plan-desarrollo.md), [compilación y comprobación de la APK](docs/compilacion-pruebas.md), [actualizaciones](docs/actualizaciones-android.md) y [medios](docs/pantallas.md). La compilación de GitHub Actions usa imágenes de respaldo gráficas y tipografía local. Las fotografías privadas solo se incorporan en el equipo autorizado.
 
 La [primera maqueta con Sofía](docs/pantallas.md) y la [comparativa de personajes](docs/demostraciones.md) se conservan en S3 privado. Para desarrollar se usa la navegación de cinco secciones aprobada después de esas maquetas.
 

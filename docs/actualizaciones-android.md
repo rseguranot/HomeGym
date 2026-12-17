@@ -1,6 +1,10 @@
 # HomeGym · Actualizaciones privadas de Android
 
-E1 incluye una consulta opcional de versión. La integración con React y la publicación del APK son pasos independientes. Las direcciones y la suma de este ejemplo son ficticias.
+E1 consulta el canal de prueba `updates/android-debug.json` en la rama `codex/e1-homegym` mediante HTTPS de GitHub al abrir Android y recuperar el foco. El objeto vacío indica que aún no hay una versión posterior anunciada. Mantener esta rama mientras se use ese canal. Solo se consulta un archivo público de metadatos sin credenciales, con un tiempo de espera de ocho segundos. El acceso a las imágenes y a la APK con fotos sigue siendo privado. La URL de consulta se puede sustituir al compilar con `VITE_ANDROID_UPDATE_URL` o desactivar asignando una cadena vacía. Para distribuir la aplicación familiar usar un canal HTTPS propio con descarga autenticada y firma de distribución.
+
+En la web, servir `dist/` por HTTPS en un origen dedicado. Publicar los recursos con hash antes del HTML y al final `sw.js`, con revalidación para ambos archivos. El navegador prepara la copia local, verifica cambios al volver a la ventana y cada hora, y ofrece «Actualizar ahora» cuando la versión siguiente está lista. La aceptación conserva IndexedDB. Esta ruta solo se activa en la web de producción. La APK mantiene su contenido empacado y requiere confirmar la instalación en Android.
+
+Las direcciones y la suma de este ejemplo son ficticias.
 
 ## Contrato del manifiesto
 
