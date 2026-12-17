@@ -233,6 +233,8 @@ La siguiente ejecución volvió a completar el selector y la instalación median
 
 Una captura posterior encontró la casilla habilitada, con su rótulo y coordenadas. UI Automator informó `checkable=false` incluso para «Cierre semanal», que en el ejemplo comienza activo. El ensayo debe verificar el resultado mediante el permiso del sistema y el estado de AlarmManager cuando WebView omite el estado marcado. [Captura del panel de avisos](https://github.com/rseguranot/HomeGym/actions/runs/50176752974/job/154738780125).
 
+El siguiente ensayo conservó el plan durante la actualización y se detuvo en el panel de avisos al intentar tocar un control que UI Automator reportó sin área visible. Todavía falta comprobar el permiso de notificaciones y la programación y cancelación de alarmas. [Ensayo del panel](https://github.com/rseguranot/HomeGym/actions/runs/50179151909/job/154747151487).
+
 ```powershell
 git push origin HEAD:refs/heads/codex/verificacion-android-api34
 git push origin HEAD:refs/heads/codex/verificacion-android-api24

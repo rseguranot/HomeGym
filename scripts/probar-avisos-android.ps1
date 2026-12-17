@@ -170,6 +170,82 @@ function Invoke-FixtureReminders {
         throw "Android no expuso una casilla accesible asociada al rótulo ($Label). Capturas: $captureSummary."
     }
 
+    function Get-ReminderScope($Tree, [switch]$InDialog) {
+        $root = $Tree.SelectSingleNode('/hierarchy/node')
+        $viewport = Get-UiBounds $root
+        if ($null -eq $viewport) { return }
+        if (!$InDialog) { return [pscustomobject]@{ Node = $root; Area = $viewport } }
+
+        $dialogs = @($root.SelectNodes('.//node[@class="android.app.Dialog"]') | Where-Object {
+            $_.GetAttribute('package') -ceq $packageId -and $_.GetAttribute('enabled') -ceq 'true' -and
+            (Get-UiLabel $_) -ceq 'Mis recordatorios' -and $null -ne (Get-UiBounds $_)
+        })
+        if ($dialogs.Count -gt 1) { throw 'Android expuso más de un diálogo de recordatorios con área.' }
+        if (!$dialogs.Count) { return }
+        $bounds = Get-UiBounds $dialogs[0]
+        $area = [pscustomobject]@{
+            Left = [Math]::Max($viewport.Left, $bounds.Left)
+            Top = [Math]::Max($viewport.Top, $bounds.Top)
+            Right = [Math]::Min($viewport.Right, $bounds.Right)
+            Bottom = [Math]::Min($viewport.Bottom, $bounds.Bottom)
+        }
+        if ($area.Right -gt $area.Left -and $area.Bottom -gt $area.Top) {
+            [pscustomobject]@{ Node = $dialogs[0]; Area = $area }
+        }
+    }
+
+    function Resolve-ReminderControl($Scope, [string[]]$Packages, [string[]]$Label, [switch]$Announcement, [string]$ResourcePattern) {
+        $area = $Scope.Area
+        $matches = @(
+            foreach ($node in $Scope.Node.SelectNodes('.//node[@enabled="true"]')) {
+                if ($node.GetAttribute('package') -cnotin $Packages) { continue }
+                $name = Get-UiLabel $node
+                $description = ($node.GetAttribute('content-desc') -replace '\s+', ' ').Trim()
+                if ($Announcement) {
+                    if (!$name.Contains($Label[0]) -and !$description.Contains($Label[0])) { continue }
+                } else {
+                    if ($node.GetAttribute('class') -cne 'android.widget.Button') { continue }
+                    if ($name -cnotin $Label -and $description -cnotin $Label -and
+                        (!$ResourcePattern -or $node.GetAttribute('resource-id') -cnotmatch $ResourcePattern)) { continue }
+                }
+                if ($Scope.Node.GetAttribute('class') -cne 'android.app.Dialog' -and $Packages -ccontains $packageId -and
+                    $null -ne $node.SelectSingleNode('ancestor::node[@class="android.app.Dialog"]')) { continue }
+                $bounds = Get-UiBounds $node
+                if ($null -ne $bounds -and $bounds.CenterX -gt $area.Left -and $bounds.CenterX -lt $area.Right -and
+                    $bounds.CenterY -gt $area.Top -and $bounds.CenterY -lt $area.Bottom) { $node }
+            }
+        )
+        $locations = @($matches | Group-Object { $_.GetAttribute('bounds') })
+        if (!$Announcement -and $locations.Count -gt 1) { throw "Android expuso varios botones alcanzables con el rótulo «$($Label -join '/')»." }
+        if ($locations.Count) { $locations[0].Group[0] }
+    }
+
+    function Find-ReminderControl([string[]]$Label, [string[]]$Packages = @($packageId), [switch]$InDialog,
+        [ValidateSet('None','Down','Up')][string]$Scroll = 'None', [switch]$Announcement, [string]$ResourcePattern) {
+        $deadline = [Diagnostics.Stopwatch]::StartNew()
+        for ($attempt = 1; $attempt -le 9 -and $deadline.Elapsed.TotalSeconds -lt 20; $attempt++) {
+            $tree = try { Get-EmulatorScreen } catch { $null }
+            $scope = if ($null -ne $tree) { Get-ReminderScope $tree -InDialog:$InDialog }
+            if ($null -ne $scope) {
+                $control = Resolve-ReminderControl $scope $Packages $Label -Announcement:$Announcement -ResourcePattern $ResourcePattern
+                if ($null -ne $control) { return $control }
+                $area = $scope.Area
+                $height = $area.Bottom - $area.Top
+                if ($Scroll -cne 'None' -and $height -ge 80 -and $attempt -gt 1 -and $attempt -lt 9 -and
+                    $scope.Node.GetAttribute('package') -ceq $packageId -and
+                    ($InDialog -or $null -eq $scope.Node.SelectSingleNode('.//node[@class="android.app.Dialog"]'))) {
+                    $x = [int](($area.Left + $area.Right) / 2)
+                    $upper = $area.Top + [int]($height * 0.30)
+                    $lower = $area.Top + [int]($height * 0.70)
+                    $from, $to = if ($Scroll -ceq 'Down') { $lower, $upper } else { $upper, $lower }
+                    $null = Invoke-EmulatorAdb @('shell','input','swipe',"$x","$from","$x","$to",'350') 6
+                }
+            }
+            Start-Sleep -Milliseconds 300
+        }
+        throw "No se encontró el control visible y alcanzable «$($Label -join '/')»."
+    }
+
     function Test-NotificationGrant {
         Get-NotificationGrant (Invoke-EmulatorAdb @('shell','dumpsys','package',$packageId) 8)
     }
@@ -199,84 +275,88 @@ function Invoke-FixtureReminders {
     }
 
     function Accept-NotificationDialog {
-        $deadline = [Diagnostics.Stopwatch]::StartNew()
-        do {
-            try { $tree = Get-EmulatorScreen } catch { continue }
-            foreach ($button in $tree.SelectNodes('//node[@enabled="true"]')) {
-                if ($button.GetAttribute('package') -cnotin 'com.android.permissioncontroller','com.google.android.permissioncontroller') { continue }
-                if ($button.GetAttribute('resource-id') -match ':id/permission_allow_button$' -or
-                    ($button.GetAttribute('class') -eq 'android.widget.Button' -and (Get-UiLabel $button) -match '^(Allow|Permitir)$')) {
-                    Send-UiTap $button
-                    return
-                }
-            }
-            Start-Sleep -Milliseconds 400
-        } while ($deadline.Elapsed.TotalSeconds -lt 18)
-        throw 'PermissionController no mostró Permitir para el aviso de Android.'
+        $controllers = @('com.android.permissioncontroller','com.google.android.permissioncontroller')
+        Send-UiTap (Find-ReminderControl @('Permitir','Allow') -Packages $controllers -ResourcePattern ':id/permission_allow_button$')
     }
 
-    if ((Invoke-EmulatorAdb @('shell','getprop','ro.kernel.qemu') 4) -cne '1' -or
-        (Invoke-EmulatorAdb @('shell','getprop','ro.build.version.sdk') 4) -cne '36' -or
-        (Invoke-EmulatorAdb @('shell','am','get-current-user') 4) -cne '0') {
-        throw 'El ensayo de avisos requiere Android API 36 en un AVD desechable con el usuario 0.'
-    }
-    $packages = Invoke-EmulatorAdb @('shell','pm','list','packages','-U','--user','0',$packageId) 8
-    $identity = [regex]::Match($packages, ('(?m)^package:' + [regex]::Escape($packageId) + '[ \t]+uid:(1\d{4})\r?$'))
-    if (!$identity.Success) { throw 'Android no informó el UID exacto de HomeGym.' }
-    $appUid = [int]$identity.Groups[1].Value
-
-    if (Test-NotificationGrant) { throw 'La APK de ensayo ya tiene permiso de notificaciones.' }
-    $null = Wait-ReminderAlarmState $false
-    Select-UiLabel 'Inicio'
-    Select-UiLabel 'Mis recordatorios'
-    $background = 'Avisos con la app cerrada'
-    $localTime = Invoke-EmulatorAdb @('shell','date','+%u-%H%M') 4
-    if ($localTime -notmatch '^[1-7]-[0-2][0-9][0-5][0-9]$' -or
-        ($localTime.StartsWith('7-') -and [int]$localTime.Substring(2) -ge 1658)) {
-        throw 'El reloj del AVD no deja margen para el aviso dominical de las 17:00. Configura la zona al arrancar el fixture.'
-    }
-    $checkbox = Get-ReminderCheckbox $background
-    Assert-ReminderCheckboxState $checkbox $false 'Los avisos con la app cerrada ya estaban activos.'
-    Send-UiTap $checkbox
-    Assert-ReminderCheckboxState (Get-ReminderCheckbox $background) $true 'La casilla no se activó.'
-    # El aviso dominical vive debajo del formulario. Revisar la casilla antes
-    # de bajar hasta ese aviso, mientras el diálogo aún está en su inicio.
-    try { $null = Find-UiNode 'Tu semana está lista' -Scroll }
-    catch { throw 'El plan ficticio no muestra un cierre dominical futuro programable en Mis recordatorios.' }
-    if (Test-NotificationGrant) { throw 'El permiso cambió antes de guardar la preferencia.' }
-    Send-UiTap (Find-UiNode '^Guardar avisos$' -ScrollBack)
-    Accept-NotificationDialog
-    $permissionDeadline = [Diagnostics.Stopwatch]::StartNew()
-    do {
-        $granted = Test-NotificationGrant
-        if ($granted) { break }
-        Start-Sleep -Milliseconds 300
-    } while ($permissionDeadline.Elapsed.TotalSeconds -lt 8)
-    if (!$granted) { throw 'Android no concedió el permiso tras tocar Permitir.' }
-    $scheduled = Wait-ReminderAlarmState $true
-    $broadcasts = @()
+    $phase = 'verificar AVD, permiso inicial y cola vacía'
     try {
-        $intents = Invoke-EmulatorAdb @('shell','dumpsys','activity','-a','intents',$packageId) 10
-        $broadcasts = @(Get-ReminderBroadcasts $intents $packageId $appUid $scheduled.Records)
-    } catch { }
-    Write-Host "Avisos nativos: POST_NOTIFICATIONS concedido. Alarmas activas de HomeGym: $($scheduled.Records.Count). Correlaciones con TimedNotificationPublisher: $($broadcasts.Count)."
+        if ((Invoke-EmulatorAdb @('shell','getprop','ro.kernel.qemu') 4) -cne '1' -or
+            (Invoke-EmulatorAdb @('shell','getprop','ro.build.version.sdk') 4) -cne '36' -or
+            (Invoke-EmulatorAdb @('shell','am','get-current-user') 4) -cne '0') {
+            throw 'El ensayo de avisos requiere Android API 36 en un AVD desechable con el usuario 0.'
+        }
+        $packages = Invoke-EmulatorAdb @('shell','pm','list','packages','-U','--user','0',$packageId) 8
+        $identity = [regex]::Match($packages, ('(?m)^package:' + [regex]::Escape($packageId) + '[ \t]+uid:(1\d{4})\r?$'))
+        if (!$identity.Success) { throw 'Android no informó el UID exacto de HomeGym.' }
+        $appUid = [int]$identity.Groups[1].Value
 
-    Select-UiLabel 'Mis recordatorios'
-    $checkbox = Get-ReminderCheckbox $background
-    Assert-ReminderCheckboxState $checkbox $true 'La activación guardada no se conservó.'
-    Send-UiTap $checkbox
-    Assert-ReminderCheckboxState (Get-ReminderCheckbox $background) $false 'La casilla no se desactivó.'
-    Select-UiLabel 'Guardar avisos'
-    $null = Wait-ReminderAlarmState $false
-    if (!(Test-NotificationGrant)) { throw 'Al desactivar los avisos también se perdió el permiso de Android.' }
-    # La cancelación ya se comprobó con la app en ejecución. Relanzar obliga a
-    # leer la preferencia guardada y permite detectar una nueva programación.
-    Start-FixtureApp -Restart
-    Select-UiLabel 'Inicio'
-    Select-UiLabel 'Mis recordatorios'
-    Assert-ReminderCheckboxState (Get-ReminderCheckbox $background) $false 'La desactivación guardada no se conservó.'
-    Send-UiTap (Find-UiNode '^Cerrar$' -ScrollBack)
-    $null = Wait-ReminderAlarmState $false -ConfirmAfterReload
-    if (!(Test-NotificationGrant)) { throw 'El permiso de Android cambió después de reabrir HomeGym.' }
-    Write-Host 'Avisos nativos: alarmas retiradas, cero al reabrir y permiso de Android conservado.'
+        if (Test-NotificationGrant) { throw 'La APK de ensayo ya tiene permiso de notificaciones.' }
+        $null = Wait-ReminderAlarmState $false
+        $phase = 'entrar a Inicio'
+        Send-UiTap (Find-ReminderControl 'Inicio')
+        $phase = 'abrir Mis recordatorios'
+        Send-UiTap (Find-ReminderControl 'Mis recordatorios' -Scroll Down)
+        $phase = 'activar la casilla y comprobar el aviso dominical'
+        $background = 'Avisos con la app cerrada'
+        $localTime = Invoke-EmulatorAdb @('shell','date','+%u-%H%M') 4
+        if ($localTime -notmatch '^[1-7]-[0-2][0-9][0-5][0-9]$' -or
+            ($localTime.StartsWith('7-') -and [int]$localTime.Substring(2) -ge 1658)) {
+            throw 'El reloj del AVD no deja margen para el aviso dominical de las 17:00. Configura la zona al arrancar el fixture.'
+        }
+        $checkbox = Get-ReminderCheckbox $background
+        Assert-ReminderCheckboxState $checkbox $false 'Los avisos con la app cerrada ya estaban activos.'
+        Send-UiTap $checkbox
+        Assert-ReminderCheckboxState (Get-ReminderCheckbox $background) $true 'La casilla no se activó.'
+        # El aviso dominical vive debajo del formulario. Revisar la casilla antes
+        # de bajar hasta ese aviso, mientras el diálogo aún está en su inicio.
+        $null = Find-ReminderControl 'Tu semana está lista' -InDialog -Scroll Down -Announcement
+        $phase = 'guardar la activación'
+        if (Test-NotificationGrant) { throw 'El permiso cambió antes de guardar la preferencia.' }
+        Send-UiTap (Find-ReminderControl 'Guardar avisos' -InDialog -Scroll Up)
+        $phase = 'aceptar el permiso de Android'
+        Accept-NotificationDialog
+        $permissionDeadline = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            $granted = Test-NotificationGrant
+            if ($granted) { break }
+            Start-Sleep -Milliseconds 300
+        } while ($permissionDeadline.Elapsed.TotalSeconds -lt 8)
+        if (!$granted) { throw 'Android no concedió el permiso tras tocar Permitir.' }
+        $phase = 'comprobar la programación en AlarmManager'
+        $scheduled = Wait-ReminderAlarmState $true
+        $broadcasts = @()
+        try {
+            $intents = Invoke-EmulatorAdb @('shell','dumpsys','activity','-a','intents',$packageId) 10
+            $broadcasts = @(Get-ReminderBroadcasts $intents $packageId $appUid $scheduled.Records)
+        } catch { }
+        Write-Host "Avisos nativos: POST_NOTIFICATIONS concedido. Alarmas activas de HomeGym: $($scheduled.Records.Count). Correlaciones con TimedNotificationPublisher: $($broadcasts.Count)."
+
+        $phase = 'reabrir Mis recordatorios y desactivar la casilla'
+        Send-UiTap (Find-ReminderControl 'Mis recordatorios' -Scroll Down)
+        $checkbox = Get-ReminderCheckbox $background
+        Assert-ReminderCheckboxState $checkbox $true 'La activación guardada no se conservó.'
+        Send-UiTap $checkbox
+        Assert-ReminderCheckboxState (Get-ReminderCheckbox $background) $false 'La casilla no se desactivó.'
+        $phase = 'guardar la desactivación'
+        Send-UiTap (Find-ReminderControl 'Guardar avisos' -InDialog -Scroll Down)
+        $phase = 'comprobar la retirada en AlarmManager'
+        $null = Wait-ReminderAlarmState $false
+        if (!(Test-NotificationGrant)) { throw 'Al desactivar los avisos también se perdió el permiso de Android.' }
+        # La cancelación ya se comprobó con la app en ejecución. Relanzar obliga a
+        # leer la preferencia guardada y permite detectar una nueva programación.
+        $phase = 'relanzar HomeGym y volver a Inicio'
+        Start-FixtureApp -Restart
+        Send-UiTap (Find-ReminderControl 'Inicio')
+        $phase = 'reabrir y cerrar Mis recordatorios sin guardar'
+        Send-UiTap (Find-ReminderControl 'Mis recordatorios' -Scroll Down)
+        Assert-ReminderCheckboxState (Get-ReminderCheckbox $background) $false 'La desactivación guardada no se conservó.'
+        Send-UiTap (Find-ReminderControl 'Cerrar' -InDialog -Scroll Up)
+        $phase = 'comprobar que las alarmas no reaparecen'
+        $null = Wait-ReminderAlarmState $false -ConfirmAfterReload
+        if (!(Test-NotificationGrant)) { throw 'El permiso de Android cambió después de reabrir HomeGym.' }
+        Write-Host 'Avisos nativos: alarmas retiradas, cero al reabrir y permiso de Android conservado.'
+    } catch {
+        throw "Ensayo de avisos ($phase). $($_.Exception.Message)"
+    }
 }
