@@ -21,7 +21,7 @@ Con Node 26, ejecutar `npm.cmd ci` y `npm.cmd run lab`. Abrir http://127.0.0.1:4
 npm.cmd test
 npx.cmd playwright install chromium webkit
 npm.cmd run test:accounts
-node scripts/check-oauth.mjs
+node --import tsx scripts/check-oauth.mjs
 npm.cmd run api:build
 npm.cmd --prefix infra ci
 npm.cmd --prefix infra run typecheck
@@ -29,7 +29,7 @@ npm.cmd --prefix infra test
 npm.cmd --prefix infra run synth
 ```
 
-El ensayo de autorización comprueba la redirección con PKCE, el canje simulado, la invitación al volver y el cierre al vencer la sesión. El servidor se prueba con una clave efímera y rechaza firmas incorrectas, otro emisor o cliente, credenciales vencidas, tokens de acceso y cuentas sin correo verificado o sin Google. El recorrido de navegador usa el servidor de laboratorio. Las pruebas locales de infraestructura revisan la plantilla sintetizada. Quedan pendientes el recorrido federado con proveedores reales y las operaciones simultáneas contra una tabla de prueba.
+El ensayo OAuth usa el piloto web con un proveedor simulado, firmas efímeras, la API de cuentas y almacenamiento en memoria. Verifica PKCE y el estado del retorno, rechaza la cuenta de otro correo, comprueba la aceptación y el uso único de la invitación y recupera el borrador después de recargar y al iniciar sesión en otro contexto. También comprueba la salida al vencer la sesión. Las pruebas de servidor cubren firmas incorrectas, otro emisor o cliente, credenciales vencidas, tokens de acceso y cuentas sin correo verificado o sin Google. Quedan pendientes el recorrido con Google y Cognito reales y las operaciones simultáneas contra una tabla de prueba.
 
 ## Verificación opcional de DynamoDB Local
 

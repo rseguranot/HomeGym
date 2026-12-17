@@ -1,0 +1,82 @@
+import { generateKeyPairSync, randomUUID, sign } from 'node:crypto'
+import { execute } from '../server/accounts'
+import { createApi } from '../server/api'
+import { accountVerifier, googleIdentity } from '../server/identity'
+import { memoryStore } from '../server/store'
+import type { AccountCommand, AccountResult, Identity } from '../src/contracts/accounts'
+
+const tokenExpiresInSeconds = 300
+const keyId = 'oauth-fixture'
+
+function encode(value: object) {
+  return Buffer.from(JSON.stringify(value)).toString('base64url')
+}
+
+/** Prepara una familia ficticia y una invitación pendiente para Ana. */
+export async function createOAuthFixture({ origin, userPoolId, clientId }: {
+  origin: string
+  userPoolId: string
+  clientId: string
+}) {
+  const identities = {
+    owner: { sub: randomUUID(), name: 'Alex', email: 'alex@example.test' },
+    invitee: { sub: randomUUID(), name: 'Ana', email: 'ana@example.test' },
+    outsider: { sub: randomUUID(), name: 'Juan', email: 'juan@example.test' },
+  } as const satisfies Record<string, Identity>
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const { kty, n, e } = publicKey.export({ format: 'jwk' })
+  if (kty !== 'RSA' || !n || !e) throw new Error('No se pudo preparar la clave pública de prueba.')
+
+  const verifier = accountVerifier(userPoolId, clientId)
+  verifier.cacheJwks({ keys: [{ kty, n, e, kid: keyId, alg: 'RS256', use: 'sig' }] })
+  const api = createApi({
+    origin,
+    ownerSub: identities.owner.sub,
+    allowTeens: false,
+    store: memoryStore(),
+    execute,
+    // verifySync solo usa las claves precargadas, incluso si el kid es desconocido.
+    authenticate: async token => googleIdentity(verifier.verifySync(token)),
+  })
+
+  function issueIdToken(account: keyof typeof identities) {
+    const iat = Math.floor(Date.now() / 1000)
+    const claims = {
+      ...identities[account],
+      aud: clientId,
+      iss: 'https://cognito-idp.' + userPoolId.split('_')[0] + '.amazonaws.com/' + userPoolId,
+      iat,
+      exp: iat + tokenExpiresInSeconds,
+      email_verified: true,
+      token_use: 'id',
+      identities: [{ providerName: 'Google', providerType: 'Google' }],
+    }
+    const payload = encode({ alg: 'RS256', kid: keyId }) + '.' + encode(claims)
+    const signature = sign('RSA-SHA256', Buffer.from(payload), privateKey)
+    return payload + '.' + signature.toString('base64url')
+  }
+
+  const ownerToken = issueIdToken('owner')
+  async function seed(command: AccountCommand): Promise<AccountResult> {
+    const response = await api({
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json', authorization: 'Bearer ' + ownerToken },
+      body: JSON.stringify(command),
+    })
+    if (response.statusCode !== 200) {
+      throw new Error('Falló la preparación de OAuth en ' + command.type + ' (' + response.statusCode + ').')
+    }
+    return JSON.parse(response.body)
+  }
+
+  const { view } = await seed({ type: 'createFamily', name: 'Familia de prueba', household: 'Casa de prueba' })
+  const familyId = view.family?.id
+  const householdId = view.family?.households[0]?.id
+  if (!familyId || !householdId) throw new Error('Falta el grupo familiar de prueba.')
+  const { invitationToken } = await seed({
+    type: 'invite', role: 'member', email: identities.invitee.email, householdId,
+  })
+  if (!invitationToken) throw new Error('Falta el enlace de invitación de prueba.')
+
+  return { api, issueIdToken, tokenExpiresInSeconds, identities, invitationToken, familyId, householdId }
+}

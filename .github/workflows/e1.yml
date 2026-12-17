@@ -28,7 +28,7 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:accounts
       - run: node scripts/check-build-isolation.mjs
-      - run: node scripts/check-oauth.mjs
+      - run: node --import tsx scripts/check-oauth.mjs
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 25
