@@ -205,6 +205,8 @@ Android 7 confirmó el modo avión sin red predeterminada con Chrome 69.0.3497.1
 
 Una repetición encontró que UI Automator reportaba Sábado como desmarcado aunque el pie del cuestionario cubría el centro de la casilla. El guion acepta la lectura del estado y exige un centro despejado cuando necesita pulsarla. La propuesta todavía debe contener exactamente las tres sesiones previstas. [Captura de estados en CI](https://github.com/rseguranot/HomeGym/actions/runs/50170427956/job/154716693248).
 
+Con ese ajuste el emulador mostró el anuncio de 0.14.0 y confirmó los tres días elegidos. El guion se detuvo al pasar de los días a la hora de entrenamiento. Ahora consulta la pantalla tras cada intento y exige que aparezca el campo de hora antes de continuar con el selector. [Ensayo hasta la transición de horario](https://github.com/rseguranot/HomeGym/actions/runs/50171721319/job/154721222219).
+
 El trabajo web de CI comprueba el arranque y el cuestionario a partir de `dist` generado por `android:sync`. Antes de cargar la app, la prueba retira las API que faltan en Chrome 69. Comprueba la clonación de datos, las operaciones de listas y la generación de UUID. El recorrido nativo sigue en el emulador. [Prueba de compatibilidad](../scripts/check-android-compat.mjs).
 
 Para compilar los recursos de una APK Release, `npm run android:sync:release` usa el modo `android-release`. El canal de actualizaciones queda apagado cuando falta `VITE_ANDROID_UPDATE_URL`. El ensayo verifica que una URL de prueba explícita llegue a la APK y que el canal de depuración quede fuera de los recursos Release. [Validación de compilaciones](../scripts/check-build-isolation.mjs).

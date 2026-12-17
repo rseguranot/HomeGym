@@ -337,6 +337,85 @@ function Set-FixtureTrainingDays {
     if ($withoutState.Count) { Write-Host "WebView omitió el estado de alguna lectura para $($withoutState -join ', '). Se comprueba la propuesta." }
 }
 
+function Get-ReachableQuestionnaireControl($Node, $Viewport) {
+    if ($null -eq $Viewport -or $Node.GetAttribute('enabled') -cne 'true') { return }
+    $bounds = Get-UiBounds $Node
+    if ($null -ne $bounds -and $bounds.CenterX -gt $Viewport.Left -and $bounds.CenterX -lt $Viewport.Right -and
+        $bounds.CenterY -gt $Viewport.Top -and $bounds.CenterY -lt $Viewport.Bottom) { return $Node }
+}
+
+function Read-FixtureTrainingTransition($Tree) {
+    $viewport = Get-UiBounds ($Tree.SelectSingleNode('/hierarchy/node'))
+    $step = 'indeterminado'
+    $dayMarker = $false
+    $timeMarker = $false
+    $continue = $null
+    $continueState = 'ausente'
+    $time = $null
+    foreach ($node in $Tree.SelectNodes('//node')) {
+        if ($node.GetAttribute('package') -cne $packageId) { continue }
+        $labels = @((Get-UiLabel $node), ($node.GetAttribute('content-desc') -replace '\s+', ' ').Trim())
+        if ($labels -match '^(?:Pregunta 10 de \d+|¿Qué días quieres entrenar\?)$' -or
+            @($labels | Where-Object { $_ -cin $weekdays }).Count) { $dayMarker = $true }
+        if ($labels -match '^(?:Pregunta 11 de \d+|¿A qué hora quieres entrenar\?)$') { $timeMarker = $true }
+        if ($labels -match '^Hora de entrenamiento(?:\s*[,·:]\s*\d{1,2}:\d{2}(?:\s*[ap]\.?\s*m\.?)?)?$') {
+            $timeMarker = $true
+            $reachable = Get-ReachableQuestionnaireControl $node $viewport
+            if ($null -ne $reachable) { $time = $reachable }
+        }
+        if ($labels -contains 'Continuar' -and
+            ($node.GetAttribute('clickable') -ceq 'true' -or $node.GetAttribute('class') -ceq 'android.widget.Button')) {
+            $reachable = Get-ReachableQuestionnaireControl $node $viewport
+            if ($null -ne $reachable) {
+                $continue = $reachable
+                $continueState = 'habilitado y visible'
+            } elseif ($null -eq $continue) {
+                $continueState = if ($node.GetAttribute('enabled') -ceq 'true') { 'fuera de vista' } else { 'deshabilitado' }
+            }
+        }
+    }
+    if ($timeMarker) { $step = 'hora' }
+    elseif ($dayMarker) { $step = 'días' }
+    [pscustomobject]@{ Step = $step; Continue = $continue; ContinueState = $continueState; Time = $time; Viewport = $viewport }
+}
+
+function Wait-FixtureTrainingTime {
+    $taps = 0
+    $scrolls = 0
+    $confirmations = 0
+    $needsScroll = $true
+    $last = 'sin captura válida'
+    for ($capture = 0; $capture -lt 23; $capture++) {
+        try { $screen = Read-FixtureTrainingTransition (Get-EmulatorScreen) }
+        catch { Start-Sleep -Milliseconds 400; continue }
+        $last = "$($screen.Step), Continuar $($screen.ContinueState)"
+        if ($null -ne $screen.Time) {
+            Write-Host "Campo Hora de entrenamiento visible ($taps toques en Continuar, $scrolls desplazamientos)."
+            return $screen.Time
+        }
+        # Dar tiempo a la transición asíncrona. Un título de hora sin su campo
+        # cuenta como transición en curso, no como razón para tocar Continuar.
+        if ($confirmations -gt 0) {
+            $confirmations--
+        } elseif ($screen.Step -eq 'días' -and !$needsScroll -and $null -ne $screen.Continue -and $taps -lt 3) {
+            Send-UiTap $screen.Continue
+            $taps++
+            $confirmations = 4
+            $needsScroll = $true
+        } elseif ($screen.Step -in 'días','hora' -and $null -ne $screen.Viewport -and $scrolls -lt 6) {
+            $view = $screen.Viewport
+            $height = $view.Bottom - $view.Top
+            $from = $view.Top + [int]($height * 0.72)
+            $to = $view.Top + [int]($height * 0.35)
+            $null = Invoke-EmulatorAdb @('shell', 'input', 'swipe', "$($view.CenterX)", "$from", "$($view.CenterX)", "$to", '350')
+            $scrolls++
+            $needsScroll = $false
+        }
+        Start-Sleep -Milliseconds 400
+    }
+    throw "No se abrió el campo Hora de entrenamiento tras confirmar los días ($taps toques, $scrolls desplazamientos). Última captura: $last."
+}
+
 function Select-QuestionAnswer([string]$Label) {
     Select-UiLabel $Label
     Select-UiLabel 'Continuar'
@@ -552,8 +631,7 @@ try {
     Skip-Question '¿Cuánto pesas?'
     Skip-Question '¿Cuál es tu estatura?'
     Set-FixtureTrainingDays
-    Select-UiLabel 'Continuar'
-    Send-UiTap (Find-UiNode '^Hora de entrenamiento$')
+    Send-UiTap (Wait-FixtureTrainingTime)
     # El selector de hora del WebView arranca con valores válidos en el emulador.
     # Confirmarlo evita depender del idioma del reloj o de su formato de 12/24 horas.
     Send-UiTap (Find-UiNode '^(OK|Aceptar|Listo)$' '(?:^|:)id/button1$')
