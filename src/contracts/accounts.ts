@@ -18,6 +18,7 @@ export type AccountCommand =
   | { type: 'familyBoard' }
   | { type: 'support'; targetId: string; support: Support }
   | { type: 'recordWorkout'; idempotencyKey: string; report: WorkoutReport }
+  | { type: 'reserveWorkout'; workoutId: string; revision: number; device: string }
   | { type: 'weeklyFeedback' }
   | { type: 'workoutHistory' }
   | { type: 'readJournal' }
@@ -66,6 +67,7 @@ export interface AccountResult {
   kitchen?: KitchenResult
   view: AccountView
   deletedProfileId?: string
+  workoutReserved?: true
   weeklyFeedback?: WeeklyResult[]
   workouts?: StoredWorkout[]
   receipt?: WorkoutReceipt

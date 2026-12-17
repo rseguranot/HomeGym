@@ -4,7 +4,7 @@ import { fetchWeeklyResults, useTrainingWeek, trainingLine, useWeeklyFeedback, t
 import { combinedWeek } from '../progress/local-week'
 import { useEffect, useRef, useState } from 'react'
 import { choices, type Plan, type Snapshot, type Workout } from '../contracts'
-import type { AccountView } from '../contracts/accounts'
+import { AccountRejection, type AccountView } from '../contracts/accounts'
 import { beginDeviceWorkout } from '../integration/device-workout'
 import { prepareWorkout } from '../integration/prepare'
 import { trainingStore, type Command, type Session } from '../training'
@@ -89,11 +89,21 @@ export function Training({
     if (!remote || !snapshot.active) throw new Error('No pudimos verificar la rutina. Recarga la cuenta.')
     let rows: WeeklyResult[]
     try {
-      rows = await fetchWeeklyResults(snapshot.active, remote)
+      const key = 'hg-training-device:' + profileId
+      let device = localStorage.getItem(key)
+      if (!device) {
+        device = crypto.randomUUID()
+        localStorage.setItem(key, device)
+      }
+      rows = await fetchWeeklyResults(snapshot.active, remote, {
+        type: 'reserveWorkout', revision: snapshot.active.revision, workoutId: workout.id, device,
+      })
     } catch (reason) {
       // Una sesión ya iniciada sigue disponible si se pierde la red.
       if (saved && alive.current && (reason instanceof TypeError ||
           (reason instanceof DOMException && reason.name === 'TimeoutError'))) return
+      if (reason instanceof AccountRejection && reason.status === 409 &&
+          reason.message.startsWith('Ya hay una sesión')) throw reason
       if (reason instanceof Error && reason.message.startsWith('El calendario cambió')) throw reason
       throw new Error('No pudimos verificar la rutina. Revisa la conexión y vuelve a intentarlo.')
     }

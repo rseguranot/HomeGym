@@ -6,7 +6,7 @@ import { Training } from '../../src/ui/Training'
 import { trainingStore, startSession } from '../../src/training'
 import { prepareAccountWorkout } from '../../src/integration/prepare'
 import { generatePlan } from '../../src/domain/plan'
-import type { AccountView, AccountResult } from '../../src/contracts/accounts'
+import { AccountRejection, type AccountView, type AccountResult } from '../../src/contracts/accounts'
 import { example } from '../domain/example'
 
 vi.mock('../../src/integration/audio-device', () => ({
@@ -50,6 +50,29 @@ it('el otro equipo terminó mientras esta pantalla estaba abierta', async () => 
   expect(screen.queryByText('Empezar entrenamiento')).toBeNull()
   expect(restore).not.toHaveBeenCalled()
   expect(start).not.toHaveBeenCalled()
+})
+
+it('avisa si el otro teléfono tomó la reserva y reintenta con el mismo identificador', async () => {
+  const { restore, remote } = mount(async () => {
+    throw new AccountRejection(409, 'Ya hay una sesión de esta rutina en otro dispositivo.')
+  })
+  fireEvent.click(await screen.findByText('Empezar entrenamiento'))
+  expect(await screen.findByText(/Ya hay una sesión/)).toBeVisible()
+  expect(remote).toHaveBeenLastCalledWith({
+    type: 'reserveWorkout', workoutId: workout!.id, revision: active.revision, device: expect.any(String),
+  })
+  remote.mockResolvedValueOnce(synced)
+  fireEvent.click(screen.getByText('Empezar entrenamiento'))
+  expect(await screen.findByText('Completada · 8 repeticiones')).toBeVisible()
+  expect(remote.mock.calls[2]).toEqual(remote.mock.calls[1])
+  expect(restore).not.toHaveBeenCalled()
+})
+
+it('no abre el reloj sin confirmación de reserva', async () => {
+  const { restore } = mount(async () => ({ view, weeklyFeedback: [] }))
+  fireEvent.click(await screen.findByText('Empezar entrenamiento'))
+  expect(await screen.findByText(/El calendario cambió/)).toBeVisible()
+  expect(restore).not.toHaveBeenCalled()
 })
 
 it('sin red permite consultar el estado de una sesión existente para retomarla', async () => {

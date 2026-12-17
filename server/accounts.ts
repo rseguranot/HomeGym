@@ -13,7 +13,7 @@ import { transition } from '../src/domain/actions'
 import { PlannerError } from '../src/domain/questionnaire'
 import { Denied, type Access, type Tx } from './port'
 import {
-  accountKey, familyKey, familyOf, identify, joinFamily, normalize, requireManager,
+  accountKey, familyKey, familyOf, hash, identify, joinFamily, normalize, requireManager,
   unlinkAccount, validateAge, type Account, type Family,
 } from './accounts/model'
 import {
@@ -155,6 +155,7 @@ async function depart(tx: Tx, actor: Account, cmd: Extract<AccountCommand, { typ
     tx.remove(accountKey(id))
     return undefined
   }
+  delete actor.reservations
   actor.status = 'inactive'
   tx.put(accountKey(id), actor)
   return actor
@@ -294,6 +295,7 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       }))
       return { view: own, weeks }
     }
+    case 'reserveWorkout':
     case 'weeklyFeedback':
     case 'workoutHistory':
     case 'recordWorkout': {
@@ -301,7 +303,7 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       const own = await view(tx, access, actor)
       if (cmd.type === 'workoutHistory') return {view:own,workouts:await readWorkouts(tx,actor.snapshot.profile.id)}
       const existing = await readWorkouts(tx, actor.snapshot.profile.id)
-      if (cmd.type === 'weeklyFeedback') {
+      if (cmd.type === 'weeklyFeedback' || cmd.type === 'reserveWorkout') {
         const { active, profile } = actor.snapshot
         const weeklyFeedback = existing.flatMap(row => {
           if (!active || active.profileId !== profile.id || row.profileId !== profile.id ||
@@ -311,10 +313,30 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
             activeMs: row.activeMs, recordedReps: row.recordedReps,
             feedback: { difficulty: feedback.difficulty, shortOnTime: feedback.shortOnTime } }]
         })
-        return { view: own, weeklyFeedback }
+        if (cmd.type === 'weeklyFeedback') return { view: own, weeklyFeedback }
+        if (!active || active.profileId !== profile.id || active.revision !== cmd.revision ||
+            !active.days.some(day => day.workout?.id === cmd.workoutId))
+          throw new Denied('El calendario cambió. Recarga para ver la sesión actual.', 409)
+        if (existing.some(row => row.workoutId === cmd.workoutId)) return { view: own, weeklyFeedback }
+
+        // La lectura del perfil, la de los cierres y la reserva comparten una
+        // transacción. Una carrera obliga a volver a comprobar ambas lecturas.
+        const holder = hash(profile.id + ':' + cmd.device.toLowerCase())
+        const live = (actor.reservations ?? []).filter(item => item.expiresAt > access.now &&
+          active.days.some(day => (day.workout ?? day.pausedWorkout)?.id === item.workoutId))
+        if (live.some(item => item.workoutId === cmd.workoutId && item.holder !== holder))
+          throw new Denied('Ya hay una sesión de esta rutina en otro dispositivo. Continúa allí o vuelve a intentarlo más tarde.', 409)
+        actor.reservations = [...live.filter(item => item.workoutId !== cmd.workoutId),
+          { workoutId: cmd.workoutId, holder, expiresAt: access.now + 120 * 60_000 }]
+        tx.put(accountKey(profile.id), actor)
+        return { view: own, weeklyFeedback, workoutReserved: true }
       }
       const receipt = await recordWorkout(tx, own, cmd.idempotencyKey, cmd.report)
       if (!existing.some(row => row.workoutId === receipt.workoutId)) {
+        if (actor.reservations?.some(item => item.workoutId === receipt.workoutId)) {
+          actor.reservations = actor.reservations.filter(item => item.workoutId !== receipt.workoutId)
+          tx.put(accountKey(actor.snapshot.profile.id), actor)
+        }
         await publishWorkout(tx, own, cmd.report, access.now)
       }
       return { view: own, receipt }

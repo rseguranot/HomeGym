@@ -108,6 +108,18 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
   await expect(button('Empezar entrenamiento')).toHaveCount(0)
   await expect(page.getByText('Ajustar solo esta sesión', { exact: true })).toHaveCount(0)
 
+  // El otro dispositivo inicia el viernes mientras Julia está viendo la rutina.
+  await page.getByRole('button', { name: /^viernes/i }).click()
+  const begin = button('Empezar entrenamiento')
+  await expect(begin).toBeEnabled()
+  const reserved = await admin({
+    type: 'reserveWorkout', workoutId: previous.days[4].workout!.id,
+    revision: previous.revision, device: '11111111-1111-4111-8111-111111111111',
+  })
+  expect(reserved.workoutReserved).toBe(true)
+  await begin.click()
+  await expect(page.getByText(/Ya hay una sesión de esta rutina en otro dispositivo/)).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Entrenamiento guiado' })).toHaveCount(0)
   await button('Progreso').click()
   await review()
   await preview.getByRole('button', { name: 'Cerrar', exact: true }).click()

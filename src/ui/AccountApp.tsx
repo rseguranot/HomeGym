@@ -198,6 +198,7 @@ export default function AccountApp() {
       }
       if (command.type === 'delete' && response.deletedProfileId) {
         await Promise.all([
+          Promise.resolve().then(() => localStorage.removeItem('hg-training-device:' + response.deletedProfileId)),
           trainingStore.deleteProfile(response.deletedProfileId),
           deleteFoodProfile(response.deletedProfileId),
         ]).catch(() => {

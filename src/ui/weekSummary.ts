@@ -10,12 +10,17 @@ import type { AccountCommand, AccountResult } from '../contracts/accounts'
 
 export type Remote = (command: AccountCommand) => Promise<AccountResult>
 
-export async function fetchWeeklyResults(current: Plan, remote: Remote) {
-  const { view, weeklyFeedback } = await remote({ type: 'weeklyFeedback' })
+export async function fetchWeeklyResults(current: Plan, remote: Remote,
+  reservation?: Extract<AccountCommand, { type: 'reserveWorkout' }>) {
+  const { view, weeklyFeedback, workoutReserved } = await remote(reservation ?? { type: 'weeklyFeedback' })
   const saved = view.snapshot
   if (view.status !== 'active' || saved?.profile.id !== current.profileId ||
       saved.active?.profileId !== current.profileId || saved.active.monday !== current.monday ||
       saved.active.revision !== current.revision || !Array.isArray(weeklyFeedback))
+    throw new Error('El calendario cambió. Recarga para ver la sesión actual.')
+  if (reservation && workoutReserved !== true && !weeklyFeedback.some(row =>
+    row.profileId === current.profileId && row.workoutId === reservation.workoutId &&
+    current.days.some(day => day.date === row.scheduledDate && day.workout?.id === row.workoutId)))
     throw new Error('El calendario cambió. Recarga para ver la sesión actual.')
   return weeklyFeedback
 }
