@@ -1,3 +1,4 @@
+import { MemoryPanel } from './MemoryPanel'
 import { useEffect, useRef, useState } from 'react'
 import { AccountRejection } from '../contracts/accounts'
 import { labBudgetStep, type CoachCommand, type CoachResult, type LabBalance, type LabBudget } from '../contracts/coach'
@@ -73,18 +74,10 @@ function BudgetPanel({ budget, busy, run }: {
 export function LabCoach() {
   const [data, setData] = useState<CoachResult>()
   const [question, ask] = useState('')
-  const [note, write] = useState('')
-  const [today, temporary] = useState(false)
-  const [edit, select] = useState<number>()
   const [busy, lock] = useState(false)
   const [error, warn] = useState('')
   const active = useRef<AbortController | null>(null)
   const retry = useRef<Extract<CoachCommand, { type: 'ask' }> | null>(null)
-  function cancel() {
-    select(undefined)
-    write('')
-    temporary(false)
-  }
   async function run(cmd: CoachCommand) {
     if (active.current) return false
     const controller = new AbortController()
@@ -105,14 +98,13 @@ export function LabCoach() {
       if (cmd.type === 'ask' && next.reply) {
         ask('')
         retry.current = null
-      } else if (cmd.type === 'remember' || cmd.type === 'edit' || cmd.type === 'forget') cancel()
+      }
       return true
     } catch (e) {
       if (controller.signal.aborted) return false
       if (e instanceof Expired || (e instanceof AccountRejection && [401, 403, 409].includes(e.status))) {
         setData(undefined)
         if (!(e instanceof AccountRejection && e.status === 409)) {
-          cancel()
           ask('')
           retry.current = null
         }
@@ -179,84 +171,7 @@ export function LabCoach() {
               Actualizar disponibilidad
             </button>
           )}
-          <details>
-            <summary className="row">Memoria privada ({data.memory.entries.length})</summary>
-            <p>Solo se guardan las notas que elijas. Usa datos ficticios.</p>
-            {data.memory.entries.map((entry) => (
-              <div key={entry.id}>
-                <p>
-                  {entry.text} {entry.scope === 'today' ? '· Solo hoy' : ''}
-                </p>
-                <div className="tools">
-                  <button
-                    disabled={busy}
-                    onClick={() => {
-                      select(entry.id)
-                      write(entry.text)
-                      temporary(entry.scope === 'today')
-                    }}
-                  >
-                    Corregir
-                  </button>
-                  <button
-                    disabled={busy}
-                    onClick={() =>
-                      void run({ type: 'forget', revision: data.memory.revision, id: entry.id })
-                    }
-                  >
-                    Olvidar
-                  </button>
-                </div>
-              </div>
-            ))}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (!note.trim()) return
-                const revision = data.memory.revision
-                void run(
-                  edit !== undefined
-                    ? { type: 'edit', revision, id: edit, text: note }
-                    : {
-                        type: 'remember',
-                        revision,
-                        text: note,
-                        scope: today ? 'today' : 'profile',
-                      },
-                )
-              }}
-            >
-              <label>
-                Nota para el coach
-                <input
-                  maxLength={320}
-                  required
-                  value={note}
-                  disabled={busy}
-                  onChange={(e) => write(e.target.value)}
-                  placeholder="Prefiero respuestas breves"
-                />
-              </label>
-              {edit === undefined ? (
-                <label className="questionnaire-option">
-                  <input
-                    type="checkbox"
-                    checked={today}
-                    disabled={busy}
-                    onChange={(e) => temporary(e.target.checked)}
-                  />
-                  Solo por hoy
-                </label>
-              ) : (
-                <button type="button" className="row" disabled={busy} onClick={cancel}>
-                  Cancelar
-                </button>
-              )}
-              <button className="large secondary" disabled={busy || !note.trim()}>
-                {edit === undefined ? 'Guardar recuerdo' : 'Guardar corrección'}
-              </button>
-            </form>
-          </details>
+          <MemoryPanel memory={data.memory} busy={busy} save={run} />
         </>
       )}
     </>

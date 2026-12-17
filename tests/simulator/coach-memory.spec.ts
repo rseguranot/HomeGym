@@ -1,0 +1,80 @@
+import { expect, test } from '@playwright/test'
+
+test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
+
+test('Sofía recuerda cómo prefiere Ana su resumen semanal y permite corregir y olvidar la nota', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-14T08:00:00-04:00'))
+  await page.goto('/simulador/')
+  const app = page.frameLocator('iframe[title="HomeGym"]')
+  const button = (name: string) => app.getByRole('button', { name, exact: true })
+  const chat = app.getByRole('dialog')
+  const reply = chat.getByRole('status')
+  const memory = (count: number) => chat.getByText(`Memoria privada (${count})`, { exact: true })
+  const note = chat.getByLabel('Nota para el coach')
+  const brief = 'Prefiero respuestas breves'
+  const detailed = 'Prefiero respuestas detalladas'
+
+  async function askWeek() {
+    await chat.getByLabel('Pregunta sobre tu plan').fill('¿Cómo voy esta semana?')
+    await button('Consultar').click()
+    await expect(reply).toContainText('0 de 35 comidas registradas')
+  }
+
+  await page.getByRole('button', { name: 'Abrir ejemplo con Ana' }).click()
+  await button('Aceptar mi plan').click()
+  await button('Hablar con Sofía').click()
+  await memory(0).click()
+  await note.fill(brief)
+  await button('Guardar recuerdo').click()
+  await expect(memory(1)).toBeVisible()
+
+  await page.reload()
+  await button('Hablar con Sofía').click()
+  await memory(1).click()
+  await expect(chat.getByText(brief, { exact: true })).toBeVisible()
+  await askWeek()
+  await expect(reply).not.toContainText('sesiones sin cierre')
+
+  await button('Corregir').click()
+  await expect(note).toHaveValue(brief)
+  await note.fill(detailed)
+  await button('Guardar corrección').click()
+  await expect(chat.getByText(detailed, { exact: true })).toBeVisible()
+  await expect(memory(1)).toBeVisible()
+  await expect(chat).not.toContainText(brief)
+  await askWeek()
+  await expect(reply).toContainText('sesiones sin cierre')
+
+  await button('Olvidar').click()
+  await expect(memory(0)).toBeVisible()
+  await expect(chat).not.toContainText(detailed)
+  await page.reload()
+  await button('Hablar con Sofía').click()
+  await memory(0).click()
+  await expect(button('Olvidar')).toHaveCount(0)
+})
+
+test('la preferencia temporal caduca con la ventana del coach abierta', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-14T23:55:00-04:00') })
+  await page.goto('/simulador/')
+  const app = page.frameLocator('iframe[title="HomeGym"]')
+  const button = (name: string) => app.getByRole('button', { name, exact: true })
+  await page.getByRole('button', { name: 'Abrir ejemplo con Ana' }).click()
+  await button('Aceptar mi plan').click()
+  await button('Hablar con Sofía').click()
+  const dialog = app.getByRole('dialog')
+  await dialog.getByText('Memoria privada (0)').click()
+  const note = dialog.getByLabel('Nota para el coach')
+  await note.fill('Prefiero respuestas breves')
+  await dialog.getByLabel('Solo por hoy').check()
+  await button('Guardar recuerdo').click()
+  await expect(dialog).toContainText('Solo hoy')
+  await button('Corregir').click()
+  await expect(note).toHaveValue('Prefiero respuestas breves')
+  await page.clock.fastForward(6 * 60 * 1000)
+  await expect(dialog).toContainText('Memoria privada (0)')
+  await expect(note).toHaveValue('')
+  await expect(button('Guardar corrección')).toBeDisabled()
+  await button('Cancelar').click()
+  await expect(button('Olvidar')).toHaveCount(0)
+})

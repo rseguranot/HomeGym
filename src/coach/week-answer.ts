@@ -22,12 +22,13 @@ export function diaryLine(plan: Plan, diary: FoodDiary) {
 }
 
 export function weekAnswer(plan: Plan, summary: Summary, meals: string, minutes: number,
-  sessions: readonly Session[], synced: readonly WeeklyResult[], comment = '') {
+  sessions: readonly Session[], synced: readonly WeeklyResult[], comment = '', brief = false) {
   const { partial, remaining, reps, activeMs } = summary
   const seconds = Math.floor(activeMs / 1000)
   const open = remaining - partial
   const lines = [trainingLine(summary)]
   if (partial) lines.push(partial === 1 ? '1 sesión parcial' : partial + ' parciales')
+  if (brief) return lines.join(', ') + '. ' + meals.replace(/\.$/, '') + '.'
   if (open) lines.push(open === 1 ? '1 sesión sin cierre' : open + ' sesiones sin cierre')
   if (summary.completed || partial) {
     lines.push(Math.floor(seconds / 60) + ' min ' + seconds % 60 + ' s con descansos y ' +
@@ -39,6 +40,6 @@ export function weekAnswer(plan: Plan, summary: Summary, meals: string, minutes:
     (comment ? ' ' + comment : '')
 }
 
-export function syncedWeekAnswer(plan: Plan, diary: FoodDiary, minutes: number, synced: readonly WeeklyResult[], comment = '') {
-  return weekAnswer(plan, combinedWeek(plan, [], synced).summary, diaryLine(plan, diary), minutes, [], synced, comment)
+export function syncedWeekAnswer(plan: Plan, diary: FoodDiary, minutes: number, synced: readonly WeeklyResult[], comment = '', brief = false) {
+  return weekAnswer(plan, combinedWeek(plan, [], synced).summary, diaryLine(plan, diary), minutes, [], synced, comment, brief)
 }

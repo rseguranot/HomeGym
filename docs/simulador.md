@@ -147,3 +147,9 @@ Con Ana, confirma porciones y registra un desayuno ficticio distinto del sugerid
 ## Probar recetas con Sofía
 
 En el ejemplo de Ana, confirma porciones en Alimentación y compara la receta del lunes con la respuesta a «¿Cómo preparo el desayuno del lunes?». Cambia el plato o la porción y vuelve a preguntar. Prueba también «¿Qué ingredientes lleva la cena?» y «Dame la receta de la merienda del martes por la tarde». El botón Escuchar respuesta usa la voz local disponible.
+
+## Memoria del coach de ejemplo
+
+Abre el ejemplo de Ana, acepta la semana y entra en Hablar con Sofía → Memoria privada. Guarda «Prefiero respuestas breves». Recarga y pregunta «¿Cómo voy esta semana?». Corrige la nota a «Prefiero respuestas detalladas» para recuperar el desglose. Con Olvidar puedes eliminarla. Solo por hoy vence al cambiar el día del dispositivo.
+
+Usa únicamente ejemplos ficticios. Cualquier persona con acceso al mismo navegador puede volver a abrir ese perfil de ejemplo. Las notas quedan en el dispositivo y se separan por perfil, sin enviar el chat a un servidor.

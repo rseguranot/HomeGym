@@ -1,3 +1,5 @@
+import { MemoryPanel } from './MemoryPanel'
+import { useDemoMemory } from './useDemoMemory'
 import { CoachReply } from './CoachReply'
 import { useEffect, useState } from 'react'
 import { requestedDate } from '../coach/plan-date'
@@ -19,6 +21,7 @@ import type { useMeals } from './FoodScreen'
 type Props = { plan: Plan; breaks?: readonly TrainingBreak[]; date: string; meals: ReturnType<typeof useMeals>; age?: number; minutes?: number }
 
 export function LocalCoach({ plan, breaks, date, meals, age = 0, minutes = 0 }: Props) {
+  const { memory, brief, save, busy, issue } = useDemoMemory(plan.profileId)
   const [question, ask] = useState('')
   const [query, submit] = useState({ text: '' })
   const submitted = query.text
@@ -72,7 +75,7 @@ export function LocalCoach({ plan, breaks, date, meals, age = 0, minutes = 0 }: 
     if (intent === 'progress') {
       if (!summary) return error ?? 'Consultando tu semana…'
       const comment = foodComment(plan, meals.food?.status === 'ready' ? meals.food : undefined, iso(new Date()))
-      return weekAnswer(plan, summary, foodLine(plan, meals.food, meals.error), minutes, sessions ?? [], [], comment)
+      return weekAnswer(plan, summary, foodLine(plan, meals.food, meals.error), minutes, sessions ?? [], [], comment, brief)
     }
     const target = requestedDate(submitted, plan, iso(new Date()), date)
     if (intent === 'shopping') {
@@ -89,7 +92,7 @@ export function LocalCoach({ plan, breaks, date, meals, age = 0, minutes = 0 }: 
     }
     if (intent === 'rest') return restAnswer(plan, breaks)
     if (!sessions) return error ?? 'Consultando tu entrenamiento…'
-    return workoutAnswer(plan, target, sessions, [], { breaks })
+    return workoutAnswer(plan, target, sessions, [], { breaks, brief })
   }
 
   const reply = answer()
@@ -106,5 +109,7 @@ export function LocalCoach({ plan, breaks, date, meals, age = 0, minutes = 0 }: 
       <button className="large primary" disabled={!question.trim()}>Consultar</button>
     </form>
     <CoachReply reply={reply} />
+    {issue && <p role="alert">{issue}</p>}
+    {memory && <MemoryPanel key={plan.profileId} memory={memory} busy={busy} save={save} />}
   </>
 }

@@ -1,3 +1,4 @@
+import { preferBrief } from '../src/coach/style'
 import { coachBudget, coachMemory } from '../src/coach'
 import { activeProfile } from '../src/coach/profile'
 import { localIntent } from '../src/coach/local-intent'
@@ -24,17 +25,6 @@ const textCost = 100
 // El laboratorio aún no guarda la zona horaria en Account. El presupuesto usa UTC.
 const zone = 'America/Santo_Domingo'
 const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: zone, dateStyle: 'short' })
-
-// Las notas solo eligen el estilo de la respuesta. Ningún texto libre se interpreta
-// como una instrucción, se cita en la respuesta ni se usa para modificar el plan.
-function preferBrief(summary: string) {
-  // summary ordena las notas de más reciente a más antigua.
-  const brief = /breve|cort[oa]s?\b|pocas palabras/iu
-  const style = summary
-    .split('\n')
-    .find((line) => brief.test(line) || /detall|explica/iu.test(line))
-  return !!style && brief.test(style)
-}
 
 function simulate(coach: Coach, plan: Plan, now: number, question: string, summary: string) {
   const intro = `${coach} · Simulación\n`
@@ -182,7 +172,7 @@ export async function demoCoach(
               ? await readMenu(tx) : undefined
             const comment = menu?.status === 'ready' && menu.stock
               ? foodComment(active, { status: 'ready', plan: menu, diary, inventory: { stock: menu.stock } }, today) : ''
-            personalReply = syncedWeekAnswer(active, diary, answers.minutes ?? 0, rows, comment)
+            personalReply = syncedWeekAnswer(active, diary, answers.minutes ?? 0, rows, comment, preferBrief(await book.summary()))
           }
         } else if (intent === 'diary' && command.type === 'ask') {
           personalReply = diaryAnswer(command.text, await loadDiary(tx, profile.profileId),
