@@ -1,4 +1,6 @@
 import { board, detachBoard, publishWorkout } from './accounts/board'
+import { advanceAccount } from './accounts/advance'
+import { exportWeeks, eraseWeeks } from './accounts/archive'
 import { stagePhotoErasure } from './photos/records'
 import { randomUUID } from 'node:crypto'
 import { eraseWorkouts, readWorkouts, recordWorkout } from './accounts/workouts'
@@ -143,6 +145,7 @@ async function depart(tx: Tx, actor: Account, cmd: Extract<AccountCommand, { typ
     await clearRecoveries(tx, actor, now)
     eraseProfileMemory(tx, id)
     eraseWorkouts(tx, id)
+    await eraseWeeks(tx, id)
     eraseKitchen(tx, id)
     unlinkAccount(tx, actor)
     tx.remove(accountKey(id))
@@ -211,8 +214,10 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       : await view(tx, access, actor)
     const memories = await exportProfileMemory(tx, snapshot.profile.id, access.now)
     const workouts = await readWorkouts(tx, snapshot.profile.id)
+    const weeks = await exportWeeks(tx, snapshot.profile.id)
     const kitchenShare = await ownKitchen(tx, snapshot.profile.id)
-    return { view: own, exported: { role, status, snapshot, ...(memories.length ? { memories } : {}), ...(workouts.length ? { workouts } : {}), ...(kitchenShare ? { kitchenShare } : {}) } }
+    return { view: own, exported: { role, status, snapshot, ...(weeks.length ? { weeks } : {}),
+      ...(memories.length ? { memories } : {}), ...(workouts.length ? { workouts } : {}), ...(kitchenShare ? { kitchenShare } : {}) } }
   }
   if (actor.status === 'inactive' && cmd.type !== 'view') {
     throw new Denied('Necesitas una nueva invitación para volver al grupo.')
@@ -221,6 +226,17 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
   if (actor.status === 'active' && age !== undefined) validateAge(age, actor.role, access.allowTeens)
   let invitationToken: string | undefined
   switch (cmd.type) {
+    case 'advanceWeek': {
+      if (actor.status !== 'active') throw new Denied('Se requiere una membresía activa.')
+      const own = await view(tx, access, actor)
+      if (!own.family) throw new Denied('Revisa tu grupo familiar.')
+      const previous = actor.snapshot.active?.monday
+      await advanceAccount(tx, actor, cmd, access.allowTeens)
+      if (previous !== actor.snapshot.active?.monday) {
+        await detachKitchen(tx, own.family, actor.snapshot.profile.id)
+      }
+      break
+    }
     case 'familyBoard':
     case 'support': {
       if (actor.status !== 'active') throw new Denied('Se requiere una membresía activa.')
@@ -230,6 +246,21 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
     case 'kitchen':
     case 'shareKitchen':
       return { view: await view(tx, access, actor), kitchen: await kitchen(tx, actor, access.allowTeens, cmd) }
+    case 'weekHistory': {
+      if (actor.status !== 'active') throw new Denied('Se requiere una membresía activa.')
+      const own = await view(tx, access, actor)
+      const id = actor.snapshot.profile.id
+      const reports = new Map((await readWorkouts(tx, id)).map(row => [row.workoutId, row.complete]))
+      const weeks = (await exportWeeks(tx, id)).reverse().map(({ active }) => ({
+        monday: active!.monday,
+        days: active!.days.map(({ date, workout, pausedWorkout }) => {
+          const session = workout ?? pausedWorkout
+          if (!session || (!workout && !reports.has(session.id))) return { date }
+          return { date, title: session.title, completed: reports.get(session.id) }
+        }),
+      }))
+      return { view: own, weeks }
+    }
     case 'workoutHistory':
     case 'recordWorkout': {
       if (actor.status !== 'active') throw new Denied('Se requiere una membresía activa.')
@@ -237,7 +268,9 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       if (cmd.type === 'workoutHistory') return {view:own,workouts:await readWorkouts(tx,actor.snapshot.profile.id)}
       const existing = await readWorkouts(tx, actor.snapshot.profile.id)
       const receipt = await recordWorkout(tx, own, cmd.idempotencyKey, cmd.report)
-      if (!existing.some(row => row.workoutId === receipt.workoutId)) {
+      const current = actor.snapshot.active?.days.some(day =>
+        (day.workout ?? day.pausedWorkout)?.id === receipt.workoutId)
+      if (current && !existing.some(row => row.workoutId === receipt.workoutId)) {
         await publishWorkout(tx, own, cmd.report, access.now)
       }
       return { view: own, receipt }

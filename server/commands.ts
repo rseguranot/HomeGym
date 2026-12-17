@@ -64,6 +64,11 @@ const commands = z.discriminatedUnion('type', [
     support: z.enum(['👏', '💪', '❤️', '¡Buen trabajo!', '¡Vamos, tú puedes!']),
   }),
   z.strictObject({ type: z.literal('workoutHistory') }),
+  z.strictObject({ type: z.literal('weekHistory') }),
+  z.strictObject({
+    type: z.literal('advanceWeek'), revision: z.number().int().nonnegative(),
+    monday: z.iso.date(), answers, weekMinutes: z.number().int().min(10).max(60).optional(),
+  }),
   z.strictObject({
     type: z.literal('recordWorkout'),
     idempotencyKey: id,

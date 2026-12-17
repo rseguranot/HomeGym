@@ -165,3 +165,11 @@ En Inicio y Entrenamiento se consulta el día elegido. Al mirar hoy, la demo bus
 «Omitir» o cerrar deja la sesión donde estaba y permite volver a consultarla. «Confirmar cambio» mueve la misma rutina una sola vez y selecciona el destino. Se mantiene el identificador aunque contenga la fecha original. El calendario, las comidas y los avisos se consultan por fecha del día del plan. Se incrementa la revisión del estado y se conserva la del plan aceptado para mantener los registros de comida. No se cambia el cuestionario.
 
 Se revisa la actividad local al ofrecer y confirmar, incluso inicios con cero segundos. La demo usa el bloqueo compartido del reproductor donde existe Web Locks. Una pestaña anterior comprueba la fecha antes de iniciar. Sin Web Locks las bases locales de agenda y sesiones no tienen una transacción común. El piloto requiere además verificar la actividad remota y resolver la concurrencia entre dispositivos antes de habilitar el cambio.
+
+### Cambio de semana en cuentas e historial de entrenamientos
+
+En el laboratorio de cuentas, Progreso permite revisar los siete días, las 35 comidas y los cambios del cuestionario antes de activar el siguiente lunes. Se conserva la edad de la cuenta. La reducción de duración de una semana deja intactos los minutos habituales. La propuesta usa las valoraciones disponibles en el dispositivo. El cambio se confirma en una transacción que guarda la semana anterior y termina los acuerdos de cocina compartida del titular. Volver a confirmar la misma revisión y fecha evita duplicados.
+
+En Semanas anteriores, el simulador usa los cierres locales y las cuentas consultan solo sus propios días y cierres sincronizados. Una sesión enviada tarde se valida contra su plan original y queda fuera del tablón actual. La exportación incluye las semanas aceptadas del perfil y la baja definitiva borra el archivo. Las cuentas del laboratorio son ficticias y siguen separadas del simulador público.
+
+El archivo del piloto admite 48 semanas de hasta 48 KiB cada una. Si se agota el espacio se conserva el historial y se rechaza el avance. Antes de extender el piloto se requiere paginación y borrado por lotes para respetar el límite de la transacción. Las pruebas móviles de navegador usan Chromium y WebKit.

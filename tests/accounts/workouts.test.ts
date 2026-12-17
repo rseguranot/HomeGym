@@ -386,3 +386,30 @@ describe('Historial y ciclo de vida de la cuenta', () => {
     expect(await history(guest)).toEqual(before)
   })
 })
+
+it('archiva una sola semana, recibe cierres tardíos en privado y separa al resto del grupo', async () => {
+  const { post, first, history } = await twoGroups()
+  const late = reportFor(first)
+  const command = {
+    type: 'advanceWeek', revision: first.snapshot!.revision, answers: example,
+    monday: '2026-12-21', weekMinutes: 15,
+  }
+  const { view } = await post(ana, command)
+  expect(view.snapshot!.active!.days[0]!.workout!.minutes).toBe(15)
+  expect(view.snapshot!.answers.minutes).toBe(20)
+  expect((await post(ana, command)).view.snapshot).toEqual(view.snapshot)
+  await expect(post(ana, { ...command, monday: '2026-12-28' })).rejects.toThrow(/cambió/)
+  await expect(post(juan, record(late))).rejects.toThrow()
+  await post(ana, record(late))
+  await post(ana, record(late))
+  expect(await history(ana)).toMatchObject([{ scheduledDate: monday, workoutId: late.workoutId }])
+  const { weeks } = await post(ana, { type: 'weekHistory' })
+  expect(weeks?.[0]?.days[0]).toEqual({ date: monday, title: first.snapshot!.active!.days[0]!.workout!.title, completed: true })
+  expect((await post(owner, { type: 'weekHistory' })).weeks).toEqual([])
+  expect((await post(owner, { type: 'familyBoard' })).board!.members.flatMap(m => m.sessions)).toEqual([])
+  expect((await post(ana, { type: 'export' })).exported).toMatchObject({
+    weeks: [{ active: first.snapshot!.active }], snapshot: view.snapshot,
+  })
+  expect((await post(owner, { type: 'export' })).exported).not.toHaveProperty('weeks')
+  expect((await post(ana, { type: 'delete', confirm: true })).deletedProfileId).toBe(first.snapshot!.profile.id)
+})

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, UserRound, Check } from 'lucide-react'
-import type { AccountView, AccountCommand } from '../contracts/accounts'
+import type { AccountView, AccountCommand, AccountResult } from '../contracts/accounts'
 import type { Action } from '../contracts'
 import { labProfiles } from '../contracts/lab'
 import {
@@ -14,7 +14,7 @@ import {
   Expired,
 } from '../data/accountClient'
 import { AccountPanel } from './accounts/AccountPanel'
-import { Brand, Portrait, Modal } from './Shared'
+import { Brand, Portrait, Modal, label } from './Shared'
 import { Dashboard, Preview } from './Week'
 import Questionnaire from './questionnaire/Questionnaire'
 import { Updates } from '../updates/Updates'
@@ -22,6 +22,32 @@ import { watchTrainingSync } from '../integration/sync'
 import { trainingStore } from '../training/storage'
 import { deleteFoodProfile } from '../integration/food'
 import { endKey, membershipKey, notifyMembershipChange } from '../integration/account-scope'
+
+function PastWeeks({ load }: { load: () => Promise<AccountResult> }) {
+  const [weeks, show] = useState<AccountResult['weeks']>()
+  const [error, fail] = useState(false)
+  const request = useRef(0)
+  return <details onToggle={event => {
+    if (event.target !== event.currentTarget) return
+    const turn = ++request.current
+    show(undefined)
+    fail(false)
+    if (!event.currentTarget.open) return
+    void load().then(result => {
+      if (turn === request.current) show(result.weeks)
+    }).catch(() => { if (turn === request.current) fail(true) })
+  }}>
+    <summary className="row">Semanas anteriores</summary>
+    {error ? <p role="alert">Cierra y vuelve a abrir el historial para reintentar.</p>
+      : !weeks ? <p>Consultando semanas…</p>
+      : !weeks.length ? <p>Aún no hay semanas anteriores.</p>
+      : weeks.map(week => <details key={week.monday}>
+        <summary className="row">Semana del {label(week.monday)} de {week.monday.slice(0, 4)}</summary>
+        {week.days.map(day => <p key={day.date}>{label(day.date)} · {day.title ?? 'Descanso'}
+          {day.completed === undefined ? '' : day.completed ? ' · Completado' : ' · Parcial'}</p>)}
+      </details>)}
+  </details>
+}
 
 export default function AccountApp() {
   const [view, setView] = useState<AccountView | null>()
@@ -256,13 +282,21 @@ export default function AccountApp() {
         panel
       ) : snapshot.active ? (
         <Dashboard
-          key={snapshot.profile.id}
+          key={snapshot.profile.id + snapshot.active.monday}
+          advance={async action => {
+            await send({ ...action, revision: snapshot.revision })
+          }}
           snapshot={snapshot}
           plan={snapshot.active}
           apply={apply}
           busy={busy}
           coach={coach}
           family={panel}
+          archive={<PastWeeks load={async () => {
+            const result = await send({ type: 'weekHistory' })
+            if (result.view.snapshot?.profile.id !== snapshot.profile.id || !result.weeks) throw new Error('Revisa tu sesión.')
+            return result
+          }} />}
           account={view}
         />
       ) : snapshot.draft ? (

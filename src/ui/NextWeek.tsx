@@ -1,7 +1,9 @@
 import { mealRows, useMeals } from './FoodScreen'
 import { useMemo, useState } from 'react'
 import type { Answers, Snapshot, Action, Plan } from '../contracts'
+import type { AccountView } from '../contracts/accounts'
 import { weeklyReview } from '../training/weekly-review'
+import { sessionSummary } from '../training'
 import { ListenWeek } from './ListenWeek'
 import { nextWeek } from '../domain/next-week'
 import type { DemoSnapshot, WeekChange } from '../data/planner'
@@ -10,15 +12,22 @@ import { Modal, label } from './Shared'
 import { useTrainingWeek, trainingLine } from './weekSummary'
 
 function Archive({ plan }: { plan: Plan }) {
-  const { summary, error } = useTrainingWeek(plan)
+  const { summary, sessions, error } = useTrainingWeek(plan)
   return <details>
     <summary className="row">Semana del {label(plan.monday)} de {plan.monday.slice(0, 4)}</summary>
     <p>{error || (summary ? trainingLine(summary) : 'Consultando sesiones…')}</p>
-    {plan.days.map(day => <p key={day.date}>{label(day.date)} · {day.workout?.title ?? 'Descanso'}</p>)}
+    {plan.days.map(day => {
+      const routine = day.workout ?? day.pausedWorkout
+      const saved = sessions?.find(s => s.plan.workoutId === routine?.id)
+      const result = saved?.mode.type === 'finished' && sessionSummary(saved)
+      return <p key={day.date}>{label(day.date)} · {result ? routine?.title : day.workout?.title ?? 'Descanso'}
+        {result ? result.complete ? ' · Completado' : ' · Parcial' : ''}</p>
+    })}
   </details>
 }
 
-export function NextWeek({ snapshot, apply, busy }: {
+export function NextWeek({ snapshot, account, apply, busy }: {
+  account?: AccountView
   snapshot: DemoSnapshot; apply: (action: WeekChange) => Promise<void>; busy: boolean
 }) {
   const [plan, show] = useState<Plan>()
@@ -56,14 +65,14 @@ export function NextWeek({ snapshot, apply, busy }: {
     }}>Preparar próxima semana</button>
     {!plan && error && <p role="alert">{error}</p>}
     {plan && proposed && <Modal title="Próxima semana" close={close}>
-      {edit ? <Questionnaire snapshot={edit} onAction={update} busy={busy} onExit={() => change(undefined)} /> : <>
+      {edit ? <Questionnaire snapshot={edit} lockAge={!!account} onAction={update} busy={busy} onExit={() => change(undefined)} /> : <>
         <h3>Del {label(plan.monday)} al {label(plan.days[6].date)}</h3>
         {plan.days.some(day => day.workout) ? <WeekAdvice current={snapshot.active!} proposal={plan} usual={answers.minutes!} selected={weekMinutes}
           enabled={!busy} choose={minutes => {
             try { preview(answers, minutes) }
             catch { fail('No se pudo ajustar la duración. Conservamos la propuesta anterior.') }
           }} /> : <p>La próxima semana queda libre de entrenamientos. Conservamos las comidas y tus preferencias.</p>}
-        <ReviewedWeek proposed={proposed} busy={busy} activate={() => {
+        <ReviewedWeek proposed={proposed} account={account} busy={busy} activate={() => {
           void apply({ type: 'advanceWeek', monday: plan.monday, answers: answers as Answers,
             ...(weekMinutes !== undefined && { weekMinutes }) })
             .catch(() => fail('No se pudo activar la semana. Recarga y revisa tu plan.'))
@@ -107,10 +116,12 @@ function WeekAdvice({ current, proposal, usual, selected, enabled, choose }: {
   </>
 }
 
-function ReviewedWeek({ proposed, busy, activate, edit }: {
+function ReviewedWeek({ proposed, account, busy, activate, edit }: {
+  account?: AccountView
   proposed: Snapshot; busy: boolean; activate: () => void; edit: () => void
 }) {
-  const { food, error, refresh } = useMeals(proposed)
+  const review = useMemo(() => account && { ...account, snapshot: proposed }, [account, proposed])
+  const { food, error, refresh } = useMeals(proposed, review)
   const plan = proposed.active!
   return <>
         {error && <><p role="alert">{error}</p><button className="row" onClick={refresh}>Reintentar menú</button></>}
@@ -123,6 +134,7 @@ function ReviewedWeek({ proposed, busy, activate, edit }: {
           Revisar mis respuestas
         </button>
         <p>Al activar, esta semana pasará al historial y la nueva se abrirá ahora. Cierra esta ventana para conservar el plan actual.</p>
+        {account && <p>Los acuerdos de cocina compartida que te incluyen terminarán al cambiar de semana. Podrás volver a compartir cuando coincidan los menús del hogar.</p>}
         <button className="large primary" disabled={busy || !food} onClick={activate}>Activar próxima semana</button>
   </>
 }

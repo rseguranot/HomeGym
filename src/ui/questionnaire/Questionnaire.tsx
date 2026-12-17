@@ -11,6 +11,7 @@ import {
 
 interface Props {
   realAccount?: boolean
+  lockAge?: boolean
   snapshot: Snapshot
   onAction: (action: Action) => Promise<void>
   busy: boolean
@@ -30,7 +31,7 @@ export default function Questionnaire({ snapshot, ...props }: Props) {
   )
 }
 
-function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, unit, setUnit }:
+function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, lockAge, unit, setUnit }:
   Omit<Props, 'snapshot'> & WeightUnitControl & {
   initial: Partial<Answers>
   current: number
@@ -161,9 +162,9 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, u
         )}
         {field === 'age' ? (
           <label className="questionnaire-input">
-            {realAccount ? 'Edad en años' : 'Edad ficticia en años'}
+            {lockAge ? 'Edad registrada en la cuenta' : realAccount ? 'Edad en años' : 'Edad ficticia en años'}
             <input {...inputProps} type="number" inputMode="numeric" min={15} max={110} step={1}
-              required value={answers.age ?? ''} onChange={event => updateAge(event.currentTarget.valueAsNumber)} />
+              readOnly={lockAge} required value={answers.age ?? ''} onChange={event => updateAge(event.currentTarget.valueAsNumber)} />
           </label>
         ) : field === 'time' ? (
           <label className="questionnaire-input">

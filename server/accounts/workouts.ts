@@ -6,6 +6,7 @@ import { withBreaks } from '../../src/domain/breaks'
 import { repMs } from '../../src/training/plan'
 import type { Tx } from '../port'
 import { Denied } from '../port'
+import { archivedWeek } from './archive'
 
 type Entry = { key: string; record: StoredWorkout }
 const storageKey = (id: string) => 'workouts:' + id
@@ -79,14 +80,38 @@ function validate(view: AccountView, report: WorkoutReport): StoredWorkout {
   }
 }
 
-/** E3 tiene una sola semana activa. Cada rutina admite un cierre definitivo por titular. */
+async function acceptedWeek(tx: Tx, view: AccountView, report: WorkoutReport): Promise<AccountView> {
+  const current = view.snapshot
+  if (
+    view.status !== 'active' || !current?.active ||
+    current.profile.id !== report.profileId || current.active.profileId !== current.profile.id ||
+    current.profile.email !== view.email
+  ) throw invalid()
+
+  // Una rutina activa, incluso si ahora está en descanso, nunca se revalida contra el archivo.
+  if (current.active.days.some(day =>
+    day.workout?.id === report.workoutId || day.pausedWorkout?.id === report.workoutId
+  )) return view
+
+  const saved = await archivedWeek(tx, current.profile.id, report.workoutId)
+  if (
+    !saved?.active || saved.profile.id !== current.profile.id || saved.active.profileId !== current.profile.id ||
+    saved.active.monday >= current.active.monday || current.answers.age === undefined ||
+    saved.answers.age !== current.answers.age
+  ) throw invalid()
+
+  // La semana conserva sus respuestas y ejercicios. El titular y la membresía son los vigentes.
+  return { ...view, snapshot: { ...saved, profile: current.profile } }
+}
+
+/** Cada rutina admite un cierre definitivo por titular, aunque llegue después de cambiar de semana. */
 export async function recordWorkout(
   tx: Tx,
   view: AccountView,
   idempotencyKey: string,
   report: WorkoutReport,
 ) {
-  const record = validate(view, report)
+  const record = validate(await acceptedWeek(tx, view, report), report)
   const pk = storageKey(record.profileId)
   const entries = (await tx.get<Entry[]>(pk)) ?? []
   const previous = entries.find(

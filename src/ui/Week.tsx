@@ -294,11 +294,15 @@ export function Dashboard({
   plan,
   coach,
   family,
+  archive,
   advance,
+  recover,
   account,
   apply,
   busy,
-}: PreviewProps & { family?: import('react').ReactNode; account?: AccountView; advance?: (action: WeekChange | Recovery) => Promise<void> }) {
+}: PreviewProps & { family?: import('react').ReactNode; account?: AccountView
+  archive?: import('react').ReactNode
+  advance?: (action: WeekChange) => Promise<void>; recover?: (action: Recovery) => Promise<void> }) {
   const [date, select] = useState(() =>
     plan.days.some((d) => d.date === iso(new Date())) ? iso(new Date()) : plan.monday,
   )
@@ -336,9 +340,9 @@ export function Dashboard({
       {pages.indexOf(page) < 2 && (
         <BreakControl key={date} date={date} snapshot={snapshot} apply={apply} busy={busy} />
       )}
-      {!account && advance && pages.indexOf(page) < 2 && (
+      {!account && recover && pages.indexOf(page) < 2 && (
         <RecoveryControl key={date + ':' + snapshot.revision} snapshot={snapshot} date={date}
-          apply={advance} select={select} busy={busy} />
+          apply={recover} select={select} busy={busy} />
       )}
       {!account && <ReminderPanel key={plan.profileId} snapshot={snapshot} food={meals.food} home={page === 'Inicio'} />}
       {!day && paused && pages.indexOf(page) < 2 && (
@@ -430,8 +434,9 @@ export function Dashboard({
           <h2>{planned === 1 ? '1 sesión prevista' : planned + ' sesiones previstas'}</h2>
           <WeeklyActivity plan={plan} mealsText={meals.food || meals.error
             ? foodLine(plan, meals.food, meals.error) : undefined}>
-            {!account && advance && <NextWeek snapshot={snapshot} busy={busy} apply={advance} />}
+            {advance && <NextWeek snapshot={snapshot} account={account} busy={busy} apply={advance} />}
           </WeeklyActivity>
+          {archive}
           <h2>Alimentación</h2>
           <p>{foodLine(plan, meals.food, meals.error)}</p>
           <small>Cada comida del día cuenta una sola vez, aunque agregues varios platos.</small>
