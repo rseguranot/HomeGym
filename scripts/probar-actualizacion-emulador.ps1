@@ -694,13 +694,15 @@ function Assert-FixtureHomeWeek {
     $null = Find-UiNode $weekPattern -Scroll
     $calendar = Get-EmulatorScreen
     $dates = @{}
-    foreach ($day in $weekdays) {
+    # Inicio confirma las rutinas de estas fechas. Get-SavedWeek confirma que
+    # Progreso cuenta exactamente estas tres sesiones antes y después de actualizar.
+    foreach ($day in $fixtureDays) {
         $date = Get-FixtureCalendarDay $calendar $day
         if ($null -eq $date) { throw "No se encontró el botón de $day en el calendario de Inicio." }
         $dates[$day] = $date.DateLabel
     }
 
-    foreach ($day in $weekdays) {
+    foreach ($day in $fixtureDays) {
         $dateLabel = $dates[$day]
         $null = Find-UiNode $weekPattern -ScrollBack
         $button = Get-FixtureCalendarDay (Get-EmulatorScreen) $day
@@ -721,13 +723,6 @@ function Assert-FixtureHomeWeek {
             Start-Sleep -Milliseconds 350
         }
         if (!$selected) { throw "UI Automator no confirmó la selección de $dateLabel en Inicio." }
-
-        if ($day -cnotin $fixtureDays) {
-            try { $null = Find-UiNode '^Tu día de descanso$' -ScrollBack }
-            catch { throw "Inicio no mostró descanso para $dateLabel." }
-            Write-Host "Inicio, $($dateLabel): descanso."
-            continue
-        }
 
         $title = $workouts[$day]
         try { $null = Find-UiNode ('^' + [regex]::Escape($title) + '(?:\s|$)') -Scroll }

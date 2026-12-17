@@ -217,6 +217,8 @@ La primera ejecución con las tarjetas confirmó de nuevo el horario. Se detuvo 
 
 El recorrido revisado selecciona las siete fechas desde el calendario de Inicio después de aceptar la propuesta. Comprueba la fecha seleccionada, el título y la duración de cada rutina o el estado de descanso del día. Las comprobaciones de Progreso se mantienen antes y después de la actualización.
 
+El emulador confirmó las rutinas de 20 minutos del lunes, miércoles y viernes. También confirmó el descanso del martes y jueves. El selector de fecha confirmó el sábado, pero su rótulo de descanso no apareció en la captura. El ensayo revisado combina la comprobación de las tres rutinas en Inicio con el total exacto de tres sesiones previstas en Progreso, antes y después de actualizar. [Rutinas de Android 7](https://github.com/rseguranot/HomeGym/actions/runs/50179172792/job/154747224732).
+
 El trabajo web de CI comprueba el arranque y el cuestionario a partir de `dist` generado por `android:sync`. Antes de cargar la app, la prueba retira las API que faltan en Chrome 69. Comprueba la clonación de datos, las operaciones de listas y la generación de UUID. El recorrido nativo sigue en el emulador. [Prueba de compatibilidad](../scripts/check-android-compat.mjs).
 
 Para compilar los recursos de una APK Release, `npm run android:sync:release` usa el modo `android-release`. El canal de actualizaciones queda apagado cuando falta `VITE_ANDROID_UPDATE_URL`. El ensayo verifica que una URL de prueba explícita llegue a la APK y que el canal de depuración quede fuera de los recursos Release. [Validación de compilaciones](../scripts/check-build-isolation.mjs).
