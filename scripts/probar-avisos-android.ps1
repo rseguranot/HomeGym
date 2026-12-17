@@ -51,18 +51,64 @@ function Invoke-FixtureReminders {
         }
     }
 
+    function Resolve-ReminderCheckbox($Tree, [string]$Label) {
+        $nodes = @($Tree.SelectNodes('//node') | Where-Object { $_.GetAttribute('package') -ceq $packageId })
+        $checkboxes = @($nodes | Where-Object {
+            $_.GetAttribute('class') -cmatch '\.CheckBox$' -and $_.GetAttribute('checkable') -ceq 'true' -and
+            $_.GetAttribute('enabled') -ceq 'true' -and $_.GetAttribute('checked') -cin 'true','false' -and
+            $null -ne (Get-UiBounds $_)
+        })
+        $matches = @(
+            foreach ($node in $nodes) {
+                $name = Get-UiLabel $node
+                $description = ($node.GetAttribute('content-desc') -replace '\s+', ' ').Trim()
+                if ($name -cne $Label -and $description -cne $Label) { continue }
+                if ($node -cin $checkboxes) { $node; continue }
+                # El nombre puede pertenecer al botón de la barra inferior o a
+                # su hijo de texto, o a una casilla y su rótulo en el diálogo.
+                $navigation = $node.SelectSingleNode('ancestor-or-self::node[@class="android.widget.Button" or @class="android.widget.Link"]')
+                if ($null -ne $navigation) { continue }
+
+                $group = $node.ParentNode
+                for ($depth = 0; $depth -lt 2 -and $group -is [System.Xml.XmlElement]; $depth++) {
+                    $siblings = @($group.SelectNodes('.//node[@checkable="true"]') | Where-Object {
+                        $_ -cin $checkboxes -and (!(Get-UiLabel $_) -or (Get-UiLabel $_) -ceq $Label)
+                    })
+                    if (@($siblings | Group-Object { $_.GetAttribute('bounds') }).Count -eq 1) { $siblings; break }
+                    $group = $group.ParentNode
+                }
+                $position = Get-UiBounds $node
+                if ($null -eq $position) { continue }
+                foreach ($box in $checkboxes) {
+                    if (Get-UiLabel $box) { continue }
+                    $bounds = Get-UiBounds $box
+                    if ($bounds.CenterX -le $position.Left -and $bounds.CenterY -ge $position.Top -and
+                        $bounds.CenterY -lt $position.Bottom -and $position.CenterY -ge $bounds.Top -and
+                        $position.CenterY -lt $bounds.Bottom) { $box }
+                }
+            }
+        )
+        $locations = @($matches | Group-Object { $_.GetAttribute('bounds') })
+        if ($locations.Count -eq 0) { return }
+        $states = @($locations[0].Group | ForEach-Object { $_.GetAttribute('checked') } | Sort-Object -Unique)
+        if ($locations.Count -ne 1 -or $states.Count -ne 1) { throw "Android expuso más de un estado o lugar para la casilla ($Label)." }
+        $locations[0].Group[0]
+    }
+
     function Get-ReminderCheckbox([string]$Label) {
-        $pattern = '^' + [regex]::Escape($Label) + '$'
-        $node = if ($Label -eq $background) { Find-UiNode $pattern -ScrollBack } else { Find-UiNode $pattern -Scroll }
-        if ($node.GetAttribute('package') -cne $packageId) { throw "Control ajeno a HomeGym ($Label)." }
-        for ($group = $node; $group -is [System.Xml.XmlElement]; $group = $group.ParentNode) {
-            $options = @($group.SelectNodes('descendant-or-self::node[@checkable="true"]') |
-                Where-Object { $_.GetAttribute('package') -ceq $packageId })
-            if ($options.Count -gt 1) { break }
-            if ($options.Count -eq 1 -and $options[0].GetAttribute('checked') -cin 'true','false' -and
-                $options[0].GetAttribute('enabled') -ceq 'true') { return $options[0] }
+        for ($attempt = 0; $attempt -lt 6; $attempt++) {
+            $tree = Get-EmulatorScreen
+            $checkbox = Resolve-ReminderCheckbox $tree $Label
+            if ($null -ne $checkbox) { return $checkbox }
+            $viewport = Get-UiBounds ($tree.SelectSingleNode('/hierarchy/node'))
+            if ($null -ne $viewport -and $attempt -lt 5) {
+                $height = $viewport.Bottom - $viewport.Top
+                $from = $viewport.Top + [int]($height * 0.30)
+                $to = $viewport.Top + [int]($height * 0.72)
+                $null = Invoke-EmulatorAdb @('shell','input','swipe',"$($viewport.CenterX)","$from","$($viewport.CenterX)","$to",'350')
+            }
         }
-        throw "Android no expuso el estado de la casilla ($Label)."
+        throw "Android no expuso una casilla accesible asociada al rótulo ($Label)."
     }
 
     function Test-NotificationGrant {
@@ -116,11 +162,6 @@ function Invoke-FixtureReminders {
     Select-UiLabel 'Inicio'
     Select-UiLabel 'Mis recordatorios'
     $background = 'Avisos con la app cerrada'
-    foreach ($label in 'Entrenamiento','Cierre semanal') {
-        if ((Get-ReminderCheckbox $label).GetAttribute('checked') -cne 'true') {
-            throw "El aviso de fábrica esperado está apagado ($label)."
-        }
-    }
     $localTime = Invoke-EmulatorAdb @('shell','date','+%u-%H%M') 4
     if ($localTime -notmatch '^[1-7]-[0-2][0-9][0-5][0-9]$' -or
         ($localTime.StartsWith('7-') -and [int]$localTime.Substring(2) -ge 1658)) {

@@ -215,6 +215,8 @@ Para compilar los recursos de una APK Release, `npm run android:sync:release` us
 
 El ensayo opcional `-ProbarAvisos` usa el mismo emulador desechable y empieza después de comprobar que la actualización conservó el plan ficticio. HomeGym solicita el permiso al guardar los avisos con la app cerrada. La prueba concede el permiso mediante el diálogo del sistema, observa las alarmas pendientes de HomeGym y las vuelve a consultar después de desactivar la opción. CI arranca el emulador en una zona horaria que deja el cierre semanal pendiente. La entrega y el contenido de una notificación en la pantalla bloqueada se comprueban por separado. [Permiso de notificaciones de Android](https://developer.android.com/develop/ui/compose/notifications/notification-permission). [Alarmas inexactas](https://developer.android.com/develop/background-work/services/alarms).
 
+La primera ejecución de avisos confirmó que HomeGym conservó el plan tras instalar la actualización. El guion se detuvo al identificar la casilla «Entrenamiento» en el panel, antes de solicitar el permiso. La navegación principal también tiene un control con ese nombre. El guion ahora comprueba la casilla «Avisos con la app cerrada», el aviso dominical futuro y las alarmas del paquete de HomeGym. [Primera ejecución de avisos](https://github.com/rseguranot/HomeGym/actions/runs/50171822054/job/154721577930).
+
 ```powershell
 git push origin HEAD:refs/heads/codex/verificacion-android-api34
 git push origin HEAD:refs/heads/codex/verificacion-android-api24
