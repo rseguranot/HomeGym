@@ -462,7 +462,7 @@ La entrada de CDK `HomeGymPhotoIamLab` prepara una tabla y un bucket propios, un
 
 Las reservas inciertas mantienen su efecto sobre el saldo global y familiar al cambiar el mes UTC. La liquidación conserva el mes original y libera los contadores en la misma transacción. Las pruebas usan importes ficticios y cubren concurrencia, reinicio y cierre repetido. La respuesta válida del transporte genera un comprobante interno e idempotente. Si se pierde la respuesta del proveedor, el piloto todavía necesita una fuente independiente para conciliar la solicitud. El proveedor de pago sigue apagado. [Reglas de presupuesto](../src/coach/README.md).
 
-Converse recibe el identificador opaco de intento que se guardó en la reserva. El diseño prevé usarlo para comparar un evento autenticado de Bedrock con el intento original si se pierde la respuesta. Los informes de facturación se comparan por totales. Una solicitud sin comprobante válido mantiene el saldo retenido. Queda validar en un entorno aislado que la evidencia llegue sin almacenar contenido familiar. [Contrato del proveedor](../server/providers/README.md).
+Converse recibe el identificador opaco de intento que se guardó en la reserva. El extractor local ya compara el ámbito, la referencia de intento, la ventana temporal y los contadores de un registro ficticio con la solicitud esperada. Queda autenticar el origen en el piloto aislado y comprobar que los registros lleguen sin contenido familiar. Los informes de facturación se comparan por totales. Una solicitud sin comprobante válido mantiene el saldo retenido. [Contrato del proveedor](../server/providers/README.md).
 
 ### Recuperación entre cuentas de Google
 
