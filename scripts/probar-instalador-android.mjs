@@ -62,16 +62,20 @@ function capture() {
   assert.doesNotMatch(result, /(?:^|\n)\s*ERROR:/i, 'UI Automator no produjo una captura nueva.')
   const dom = new JSDOM(device(['exec-out', 'cat', dump]), { contentType: 'text/xml' })
   try {
-    return Array.from(dom.window.document.querySelectorAll('node'), node => ({
+    const elements = [...dom.window.document.querySelectorAll('node')]
+    const indices = new Map(elements.map((node, index) => [node, index]))
+    return elements.map(node => ({
       pkg: node.getAttribute('package'),
       labels: ['text', 'content-desc'].map(attr => (node.getAttribute(attr) ?? '').replace(/\s+/g, ' ').trim()),
       id: node.getAttribute('resource-id') ?? '',
       className: node.getAttribute('class') ?? '',
+      parent: indices.get(node.parentElement),
       bounds: node.getAttribute('bounds'),
       enabled: node.getAttribute('enabled') === 'true',
       clickable: node.getAttribute('clickable') === 'true',
       checkable: node.getAttribute('checkable') === 'true',
-      checked: node.getAttribute('checked') === 'true',
+      checked: node.getAttribute('checked'),
+      stateDescription: node.getAttribute('state-description') ?? '',
     }))
   } finally {
     dom.window.close()
@@ -97,27 +101,53 @@ const install = node => node.enabled && appLabel(/^Instalar actualización$/i)(n
 const bounds = node => /^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/.exec(node.bounds ?? '')
 const settingsPackage = 'com.android.settings'
 const sourcePermissionLabel = /^(Allow from this source|Permitir desde esta fuente)$/i
+const unknownAppsTitle = /^(Install unknown apps|Instalar (?:apps|aplicaciones) desconocidas)$/i
+const switchClass = /(?:^|[.$])(?:Switch|SwitchCompat|SwitchMaterial|CompoundButton)$/i
+const switchId = /(?:^|[:/])(?:switch_widget|switchWidget|switch_bar|switchWidgetView|switch)$/i
+const isNativeSwitch = node => switchClass.test(node.className) || switchId.test(node.id)
 
 function sameRow(left, right) {
   const a = bounds(left)
   const b = bounds(right)
-  return a && b && Number(a[2]) < Number(b[4]) && Number(b[2]) < Number(a[4])
+  if (!a || !b) return false
+  const centerA = (Number(a[2]) + Number(a[4])) / 2
+  const centerB = (Number(b[2]) + Number(b[4])) / 2
+  return (Number(a[2]) <= centerB && centerB < Number(a[4])) ||
+    (Number(b[2]) <= centerA && centerA < Number(b[4]) && Number(a[2]) < Number(b[4]) && Number(b[2]) < Number(a[4]))
+}
+
+function nativeChecked(node) {
+  if (!node.checkable && !isNativeSwitch(node)) return null
+  if (/^(On|Activado|Activada)$/i.test(node.stateDescription)) return true
+  if (/^(Off|Desactivado|Desactivada)$/i.test(node.stateDescription)) return false
+  if (node.checked === 'true') return true
+  if (node.checkable && node.checked === 'false') return false
+  return null
 }
 
 function permissionControl(screen) {
   const settings = screen.filter(node => node.pkg === settingsPackage)
   if (!settings.some(node => labels(node, /^HomeGym$/i))) return
   const rows = settings.filter(node => node.enabled && labels(node, sourcePermissionLabel) && bounds(node))
+  const controls = settings.filter(node => node.enabled && bounds(node) && (isNativeSwitch(node) || node.checkable))
+  if (!rows.length) {
+    if (!settings.some(node => labels(node, unknownAppsTitle)) || controls.length !== 1 || !isNativeSwitch(controls[0])) return
+    return { node: controls[0], checked: nativeChecked(controls[0]) }
+  }
+  const neighbors = controls.filter(node => rows.some(row => sameRow(node, row)))
+  const byClass = neighbors.filter(node => switchClass.test(node.className))
+  const byId = neighbors.filter(node => switchId.test(node.id))
+  const candidates = byClass.length ? byClass : byId.length ? byId : neighbors
+  if (candidates.length > 1) return
+  if (candidates.length === 1) return { node: candidates[0], checked: nativeChecked(candidates[0]) }
+  // En algunas compilaciones, Ajustes solo publica el texto en un hijo del
+  // contenedor táctil. Limitar el fallback al rótulo exacto o a su propio padre.
   const row = rows.find(node => node.clickable) ?? rows[0]
-  const toggles = settings.filter(node => node.enabled && node.checkable && bounds(node) &&
-    (/\.Switch$/i.test(node.className) || /[:/]switch(?:_widget|_bar|WidgetView|Widget)?$/i.test(node.id)))
-  if (row) {
-    const neighbors = toggles.filter(node => sameRow(node, row))
-    return neighbors.length === 1 ? neighbors[0] : row
-  }
-  if (toggles.length === 1 && settings.some(node => labels(node, /^(Install unknown apps|Instalar (?:apps|aplicaciones) desconocidas)$/i))) {
-    return toggles[0]
-  }
+  const parent = screen[row.parent]
+  const wrapper = parent?.pkg === settingsPackage && parent.enabled && parent.clickable &&
+    sameRow(parent, row) && bounds(parent)
+  const node = wrapper ? parent : row
+  return { node, checked: nativeChecked(node) }
 }
 
 function permissionMode(output) {
@@ -133,10 +163,18 @@ function installPermission() {
 }
 
 function permissionControlsSeen(screen) {
+  const safe = value => /^[\w.$:/-]{1,120}$/.test(value) ? value : undefined
   return screen.filter(node => node.pkg === settingsPackage &&
-    (node.checkable || labels(node, /^(HomeGym|Install unknown apps|Allow from this source|Instalar aplicaciones desconocidas|Permitir desde esta fuente)$/i)))
-    .slice(0, 8).map(({ className, id, enabled, checkable, checked, bounds }) =>
-      ({ className, id, enabled, checkable, checked, bounds }))
+    (isNativeSwitch(node) || node.checkable || labels(node, sourcePermissionLabel)))
+    .slice(0, 8).map(node => ({
+      label: node.labels.find(label => sourcePermissionLabel.test(label)),
+      className: safe(node.className),
+      id: safe(node.id),
+      enabled: node.enabled,
+      checkable: node.checkable,
+      checked: nativeChecked(node),
+      bounds: bounds(node)?.[0],
+    }))
 }
 
 function tap(node) {
@@ -178,10 +216,16 @@ try {
     throw new Error(error.message + ' Controles de Ajustes: ' + JSON.stringify(permissionControlsSeen(lastSettings ?? [])))
   })
   assert.equal(foreground(), settingsPackage, 'El permiso debe cambiarse en Ajustes.')
-  if (toggle.checkable) assert(!toggle.checked, 'El interruptor debía estar apagado inicialmente.')
-  tap(toggle)
+  assert.notEqual(toggle.checked, true, 'El interruptor debía estar apagado inicialmente.')
+  tap(toggle.node)
   // AppOps únicamente consulta si el toque real concedió el permiso.
-  await find('permiso activado por Ajustes', () => installPermission() === 'allow')
+  await find('permiso activado por Ajustes', () => {
+    lastSettings = capture()
+    const updated = permissionControl(lastSettings)
+    return updated && updated.checked !== false && installPermission() === 'allow'
+  }).catch(error => {
+    throw new Error(error.message + ' Controles de Ajustes tras el toque: ' + JSON.stringify(permissionControlsSeen(lastSettings ?? [])))
+  })
   device(['shell', 'input', 'keyevent', 'KEYCODE_BACK'])
   await find('vuelta a HomeGym sin reiniciar la app', () => foreground() === appId)
   tap(await find('reintento con la misma verificación', () => capture().find(install)))
