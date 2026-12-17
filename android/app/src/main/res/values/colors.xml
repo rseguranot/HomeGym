@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Paleta de public/hg.svg. -->
+    <color name="colorPrimaryDark">#212326</color>
+    <color name="colorPrimary">@color/colorPrimaryDark</color>
+    <color name="colorAccent">#DCFF00</color>
+</resources>

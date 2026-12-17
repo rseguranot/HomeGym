@@ -1,0 +1,149 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+
+function button(scope: Page | Locator, name: string) {
+  return scope.getByRole('button', { name, exact: true })
+}
+
+function home(page: Page) {
+  return page.getByRole('link', { name: 'Inicio', exact: true }).or(button(page, 'Inicio'))
+}
+
+async function expectCalendar(page: Page, profile: 'Ana' | 'Juan') {
+  await expect(home(page)).toBeVisible()
+  await expect(page.getByText(new RegExp(`Hola,\\s*${profile}\\b`, 'i'))).toBeVisible()
+  await expect(button(page, 'Aceptar mi plan')).toHaveCount(0)
+}
+
+async function logout(page: Page) {
+  await button(page, 'Mi perfil').click()
+  await button(page.getByRole('dialog'), 'Cerrar sesión').click()
+}
+
+async function fillQuestionnaire(page: Page, profile: 'Ana' | 'Juan') {
+  const ana = profile === 'Ana'
+  await button(page, `Entrar como ${profile}`).click()
+  const form = page.getByRole('form', { name: 'Cuestionario inicial' })
+  const age = form.getByRole('spinbutton', { name: 'Edad ficticia en años' })
+  const next = button(form, 'Continuar')
+  const checkbox = (name: string) => form.getByRole('checkbox', { name, exact: true })
+  const radio = (name: string) => form.getByRole('radio', { name, exact: true })
+  async function choose(name: string) {
+    await radio(name).check()
+    await next.click()
+  }
+
+  await expect(age).toHaveValue('')
+  await age.fill(ana ? '28' : '15')
+  await next.click()
+  await choose(ana ? 'Femenino' : 'Masculino')
+  await expect(form.getByText(ana ? /Soy Sofía/ : /Soy Leo/)).toBeVisible()
+  await expect(radio('Bajar de peso')).toHaveCount(ana ? 1 : 0)
+  await choose(ana ? 'Ganar fuerza' : 'Mejorar resistencia')
+  await choose('Principiante')
+  const days = ana ? ['Lunes', 'Miércoles', 'Viernes'] : ['Martes', 'Jueves']
+  for (const day of days) await checkbox(day).check()
+
+  if (ana) {
+    await button(form, 'Salir').click()
+    await button(page, 'Entrar como Ana').click()
+    await expect(form.getByRole('heading')).toHaveText('¿Qué días quieres entrenar?')
+    for (const day of days) await expect(checkbox(day)).toBeChecked()
+  }
+
+  await next.click()
+  await form.getByLabel('Hora de entrenamiento', { exact: true }).fill(ana ? '07:05' : '16:45')
+  await next.click()
+  await choose(ana ? '20 min' : '15 min')
+  await choose('Casa')
+  await checkbox('Sin equipo').check()
+  await expect(checkbox('Máquinas')).toHaveCount(0)
+  await next.click()
+  await checkbox('Sin saltos').check()
+  await next.click()
+  await choose(ana ? 'Vegetariana' : 'Variada')
+  await checkbox('Ninguna').check()
+  await next.click()
+  await radio(ana ? 'Dame ánimo' : 'Explícame por qué').check()
+  await button(form, 'Ver mi plan').click()
+  await expect(page.getByTestId('day')).toHaveCount(7)
+  await expect(home(page)).toHaveCount(0)
+}
+
+test.beforeEach(async ({ page }) => {
+  // El primer entrenamiento de Ana coincide con el día de apertura del calendario.
+  await page.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'))
+  await page.goto('/')
+})
+
+test('bloquea el ingreso a los 14 años y permite corregir la edad sin cambiar de perfil', async ({ page }) => {
+  await button(page, 'Entrar como Juan').click()
+  const form = page.getByRole('form', { name: 'Cuestionario inicial' })
+  const age = form.getByRole('spinbutton')
+  await age.fill('14')
+  await button(form, 'Continuar').click()
+  await expect(form.getByRole('alert')).toContainText('al menos 15 años')
+  await expect(age).toBeFocused()
+  await age.fill('15')
+  await button(form, 'Continuar').click()
+  await expect(form.getByRole('radio', { name: 'Masculino' })).toBeVisible()
+})
+
+test('reanuda el cuestionario, ajusta solo el lunes y conserva la semana al activar y recargar', async ({ page }) => {
+  await fillQuestionnaire(page, 'Ana')
+  const days = page.getByTestId('day')
+  const monday = days.nth(0)
+  const dialog = page.getByRole('dialog')
+  await expect(days.filter({ hasText: '07:05' })).toHaveCount(3)
+  await expect(monday).toContainText('07:05')
+  await expect(monday).toContainText('Huevos con tomate')
+  const original = await days.allTextContents()
+  const adjusted = original[0]!.replace('07:05', '18:30')
+  const unchanged = original.slice(1)
+
+  await button(page, 'Hacer ajustes').click()
+  await dialog.getByLabel('Nueva hora', { exact: true }).fill('18:30')
+  await button(dialog, 'Guardar horario').click()
+  await expect(dialog).toBeHidden()
+  await expect(days).toHaveText([adjusted, ...unchanged])
+
+  await button(page, 'Hablar con mi coach').click()
+  await button(dialog, 'Cambiar desayuno').click()
+  await expect(button(dialog, 'Confirmar cambio')).toBeVisible()
+  await expect(days).toHaveText([adjusted, ...unchanged])
+  await button(dialog, 'Confirmar cambio').click()
+  await expect(dialog).toBeHidden()
+  const reviewed = [adjusted.replace('Huevos con tomate', 'Quinua con manzana'), ...unchanged]
+  await expect(days).toHaveText(reviewed)
+  await page.reload()
+  await expect(days).toHaveText(reviewed)
+  await expect(home(page)).toHaveCount(0)
+
+  await button(page, 'Aceptar mi plan').click()
+  await expectCalendar(page, 'Ana')
+  await page.reload()
+  await expectCalendar(page, 'Ana')
+  await expect(page.getByText(/18:30/)).toBeVisible()
+  await expect(page.getByText(/Quinua con manzana/i)).toBeVisible()
+  await page.getByRole('button', { name: /miércoles|(?:^|\D)16(?!\d)/i }).click()
+  await expect(page.getByText(/07:05/)).toBeVisible()
+  await page.getByRole('button', { name: /lunes|(?:^|\D)14(?!\d)/i }).click()
+  await expect(page.getByText(/18:30/)).toBeVisible()
+})
+
+test('mantiene dos semanas y dos cuestionarios separados en el mismo navegador', async ({ page }) => {
+  await fillQuestionnaire(page, 'Ana')
+  await button(page, 'Aceptar mi plan').click()
+  await expectCalendar(page, 'Ana')
+  await logout(page)
+  await fillQuestionnaire(page, 'Juan')
+  const days = page.getByTestId('day')
+  await expect(days.filter({ hasText: '16:45' })).toHaveCount(2)
+  await expect(days.filter({ hasText: '07:05' })).toHaveCount(0)
+  await button(page, 'Aceptar mi plan').click()
+  await expectCalendar(page, 'Juan')
+  await logout(page)
+  await button(page, 'Entrar como Ana').click()
+  await expectCalendar(page, 'Ana')
+  await expect(page.getByText(/07:05/)).toBeVisible()
+  await expect(page.getByText(/16:45/)).toHaveCount(0)
+})

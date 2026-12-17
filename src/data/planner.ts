@@ -1,0 +1,93 @@
+import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction } from 'idb'
+import type { Planner, Profile, Snapshot } from '../contracts'
+import { alternatives, transition } from '../domain/actions'
+import { PlannerError } from '../domain/questionnaire'
+
+const profiles: Profile[] = [
+  { id: 'ana', name: 'Ana', email: 'ana@example.test' },
+  { id: 'juan', name: 'Juan', email: 'juan@example.test' },
+]
+
+interface DemoDB extends DBSchema {
+  profiles: { key: string, value: Snapshot }
+  session: { key: string, value: string }
+}
+
+type Mode = 'readonly' | 'readwrite'
+type Transaction<M extends Mode> = IDBPTransaction<DemoDB, ['profiles', 'session'], M>
+
+async function transact<M extends Mode, T>(mode: M, run: (tx: Transaction<M>) => Promise<T>): Promise<T> {
+  let db: IDBPDatabase<DemoDB> | undefined
+  try {
+    db = await openDB<DemoDB>('homegym-demo', 1, {
+      upgrade(database) {
+        database.createObjectStore('profiles')
+        database.createObjectStore('session')
+      },
+    })
+    const tx = db.transaction(['profiles', 'session'], mode)
+    try {
+      const result = await run(tx)
+      await tx.done
+      return result
+    } catch (error) {
+      try { tx.abort() } catch { /* La transacción ya terminó. */ }
+      await tx.done.catch(() => undefined)
+      throw error
+    }
+  } catch (error) {
+    if (error instanceof PlannerError) throw error
+    throw new PlannerError('No se pudo acceder a los datos locales. Revisa el almacenamiento del dispositivo y vuelve a intentarlo.', { cause: error })
+  } finally {
+    db?.close()
+  }
+}
+
+export const planner: Planner = {
+  profiles: profiles.map(profile => ({ ...profile })),
+
+  async open(profileId, email) {
+    const profile = profiles.find(item => item.id === profileId)
+    if (!profile || profile.email !== email.trim().toLowerCase()) {
+      throw new PlannerError('El correo no coincide con la invitación. Elige la cuenta de ejemplo correcta.')
+    }
+    return transact('readwrite', async tx => {
+      const store = tx.objectStore('profiles')
+      let state = await store.get(profileId)
+      if (!state) {
+        state = { profile: { ...profile }, answers: {}, step: 0, revision: 0 }
+        await store.put(state, profileId)
+      }
+      await tx.objectStore('session').put(profileId, 'current')
+      return state
+    })
+  },
+
+  restore() {
+    return transact('readonly', async tx => {
+      const profileId = await tx.objectStore('session').get('current')
+      if (!profileId) return null
+      return (await tx.objectStore('profiles').get(profileId)) ?? null
+    })
+  },
+
+  logout() {
+    return transact('readwrite', tx => tx.objectStore('session').delete('current'))
+  },
+
+  apply(snapshot, action) {
+    const { profile: { id }, revision } = snapshot
+    return transact('readwrite', async tx => {
+      const current = await tx.objectStore('session').get('current')
+      if (current !== id) throw new PlannerError('La sesión cambió. Vuelve a abrir el perfil de ejemplo.')
+      const store = tx.objectStore('profiles')
+      const state = await store.get(id)
+      if (!state) throw new PlannerError('No se encontró el perfil de ejemplo. Vuelve a ingresar.')
+      const next = transition(state, revision, action)
+      if (next !== state) await store.put(next, id)
+      return next
+    })
+  },
+
+  alternatives,
+}

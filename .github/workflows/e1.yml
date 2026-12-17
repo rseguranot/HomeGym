@@ -1,0 +1,42 @@
+name: HomeGym E1
+on:
+  push:
+    branches: [main, 'codex/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - run: npm test
+      - run: npm run android:sync
+      - name: Compilar APK de verificación sin fotografías privadas
+        run: |
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          sh android/gradlew -p android :app:assembleDebug -Pandroid.builder.sdkDownload=false --no-daemon
+          cd android/app/build/outputs/apk/debug
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify app-debug.apk
+          sha256sum app-debug.apk > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HomeGym-demo-debug
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/debug/SHA256SUMS
+          retention-days: 5
+          if-no-files-found: error
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run test:e2e

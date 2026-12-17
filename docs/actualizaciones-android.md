@@ -1,0 +1,47 @@
+# HomeGym · Actualizaciones privadas de Android
+
+E1 incluye una consulta opcional de versión. La integración con React y la publicación del APK son pasos independientes. Las direcciones y la suma de este ejemplo son ficticias.
+
+## Contrato del manifiesto
+
+La aplicación consulta por HTTPS un endpoint configurable, por ejemplo `https://actualizaciones.example.test/android/version.json`. El servidor responde a `GET` con un estado de éxito y un objeto JSON.
+
+```json
+{
+  "version": "0.2.0",
+  "url": "https://actualizaciones.example.test/android/0.2.0/descargar",
+  "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+}
+```
+
+| Campo | Regla |
+| --- | --- |
+| `version` | Tres enteros separados por puntos, sin ceros iniciales, sufijos ni prefijos. Debe superar a la versión instalada. Por ejemplo, `0.10.0` supera a `0.9.9`. |
+| `url` | Página HTTPS de descarga con el mismo origen que el manifiesto, incluido el puerto efectivo. La página controla el acceso al APK. El verificador descarta rutas que terminan en `.apk`. |
+| `sha256` | 64 dígitos hexadecimales del APK final firmado. Se admiten mayúsculas y minúsculas. |
+
+Usar rutas absolutas sin usuario, contraseña, parámetros de consulta ni fragmentos en ambas direcciones. Para separar canales se pueden usar rutas diferentes. Mantener tokens, enlaces firmados, claves y contraseñas fuera del código, del manifiesto, de las variables públicas de Vite y del repositorio.
+
+## Integración desde React
+
+Importar `checkAndroidUpdate` desde [src/updates/android.ts](../src/updates/android.ts). Invocar `await checkAndroidUpdate(endpoint, __VERSION__)` únicamente en la variante Android correspondiente, con el endpoint configurado. El módulo no consulta la red al importarlo.
+
+La consulta omite credenciales, evita la caché HTTP y rechaza redirecciones. El plazo de ocho segundos incluye la lectura del JSON. Si la WebView y el manifiesto tienen orígenes distintos, configurar el servidor para permitir la lectura del manifiesto desde el origen de la app. Excluir esta ruta de cualquier caché de la aplicación.
+
+- Con un resultado válido, ofrecer la versión y el SHA-256. Abrir la página únicamente si la persona lo solicita.
+- Con `null`, conservar la pantalla y el plan actuales. Puede tratarse de una versión igual o anterior, una configuración inválida, una respuesta incorrecta o una consulta fallida. Evitar afirmar que la versión instalada es la última.
+
+La función solo valida los metadatos. No descarga el APK, comprueba sus bytes, recarga la aplicación ni solicita una instalación.
+
+## Publicación privada propuesta
+
+1. Coordinar `version` en `package.json` con `versionName` en `android/app/build.gradle`. Incrementar `versionCode` respecto de la entrega instalada y sincronizar el contenido web según la [guía de compilación](compilacion-pruebas.md).
+2. Generar la variante de distribución con el mismo identificador `com.rseguranot.homegym` y la misma clave de firma de la entrega privada anterior. Mantener la clave y su respaldo fuera del repositorio. Reservar `com.rseguranot.homegym.debug` para las pruebas independientes.
+3. Verificar la firma del APK final y comparar la huella del certificado con la registrada para la entrega anterior. Calcular por separado el SHA-256 del archivo firmado, por ejemplo con `Get-FileHash -LiteralPath '.\homegym-0.2.0.apk' -Algorithm SHA256`. Copiar el valor de `Hash` al manifiesto.
+4. Guardar el APK en almacenamiento privado. Publicar primero la página de la versión. El servidor debe autenticar a la persona y verificar su autorización antes de entregar el archivo. El manifiesto solo contiene metadatos que se pueden consultar sin credenciales.
+5. Probar que una persona sin permiso no obtiene el APK. Con una cuenta de prueba autorizada, comprobar la suma del archivo descargado y la actualización manual sobre la versión anterior. Verificar que se conservan los perfiles ficticios y sus planes.
+6. Publicar al final el manifiesto con los tres campos de esa misma entrega. Ante un problema, retirar el anuncio y preparar una versión corregida superior. El cliente descarta las versiones anteriores.
+
+## Prueba local
+
+`npx.cmd vitest run tests/domain/android-update.test.ts` usa HTTP simulado y un reloj de prueba. No requiere un servidor de actualizaciones, una clave de firma ni un teléfono.

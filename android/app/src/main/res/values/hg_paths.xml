@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- public/hg.svg, con translate(15 29) skewX(-17) aplicado a cada punto. -->
+    <string name="hg_h" translatable="false">M21,29 L35,29 L30.41404,44 L42.41404,44 L47,29 L61,29 L55.80258,46 L12.13381,58 Z M11.82808,59 L54.57966,50 L48.15931,71 L34.15931,71 L38.74527,56 L25.82808,59 L22.15931,71 L8.15931,71 Z</string>
+    <string name="hg_g" translatable="false">M59.10831,45 L60.94269,39 Q64,29 75,29 L97,29 Q103,29 102.77708,33 Z M57.88539,49 L100.33123,41 L94.21662,61 Q91.15931,71 81.15931,71 L61.15931,71 Q51.15931,71 54.21662,61 Z M72.19112,48 L68.52235,60 L81.52235,60 L83.051,55 L76.051,55 L78.19112,48 L86.19112,48 Z</string>
+    <string name="hg_cut" translatable="false">M72.80258,46 L99.80258,46 L98.88539,49 L77.88539,49 L76.051,55 L83.051,55 L81.52235,60 L68.52235,60 Z</string>
+</resources>

@@ -1,0 +1,122 @@
+# HomeGym · Compilación y pruebas de E1
+
+La primera entrega usa perfiles ficticios y datos locales. El identificador de producción reservado es `com.rseguranot.homegym`. La variante `debug` se instala por separado como `com.rseguranot.homegym.debug`.
+
+**Verificación inicial en Windows, 16 de diciembre de 2026.** Se verificaron el JDK y el Wrapper con PowerShell y Git Bash. Gradle reconoció `assembleDebug` y `connectedDebugAndroidTest`. La sincronización de Capacitor pasó con el contenido local y también en una copia de los archivos visibles para Git, sin fotografías privadas y usando las dependencias ya instaladas. El intento de compilación del APK se detuvo con `SDK location not found`. En ese equipo queda pendiente la revisión de la licencia del SDK, la instalación de los paquetes y la prueba del APK.
+
+## Entorno local en Windows x64
+
+| Herramienta | Versión o ajuste |
+| --- | --- |
+| Node.js y npm | Node 22.12 o superior para cubrir [Capacitor 8](https://capacitorjs.com/docs/v8/updating/8-0) y Vite según `package-lock.json`. Se usó Node 26 con npm 11 para generar `android/`. |
+| Capacitor | CLI, Core y Android 8.7.1 fijados en el proyecto. |
+| JDK | 21, con `java` y `javac`. Se comprobó [Eclipse Temurin](https://adoptium.net/temurin/releases/?version=21&os=windows&arch=x64&package=jdk) 21.0.13.1+2 para Windows x64. |
+| Android SDK | Command-line Tools, Platform-Tools, plataforma 36 y [Build Tools 35.0.0 para AGP 8.13.0](https://developer.android.com/build/releases/agp-8-13-0-release-notes). Android mínimo API 24, compilación y destino API 36. |
+| Gradle | [Wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html) 8.14.3 con SHA-256 de la distribución en `android/gradle/wrapper/gradle-wrapper.properties`. No se necesita Gradle global. |
+
+En una máquina nueva, descargar el ZIP del JDK y comparar `Get-FileHash -Algorithm SHA256` con la suma publicada para ese archivo. Extraer el directorio que contiene `bin` en `%LOCALAPPDATA%\HomeGym\jdk-21`. Si ya existe un JDK 21, ajustar la ruta. En PowerShell configurar solo la sesión actual.
+
+```powershell
+$env:JAVA_HOME = Join-Path $env:LOCALAPPDATA 'HomeGym\jdk-21'
+$env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
+$env:Path = "$env:JAVA_HOME\bin;$env:ANDROID_HOME\cmdline-tools\latest\bin;$env:ANDROID_HOME\platform-tools;$env:Path"
+java.exe -version
+javac.exe -version
+```
+
+### Preparar el SDK sin instalar un IDE
+
+1. Si faltan las herramientas, abrir [Command line tools only para Windows](https://developer.android.com/studio#command-tools). Google solicita revisar y aceptar su licencia antes de descargar. Esa decisión corresponde a la persona responsable. Si queda pendiente, continuar con las pruebas web.
+2. Verificar el SHA-256 del ZIP y colocar el contenido de su carpeta `cmdline-tools` en `$env:ANDROID_HOME\cmdline-tools\latest`. Comprobar que existe `latest\bin\sdkmanager.bat`, sin una segunda carpeta `cmdline-tools` debajo de `latest`.
+3. Con [sdkmanager](https://developer.android.com/tools/sdkmanager), instalar los paquetes requeridos. Revisar de forma interactiva cualquier licencia adicional. Si ya están instalados, basta con comprobar las versiones.
+
+```powershell
+sdkmanager.bat "--sdk_root=$env:ANDROID_HOME" "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+sdkmanager.bat "--sdk_root=$env:ANDROID_HOME" --list_installed
+```
+
+## Generar el APK de depuración
+
+Desde la raíz del repositorio, usar `npm.cmd ci` en un clon limpio para reproducir el archivo de bloqueo. Con las dependencias instaladas, repetir la sincronización después de cada cambio web. `android/` ya está creado. El comando `android:sync` compila la web y copia `dist/` al proyecto nativo.
+
+```powershell
+npm.cmd run android:sync
+if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación o la sincronización web' }
+if (!(Test-Path -LiteralPath 'android\app\src\main\assets\public\index.html')) {
+    throw 'Falta el contenido web para el APK'
+}
+Push-Location -LiteralPath android
+try {
+    .\gradlew.bat assembleDebug
+    if ($LASTEXITCODE -ne 0) { throw 'Falló assembleDebug' }
+    Get-FileHash -LiteralPath 'app\build\outputs\apk\debug\app-debug.apk' -Algorithm SHA256
+} finally {
+    Pop-Location
+}
+```
+
+La primera compilación necesita conexión para resolver Gradle y las dependencias. El resultado esperado es `android/app/build/outputs/apk/debug/app-debug.apk`. Mantener fuera de Git los APK, las firmas, la configuración local, las copias web y las capturas. El JAR del Wrapper forma parte del proyecto. Su hash puede contrastarse con el [SHA-256 oficial](https://services.gradle.org/distributions/gradle-8.14.3-wrapper.jar.sha256).
+
+## GitHub Actions con el SDK preinstalado
+
+En la revisión inicial, [`ubuntu-latest` x64](https://github.com/actions/runner-images#available-images) apunta a [Ubuntu 26.04](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2604-Readme.md). La imagen publica JDK 21, Android 36, Platform-Tools y Build Tools 35.0.0. La etiqueta puede cambiar. Verificar esos archivos en cada ejecución y dejar que falle la comprobación si falta alguno. El flujo no necesita ejecutar `sdkmanager` ni aceptar licencias.
+
+Tras descargar el repositorio y seleccionar Node 26, usar Bash desde la raíz. El siguiente bloque se propone para el workflow del integrador. La invocación con `sh` evita depender del permiso de ejecución de un archivo creado en Windows.
+
+```bash
+set -euo pipefail
+export JAVA_HOME="$JAVA_HOME_21_X64"
+export PATH="$JAVA_HOME/bin:$PATH"
+tools="$ANDROID_HOME/build-tools/35.0.0"
+test -x "$JAVA_HOME/bin/javac"
+test -s "$ANDROID_HOME/platforms/android-36/android.jar"
+test -x "$ANDROID_HOME/platform-tools/adb"
+test -x "$tools/aapt2"
+test -x "$tools/apksigner"
+
+npm ci --include=dev --include=optional
+npm run android:sync
+test -s android/app/src/main/assets/public/index.html
+test -s android/capacitor-cordova-android-plugins/cordova.variables.gradle
+sh android/gradlew -p android :app:assembleDebug --no-daemon -Pandroid.builder.sdkDownload=false
+
+apk=android/app/build/outputs/apk/debug/app-debug.apk
+test -s "$apk"
+"$tools/apksigner" verify "$apk"
+"$tools/aapt2" dump badging "$apk" | grep -F "package: name='com.rseguranot.homegym.debug'"
+unzip -t "$apk" assets/public/index.html
+sha256sum "$apk"
+```
+
+La compilación y la comprobación con [`apksigner`](https://developer.android.com/tools/apksigner) y [`aapt2`](https://developer.android.com/tools/aapt2) quedan pendientes de una ejecución real de Actions. Una clave de depuración nueva en cada máquina puede impedir actualizar una instalación anterior con `adb install -r`.
+
+### Archivos necesarios en un clon limpio
+
+- Conservar en Git el Wrapper completo, incluido el JAR, `android/.gitattributes`, los archivos Gradle, el manifiesto, las clases Java, los recursos XML de HG y [`public/hg.svg`](../public/hg.svg). El script POSIX debe conservar saltos de línea LF.
+- `npm run android:sync` genera `dist/`, la copia en `android/app/src/main/assets/`, `res/xml/config.xml` y `android/capacitor-cordova-android-plugins/`. Son archivos locales ignorados. Si falta `cordova.variables.gradle`, revisar primero la sincronización de Capacitor.
+- `scripts/media.mjs` genera los PNG de la web desde el SVG. Las fotografías privadas y las imágenes derivadas de `public/media/` no se incluyen en Git. Un clon sin originales privados compila la variante web sin esas fotografías.
+
+## Ícono y arranque de Android
+
+Los trazados de [`hg_paths.xml`](../android/app/src/main/res/values/hg_paths.xml) proceden de `public/hg.svg` y conservan su paleta, inclinación y recorte. Para actualizar el arte, partir del SVG aprobado. El trazado actual aplica a cada punto y control de curva la transformación `x' = 15 + x − tan(17°) × y`, `y' = 29 + y`. Conservar la regla `evenOdd` de la G.
+
+- En API 24 y 25 se usa el vector clásico de `mipmap-anydpi/ic_launcher.xml`, con fondo grafito y esquinas redondeadas.
+- Desde API 26, `mipmap-anydpi-v26/ic_launcher.xml` combina el fondo grafito con `drawable/hg_foreground.xml`. El área original de 100 × 100 se centra en un lienzo de 180 × 180 para mantener las letras dentro de la [zona segura del ícono adaptativo](https://developer.android.com/develop/ui/compose/system/icon_design_adaptive). La [pantalla de arranque](https://developer.android.com/develop/ui/views/launch/splash-screen) reutiliza el vector.
+
+En Windows, el compilador de recursos de AGP 8.13.0 procesó los XML y los trazados del vector clásico coincidieron con el SVG al compararlos a 1000 × 1000. Estas pruebas no cubren el enlazado de recursos ni el renderizado en el dispositivo.
+
+## Comprobaciones
+
+**Android.** Usar un emulador o un teléfono de pruebas autorizado, con WebView actualizado. Con un solo dispositivo conectado, ejecutar desde la raíz del repositorio.
+
+```powershell
+adb.exe devices
+adb.exe install -r android\app\build\outputs\apk\debug\app-debug.apk
+.\android\gradlew.bat -p android :app:connectedDebugAndroidTest
+```
+
+La prueba instrumentada comprueba el sufijo del paquete, el contenido de `public/index.html` y la carga de los recursos de ícono y arranque. Comprobar visualmente las dos letras en el lanzador y durante el arranque en frío en API 24 o 25 y en API 36. Después abrir HomeGym, verificar que carga la interfaz y realizar el recorrido de E1.
+
+**Web e iPhone.** Se puede avanzar con la compilación web y las pruebas de navegador sin el SDK de Android. [Playwright WebKit](https://playwright.dev/docs/browsers#webkit) permite detectar regresiones. Completar la prueba en Safari de un iPhone real con una URL HTTPS accesible. Para probar el modo instalado, [añadir a pantalla de inicio](https://support.apple.com/es-es/guide/iphone/iphea86e5236/ios) antes de empezar el cuestionario. Safari y la app instalada mantienen [almacenamientos separados](https://webkit.org/blog/14787/webkit-features-in-safari-17-2/). Comprobar la reanudación dentro de cada modo.
+
+**Salida de E1.** Repetir la [prueba de salida](plan-desarrollo.md#primera-entrega-para-mostrar-en-el-teléfono) en cada destino. Verificar el rechazo de una invitación con otro correo sin consumirla, el límite de 15 años, la reanudación del cuestionario, tres días sin equipo, un ajuste de horario y otro de desayuno, la activación única del plan y el aislamiento de dos perfiles ficticios. Registrar por separado qué se comprobó en navegador, en APK y en iPhone.

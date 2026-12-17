@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="180"
+    android:viewportHeight="180">
+    <!-- Centrar el SVG original dentro de la zona segura circular de 66 dp. -->
+    <group android:translateX="40" android:translateY="40">
+        <clip-path android:pathData="M0,0 H100 V100 H0 Z" />
+        <path android:fillColor="@color/colorAccent" android:pathData="@string/hg_h" />
+        <path android:fillColor="@android:color/white" android:fillType="evenOdd"
+            android:pathData="@string/hg_g" />
+        <path android:fillColor="@color/colorPrimaryDark" android:pathData="@string/hg_cut" />
+    </group>
+</vector>
