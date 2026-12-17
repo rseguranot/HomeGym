@@ -21,6 +21,18 @@ Usar `-Infra` solo para crear o modificar la [pila](../infra/simulador.yml). El 
 
 El uso puede generar cargos de [S3](https://aws.amazon.com/s3/pricing/) por almacenamiento y operaciones y de [CloudFront](https://aws.amazon.com/cloudfront/pricing/pay-as-you-go/) por tráfico, solicitudes y ejecuciones de la función. La caché de distribución está desactivada para esta prueba. Las versiones anteriores de los archivos con hash se conservan en el bucket. No se invoca Bedrock. Al retirar la pila el bucket se conserva y requiere revisión antes de borrar sus archivos.
 
+## Progreso y coach local
+
+Recarga después de cada publicación. Conserva el mismo navegador y origen para recuperar los datos de prueba. Usa el ejemplo de Ana o un perfil ficticio con plan aceptado.
+
+1. En **Progreso**, comprueba los cierres completos, los anticipados, el porcentaje de cumplimiento y el tiempo con descansos. Solo cuentan sesiones valoradas del dispositivo. Un descanso programado retira la sesión del cálculo y mantiene el historial. Al reactivar el día vuelve a contar.
+2. Registra una comida y revisa el total semanal. La cifra mide los turnos que tienen algún registro confirmado. Se conserva al editar el plato y baja al eliminar el último registro del turno.
+3. Abre **Hablar con Sofía** o **Hablar con Leo**. Prueba «¿Cómo voy esta semana?», «¿Qué me toca hoy?», «¿Qué hay de cena el martes?» y «¿Cuándo descanso?». Sin fecha, usa el día de la vista actual. Al cerrar el diálogo se descarta la consulta.
+
+Las respuestas se calculan con reglas locales. El coach puede leer el plan, avisar de porciones pendientes y orientar hacia los controles de descanso. No modifica datos ni evalúa lesiones. La memoria y el gasto simulado de las cuentas siguen en el laboratorio separado.
+
+Para cada avance integrado, ejecutar las pruebas de las funciones modificadas y del simulador, publicar con `scripts/simulador-cloudfront.ps1 -Publicar` y comprobar la URL con `node scripts/verificar-simulador.mjs`. El integrador coordina los dos pasos. Un commit por sí solo no publica en AWS.
+
 ## Uso local
 
 La herramienta de escritorio incluye la aplicación real dentro de un marco con un tamaño fijo en píxeles CSS. El marco se reduce si la ventana es pequeña. Los controles exteriores quedan fuera de la APK y de la web normal.

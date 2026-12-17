@@ -1,0 +1,86 @@
+type Intent = 'progress' | 'workout' | 'food' | 'rest' | 'pain' | 'help'
+
+// Vocabulario local. Las expresiones se aplican sobre palabras completas sin tildes.
+const discomfort = [
+  /\b(dolor(?:es|citos?)?|duelen?|duelan?|dolian?|dolio|doliendo|a?dolorid[oa]s?)\b/,
+  /\b(molestias?|molesticas?|molestan?|molestando|lesion(?:es|e|ad[oa])?|lastime|lastimad[oa])\b/,
+  /\b(calambres?|tiron(?:es)?|jalon(?:es)?|pinchazos?|punzadas?|mareos?|maread[oa]|maree)\b/,
+  /\b(me siento mal|me falta el aire|no puedo respirar|me lastima|me arde|me puya|malestar)\b/,
+]
+
+const unsupported = [
+  /\b(dietas?|nutricion\w*|calorias?|kcal|macros?|deficit|suplementos?|dosis|medicamentos?)\b/,
+  /\b(diabet\w*|glucosa|insulina|hipertens\w*|presion alta|tension alta|colesterol|renal|gastritis|anemia|embaraz\w*)\b/,
+  /\b(azucar alta|azucar baja|azucar en la sangre|higado graso|trigliceridos|lactancia|lactando)\b/,
+  /\b(alerg\w*|intoleran\w*|celiac\w*|diagnostico|tratamiento|medic[oa]s?|clinic[oa])\b/,
+  /\b(adelgaz\w*|rebaj\w*|engord\w*|kilos?|kilogramos?|libras?|lbs?|kg|grasa|imc|garantiz\w*|promet\w*)\b/,
+  /\b(baj\w*|pierd\w*|perd\w*|reduc\w*|quit\w*|gan\w*) (?:\w+ ){0,3}(peso|barriga|panza|cintura|tallas?|chichos)\b/,
+  /\b\d+(?:kg|lbs?|kilos?|libras?)\b/,
+  /\b(cuanto bajo|cuanto voy a bajar|cuantos gramos|cuanta proteina|cuantos carbohidratos)\b/,
+]
+
+const progress = [
+  /\b(progreso|avances?|resumen|balance semanal|constancia|racha|estadisticas|historial|resultados)\b/,
+  /\b(como (?:voy|vamos)(?! a\b)|como me (?:ha ido|fue|va)|como va (?:mi|la) semana|que tal (?:voy|me fue))\b/,
+  /\b(he avanzado|que (?:he hecho|he completado|logre)|he entrenado|entrene|entrenamos esta semana)\b/,
+  /\b(cuanto llevo|cuantas veces fui al (?:gym|gimnasio)|cuantos dias (?:llevo|he entrenado|he hecho ejercicio))\b/,
+  /\b(sesiones|rutinas|entrenos|entrenamientos|minutos|repeticiones|series) (?:\w+ ){0,3}(?:esta semana|semanales|completad[oa]s?|realizad[oa]s?|llevo|complete|hice|cumpli|he hecho|faltan|quedan|pendientes)\b/,
+]
+
+const food = [
+  /\b(menus?|comidas?|alimentacion|platos?|recetas?|desayun[oa]s?|almuerzos?|meriendas?|cenas?|picadera|snacks?)\b/,
+  /\b(comer|comere|comemos|desayunar|desayunamos|almorzar|almorzamos|merendar|meriendo|cenar|cenamos|ceno|cocinar|cocinamos)\b/,
+  /\b(que como|que preparo|que cocino|que pico|lista de compras|compra del super|mangu|habichuelas|guandules|viveres)\b/,
+]
+
+const rest = [
+  /\b(descans\w*|reposo|dias? libres?|vacaciones|viajes?|viajo|viajar|viajando|viajare|fuera de la ciudad)\b/,
+  /\b(?:me voy|salgo) (?:pa(?: l)?|pal|para el|al) (?:campo|interior)\b/,
+  /\b(?:no (?:puedo|podre|voy a|voy a poder)|sin) entrenar\b/,
+  /\b(no entrenare|parar (?:unos|dos|tres) dias|(?:coger|tomar|tomarme) un break)\b/,
+  /\b(?:pausar|pauso|suspender|detener|reactivar|reactivo|retomar|retomo|poner en pausa) (?:mi |la |el |los )?(?:rutina|entrenamientos?|plan|semana)\b/,
+]
+
+const training = [
+  /\b(rutinas?|entrenamientos?|entrenar|entrenos?|entrena|entrenamos|entrenare|entrenando)\b/,
+  /\b(sesion(?:es)?|ejercicios?|gym|gimnasio|cardio|planchas?|sentadillas?)\b/,
+]
+const day = /\b(hoy|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo)\b/
+const schedule = /\b(que (?:me |nos )?toca|que hago|que hacemos|que hay|que tengo|que tenemos|que (?:voy|vamos) a hacer|le damos)\b/
+
+const words = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+const matches = (rules: RegExp[], text: string) => rules.some(rule => rule.test(text))
+
+function topic(text: string): Intent | undefined {
+  const report = matches(progress, text)
+  const menu = matches(food, text)
+  const pause = matches(rest, text)
+  if ([report, menu, pause].filter(Boolean).length > 1) return 'help'
+  // En «¿qué como después de entrenar?» la sesión solo indica el momento de la comida.
+  if (menu) {
+    const subject = text.replace(/\b(?:antes|despues) (?:de|del) (?:mi |la )?(?:entrenar|entrenamiento|rutina|sesion)\b/g, '')
+    return matches(training, subject) ? 'help' : 'food'
+  }
+  if (report) return 'progress'
+  if (pause) return 'rest'
+  if (matches(training, text) || (day.test(text) && schedule.test(text)) ||
+      /\bque (?:me |nos )?toca(?: hacer| ahora)?$/.test(text)) return 'workout'
+}
+
+/** Solo identifica el tema. La respuesta y cualquier cambio del plan quedan fuera del clasificador. */
+export function localIntent(question: string): Intent {
+  const normalized = question.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  const text = words(normalized)
+  if (matches(discomfort, text)) return 'pain'
+  if (matches(unsupported, text)) return 'help'
+
+  // Un saludo puede acompañar la pregunta. Dos peticiones distintas requieren aclaración.
+  let intent: Intent | undefined
+  for (const part of normalized.split(/[¿?;!¡]+|\b(?:y|o|tambien)\b/u)) {
+    const current = topic(words(part))
+    if (!current) continue
+    if (intent && intent !== current) return 'help'
+    intent = current
+  }
+  return intent ?? 'help'
+}

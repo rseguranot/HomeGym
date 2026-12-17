@@ -4,6 +4,8 @@
 
 ## Estado y responsables
 
+**Segundo avance en `codex/progreso-coach-rd`** · 02 reconoce consultas locales y 00 conecta las respuestas al plan, diario y actividad. El [recorrido](simulador.md#progreso-y-coach-local) reutiliza el diálogo aprobado. Para continuar quedan recordatorios, gráficas y reconocimientos familiares. Las decisiones visuales nuevas requieren tres imágenes y selección antes de programarse.
+
 **Continuidad en `codex/progreso-coach-rd`** · El primer avance conecta Progreso con las sesiones locales y las comidas confirmadas. 06 mantiene el cálculo semanal, 03 el recorrido del simulador y 00 la integración, publicación y prueba remota. Los descansos modifican el denominador sin borrar el historial. Cada turno de comida cuenta una vez. Hasta que se confirman las porciones solo se transmite al resumen el número de turnos registrados. No se comparan calorías ni se clasifica a la familia. Ver [publicación del simulador](simulador.md#cloudfront).
 
 | Entrega y chat | Alcance disponible | Próxima comprobación |

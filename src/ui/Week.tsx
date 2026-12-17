@@ -2,6 +2,7 @@ import { foodLine } from './weekSummary'
 import { BreakControl } from './BreakControl'
 import { pausedOn } from '../domain/breaks'
 import { LabCoach } from './LabCoach'
+import { LocalCoach } from './LocalCoach'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -433,6 +434,7 @@ export function Dashboard({
       </button>
       {chat && (
         <Modal title={coach + ' · Demo'} close={() => show(false)}>
+          {!account && <LocalCoach key={plan.profileId} plan={plan} date={date} meals={meals} />}
           <p>{plan.reason}</p>
           {account && import.meta.env.MODE === 'lab' && <LabCoach />}
           <button className="row" onClick={() => go('Entrenamiento')}>
