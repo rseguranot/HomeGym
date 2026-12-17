@@ -327,3 +327,9 @@ El [cambio de versión](https://github.com/rseguranot/HomeGym/commit/6d005b90387
 La [prueba de migración](android-operacion.md#verificar-la-migración-a-0100) pasó en Chromium y WebKit para 0.7.0 → 0.8.0, 0.8.0 → 0.9.0 y 0.9.0 → 0.10.0. Cada recorrido usa dos APK firmadas y un origen local aislado con perfiles ficticios. En el último se verificaron el borrador de Juan, el horario habitual y el lunes ajustado de Ana, el lunes sin cierre y la merienda del martes por la tarde. El simulador público también pasó la comprobación de versión en Mi perfil y las consultas en ambos motores.
 
 Quedan pendientes la instalación sobre la versión anterior y la apertura sin conexión en Android físico. No se publicó la APK de depuración ni se habilitaron cuentas reales o IA paga.
+
+### Actualizaciones del simulador durante una rutina
+
+El simulador público identifica cambios en el módulo de entrada aunque la versión de Android siga igual. La recarga requiere acción de la persona. Desde la apertura de la sesión hasta que termina el intento de cierre se bloquean los controles de recarga del marco y se aplaza el aviso. La app web instalable también vuelve a comprobar el estado al recibir el cambio del controlador.
+
+El recorrido de tests/simulator/update.spec.ts pasó en Chromium y WebKit con una publicación simulada durante la sesión, guardado, recarga y reapertura en pausa. scripts/verificar-simulador.mjs coteja la consulta con el módulo servido por CloudFront. Sigue pendiente validar el cambio de APK en Android físico.

@@ -34,6 +34,16 @@ for (const engine of [chromium, webkit]) {
     await page.getByRole('button', { name:'Abrir ejemplo con Ana' }).click()
     await app.getByRole('button', { name:'Aceptar mi plan' }).click()
     const button = name => app.getByRole('button', { name, exact:true })
+    const [check] = await Promise.all([
+      page.waitForResponse(r => r.url() === origin + '/index.html' && r.request().resourceType() === 'fetch', { timeout: 15000 }),
+      app.locator('html').evaluate(() => window.dispatchEvent(new Event('focus'))),
+    ])
+    assert.equal(check.status(), 200)
+    assert.match(check.headers()['cache-control'], /no-store/)
+    const entry = await app.locator('script[type="module"][src]').getAttribute('src')
+    assert.match(entry, /^\/assets\/index-[\w-]+\.js$/)
+    assert.ok((await check.text()).includes('src="' + entry + '"'))
+    console.log(engine.name(), 'consulta de actualización verificada', entry)
     await button('Mi perfil').click()
     await expect(app.getByText('HomeGym ' + version + ' · Simulación local', { exact: true })).toBeVisible()
     await app.getByLabel('Unidad de peso').selectOption('kg')

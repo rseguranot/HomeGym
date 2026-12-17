@@ -117,3 +117,9 @@ En Inicio → Mis recordatorios puedes desactivar el aviso de cierre del domingo
 ### Consultar las comidas registradas
 
 Abre el ejemplo de Ana y acepta el plan. En Hablar con Sofía pregunta «¿Qué comí hoy?». Al principio el diario está vacío. En Alimentación confirma las porciones y registra una comida ficticia para hoy. Repite la consulta y compara con «¿Qué hay de cena?». La primera consulta revisa tu diario y la segunda muestra el menú sugerido. Prueba también «¿Qué desayuné ayer?» y «¿Qué comidas registré esta semana?». Puedes escuchar la respuesta con una voz local disponible en el equipo.
+
+### Actualizar sin interrumpir el entrenamiento
+
+Si tenías una pestaña anterior a esta entrega, vuelve a abrir el enlace del simulador una vez después de guardar. Con la nueva versión, la app visible consulta el HTML público cada 15 minutos y al recuperar el foco, la conexión o la visibilidad. Compara el nombre del archivo JavaScript de entrada sin enviar el perfil. Una publicación que solo cambie medios o el marco externo puede requerir volver a abrir el enlace.
+
+Durante una rutina quedan deshabilitados «Recargar app» y «Abrir ejemplo con Ana». Si llega una actualización, usa «Guardar y salir», espera a que termine el guardado y revisa cualquier aviso de error. Luego toca «Actualizar ahora». Para retomar, entra en Entrenamiento y pulsa «Abrir sesión». El navegador mantiene sus propios controles de recarga. La comprobación necesita conexión y no instala una APK.

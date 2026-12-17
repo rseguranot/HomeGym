@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { RotateCw, RotateCcw, Smartphone, Expand, Shrink } from 'lucide-react'
+import { observeTraining, trainingBusy } from '../src/updates/guard'
 import { exampleWeek } from './sample'
 import { Brand } from '../src/ui/Shared'
 import '@fontsource-variable/manrope/index.css'
@@ -20,12 +21,18 @@ const initial = param === 'android' || param === 'compact' ? param : 'iphone'
 function Simulator() {
   const [device, choose] = useState<Device>(initial)
   const [wait, lock] = useState(false)
+  const [blocked, block] = useState(false)
   const [notice, say] = useState('')
+  function reload() {
+    const doc = frame.current?.contentDocument
+    if (doc && !trainingBusy(doc)) frame.current?.contentWindow?.location.reload()
+  }
   async function example() {
+    if (blocked) return
     lock(true)
     try {
       if (await exampleWeek()) {
-        frame.current?.contentWindow?.location.reload()
+        reload()
         say('Revisa el plan en el teléfono.')
       } else say('Ya hay un perfil activo. Conservamos tu avance.')
     } catch {
@@ -39,6 +46,24 @@ function Simulator() {
   const [space, size] = useState([0, 0])
   const viewport = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)
+  useEffect(() => {
+    const phone = frame.current!
+    let stop: (() => void) | undefined
+    function listen() {
+      stop?.()
+      const doc = phone.contentDocument
+      if (!doc) return
+      const refresh = () => block(trainingBusy(doc))
+      stop = observeTraining(refresh, doc)
+      refresh()
+    }
+    listen()
+    phone.addEventListener('load', listen)
+    return () => {
+      stop?.()
+      phone.removeEventListener('load', listen)
+    }
+  }, [])
   const [, x, y] = sizes[device]
   const [width, height] = wide ? [y, x] : [x, y]
   useEffect(() => {
@@ -94,7 +119,8 @@ function Simulator() {
           <button
             aria-label="Recargar app"
             title="Recargar app"
-            onClick={() => frame.current?.contentWindow?.location.reload()}
+            disabled={blocked || wait}
+            onClick={reload}
           >
             <RotateCcw size={17} />
           </button>
@@ -118,7 +144,7 @@ function Simulator() {
       </div>
       <footer>
         <span role="status">{notice || 'Vista interactiva · Datos ficticios'}</span>
-        <button disabled={wait} onClick={example}>
+        <button disabled={wait || blocked} onClick={example}>
           Abrir ejemplo con {import.meta.env.MODE === 'lab' ? 'Alex' : 'Ana'}
         </button>
       </footer>

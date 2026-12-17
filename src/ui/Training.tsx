@@ -1,3 +1,4 @@
+import { holdUpdates } from '../updates/guard'
 import { ListenWeek } from './ListenWeek'
 import type { WeeklyResult } from '../contracts/workout'
 import { fetchWeeklyResults, useTrainingWeek, trainingLine, useWeeklyFeedback, type Remote } from './weekSummary'
@@ -51,6 +52,7 @@ export function Training({
   const dialog = useRef<HTMLDialogElement>(null)
   const player = useRef<Device | null>(null)
   const opening = useRef(false)
+  const releaseUpdate = useRef<() => void>(undefined)
   const alive = useRef(false)
   const issue = () =>
     fail('No pudimos guardar la sesión. Revisa el espacio disponible y vuelve a abrirla.')
@@ -63,7 +65,8 @@ export function Training({
     return () => {
       alive.current = false
       ignore = true
-      void player.current?.close().catch(() => {})
+      const release = releaseUpdate.current
+      void player.current?.close().catch(() => {}).finally(release)
     }
   }, [profileId, workout.id])
   useEffect(() => {
@@ -117,6 +120,8 @@ export function Training({
   async function begin() {
     if (opening.current || player.current || !preview || (result && !sameLocalResult(result))) return
     opening.current = true
+    const release = holdUpdates()
+    releaseUpdate.current = release
     setBusy(true)
     fail('')
     notify('')
@@ -156,6 +161,7 @@ export function Training({
           : 'No se pudo abrir la sesión. Revisa tu perfil y el almacenamiento local.',
       )
     } finally {
+      if (!player.current) release()
       opening.current = false
       setBusy(false)
     }
@@ -164,12 +170,14 @@ export function Training({
     const device = player.current
     if (!device) return
     player.current = null
+    const release = releaseUpdate.current
     setBusy(true)
     try {
       save(await device.close())
     } catch {
       issue()
     } finally {
+      release?.()
       dialog.current?.close()
       render(undefined)
       setBusy(false)
