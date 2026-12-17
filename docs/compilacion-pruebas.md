@@ -4,6 +4,15 @@
 
 Usar `codex/e4-alimentacion`, `versionCode 4` y `versionName 0.4.0`. Compilar con `npm.cmd run android:sync` después de recuperar los [medios privados](pantallas.md). Para empaquetar las imágenes en Windows usar el artefacto verificado de esta versión, con su propio `SHA256SUMS`, y seguir el procedimiento local de firma de depuración. Guardar por separado las copias 0.3.0. Probar el [recorrido de comidas](alimentacion-e4.md) tras actualizar con la misma firma y sin desinstalar. El paquete de CI usa iconos cuando faltan fotos. No se activa un canal de distribución ni se envía automáticamente esta APK.
 
+El [flujo de 0.4.0](https://github.com/rseguranot/HomeGym/actions/runs/50023461645) generó la APK base para `48f033b`. Localmente pasaron 765 pruebas de la aplicación, 48 recorridos móviles y 6 pruebas de cuentas. Además, en dos ensayos locales con Chromium y WebKit se abrió Compra conjunta, se canceló la edición y se retiró el permiso. Se comprobó desde la segunda cuenta que desaparecía la proyección compartida.
+
+Se verificaron las sumas del artefacto de GitHub y de la APK base. El paquete local con fotos conserva 411 entradas y agrega los 59 archivos web, incluidas 33 fotos de platos. El ZIP se comparó archivo por archivo con `dist`. Las APK locales 0.3.0 y 0.4.0 verificaron las firmas v2 y v3 y comparten certificado. Queda pendiente la instalación sobre un teléfono físico. Estas sumas corresponden a las copias locales, que pueden diferir al recompilar en otra computadora.
+
+```text
+D874404C95AC17EC2A1107CBBD0B1C4B41D851DE4B37B3F91994BE603347072F  HomeGym-0.4.0-debug.apk
+CA19DF746873B7DD9D122CE79F38F197791EE458DEC72722391DDB1BDB38D0B0  HomeGym-web-0.4.0.zip
+```
+
 ## Demo de entrenamiento 0.3.0
 
 Usar la rama `codex/e3-entrenamiento`. El manifiesto nativo cambia a `versionCode 3` y `versionName 0.3.0`. El archivo local `private/HomeGym-debug.apk` se vuelve a generar con el artefacto de la compilación de esta versión y la clave de prueba local. Los hashes de la versión 0.1.0 son históricos. No reutilizar el APK base anterior. El botón de actualización Android solo se ofrece si el canal tiene publicada una versión superior compatible. No se publicó una actualización remota para esta demo.

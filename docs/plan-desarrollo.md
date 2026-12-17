@@ -1,6 +1,6 @@
 # HomeGym · Cierre del análisis y plan de desarrollo
 
-17 de diciembre de 2026 · Rama de integración `codex/e4-alimentacion`. La [verificación de E3](https://github.com/rseguranot/HomeGym/actions/runs/49960456598) terminó correctamente para `24e8e34`. Consultar el [README](../README.md) y los [casos de aceptación](alcance-funcional.md). Cada entrega requiere sus propias verificaciones.
+17 de diciembre de 2026 · Rama de integración `codex/e4-alimentacion`. La [verificación de E4](https://github.com/rseguranot/HomeGym/actions/runs/50023461645) terminó correctamente para `48f033b` en la aplicación y las cuentas. Consultar el [README](../README.md) y los [casos de aceptación](alcance-funcional.md). Cada entrega requiere sus propias verificaciones.
 
 ## Estado y responsables
 
@@ -92,4 +92,4 @@ Estas son recomendaciones de implementación, reversibles y pendientes de valida
 - **Calidad.** Revisar el catálogo de ejercicios y recetas. Repetir los casos de la [prueba del coach](prueba-coach.md), incluida una dieta vegetariana, y bloquear recomendaciones incompatibles aunque el modelo las proponga. Validar las estimaciones para adultos antes de mostrarlas.
 - **Operación.** Elegir arquitectura y región, verificar la identidad del perfil personal antes de modificar AWS y fijar montos concretos. Medir costos de voz y fotos. Verificar avisos y límites con solicitudes simultáneas. Mantener recursos visuales y musicales en S3 privado y datos personales fuera del repositorio.
 
-**Punto de reanudación.** Recuperar los medios, ejecutar las pruebas y abrir el [laboratorio E2](cuentas.md) para ensayar la transferencia a otro adulto y la sincronización de E3. Probar la demo 0.3.0 en Android y Safari reales. Antes de activar el acceso real, configurar el proyecto de Google y el entorno privado. En paralelo, integrar alimentación y compras de E4. Mantener separada la demostración de las cuentas reales.
+**Punto de reanudación.** Partir de `48f033b` en `codex/e4-alimentacion` y consultar la [verificación de 0.4.0](compilacion-pruebas.md). Recuperar los medios, ejecutar las pruebas y abrir el [laboratorio E2](cuentas.md) para ensayar la cocina conjunta. En Android físico verificar una actualización sobre la demo 0.3.0 con la misma firma, el perfil conservado y una comida registrada sin conexión. En Safari probar en un origen seguro. Para E5 conectar primero los límites de consumo y la memoria con un proveedor simulado, sin habilitar servicios de pago. Antes del acceso real configurar Google y el entorno privado. Mantener separada la demostración de las cuentas reales.
