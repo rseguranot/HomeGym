@@ -5,6 +5,7 @@ import {
 } from './questions'
 
 interface Props {
+  realAccount?: boolean
   snapshot: Snapshot
   onAction: (action: Action) => Promise<void>
   busy: boolean
@@ -22,7 +23,7 @@ export default function Questionnaire({ snapshot, ...props }: Props) {
   )
 }
 
-function QuestionForm({ initial, current, busy, onAction, onExit }: Omit<Props, 'snapshot'> & {
+function QuestionForm({ initial, current, busy, onAction, onExit, realAccount }: Omit<Props, 'snapshot'> & {
   initial: Partial<Answers>
   current: number
 }) {
@@ -122,12 +123,12 @@ function QuestionForm({ initial, current, busy, onAction, onExit }: Omit<Props, 
         <legend>
           <h1 ref={heading} tabIndex={-1}
             aria-describedby={current >= 2 ? `${id}-step ${id}-coach` : `${id}-step`}>
-            {prompts[field]}
+            {realAccount && field === 'age' ? '¿Cuántos años tienes?' : prompts[field]}
           </h1>
         </legend>
         {field === 'age' ? (
           <label className="questionnaire-input">
-            Edad ficticia en años
+            {realAccount ? 'Edad en años' : 'Edad ficticia en años'}
             <input {...inputProps} type="number" inputMode="numeric" min={15} max={110} step={1}
               required value={answers.age ?? ''} onChange={event => updateAge(event.currentTarget.valueAsNumber)} />
           </label>

@@ -4,6 +4,10 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "api:build": "node scripts/build-api.mjs",
+    "lab:build": "vite build --mode lab --outDir private/lab",
+    "lab": "npm run prebuild && npm run lab:build && tsx server/lab.ts",
+    "test:accounts": "npm run lab:build && playwright test -c playwright.accounts.config.ts",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
@@ -16,11 +20,16 @@
     "postbuild": "node scripts/service-worker.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-dynamodb": "3.1192.0",
+    "@aws-sdk/lib-dynamodb": "3.1192.0",
     "@capacitor/android": "8.7.1",
     "@capacitor/core": "8.7.1",
+    "aws-jwt-verify": "5.2.1",
     "idb": "8.0.4",
+    "oidc-client-ts": "3.5.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@capacitor/cli": "8.7.1",
@@ -33,10 +42,12 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "esbuild": "0.28.2",
     "fake-indexeddb": "6.2.9",
     "jsdom": "31.3.0",
     "lucide-react": "1.93.0",
     "sharp": "0.35.6",
+    "tsx": "4.23.16",
     "typescript": "5.9.3",
     "vite": "8.4.4",
     "vitest": "5.1.2"

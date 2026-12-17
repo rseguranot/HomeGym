@@ -1,4 +1,4 @@
-name: HomeGym E1
+name: HomeGym · App y cuentas
 on:
   push:
     branches: [main, 'codex/**']
@@ -7,6 +7,27 @@ on:
 permissions:
   contents: read
 jobs:
+  accounts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            infra/package-lock.json
+      - run: npm ci
+      - run: npm --prefix infra ci
+      - run: npm run api:build
+      - run: npm --prefix infra run typecheck
+      - run: npm --prefix infra test
+      - run: npm --prefix infra run synth
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run test:accounts
+      - run: node scripts/check-oauth.mjs
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 25

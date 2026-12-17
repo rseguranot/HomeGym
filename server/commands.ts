@@ -1,0 +1,80 @@
+import { z } from 'zod'
+import type { AccountCommand } from '../src/contracts/accounts'
+import { Denied } from './port'
+import { choices } from '../src/contracts'
+const label = z
+  .string()
+  .trim()
+  .min(1)
+  .max(70)
+  .regex(/^[^\p{Cc}\p{Cf}]+$/u)
+const id = z
+  .string()
+  .min(1)
+  .max(160)
+  .regex(/^[a-zA-Z0-9_.:-]+$/)
+const email = z.string().trim().max(254).email().toLowerCase()
+const age = z.number().int().min(15).max(110)
+const answers = z.strictObject({
+  age,
+  gender: z.enum(['Masculino', 'Femenino']),
+  goal: z.enum(choices.goal),
+  level: z.enum(choices.level),
+  days: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  minutes: z.number().int().min(10).max(60),
+  location: z.enum(choices.location),
+  equipment: z.array(z.enum(choices.equipment)).max(4),
+  limitations: z.array(z.enum(choices.limitations)).max(3),
+  diet: z.enum(choices.diet),
+  allergies: z.array(z.enum(choices.allergies)).max(5),
+  motivation: z.enum(choices.motivation),
+})
+const action = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('accept') }),
+  z.strictObject({
+    type: z.literal('save'),
+    step: z.number().int().min(0).max(12),
+    answers: answers.partial(),
+  }),
+  z.strictObject({ type: z.literal('generate'), answers }),
+  z.strictObject({ type: z.literal('reschedule'), workoutId: id, time: answers.shape.time }),
+  z.strictObject({ type: z.literal('replace'), mealId: id, title: label }),
+])
+const commands = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('view') }),
+  z.strictObject({ type: z.literal('createFamily'), name: label, household: label }),
+  z.strictObject({
+    type: z.literal('invite'),
+    email,
+    role: z.enum(['admin', 'member']),
+    householdId: id.optional(),
+  }),
+  z.strictObject({ type: z.literal('revoke'), invitationId: id }),
+  z.strictObject({
+    type: z.literal('acceptInvite'),
+    token: z.string().regex(/^[a-zA-Z0-9_-]{32,128}$/),
+    age,
+  }),
+  z.strictObject({ type: z.literal('addHousehold'), name: label }),
+  z.strictObject({ type: z.literal('move'), memberId: id, householdId: id }),
+  z.strictObject({ type: z.literal('leave'), confirm: z.literal(true) }),
+  z.strictObject({ type: z.literal('export') }),
+  z.strictObject({ type: z.literal('delete'), confirm: z.literal(true) }),
+  z.strictObject({ type: z.literal('requestRecovery'), previousEmail: email }),
+  z.strictObject({ type: z.literal('approveRecovery'), requestId: id, identityChecked: z.literal(true) }),
+  z.strictObject({ type: z.literal('planner'), revision: z.number().int().nonnegative(), action }),
+])
+export function parseCommand(body: string): AccountCommand {
+  if (Buffer.byteLength(body) > 16384) throw new Denied('Solicitud demasiado grande.', 413)
+  let value: unknown
+  try {
+    value = JSON.parse(body)
+  } catch {
+    throw new Denied('Solicitud incompleta.', 400)
+  }
+  const result = commands.safeParse(value)
+  if (!result.success)
+    throw new Denied('Revisa los datos de la solicitud. La edad mínima es de 15 años.', 400)
+  return result.data
+}

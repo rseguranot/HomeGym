@@ -283,7 +283,12 @@ function Calendar({
   )
 }
 
-export function Dashboard({ snapshot, plan, coach }: Base) {
+export function Dashboard({
+  snapshot,
+  plan,
+  coach,
+  family,
+}: Base & { family?: import('react').ReactNode }) {
   const [date, select] = useState(() =>
     plan.days.some((d) => d.date === iso(new Date())) ? iso(new Date()) : plan.monday,
   )
@@ -400,12 +405,16 @@ export function Dashboard({ snapshot, plan, coach }: Base) {
           <p>Aún no hay entrenamientos registrados. Esta prueba solo incluye la planificación.</p>
         </div>
       )}
-      {page === 'Familia' && (
-        <div className="panel">
-          <h2>{name}</h2>
-          <p>Perfil de prueba en este equipo. Las invitaciones familiares llegarán con el acceso real.</p>
-        </div>
-      )}
+      {page === 'Familia' &&
+        (family ?? (
+          <div className="panel">
+            <h2>{name}</h2>
+            <p>
+              Perfil de prueba en este equipo. Las invitaciones familiares están en el laboratorio de
+              cuentas.
+            </p>
+          </div>
+        ))}
       <button className="chat" aria-label={'Hablar con ' + coach} onClick={() => show(true)}>
         <MessageCircleMore />
       </button>

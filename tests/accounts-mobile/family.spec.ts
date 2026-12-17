@@ -1,0 +1,56 @@
+import { test, expect, type Page } from '@playwright/test'
+const press = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click()
+async function login(p: Page, sub: string) {
+  await p.getByLabel('Cuenta simulada').selectOption('lab-' + sub)
+  await press(p, 'Entrar al laboratorio')
+}
+test('solo el invitado entra, comparte hogar y recupera sus propias respuestas desde otro equipo', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await page.goto('/')
+  await login(page, 'alex')
+  await page.getByLabel('Nombre de la familia').fill('Robles')
+  await page.getByLabel('Nombre del primer hogar').fill('Norte')
+  await press(page, 'Crear familia')
+  await expect(page.getByRole('spinbutton')).toBeVisible()
+  await press(page, 'Mi perfil')
+  await press(page, 'Invitar familiar')
+  await page.getByLabel('Correo de Google').fill('ana@example.test')
+  const invitation = page.waitForResponse(
+    (r) => r.url().endsWith('/account') && r.request().method() === 'POST',
+  )
+  await press(page, 'Crear invitación')
+  const { invitationToken } = await (await invitation).json()
+  await expect(page.getByRole('button', { name: 'Copiar enlace' })).toBeVisible()
+  const invited = await browser.newPage()
+  await invited.goto(baseURL + '/#invite=' + invitationToken)
+  await login(invited, 'juan')
+  expect(invited.url()).not.toContain('invite=')
+  await invited.getByLabel('Edad en años cumplidos').fill('24')
+  await press(invited, 'Aceptar invitación')
+  await expect(invited.getByRole('alert')).toContainText('No se pudo aceptar')
+  await press(invited, 'Cambiar de cuenta')
+  await login(invited, 'ana')
+  await invited.getByLabel('Edad en años cumplidos').fill('16')
+  await press(invited, 'Aceptar invitación')
+  await invited.getByRole('radio', { name: 'Femenino' }).check()
+  await press(invited, 'Continuar')
+  await expect(invited.getByText(/Soy Sofía/)).toBeVisible()
+  await expect(invited.getByRole('radio', { name: 'Bajar de peso' })).toHaveCount(0)
+  await invited.close()
+  const other = await browser.newPage()
+  await other.goto(baseURL + '/')
+  await login(other, 'ana')
+  await expect(other.getByText(/Soy Sofía/)).toBeVisible()
+  await press(other, 'Mi perfil')
+  const details = other.getByRole('dialog')
+  await expect(details.getByText('Robles', { exact: true })).toBeVisible()
+  await expect(details.getByText('2 de 5 cupos ocupados')).toBeVisible()
+  await expect(details.getByText('Invitar familiar')).toHaveCount(0)
+  await expect(details.getByText('alex@example.test')).toHaveCount(0)
+  await other.close()
+  await page.reload()
+  await expect(page.getByRole('spinbutton')).toHaveValue('')
+})

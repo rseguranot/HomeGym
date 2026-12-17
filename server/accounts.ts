@@ -1,0 +1,182 @@
+import { randomUUID } from 'node:crypto'
+import type { AccountCommand, AccountResult, AccountView } from '../src/contracts/accounts'
+import { transition } from '../src/domain/actions'
+import { PlannerError } from '../src/domain/questionnaire'
+import { Denied, type Access, type Tx } from './port'
+import {
+  accountKey, familyKey, familyOf, identify, joinFamily, normalize, requireManager,
+  unlinkAccount, validateAge, type Account, type Family,
+} from './accounts/model'
+import {
+  acceptInvite, discardIncoming, discardOutgoing, invite, listInvitations, revoke,
+} from './accounts/invitations'
+import { approveRecovery, clearRecoveries, listRecoveries, requestRecovery } from './accounts/recovery'
+
+const maxHouseholds = 5
+
+async function view(tx: Tx, access: Access, actor?: Account): Promise<AccountView> {
+  if (!actor) {
+    const { name, email } = access.identity
+    return { status: 'invitedOnly', name, email: normalize(email) }
+  }
+  const { status, role, snapshot } = actor
+  const { name, email } = snapshot.profile
+  const result: AccountView = { status, role, email, name }
+  if (snapshot.answers.age !== undefined) result.age = snapshot.answers.age
+  if (status === 'inactive') return result
+  if (status === 'active') {
+    const family = await familyOf(tx, actor)
+    if (!family.members.some(member => member.id === snapshot.profile.id && member.role === role)) {
+      throw new Denied('La membresía ya no está disponible.')
+    }
+    result.family = family
+    result.snapshot = snapshot
+  }
+  if (role !== 'member') result.invitations = await listInvitations(tx, actor, access.now)
+  if (role === 'owner') result.recoveries = await listRecoveries(tx, access.now)
+  return result
+}
+
+async function changeFamily(tx: Tx, actor: Account, cmd: Extract<AccountCommand, { type: 'addHousehold' | 'move' }>) {
+  requireManager(actor)
+  const family = await familyOf(tx, actor)
+  if (cmd.type === 'addHousehold') {
+    if (family.households.length >= maxHouseholds) {
+      throw new Denied('El grupo ya tiene cinco hogares.', 409)
+    }
+    family.households.push({ id: randomUUID(), name: cmd.name })
+  } else {
+    const member = family.members.find(item => item.id === cmd.memberId)
+    if (!member || !family.households.some(item => item.id === cmd.householdId)) {
+      throw new Denied('El integrante y el hogar deben pertenecer a tu grupo.')
+    }
+    member.householdId = cmd.householdId
+  }
+  tx.put(familyKey(family.id), family)
+}
+
+async function depart(tx: Tx, actor: Account, cmd: Extract<AccountCommand, { type: 'leave' | 'delete' }>, now: number) {
+  if (actor.role === 'owner') {
+    throw new Denied('Antes de salir o eliminar la cuenta propietaria se debe definir la sucesión.')
+  }
+  if (cmd.confirm !== true) throw new Denied('No se puede confirmar esta operación.')
+  const { id, email } = actor.snapshot.profile
+  if (cmd.type === 'leave' && actor.status !== 'active') throw new Denied('No tienes una membresía activa.')
+  if (actor.familyId && (actor.status === 'active' || actor.role === 'admin')) {
+    const family = await familyOf(tx, actor)
+    family.members = family.members.filter(member => member.id !== id)
+    if (actor.role === 'admin' && family.members.length) {
+      throw new Denied('No puedes dejar al grupo sin administrador mientras haya otros integrantes.', 409)
+    }
+    if (cmd.type === 'delete' && actor.role === 'admin') tx.remove(familyKey(family.id))
+    else tx.put(familyKey(family.id), family)
+  }
+  await discardIncoming(tx, email)
+  if (actor.role === 'admin') await discardOutgoing(tx, actor)
+  if (cmd.type === 'delete') {
+    await clearRecoveries(tx, actor, now)
+    unlinkAccount(tx, actor)
+    tx.remove(accountKey(id))
+    return undefined
+  }
+  actor.status = 'inactive'
+  tx.put(accountKey(id), actor)
+  return actor
+}
+
+function updatePlanner(tx: Tx, access: Access, actor: Account, cmd: Extract<AccountCommand, { type: 'planner' }>) {
+  if (actor.status !== 'active') throw new Denied('Necesitas una membresía activa para usar el plan.')
+  const { action, revision } = cmd
+  const age = actor.snapshot.answers.age
+  if (action.type === 'save' || action.type === 'generate') {
+    if (age !== undefined && Object.hasOwn(action.answers, 'age') && action.answers.age !== age) {
+      throw new Denied('La edad registrada no se puede cambiar desde el cuestionario.')
+    }
+    const declared = age ?? action.answers.age
+    if (declared === undefined) throw new Denied('Completa la edad antes de continuar.', 400)
+    validateAge(declared, actor.role, access.allowTeens)
+  }
+  try {
+    const next = transition(actor.snapshot, revision, action)
+    if (next !== actor.snapshot) {
+      actor.snapshot = next
+      tx.put(accountKey(next.profile.id), actor)
+    }
+  } catch (error) {
+    if (!(error instanceof PlannerError)) throw error
+    throw new Denied(error.message, revision !== actor.snapshot.revision ? 409 : 400)
+  }
+}
+
+export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Promise<AccountResult> {
+  let actor = await identify(tx, access)
+  if (cmd.type === 'acceptInvite') {
+    actor = await acceptInvite(tx, access, actor, cmd)
+    await clearRecoveries(tx, actor, access.now)
+    return { view: await view(tx, access, actor) }
+  }
+  if (cmd.type === 'requestRecovery') {
+    if (actor) throw new Denied('Solicita la recuperación desde la nueva cuenta de Google.')
+    await requestRecovery(tx, access, cmd.previousEmail)
+    return { view: await view(tx, access) }
+  }
+  if (!actor) {
+    if (cmd.type === 'view') return { view: await view(tx, access) }
+    throw new Denied('Necesitas una invitación válida para acceder a HomeGym.')
+  }
+  if (cmd.type === 'leave' || cmd.type === 'delete') {
+    const remaining = await depart(tx, actor, cmd, access.now)
+    return { view: await view(tx, access, remaining) }
+  }
+  if (cmd.type === 'export') {
+    const { role, status, snapshot } = actor
+    const { email, name } = snapshot.profile
+    const age = snapshot.answers.age
+    // Una descarga sigue disponible aunque se suspenda el acceso adolescente.
+    // La respuesta no debe restablecer la vista de familia en ese caso.
+    const own = age !== undefined && age < 18 && !access.allowTeens
+      ? { role, status, email, name, age }
+      : await view(tx, access, actor)
+    return { view: own, exported: { role, status, snapshot } }
+  }
+  if (actor.status === 'inactive' && cmd.type !== 'view') {
+    throw new Denied('Necesitas una nueva invitación para volver al grupo.')
+  }
+  const age = actor.snapshot.answers.age
+  if (actor.status === 'active' && age !== undefined) validateAge(age, actor.role, access.allowTeens)
+  let invitationToken: string | undefined
+  switch (cmd.type) {
+    case 'view':
+      break
+    case 'createFamily': {
+      requireManager(actor)
+      if (actor.status !== 'needsFamily' || actor.familyId) throw new Denied('Ya tienes un grupo familiar.', 409)
+      const household = { id: randomUUID(), name: cmd.household }
+      const family: Family = { id: randomUUID(), name: cmd.name, households: [household], members: [] }
+      joinFamily(tx, actor, family, household.id)
+      tx.put(accountKey(actor.snapshot.profile.id), actor)
+      break
+    }
+    case 'invite':
+      invitationToken = await invite(tx, access, actor, cmd)
+      break
+    case 'revoke':
+      await revoke(tx, actor, cmd.invitationId, access.now)
+      break
+    case 'addHousehold':
+    case 'move':
+      await changeFamily(tx, actor, cmd)
+      break
+    case 'approveRecovery':
+      await approveRecovery(tx, access, cmd.requestId, cmd.identityChecked)
+      break
+    case 'planner':
+      updatePlanner(tx, access, actor, cmd)
+      break
+    default:
+      throw new Denied('La acción no está disponible.', 400)
+  }
+  const result: AccountResult = { view: await view(tx, access, actor) }
+  if (invitationToken) result.invitationToken = invitationToken
+  return result
+}

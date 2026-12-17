@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react'
+import { lazy, Suspense, useEffect, useState, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowUpRight, Check, ChevronRight, UserRound } from 'lucide-react'
 import '@fontsource-variable/manrope/index.css'
@@ -178,4 +178,12 @@ function App() {
     </main>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)
+const Accounts = lazy(() => import('./ui/AccountApp'))
+const root = createRoot(document.getElementById('root')!)
+if (import.meta.env.MODE === 'lab' || import.meta.env.VITE_ACCOUNT_API) {
+  root.render(
+    <Suspense fallback={<p>Cargando HomeGym…</p>}>
+      <Accounts />
+    </Suspense>,
+  )
+} else root.render(<App />)

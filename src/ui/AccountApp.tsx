@@ -1,0 +1,211 @@
+import { useEffect, useRef, useState } from 'react'
+import { ArrowUpRight, UserRound, Check } from 'lucide-react'
+import type { AccountView, AccountCommand } from '../contracts/accounts'
+import type { Action } from '../contracts'
+import { labProfiles } from '../contracts/lab'
+import {
+  laboratory,
+  invitationToken,
+  login,
+  restoreAccount,
+  sendCommand,
+  signOut,
+  Expired,
+} from '../data/accountClient'
+import { AccountPanel } from './accounts/AccountPanel'
+import { Brand, Portrait, Modal } from './Shared'
+import { Dashboard, Preview } from './Week'
+import Questionnaire from './questionnaire/Questionnaire'
+import { Updates } from '../updates/Updates'
+
+export default function AccountApp() {
+  const [view, setView] = useState<AccountView | null>()
+  const [profile, open] = useState(false)
+  const [busy, lock] = useState(false)
+  const [error, report] = useState('')
+  const [token, setToken] = useState(invitationToken)
+  const [theme, setTheme] = useState(() => localStorage.getItem('hg-theme') || 'oscuro')
+  const generation = useRef(0)
+  const pending = useRef(false)
+  const [identity, choose] = useState(labProfiles[0].sub)
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    localStorage.setItem('hg-theme', theme)
+  }, [theme])
+  useEffect(() => {
+    const current = generation.current
+    restoreAccount()
+      .then((v) => {
+        if (current === generation.current) setView(v)
+      })
+      .catch(() => {
+        setView(null)
+        report('No pudimos recuperar la sesión. Revisa tu conexión o inicia sesión de nuevo.')
+      })
+    function change() {
+      setToken(invitationToken())
+    }
+    function changed(event: StorageEvent) {
+      if (event.key === 'hg-account-ended') {
+        generation.current++
+        open(false)
+        setView(null)
+        if (laboratory) sessionStorage.removeItem('hg-lab-token')
+        else void signOut()
+      }
+    }
+    window.addEventListener('hashchange', change)
+    window.addEventListener('storage', changed)
+    return () => {
+      window.removeEventListener('hashchange', change)
+      window.removeEventListener('storage', changed)
+    }
+  }, [])
+  async function enter() {
+    if (pending.current) return
+    pending.current = true
+    lock(true)
+    report('')
+    try {
+      await login(identity)
+      if (laboratory) setView(await restoreAccount())
+    } catch {
+      report('No se pudo abrir la cuenta. Intenta de nuevo.')
+    } finally {
+      lock(false)
+      pending.current = false
+    }
+  }
+  function logout() {
+    generation.current++
+    open(false)
+    setView(null)
+    report('')
+    localStorage.setItem('hg-account-ended', crypto.randomUUID())
+    void signOut().catch(() => report('Revisa tu conexión para cerrar la sesión en Google.'))
+  }
+  async function send(command: AccountCommand) {
+    if (pending.current) throw new Error('Espera a que termine la operación anterior.')
+    const current = generation.current
+    pending.current = true
+    lock(true)
+    report('')
+    try {
+      const response = await sendCommand(command)
+      if (current !== generation.current) throw new Error('Cambió la sesión.')
+      if (command.type === 'acceptInvite' || command.type === 'delete') setToken(undefined)
+      if (response.view.status !== 'active') open(false)
+      setView(response.view)
+      return response
+    } catch (e) {
+      if (e instanceof Expired) {
+        open(false)
+        setView(null)
+        report(e.message)
+      } else if (command.type === 'planner')
+        report(e instanceof Error ? e.message : 'No pudimos guardar.')
+      throw e
+    } finally {
+      pending.current = false
+      lock(false)
+    }
+  }
+  const snapshot = view?.status === 'active' ? view.snapshot : undefined
+  const coach = snapshot?.answers.gender === 'Masculino' ? 'Leo' : 'Sofía'
+  const apply = async (action: Action) => {
+    if (snapshot) await send({ type: 'planner', revision: snapshot.revision, action })
+  }
+  const panel = view ? <AccountPanel view={view} token={token} send={send} logout={logout} /> : null
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [view?.status, snapshot?.step, snapshot?.active?.monday, snapshot?.draft?.monday])
+  return (
+    <main>
+      <header className="top">
+        <Brand />
+        <span className="badge">{laboratory ? 'Laboratorio' : 'Privado'}</span>
+        {snapshot && (
+          <button className="icon" aria-label="Mi perfil" onClick={() => open(true)}>
+            <UserRound size={21} />
+          </button>
+        )}
+      </header>
+      <Updates busy={busy} />
+      {error && <p role="alert">{error}</p>}
+      {view === undefined ? (
+        <p role="status">Preparando tu cuenta…</p>
+      ) : !view ? (
+        <section className="access">
+          <div className="hero intro">
+            <Portrait coach="Sofía" />
+            <h1>
+              Tu ritmo.
+              <br />
+              <em>Tu fuerza.</em>
+            </h1>
+            <p className="kicker">En casa o en el gym</p>
+          </div>
+          <section className="panel welcome">
+            <p className="eyebrow">{token ? 'Invitación recibida' : 'Acceso privado'}</p>
+            <h2>{laboratory ? 'Cuentas de prueba' : 'Bienvenido a HomeGym'}</h2>
+            {laboratory ? (
+              <>
+                <p>
+                  Solo datos ficticios. Alex administra HomeGym. Los demás perfiles necesitan su
+                  invitación.
+                </p>
+                <label>
+                  Cuenta simulada
+                  <select value={identity} onChange={(e) => choose(e.target.value)}>
+                    {labProfiles.map((p) => (
+                      <option key={p.sub} value={p.sub}>
+                        {p.name} · {p.email}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            ) : (
+              <p>Usa la cuenta de Google con la que recibiste la invitación.</p>
+            )}
+            <button className="large primary" disabled={busy} onClick={() => void enter()}>
+              {laboratory ? 'Entrar al laboratorio' : 'Continuar con Google'} <ArrowUpRight />
+            </button>
+            {laboratory && <small>Los datos se eliminan al reiniciar el servidor.</small>}
+          </section>
+        </section>
+      ) : !snapshot ? (
+        panel
+      ) : snapshot.active ? (
+        <Dashboard snapshot={snapshot} plan={snapshot.active} coach={coach} family={panel} />
+      ) : snapshot.draft ? (
+        <Preview snapshot={snapshot} plan={snapshot.draft} coach={coach} busy={busy} apply={apply} />
+      ) : (
+        <Questionnaire
+          snapshot={snapshot}
+          busy={busy}
+          onAction={apply}
+          onExit={logout}
+          realAccount={!laboratory}
+        />
+      )}
+      {profile && view && (
+        <Modal title="Mi perfil" close={() => open(false)}>
+          <h3>{view.name}</h3>
+          <p className="eyebrow">Apariencia en este dispositivo</p>
+          {['oscuro', 'claro', 'automático'].map((t) => (
+            <button key={t} className="row" aria-pressed={theme === t} onClick={() => setTheme(t)}>
+              {t[0].toUpperCase() + t.slice(1)} {theme === t && <Check />}
+            </button>
+          ))}
+          {panel}
+          {view.status === 'active' && (
+            <button className="large secondary" onClick={logout} disabled={busy}>
+              Cerrar sesión
+            </button>
+          )}
+        </Modal>
+      )}
+    </main>
+  )
+}

@@ -4,5 +4,5 @@
     "moduleResolution":"Bundler","strict":true,"noEmit":true,"jsx":"react-jsx",
     "skipLibCheck":true,"types":["node","vite/client"],"resolveJsonModule":true
   },
-  "include":["src","tests","*.ts"]
+  "include":["src","tests","server","*.ts"]
 }

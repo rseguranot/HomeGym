@@ -1,0 +1,50 @@
+import type { Identity, AccountCommand, AccountResult } from '../src/contracts/accounts'
+import { PlannerError } from '../src/domain/questionnaire'
+import { Denied, type Store, type Tx, type Access } from './port'
+import { parseCommand } from './commands'
+
+export type Execute = (tx: Tx, access: Access, cmd: AccountCommand) => Promise<AccountResult>
+export interface ApiSettings {
+  store: Store
+  ownerSub: string
+  allowTeens: boolean
+  origin: string
+  authenticate: (token: string) => Promise<Identity>
+  execute: Execute
+}
+export type RequestData = { method: string; headers: Record<string, string | undefined>; body: string }
+export const headers = {
+  'cache-control': 'no-store, private',
+  'content-type': 'application/json; charset=utf-8',
+  'x-content-type-options': 'nosniff',
+}
+function result(statusCode: number, data: unknown) {
+  return { statusCode, headers, body: JSON.stringify(data) }
+}
+export function createApi({ store, origin, ownerSub, authenticate, allowTeens, execute }: ApiSettings) {
+  return async (r: RequestData) => {
+    try {
+      if (!origin || !ownerSub) throw new Denied('El acceso aún no está configurado.', 503)
+      if (r.method !== 'POST') throw new Denied('Método incorrecto.', 405)
+      if (r.headers.origin !== origin) throw new Denied('Origen no autorizado.')
+      if (r.headers['content-type']?.split(';')[0]?.trim() !== 'application/json')
+        throw new Denied('Se requiere JSON.', 415)
+      const match = /^Bearer ([^\s]{1,8192})$/.exec(r.headers.authorization ?? '')
+      if (!match) throw new Denied('Inicia sesión.', 401)
+      const identity = await authenticate(match[1]).catch(() => {
+        throw new Denied('Vuelve a entrar con tu cuenta de Google.', 401)
+      })
+      const cmd = parseCommand(r.body)
+      const data = await store.run((tx) =>
+        execute(tx, { identity, ownerSub, now: Date.now(), allowTeens }, cmd),
+      )
+      return result(200, data)
+    } catch (e) {
+      if (e instanceof Denied) return result(e.status, { error: e.message })
+      if (e instanceof PlannerError) return result(400, { error: e.message })
+      return result(503, {
+        error: 'No pudimos completar la operación. Actualiza antes de volver a intentar.',
+      })
+    }
+  }
+}
