@@ -5,6 +5,7 @@ import { RecoveryControl } from './RecoveryControl'
 import type { Recovery } from '../domain/recovery'
 import type { WeekChange } from '../data/planner'
 import { DemoFamily, MedalCase } from './DemoFamily'
+import { foodComment } from '../integration/food-week'
 import { foodLine } from './weekSummary'
 import { BreakControl } from './BreakControl'
 import { ReminderPanel } from './ReminderPanel'
@@ -313,6 +314,9 @@ export function Dashboard({
   const day = plan.days.find((d) => d.date === date)
   const meals = useMeals(snapshot, account)
   const rows = meals.food ? mealRows(meals.food, date) : undefined
+  const mealCount = page === 'Progreso' ? foodLine(plan, meals.food, meals.error) : ''
+  const mealComment = page === 'Progreso' && meals.food?.status === 'ready'
+    ? foodComment(plan, meals.food, iso(new Date())) : ''
   const paused = pausedOn(snapshot.trainingBreaks, date)
   const planned = plan.days.filter((item) => item.workout).length
   const w = day?.workout
@@ -436,13 +440,14 @@ export function Dashboard({
           <p className="eyebrow">Semana del {label(plan.monday)}</p>
           <h2>{planned === 1 ? '1 sesión prevista' : planned + ' sesiones previstas'}</h2>
           <WeeklyActivity remote={account ? journalRemote : undefined} plan={plan} mealsText={meals.food || meals.error
-            ? foodLine(plan, meals.food, meals.error) : undefined}>
+            ? [mealCount, mealComment].filter(Boolean).join('. ') : undefined}>
             {advance && <NextWeek remote={journalRemote} snapshot={snapshot} account={account} busy={busy} apply={advance} />}
           </WeeklyActivity>
           {archive}
           {!account && <MedalCase snapshot={snapshot} personal />}
           <h2>Alimentación</h2>
-          <p>{foodLine(plan, meals.food, meals.error)}</p>
+          <p>{mealCount}</p>
+          {mealComment && <p>{mealComment}</p>}
           <small>Cada comida del día cuenta una sola vez, aunque agregues varios platos.</small>
           {(!account || journalRemote) && snapshot.answers.age !== undefined &&
             <BodyJournal key={plan.profileId} profileId={plan.profileId} age={snapshot.answers.age}

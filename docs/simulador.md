@@ -139,3 +139,7 @@ Consulta «¿Qué días descanso esta semana?» para distinguir los días libres
 ### Revisar el intervalo antes de guardar
 
 Al cambiar Desde o Hasta en Programar descanso, revisa el conteo y las fechas de las rutinas que se retirarían del plan activo. Si el intervalo abarca varias semanas, se aclara que solo se cuentan las rutinas de la semana activa. El conteo se calcula antes de comprobar posibles conflictos al guardar. El simulador usa datos locales. Las pruebas de sincronización entre equipos se realizan por separado en el laboratorio de cuentas.
+
+## Probar el comentario semanal
+
+Con Ana, confirma porciones y registra un desayuno ficticio distinto del sugerido en un día transcurrido de la semana activa. En Progreso, escucha el resumen y pregunta a Sofía «¿Cómo voy esta semana?». Ambos deben mencionar el cambio. Elimina la comida y vuelve a consultar. El comentario desaparece si era el único registro. La lectura requiere voz local en español.

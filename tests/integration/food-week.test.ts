@@ -5,7 +5,7 @@ import type { Snapshot } from '../../src/contracts'
 import { transition } from '../../src/domain/actions'
 import { confirmMeal, reviewMeal, type MealDraft } from '../../src/food'
 import { loadFood, type FoodState, type ReadyFood } from '../../src/integration/food'
-import { weeklyFood } from '../../src/integration/food-week'
+import { foodComment, weeklyFood } from '../../src/integration/food-week'
 import { example } from '../domain/example'
 
 beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()) })
@@ -41,6 +41,24 @@ async function add(food: ReadyFood, draft: MealDraft) {
 }
 
 describe('Resumen privado de alimentación', () => {
+  it('limita el comentario a registros transcurridos del perfil, hogar y semana vigentes', async () => {
+    const food = await start(16)
+    const plan = food.plan.agenda
+    const dish = meal(food, wednesday, 0, 321)
+    const saved = await add(food, { ...dish, title: 'Mi plato privado' })
+    expect(foodComment(plan, saved, monday)).toBe('')
+    expect(foodComment({ ...plan, monday: next }, saved, sunday)).toBe('')
+    expect(foodComment({ ...plan, profileId: 'otro' }, saved, sunday)).toBe('')
+    expect(foodComment(plan, { ...saved, inventory: { stock: { householdId: 'otro' } } }, sunday)).toBe('')
+    const line = foodComment(plan, saved, wednesday)
+    expect(line).toContain('un plato distinto')
+    expect(line).not.toMatch(/321|privado|calor/i)
+    const changed = ready(await saved.confirm(saved.review(dish, 'edit'), true))
+    expect(foodComment(plan, changed, wednesday)).toContain('una comida el miércoles')
+    expect(foodComment(plan, changed, wednesday)).not.toContain('un plato distinto')
+    expect(foodComment(plan, ready(await changed.remove(dish.id)), sunday)).toBe('')
+  })
+
   it('separa la semana futura, el diario vacío, la consulta y una estimación confirmada de cero', async () => {
     const food = await start()
     const requested = food.review(meal(food, monday, 0, 0))

@@ -10,6 +10,7 @@ import type { Stock } from '../src/food/shopping'
 import { menuAnswer } from '../src/coach/menu-answer'
 import type { FoodPlan } from '../src/integration/food-plan'
 import type { Tx } from './port'
+import { foodComment } from '../src/integration/food-week'
 import { syncedWeekAnswer } from '../src/coach/week-answer'
 import { readWorkouts, weeklyResults } from './accounts/workouts'
 import { loadDiary } from './accounts/diary'
@@ -172,9 +173,17 @@ export async function demoCoach(
         } else if (intent === 'progress') {
           const id = profile.profileId
           const rows = weeklyResults(active, id, await readWorkouts(tx, id))
-          personalReply = command.type === 'ask' && dailyProgress(command.text)
-            ? workoutAnswer(active, requestedDate(command.text, active, calendar.format(now)), [], rows, { history: true })
-            : syncedWeekAnswer(active, await loadDiary(tx, id), answers.minutes ?? 0, rows)
+          const today = calendar.format(now)
+          if (command.type === 'ask' && dailyProgress(command.text)) {
+            personalReply = workoutAnswer(active, requestedDate(command.text, active, today), [], rows, { history: true })
+          } else {
+            const diary = await loadDiary(tx, id)
+            const menu = diary.entries.some(entry => entry.date >= active.monday && entry.date <= today) && readMenu
+              ? await readMenu(tx) : undefined
+            const comment = menu?.status === 'ready' && menu.stock
+              ? foodComment(active, { status: 'ready', plan: menu, diary, inventory: { stock: menu.stock } }, today) : ''
+            personalReply = syncedWeekAnswer(active, diary, answers.minutes ?? 0, rows, comment)
+          }
         } else if (intent === 'diary' && command.type === 'ask') {
           personalReply = diaryAnswer(command.text, await loadDiary(tx, profile.profileId),
             profile.profileId, answers.age ?? 0, calendar.format(now))

@@ -351,3 +351,7 @@ Al iniciar o reabrir una sesión con cuenta, el cliente envía reserveWorkout co
 El cierre sustituye la protección por el resultado definitivo. El archivo de semana limpia las reservas e inicios de esa semana y admite cierres tardíos con el identificador original. Una autorización cuenta incluso si se pierde la respuesta o falla el almacenamiento local antes de abrir el reproductor. En tal caso se puede reintentar la rutina en la misma fecha. El inicio no acredita actividad, medallas ni minutos. Si dos equipos guardan resultados diferentes, prevalece el primer cierre aceptado y el otro queda en el dispositivo para revisión.
 
 La prueba de servidor adelanta el reloj más de dos horas. El recorrido de cuentas móviles prueba por separado un cierre con el navegador desconectado, la negativa a modificar el calendario desde un cliente conectado, la sincronización al volver y un solo registro después de recargar. La demo pública conserva su alcance local y muestra el impacto de un descanso antes de guardar.
+
+## Resumen privado de comidas
+
+Progreso, la lectura semanal y la consulta semanal del coach reutilizan el comentario de Alimentación. Se compara con el menú vigente del titular hasta hoy. El contador conserva todos los turnos confirmados de la semana. El comentario omite platos, calorías y días futuros. Si no hay registros transcurridos o no se puede validar el perfil, hogar o menú, se omite. El laboratorio consulta el diario y menú en la misma transacción. Sin IA externa ni publicación en Familia.

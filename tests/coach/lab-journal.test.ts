@@ -1,5 +1,6 @@
-import { buildFoodPlan } from '../../src/integration/food-plan'
-import { shoppingList } from '../../src/food/shopping'
+import { buildFoodPlan, type FoodChange } from '../../src/integration/food-plan'
+import { weeklyFood } from '../../src/integration/food-week'
+import { dishAlternatives, recipeAmounts, shoppingList } from '../../src/food'
 import { shoppingAnswer } from '../../src/coach/shopping-answer'
 import { describe, expect, it } from 'vitest'
 import { labCoach, labExecute, labOwner } from '../../server/lab-coach'
@@ -63,6 +64,70 @@ it('consulta solo comidas confirmadas del titular, respeta correcciones y no gua
   expect(updated.reply).not.toContain('Huevo hervido')
   await send(owner, { type: 'removeMeal', revision: 2, mealId: meal.id })
   expect((await ask(owner, 'diario_03', question)).reply).toContain('Sin comidas confirmadas')
+})
+
+it('incluye el comentario semanal de cada perfil y lo actualiza al cambiar un plato y borrar una comida', async () => {
+  const { send, ask } = await setup()
+  const question = '¿Cómo voy esta semana?'
+  const wednesday = '2026-12-16'
+  // Miércoles a las 10 de la noche en Santo Domingo.
+  const now = Date.UTC(2026, 11, 17, 2)
+  const ownerNow = { ...owner, now }
+  const memberNow = { ...member, now }
+
+  async function changeMenu(actor: Access, change: FoodChange) {
+    const { revision, householdId, monday, planRevision } = (await send(actor, { type: 'readFood' })).food!
+    const { view, food } = await send(actor, { type: 'changeFood', revision, householdId, monday, planRevision, change })
+    const plan = buildFoodPlan({ mode: 'account', view }, food!.settings, food!.exclusions)
+    if (plan.status !== 'ready') throw new Error('Falta confirmar las porciones.')
+    return { status: 'ready' as const, plan, inventory: { stock: food!.stock } }
+  }
+  type Menu = Awaited<ReturnType<typeof changeMenu>>
+  async function record(actor: Access, { plan }: Menu, dayIndex: number, slot: number, estimatedKcal: number) {
+    const { revision } = (await send(actor, { type: 'readDiary' })).diary!
+    const { date, dishes } = plan.menu.days[dayIndex]
+    const dish = dishes[slot]
+    const [{ mealId: id, portions }] = dish.servings
+    const meal = { id, date, slot: dish.slot, title: dish.title, portions, estimatedKcal,
+      ingredients: recipeAmounts(dish, portions), ingredientsVerified: true, source: 'menu' as const }
+    await send(actor, { type: 'saveMeal', mode: 'add', confirmed: true, revision, meal })
+    return meal
+  }
+
+  const initial = await changeMenu(owner, { type: 'portions', portions: 1 })
+  const personal = await changeMenu(member, { type: 'portions', portions: 1 })
+  const breakfast = await record(owner, initial, 0, 0, 317)
+  const lunch = await record({ ...member, now: Date.UTC(2026, 11, 15, 18) }, personal, 1, 2, 463)
+  const dinner = await record(ownerNow, initial, 2, 4, 421)
+  const { menu, profile } = initial.plan
+  const title = dishAlternatives(menu, [profile], dinner.id)[0].title
+
+  async function check(actor: Access, current: Menu, id: string) {
+    const { diary } = await send(actor, { type: 'readDiary' })
+    const expected = weeklyFood({ ...current, diary: diary! }, wednesday)
+    const { reply, memory } = await ask(actor, id, question)
+    expect(reply).toContain(expected.feedback)
+    expect(reply).not.toMatch(/kcal|calorías|\b(?:317|421|463|738)\b/i)
+    for (const name of [breakfast.title, lunch.title, dinner.title, title]) {
+      expect(reply?.toLowerCase()).not.toContain(name.toLowerCase())
+    }
+    expect(memory.entries).toEqual([])
+    return reply
+  }
+
+  expect(await check(ownerNow, initial, 'semana_00')).not.toContain('plato distinto')
+  const changed = await changeMenu(ownerNow, { type: 'replace', mealId: dinner.id, title })
+  const summary = await check(ownerNow, changed, 'semana_01')
+  expect(summary).toContain('el lunes y el miércoles')
+  expect(summary).toMatch(/cena del miércoles.*plato distinto/)
+  expect(summary).not.toContain('martes')
+  const separate = await check(memberNow, personal, 'semana_01')
+  expect(separate).toContain('una comida el martes')
+  expect(separate).not.toMatch(/lunes|miércoles|plato distinto/)
+  await send(ownerNow, { type: 'removeMeal', revision: 2, mealId: dinner.id })
+  const updated = await check(ownerNow, changed, 'semana_02')
+  expect(updated).toContain('una comida el lunes')
+  expect(updated).not.toMatch(/martes|miércoles|plato distinto/)
 })
 
 function readings({ reply }: CoachResult) {

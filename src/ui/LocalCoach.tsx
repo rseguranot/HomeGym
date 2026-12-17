@@ -10,6 +10,7 @@ import { diaryAnswer } from '../coach/diary-answer'
 import { localIntent } from '../coach/local-intent'
 import { discomfortReply, journalAnswer, privateMeasurements } from '../coach/journal-answer'
 import { readJournal, readUnit, unitEvent } from '../progress/journal'
+import { foodComment } from '../integration/food-week'
 import { weekAnswer } from '../coach/week-answer'
 import { foodLine, useTrainingWeek } from './weekSummary'
 import { iso } from './Shared'
@@ -70,7 +71,8 @@ export function LocalCoach({ plan, breaks, date, meals, age = 0, minutes = 0 }: 
     }
     if (intent === 'progress') {
       if (!summary) return error ?? 'Consultando tu semana…'
-      return weekAnswer(plan, summary, foodLine(plan, meals.food, meals.error), minutes, sessions ?? [], [])
+      const comment = foodComment(plan, meals.food?.status === 'ready' ? meals.food : undefined, iso(new Date()))
+      return weekAnswer(plan, summary, foodLine(plan, meals.food, meals.error), minutes, sessions ?? [], [], comment)
     }
     const target = requestedDate(submitted, plan, iso(new Date()), date)
     if (intent === 'shopping') {

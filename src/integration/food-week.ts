@@ -19,7 +19,12 @@ export interface FoodWeek {
   readonly feedback: string
 }
 
-function checkScope(food: ReadyFood) {
+// La cuenta solo necesita el menú validado y el diario de su titular.
+type WeekInput = Pick<ReadyFood, 'status' | 'plan' | 'diary'> & {
+  inventory: { stock: { householdId: string } }
+}
+
+function checkScope(food: WeekInput) {
   const { plan, diary } = food
   const { agenda, profile, menu } = plan
   if (food.status !== 'ready' || plan.status !== 'ready' || agenda.status !== 'ready' ||
@@ -77,7 +82,7 @@ function comment(elapsedDays: number, days: string[], meals: number, recordedSlo
 
 /** Resumen privado para texto y voz. Las fechas civiles son inclusivas y las aporta el controlador.
  * ReadyFood no informa de la edad. El comentario se limita al registro, sin metas para ningún perfil. */
-export function weeklyFood(food: ReadyFood, cutoff: ISODate, monday: ISODate = food.plan.agenda.monday): FoodWeek {
+export function weeklyFood(food: WeekInput, cutoff: ISODate, monday: ISODate = food.plan.agenda.monday): FoodWeek {
   checkScope(food)
   weekday(cutoff)
   if (weekday(monday) !== 0) throw new Error('La semana debe comenzar un lunes.')
@@ -138,5 +143,17 @@ export function weeklyFood(food: ReadyFood, cutoff: ISODate, monday: ISODate = f
     recordedDays: days.length, recordedMeals: ids.size, recordedSlots: bySlot.size,
     comparedSlots, differentSlots, estimatedKcal,
     feedback: comment(elapsed.length, days, ids.size, bySlot.size, example),
+  }
+}
+
+/** El conteo incluye todos los turnos registrados. Solo comentar días transcurridos del plan activo. */
+export function foodComment(plan: { profileId: string; monday: ISODate }, food: WeekInput | undefined, today: ISODate) {
+  if (!food || food.plan.agenda.profileId !== plan.profileId || food.plan.agenda.monday !== plan.monday) return ''
+  try {
+    const review = weeklyFood(food, today, plan.monday)
+    return review.recordedMeals ? review.feedback : ''
+  } catch {
+    // No exponer datos parciales si no se pudo verificar la semana y su titular.
+    return ''
   }
 }

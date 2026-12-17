@@ -22,7 +22,7 @@ export function diaryLine(plan: Plan, diary: FoodDiary) {
 }
 
 export function weekAnswer(plan: Plan, summary: Summary, meals: string, minutes: number,
-  sessions: readonly Session[], synced: readonly WeeklyResult[]) {
+  sessions: readonly Session[], synced: readonly WeeklyResult[], comment = '') {
   const { partial, remaining, reps, activeMs } = summary
   const seconds = Math.floor(activeMs / 1000)
   const open = remaining - partial
@@ -35,9 +35,10 @@ export function weekAnswer(plan: Plan, summary: Summary, meals: string, minutes:
   }
   const review = weeklyReview(plan, sessions, minutes, synced)
   const advice = review.suggested ? review.message : summary.feedback
-  return 'Semana del ' + plan.monday + '. ' + lines.join(', ') + '. ' + meals.replace(/\.$/, '') + '. ' + advice
+  return 'Semana del ' + plan.monday + '. ' + lines.join(', ') + '. ' + meals.replace(/\.$/, '') + '. ' + advice +
+    (comment ? ' ' + comment : '')
 }
 
-export function syncedWeekAnswer(plan: Plan, diary: FoodDiary, minutes: number, synced: readonly WeeklyResult[]) {
-  return weekAnswer(plan, combinedWeek(plan, [], synced).summary, diaryLine(plan, diary), minutes, [], synced)
+export function syncedWeekAnswer(plan: Plan, diary: FoodDiary, minutes: number, synced: readonly WeeklyResult[], comment = '') {
+  return weekAnswer(plan, combinedWeek(plan, [], synced).summary, diaryLine(plan, diary), minutes, [], synced, comment)
 }
