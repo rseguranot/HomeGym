@@ -89,3 +89,9 @@ Los ensayos de navegador requieren Chromium y WebKit de Playwright. Los del simu
 ## Resultados locales del primer bloque de E5
 
 En la revisión `87117c3` pasaron 792 pruebas unitarias y de integración, 48 recorridos de la app móvil, 8 del laboratorio de cuentas y 10 del simulador. También se verificaron TypeScript, la compilación del servidor y la sincronización con el proyecto Android. Los recorridos se ejecutaron en Chromium y WebKit con perfiles ficticios. La prueba de la memoria cubrió el aislamiento entre dos personas y el acceso al menú tras pausar las consultas. La acción de abrir el ejemplo conserva el plan y las respuestas de quien ya inició sesión. El [flujo de GitHub Actions](https://github.com/rseguranot/HomeGym/actions/runs/50034698726) incluye los ensayos del simulador a partir de esta revisión.
+
+## Mis recordatorios
+
+Acepta una semana de ejemplo y entra a Inicio → Mis recordatorios. Los entrenamientos se anuncian 15 minutos antes. Activa las comidas que quieras, ajusta la hora y pulsa Guardar avisos. Para probarlo ahora, elige una comida pendiente de hoy y el próximo minuto. Mantén la demo visible y el plan abierto. El aviso aparece durante ese minuto y la recarga no lo repite. Un registro confirmado cancela el aviso correspondiente.
+
+El navegador guarda horarios y marcas por perfil de prueba en este dispositivo. Si borras los datos del sitio se pierden. Los avisos no se envían al teléfono con la aplicación cerrada.

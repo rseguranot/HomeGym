@@ -141,9 +141,10 @@ export async function loadFood(source: FoodSource) {
     const dates = new Set(plan.agenda.days.map(day => day.date))
     if (diary.profileId !== id || diary.entries.some(entry => entry.profileId !== id))
       throw new Error('El diario no corresponde al perfil activo.')
-    const recordedSlots = new Set(diary.entries.filter(entry => dates.has(entry.date))
-      .map(entry => entry.date + '/' + entry.slot)).size
-    return { status: 'review' as const, plan, change, recordedSlots }
+    const confirmedMeals = diary.entries.filter(entry => dates.has(entry.date))
+      .map(({ profileId, date, slot }) => ({ profileId, date, slot }))
+    const recordedSlots = new Set(confirmedMeals.map(entry => entry.date + '/' + entry.slot)).size
+    return { status: 'review' as const, plan, change, recordedSlots, confirmedMeals }
   }
   const { menu, profile } = structuredClone(plan)
   const purchases = shoppingList(menu, inventory.stock)

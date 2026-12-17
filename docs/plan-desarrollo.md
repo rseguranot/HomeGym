@@ -100,3 +100,7 @@ Estas son recomendaciones de implementación, reversibles y pendientes de valida
 - **Operación.** Elegir arquitectura y región, verificar la identidad del perfil personal antes de modificar AWS y fijar montos concretos. Medir costos de voz y fotos. Verificar avisos y límites con solicitudes simultáneas. Mantener recursos visuales y musicales en S3 privado y datos personales fuera del repositorio.
 
 **Punto de reanudación.** El primer bloque E5 parte de la demo 0.4.0 y está en [87117c3](https://github.com/rseguranot/HomeGym/commit/87117c3d06e6dc4e73936bc5e7d438920f25ee2b). Consultar la [verificación](https://github.com/rseguranot/HomeGym/actions/runs/50034698726) y abrir el [simulador](simulador.md). Siguiente bloque de E5, integrar los recordatorios y el resumen semanal con datos ficticios. Antes de usar IA real, verificar membresía, privacidad, presupuesto, horarios, persistencia y conciliación. La prueba de actualización 0.3.0 → 0.4.0 en un Android físico sigue pendiente. Conservar separadas la demo de instalación, el laboratorio de cuentas y las credenciales reales.
+
+## Avisos y resumen semanal · codex/avisos-resumen
+
+Primera entrega. 02 mantiene preferencias y marcas locales por perfil, 03 verifica la persistencia en el simulador y 00 integra los avisos con el calendario y las comidas confirmadas. La demo usa el reloj del dispositivo, sin solicitar permisos de notificaciones. Quedan pendientes las notificaciones en segundo plano y la sincronización entre dispositivos.

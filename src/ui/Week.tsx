@@ -1,5 +1,6 @@
 import { foodLine } from './weekSummary'
 import { BreakControl } from './BreakControl'
+import { ReminderPanel } from './ReminderPanel'
 import { pausedOn } from '../domain/breaks'
 import { LabCoach } from './LabCoach'
 import { LocalCoach } from './LocalCoach'
@@ -327,6 +328,7 @@ export function Dashboard({
       {pages.indexOf(page) < 2 && (
         <BreakControl key={date} date={date} snapshot={snapshot} apply={apply} busy={busy} />
       )}
+      {!account && <ReminderPanel key={plan.profileId} snapshot={snapshot} food={meals.food} home={page === 'Inicio'} />}
       {!day && paused && pages.indexOf(page) < 2 && (
         <div className="panel">
           <h2>Descanso programado</h2>

@@ -1,0 +1,128 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Bell, ChevronRight } from 'lucide-react'
+import type { Snapshot } from '../contracts'
+import { slots } from '../food/catalog'
+import type { FoodState } from '../integration/food'
+import { foodReminderInput } from '../integration/food-reminders'
+import { planReminders, type ReminderInput } from '../reminders'
+import { loadPreferences, savePreferences, markDelivered, wasDelivered, type Preferences } from '../reminders/preferences'
+import { Modal, iso, label } from './Shared'
+
+function clock() {
+  const now = new Date()
+  return { date: iso(now), time: now.toTimeString().slice(0, 5) }
+}
+
+type Props = { snapshot: Snapshot; food?: FoodState; home: boolean }
+
+export function ReminderPanel({ snapshot, food, home }: Props) {
+  const id = snapshot.profile.id
+  const [prefs, select] = useState(() => loadPreferences(id))
+  const [draft, edit] = useState<Preferences>()
+  const [now, tick] = useState(clock)
+  const [error, fail] = useState('')
+  const [shown, notify] = useState<string[]>([])
+  useEffect(() => {
+    const refresh = () => {
+      if (document.hidden) return
+      const current = clock()
+      tick(previous => previous.date === current.date && previous.time === current.time ? previous : current)
+    }
+    const timer = setInterval(refresh, 5000)
+    const reload = () => select(loadPreferences(id))
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('storage', reload)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('storage', reload)
+    }
+  }, [id])
+
+  const upcoming = useMemo(() => {
+    const base: ReminderInput = { snapshot, enabled: true, now, mealTimes: {} }
+    let input = base
+    if (food?.status === 'ready') input = foodReminderInput({ ...base, mealTimes: prefs.mealTimes }, food)
+    else if (food?.status === 'review' && food.plan.agenda.profileId === id) {
+      const safe = food.plan.agenda.days.every(day =>
+        day.meals.every(meal => meal.issues.every(issue => issue === 'missing-portions')))
+      if (safe) input = { ...base, mealTimes: prefs.mealTimes, confirmedMeals: food.confirmedMeals }
+    }
+    return planReminders(input).filter(r => r.kind !== 'workout' || prefs.workout)
+  }, [snapshot, food, prefs, now, id])
+
+  useEffect(() => {
+    function deliver() {
+      if (document.hidden) return
+      const current = clock()
+      const due = upcoming.filter(item => item.date === current.date && item.time === current.time)
+      const fresh: string[] = []
+      for (const item of due) {
+        try {
+          if (wasDelivered(item.key)) continue
+          markDelivered(item.key)
+          fresh.push(item.key)
+        } catch {
+          fail('No se pudo guardar el aviso en este dispositivo.')
+        }
+      }
+      notify(previous => [...previous.filter(key => due.some(r => r.key === key)), ...fresh])
+    }
+    deliver()
+    document.addEventListener('visibilitychange', deliver)
+    return () => document.removeEventListener('visibilitychange', deliver)
+  }, [upcoming])
+
+  function toggle(slot: string, value?: string) {
+    if (!draft) return
+    const mealTimes = { ...draft.mealTimes }
+    if (value === undefined) delete mealTimes[slot]
+    else mealTimes[slot] = value
+    edit({ ...draft, mealTimes })
+  }
+
+  return <>
+    {upcoming.filter(item => shown.includes(item.key)).map(item =>
+      <p className="panel" role="status" key={item.key}>{item.title} · {item.body}</p>)}
+    {home && <button className="row" onClick={() => { fail(''); edit(prefs) }}>
+      <Bell size={17} /> Mis recordatorios <ChevronRight size={18} />
+    </button>}
+    {draft && <Modal title="Mis recordatorios" close={() => edit(undefined)}>
+      <p>Los avisos aparecen dentro de la demo mientras esté visible. Usan la hora de este dispositivo.</p>
+      <form onSubmit={event => {
+        event.preventDefault()
+        try {
+          savePreferences(id, draft)
+          select(draft)
+          edit(undefined)
+          fail('')
+        } catch { fail('No se pudieron guardar los avisos. Revisa las horas y el almacenamiento.') }
+      }}>
+        <label className="row">
+          <input type="checkbox" checked={draft.workout} onChange={e => edit({ ...draft, workout: e.target.checked })} />
+          Entrenamiento
+        </label>
+        <small>15 minutos antes de cada sesión.</small>
+        {slots.map((slot, i) => {
+          const time = draft.mealTimes[slot]
+          return <div key={slot}>
+            <label className="row">
+              <input type="checkbox" checked={time !== undefined}
+                onChange={e => toggle(slot, e.target.checked ? ['08:00','10:30','13:00','16:30','19:00'][i] : undefined)} />
+              {slot}
+            </label>
+            {time !== undefined && <label>Hora de {slot.toLowerCase()}
+              <input type="time" required value={time} onChange={e => toggle(slot, e.target.value)} />
+            </label>}
+          </div>
+        })}
+        {error && <p role="alert">{error}</p>}
+        <button className="large primary">Guardar avisos</button>
+      </form>
+      <h3>Próximos avisos guardados</h3>
+      {upcoming.length === 0 && <p>No tienes avisos pendientes esta semana.</p>}
+      {upcoming.slice(0, 5).map(r =>
+        <p key={r.key}>{label(r.date)} · {r.time} · {r.title} · {r.body}</p>)}
+    </Modal>}
+  </>
+}

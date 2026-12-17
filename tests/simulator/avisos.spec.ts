@@ -1,0 +1,57 @@
+import { expect, test } from '@playwright/test'
+
+test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
+
+test('Ana conserva el desayuno como próximo aviso a las 07:00 después de recargar', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-12-14T06:55:00-04:00'))
+  await page.goto('/simulador/')
+  const app = page.frameLocator('iframe[title="HomeGym"]')
+  const open = app.getByRole('button', { name: 'Mis recordatorios', exact: true })
+  const dialog = app.getByRole('dialog', { name: 'Mis recordatorios', exact: true })
+  const workout = dialog.getByRole('checkbox', { name: 'Entrenamiento', exact: true })
+  const breakfast = dialog.getByRole('checkbox', { name: 'Desayuno', exact: true })
+  const time = dialog.getByLabel('Hora de desayuno', { exact: true })
+
+  await page.getByRole('button', { name: 'Abrir ejemplo con Ana', exact: true }).click()
+  await app.getByRole('button', { name: 'Aceptar mi plan', exact: true }).click()
+  await open.click()
+  await expect(dialog).toBeVisible()
+  await expect(workout).toBeChecked()
+  await expect(breakfast).toBeChecked({ checked: false })
+  await breakfast.check()
+  await expect(time).toHaveAttribute('type', 'time')
+  await time.fill('07:00')
+  await time.blur()
+  await expect(time).toHaveValue('07:00')
+  await dialog.getByRole('button', { name: 'Guardar avisos', exact: true }).click()
+  await expect(dialog).toBeHidden()
+
+  await page.reload()
+  await open.click()
+  await expect(workout).toBeChecked()
+  await expect(breakfast).toBeChecked()
+  await expect(time).toHaveValue('07:00')
+  await expect(dialog.getByRole('heading', { name: 'Próximos avisos guardados' })).toBeVisible()
+  const next = dialog.getByText(/ · \d{2}:\d{2} · /).first()
+  await expect(next).toBeVisible()
+  await expect(next).toHaveText(/^lunes\D+14\b.* · 07:00 · Desayuno · .+/i)
+})
+
+test('el aviso de la sesión se muestra una vez al llegar la hora', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-14T07:14:30-04:00'))
+  await page.goto('/simulador/')
+  const app = page.frameLocator('iframe[title="HomeGym"]')
+  const open = app.getByRole('button', { name: 'Mis recordatorios', exact: true })
+  const notice = app.getByRole('status').filter({ hasText: 'Entrenas en 15 minutos' })
+  await page.getByRole('button', { name: 'Abrir ejemplo con Ana' }).click()
+  await app.getByRole('button', { name: 'Aceptar mi plan' }).click()
+  await expect(open).toBeVisible()
+  await expect(notice).toHaveCount(0)
+  await page.clock.setFixedTime(new Date('2026-12-14T07:15:01-04:00'))
+  await expect(notice).toBeVisible({ timeout: 8500 })
+  await page.reload()
+  await expect(open).toBeVisible()
+  await expect(notice).toHaveCount(0)
+})
