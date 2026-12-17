@@ -11,6 +11,9 @@ import Questionnaire from './questionnaire/Questionnaire'
 import { Modal, label } from './Shared'
 import { useTrainingWeek, trainingLine, useWeeklyFeedback, type Remote } from './weekSummary'
 
+type Adjustment = number | 'gentle'
+const gentleLabel = 'Más descanso · 24 s de ejercicio y 36 s de descanso'
+
 function Archive({ plan }: { plan: Plan }) {
   const { summary, sessions, error } = useTrainingWeek(plan)
   return <details>
@@ -33,16 +36,18 @@ export function NextWeek({ snapshot, account, apply, busy, remote }: {
 }) {
   const [plan, show] = useState<Plan>()
   const [edit, change] = useState<Snapshot>()
-  const [weekMinutes, adjust] = useState<number>()
+  const [adjustment, adjust] = useState<Adjustment>()
   const [answers, save] = useState(snapshot.answers)
   const [error, fail] = useState('')
   const proposed = useMemo(() => plan
     ? { ...snapshot, active: plan, answers, revision: plan.revision }
     : undefined, [plan, snapshot, answers])
-  function preview(values: Partial<Answers>, minutes?: number) {
+  function preview(values: Partial<Answers>, choice?: Adjustment) {
     fail('')
-    const next = nextWeek({ ...snapshot, answers: minutes === undefined ? values : { ...values, minutes } })
-    adjust(minutes)
+    const next = nextWeek({
+      ...snapshot, answers: typeof choice === 'number' ? { ...values, minutes: choice } : values,
+    }, choice === 'gentle' ? true : undefined)
+    adjust(choice)
     save(values)
     show(next)
     change(undefined)
@@ -69,14 +74,14 @@ export function NextWeek({ snapshot, account, apply, busy, remote }: {
       {edit ? <Questionnaire snapshot={edit} lockAge={!!account} accountUnit={account ? account.weightUnit ?? 'lb' : undefined}
         onAction={update} busy={busy} onExit={() => change(undefined)} /> : <>
         <h3>Del {label(plan.monday)} al {label(plan.days[6].date)}</h3>
-        {plan.days.some(day => day.workout) ? <WeekAdvice current={snapshot.active!} remote={account ? remote : undefined} proposal={plan} usual={answers.minutes!} selected={weekMinutes}
-          enabled={!busy} choose={minutes => {
-            try { preview(answers, minutes) }
-            catch { fail('No se pudo ajustar la duración. Conservamos la propuesta anterior.') }
+        {plan.days.some(day => day.workout) ? <WeekAdvice current={snapshot.active!} remote={account ? remote : undefined} proposal={plan} usual={answers.minutes!} selected={adjustment}
+          enabled={!busy} choose={choice => {
+            try { preview(answers, choice) }
+            catch { fail('No se pudo ajustar la semana. Conservamos la propuesta anterior.') }
           }} /> : <p>La próxima semana queda libre de entrenamientos. Conservamos las comidas y tus preferencias.</p>}
         <ReviewedWeek proposed={proposed} account={account} busy={busy} activate={() => {
           void apply({ type: 'advanceWeek', monday: plan.monday, answers: answers as Answers,
-            ...(weekMinutes !== undefined && { weekMinutes }) })
+            ...(adjustment === 'gentle' ? { weekGentle: true } : { weekMinutes: adjustment }) })
             .catch(() => fail('No se pudo activar la semana. Recarga y revisa tu plan.'))
         }} edit={() => change({ ...snapshot, answers, step: 0 })} />
         {error && <p role="alert">{error}</p>}
@@ -92,19 +97,21 @@ export function NextWeek({ snapshot, account, apply, busy, remote }: {
 
 function WeekAdvice({ current, proposal, usual, selected, enabled, choose, remote }: {
   remote?: Remote
-  current: Plan; proposal: Plan; usual: number; selected?: number; enabled: boolean; choose: (minutes?: number) => void
+  current: Plan; proposal: Plan; usual: number; selected?: Adjustment; enabled: boolean; choose: (choice?: Adjustment) => void
 }) {
   const { sessions, error } = useTrainingWeek(current)
   const synced = useWeeklyFeedback(current, remote)
   const count = proposal.days.filter(day => day.workout).length
   const reason = proposal.days.some(day => day.pausedWorkout)
     ? 'Con tus descansos programados, ' + (count === 1 ? 'queda una sesión' : 'quedan ' + count + ' sesiones') +
-      ' de ' + (selected ?? usual) + ' minutos. El menú sigue disponible todos los días.'
+      ' de ' + (typeof selected === 'number' ? selected : usual) + ' minutos. El menú sigue disponible todos los días.'
     : proposal.reason
   if (error && (!remote || synced === null)) return <><p>{error} Puedes revisar el plan habitual.</p><p>{reason}</p></>
   if ((!sessions && !error) || synced === undefined) return <><p>Revisando tus sesiones…</p><p>{reason}</p></>
-  const { message, suggested } = weeklyReview(current, sessions ?? [], usual, synced ?? [])
-  const advice = selected === undefined ? message :
+  const { message, suggested, gentle } = weeklyReview(current, sessions ?? [], usual, synced ?? [])
+  const option = gentle ? 'gentle' : suggested
+  const advice = selected === undefined ? message : selected === 'gentle'
+    ? gentleLabel + '. Mantienes tus ' + usual + ' minutos por sesión.' :
     'Al activar, entrenarás ' + selected + ' minutos por sesión. Después volverás a tus ' + usual + ' minutos habituales.'
   const spoken = advice + ' ' + reason
   return <>
@@ -112,10 +119,12 @@ function WeekAdvice({ current, proposal, usual, selected, enabled, choose, remot
     {error && <p role="alert">Solo pudimos revisar las sesiones sincronizadas.</p>}
     <p>{advice}</p>
     <ListenWeek key={spoken} text={spoken} />
-    {suggested !== undefined && enabled && <>
+    {(option !== undefined || selected !== undefined) && enabled && <>
       <p>El ajuste solo aplica a la semana que estás preparando. Tus días y horas se mantienen.</p>
-      <button type="button" className="row" onClick={() => choose(selected === undefined ? suggested : undefined)}>
-        {selected === undefined ? 'Probar ' + suggested + ' minutos esta semana' : 'Volver a ' + usual + ' minutos'}
+      <button type="button" className="row" onClick={() => choose(selected === undefined ? option : undefined)}>
+        {selected === 'gentle' ? 'Volver al ritmo habitual'
+          : selected !== undefined ? 'Volver a ' + usual + ' minutos'
+          : gentle ? 'Probar más descanso' : 'Probar ' + suggested + ' minutos esta semana'}
       </button>
     </>}
     <p aria-live="polite">{reason}</p>

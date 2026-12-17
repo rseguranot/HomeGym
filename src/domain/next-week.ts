@@ -19,7 +19,7 @@ function currentPlan({ active, profile, revision }: Snapshot): Plan {
   return active
 }
 
-function prepare(snapshot: Snapshot, monday: string): Plan {
+function prepare(snapshot: Snapshot, monday: string, gentle?: true): Plan {
   const revision = snapshot.revision + 1
   if (!Number.isSafeInteger(revision) || !validDate(monday) || !validDate(shift(monday, 6))) {
     throw new PlannerError('No se pudo preparar la semana siguiente.')
@@ -31,14 +31,18 @@ function prepare(snapshot: Snapshot, monday: string): Plan {
   if (plan.days.some((day, index) => day.date !== shift(monday, index))) {
     throw new PlannerError('Las fechas del plan no coinciden con la semana solicitada.')
   }
+  // Marcar antes de aplicar descansos para conservar el ritmo si se reactiva una fecha.
+  if (gentle) {
+    for (const day of plan.days) if (day.workout) day.workout.gentle = true
+  }
   return withBreaks(plan, snapshot.trainingBreaks)
 }
 
-export function nextWeek(snapshot: Snapshot): Plan {
-  return prepare(snapshot, shift(currentPlan(snapshot).monday, 7))
+export function nextWeek(snapshot: Snapshot, gentle?: true): Plan {
+  return prepare(snapshot, shift(currentPlan(snapshot).monday, 7), gentle)
 }
 
-export function advanceWeek(snapshot: Snapshot, expected: number, monday: string): Snapshot {
+export function advanceWeek(snapshot: Snapshot, expected: number, monday: string, gentle?: true): Snapshot {
   const active = currentPlan(snapshot)
   // Un descanso posterior cambia la revisión del estado, pero conserva la del plan.
   if (monday === active.monday && expected >= 0 &&
@@ -51,6 +55,6 @@ export function advanceWeek(snapshot: Snapshot, expected: number, monday: string
   if (monday !== shift(active.monday, 7)) {
     throw new PlannerError('Solo puedes avanzar al lunes de la semana siguiente.')
   }
-  const plan = prepare(snapshot, monday)
+  const plan = prepare(snapshot, monday, gentle)
   return { ...snapshot, revision: plan.revision, active: plan }
 }

@@ -34,8 +34,7 @@ export interface SessionPlan extends Conditions {
 
 // Valores de simulación para probar el reloj y el reproductor de E3.
 export const repMs = 3_000
-const seriesMs = 30_000
-const restMs = 30_000
+const minuteMs = 60_000
 
 // Workout de E1 identifica los movimientos por nombre. No inferir compatibilidad
 // de nombres desconocidos ni introducir movimientos fuera del catálogo local.
@@ -119,11 +118,13 @@ export function planSession(workout: Workout, profile: TrainingProfile, today: T
   const warmup = ['Marcha en el sitio', 'Movilidad de hombros'].includes(circuit[0]) && circuit.shift()
   const cooldown = circuit.at(-1) === 'Vuelta a la calma' && circuit.pop()
   if (!circuit.length) throw new Error('La rutina necesita al menos un ejercicio.')
-  // Reservar ambos extremos y un descanso por bloque. Los 30 s son el tope de la demo.
+  // Cada ronda incluye su descanso. Si queda menos de un minuto, usar repeticiones enteras.
   const edgeMs = minutes === 1 ? 15_000 : 30_000
-  const budget = minutes * 60_000 - (warmup ? edgeMs : 0) - (cooldown ? edgeMs : 0)
-  const workMs = Math.min(seriesMs, Math.floor(budget / 2 / repMs) * repMs)
-  const pauseMs = Math.min(restMs, budget - workMs)
+  const budget = minutes * minuteMs - (warmup ? edgeMs : 0) - (cooldown ? edgeMs : 0)
+  const roundMs = Math.min(minuteMs, budget)
+  const target = Math.floor((workout.gentle ? 8 : 10) * roundMs / minuteMs)
+  const workMs = target * repMs
+  const pauseMs = roundMs - workMs
   const adapted: Block[] = []
   const avoid = [...circuit]
   for (const originalExercise of circuit) {
@@ -134,13 +135,13 @@ export function planSession(workout: Workout, profile: TrainingProfile, today: T
     avoid.push(exercise)
     adapted.push(item.group === 'plancha'
       ? { kind: 'hold', exercise, durationMs: workMs }
-      : { kind: 'work', exercise, originalExercise, target: workMs / repMs, durationMs: workMs })
+      : { kind: 'work', exercise, originalExercise, target, durationMs: workMs })
   }
   if (!adapted.length) throw new Error('La rutina no tiene ejercicios compatibles con tus limitaciones.')
 
   const blocks: Block[] = []
   if (warmup) blocks.push({ kind: 'warmup', exercise: warmup, durationMs: edgeMs })
-  const count = Math.floor(budget / (workMs + pauseMs))
+  const count = Math.floor(budget / roundMs)
   for (let i = 0; i < count; i++) {
     blocks.push(adapted[i % adapted.length], { kind: 'rest', durationMs: pauseMs })
   }

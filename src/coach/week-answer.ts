@@ -35,7 +35,7 @@ export function weekAnswer(plan: Plan, summary: Summary, meals: string, minutes:
       reps + (reps === 1 ? ' repetición' : ' repeticiones'))
   }
   const review = weeklyReview(plan, sessions, minutes, synced)
-  const advice = review.suggested ? review.message : summary.feedback
+  const advice = review.suggested || review.gentle ? review.message : summary.feedback
   return 'Semana del ' + plan.monday + '. ' + lines.join(', ') + '. ' + meals.replace(/\.$/, '') + '. ' + advice +
     (comment ? ' ' + comment : '')
 }

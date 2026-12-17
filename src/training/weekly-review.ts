@@ -20,7 +20,7 @@ function keepLatest(rows: Map<string, Result>, id: string, next: Result) {
 /** Solo cuentan las valoraciones de las rutinas activas de la semana. */
 export function weeklyReview(
   plan: Plan, sessions: readonly Session[], minutes: number, synced: readonly WeeklyFeedback[] = [],
-): { message: string; suggested?: number } {
+): { message: string; suggested?: number; gentle?: true } {
   if (!plan.profileId.trim()) return { message: 'No se pudo verificar el perfil de esta semana.' }
   // Una rutina recuperada mantiene su identificador aunque cambie de fecha.
   const scheduled = new Map<string, string>()
@@ -61,9 +61,15 @@ export function weeklyReview(
   const results = [...latest.values()]
   const flagged = results.filter(item => item.short || item.hard)
   if (flagged.length >= 2) {
-    const reason = !flagged.some(item => item.hard) ? 'te faltó tiempo'
-      : !flagged.some(item => item.short) ? 'la rutina te resultó muy difícil'
-      : 'te faltó tiempo o que la rutina te resultó muy difícil'
+    if (!flagged.some(item => item.short)) {
+      return {
+        gentle: true,
+        message: `En ${flagged.length} sesiones indicaste que la rutina te resultó muy difícil. ` +
+          '¿Probamos la próxima semana con más descanso entre ejercicios y la misma duración por sesión?',
+      }
+    }
+    const reason = flagged.some(item => item.hard)
+      ? 'te faltó tiempo o que la rutina te resultó muy difícil' : 'te faltó tiempo'
     const message = `En ${flagged.length} sesiones indicaste que ${reason}.`
     const suggested = shorterDuration(minutes)
     if (suggested === undefined) return { message }

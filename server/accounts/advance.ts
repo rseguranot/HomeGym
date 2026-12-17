@@ -16,6 +16,9 @@ export async function advanceAccount(
   if (answers.age !== age) throw new Denied('La edad registrada no se puede cambiar desde el cuestionario.')
   validateAge(age, actor.role, allowTeens)
   if (!Number.isSafeInteger(revision) || revision < 0) throw new Denied('Revisa la versión del plan.', 400)
+  if (cmd.weekGentle !== undefined && (cmd.weekGentle !== true || weekMinutes !== undefined)) {
+    throw new Denied('Elige solo un ajuste para esta semana.', 400)
+  }
   if (weekMinutes !== undefined && weekMinutes !== shorterDuration(answers.minutes)) {
     throw new Denied('Solo puedes reducir la duración habitual un nivel esta semana. El mínimo es de 10 minutos.', 400)
   }
@@ -26,7 +29,7 @@ export async function advanceAccount(
   }
   let next: Snapshot
   try {
-    next = advanceWeek(input, revision, monday)
+    next = advanceWeek(input, revision, monday, cmd.weekGentle)
   } catch (error) {
     if (!(error instanceof PlannerError)) throw error
     throw new Denied(error.message, revision !== actor.snapshot.revision ? 409 : 400)

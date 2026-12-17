@@ -369,3 +369,9 @@ Se verificaron las migraciones web 0.9.0 a 0.10.0 y 0.10.0 a 0.11.0 con los recu
 ## Memoria local del simulador
 
 Se reutiliza el panel del laboratorio en la demo web después del corte Android 0.11.0. Las notas se guardan explícitamente por perfil en IndexedDB y no se sincronizan con cuentas. Se pueden corregir, borrar o limitar al día local. La preferencia de extensión se aplica a la agenda de entrenamiento y al resumen semanal. Las notas no ejecutan instrucciones ni modifican restricciones, recetas, calendario o avisos de dolor. La memoria general de IA continúa pendiente de validación en el piloto.
+
+## Ajuste de esfuerzo al preparar la semana
+
+Con dos o más cierres de rutinas distintas calificados como muy difíciles y ninguno con falta de tiempo, el coach propone más descanso. Se puede probar, deshacer y activar desde la vista previa. La preferencia solo se guarda en las rutinas de esa semana, incluidas las que se reactiven después de un descanso. Se mantienen el objetivo, los horarios, la duración y las comidas. Sin cambio del perfil ni efectos automáticos sobre otra semana.
+
+Para la simulación se usan rondas de 24 segundos de ejercicio y 36 de descanso a ritmo normal. Esto equivale a ocho repeticiones o a una plancha de 24 segundos. Si solo queda una fracción de minuto se ajusta la ronda. Los patrones mixtos con falta de tiempo mantienen la sugerencia de reducir un escalón la duración. El servidor rechaza la combinación de ambos ajustes. El archivo de semanas conserva el ritmo aceptado.

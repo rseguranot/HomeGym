@@ -205,6 +205,8 @@ export function Training({
         {preview?.minutes ?? workout.minutes} minutos · {workout.time} ·{' '}
         {preview?.location ?? location}
       </p>
+      {workout.gentle && preview && preview.minutes > 1 &&
+        <p>Más descanso · 24 s de ejercicio y 36 s de descanso</p>}
       {[...exercises].map((name, i) => (
         <p className="row" key={name}>
           {i + 1}. {name}

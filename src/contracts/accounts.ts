@@ -56,7 +56,7 @@ export type AccountCommand =
   | { type: 'saveJournal'; revision: number; day: JournalDay; originalDate?: string }
   | { type: 'removeJournal'; revision: number; date: string }
   | { type: 'weekHistory' }
-  | { type: 'advanceWeek'; revision: number; monday: string; answers: Answers; weekMinutes?: number }
+  | { type: 'advanceWeek'; revision: number; monday: string; answers: Answers; weekMinutes?: number; weekGentle?: true }
   | { type: 'view' }
   | { type: 'createFamily'; name: string; household: string }
   | { type: 'invite'; email: string; role: 'admin' | 'member'; householdId?: string }

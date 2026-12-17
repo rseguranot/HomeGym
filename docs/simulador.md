@@ -153,3 +153,7 @@ En el ejemplo de Ana, confirma porciones en Alimentación y compara la receta de
 Abre el ejemplo de Ana, acepta la semana y entra en Hablar con Sofía → Memoria privada. Guarda «Prefiero respuestas breves». Recarga y pregunta «¿Cómo voy esta semana?». Corrige la nota a «Prefiero respuestas detalladas» para recuperar el desglose. Con Olvidar puedes eliminarla. Solo por hoy vence al cambiar el día del dispositivo.
 
 Usa únicamente ejemplos ficticios. Cualquier persona con acceso al mismo navegador puede volver a abrir ese perfil de ejemplo. Las notas quedan en el dispositivo y se separan por perfil, sin enviar el chat a un servidor.
+
+## Probar más descanso
+
+Con el ejemplo de Ana, termina dos sesiones de la semana y elige «Muy difícil» y «No» cuando te pregunten si te faltó tiempo. En Progreso abre Preparar próxima semana. Prueba más descanso y vuelve al ritmo habitual para comparar. Activa la opción que prefieras. Con más descanso, una ronda completa usa 24 segundos de ejercicio y 36 de descanso. La próxima propuesta vuelve al ritmo habitual, salvo que vuelvas a elegir un cambio.

@@ -171,3 +171,28 @@ describe('Descansos con sesiones locales', () => {
     expect(await planner.restore()).toEqual(state)
   })
 })
+
+it('conserva el ritmo elegido al reactivar un día, sin cambiar el menú ni el ritmo de la semana posterior', async () => {
+  const original = await start()
+  const paused = await planner.apply(original, { type: 'trainingBreak', from: monday, through: monday, paused: true })
+  const answers = { ...example, minutes: 20 }
+  const usual = nextWeek({ ...paused, answers })
+  const action: WeekChange = { type: 'advanceWeek', monday, answers, weekGentle: true }
+  for (const invalid of [{ ...action, weekMinutes: 15 }, { ...action, weekGentle: false }]) {
+    await expect(planner.apply(paused, invalid as WeekChange)).rejects.toThrow(/ajuste/)
+  }
+  expect(await planner.restore()).toEqual(paused)
+  const week = await planner.apply(paused, action)
+  expect(week.active).toEqual(nextWeek({ ...paused, answers }, true))
+  expect(week.active!.days.map(day => day.meals)).toEqual(usual.days.map(day => day.meals))
+  expect(week.active!.days[0].pausedWorkout).toEqual({ ...usual.days[0].pausedWorkout, gentle: true })
+  expect(await planner.apply(paused, action)).toEqual(week)
+  const restored = await planner.apply(week, { type: 'trainingBreak', from: monday, through: monday, paused: false })
+  const workout = restored.active!.days[0].workout!
+  expect(workout.gentle).toBe(true)
+  const session = planSession(workout, answers)
+  expect(session.blocks.find(block => block.kind === 'rest')?.durationMs).toBe(36_000)
+  expect(session.durationMs).toBe(20 * 60_000)
+  expect(restored.answers).toEqual(answers)
+  expect(nextWeek(restored).days[0].workout).not.toHaveProperty('gentle')
+})

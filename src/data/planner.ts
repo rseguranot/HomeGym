@@ -48,7 +48,7 @@ async function transact<M extends Mode, T>(mode: M, run: (tx: Transaction<M>) =>
   }
 }
 
-export type WeekChange = { type: 'advanceWeek'; monday: string; answers: Answers; weekMinutes?: number }
+export type WeekChange = { type: 'advanceWeek'; monday: string; answers: Answers; weekMinutes?: number; weekGentle?: true }
 export type DemoSnapshot = Snapshot & { history?: Plan[] }
 
 async function moveUnstarted(snapshot: Snapshot, action: Recovery) {
@@ -97,7 +97,10 @@ async function withCalendarLock<T>(move: () => Promise<T>) {
   })
 }
 
-function answersForWeek({ answers, weekMinutes }: WeekChange): Answers {
+function answersForWeek({ answers, weekMinutes, weekGentle }: WeekChange): Answers {
+  if (weekGentle !== undefined && (weekGentle !== true || weekMinutes !== undefined)) {
+    throw new PlannerError('Elige solo un ajuste para esta semana.')
+  }
   if (weekMinutes === undefined) return answers
   if (weekMinutes !== shorterDuration(answers.minutes)) {
     throw new PlannerError('Solo puedes reducir la duración habitual un nivel esta semana. El mínimo es de 10 minutos.')
@@ -151,7 +154,7 @@ export const planner: Omit<Planner, 'apply'> & {
       if (action.type === 'advanceWeek') {
         const answers = answersForWeek(action)
         if (action.monday === state.active?.monday) return advanceWeek(state, revision, action.monday)
-        const next = advanceWeek({ ...state, answers }, revision, action.monday)
+        const next = advanceWeek({ ...state, answers }, revision, action.monday, action.weekGentle)
         const archived: DemoSnapshot = {
           ...next,
           answers: action.answers,

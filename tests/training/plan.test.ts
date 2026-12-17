@@ -82,6 +82,46 @@ describe('Sesión local a partir de Workout de E1', () => {
     expect(session.durationMs).toBe(60_000)
   })
 
+  it('da 36 segundos de descanso después de ocho repeticiones o una plancha de 24 segundos', () => {
+    const workout: Workout = {
+      ...week(profile).days[0].workout!, gentle: true,
+      exercises: ['Marcha en el sitio', 'Media sentadilla', 'Plancha de rodillas', 'Vuelta a la calma'],
+    }
+    const plan = planSession(workout, profile, { minutes: 3 })
+    expect(plan.blocks).toMatchObject([
+      { kind: 'warmup', durationMs: 30_000 },
+      { kind: 'work', target: 8, durationMs: 24_000 },
+      { kind: 'rest', durationMs: 36_000 },
+      { kind: 'hold', durationMs: 24_000 },
+      { kind: 'rest', durationMs: 36_000 },
+      { kind: 'cooldown', durationMs: 30_000 },
+    ])
+    expect(plan.durationMs).toBe(180_000)
+    const result = stepSession(startSession('ejemplo', plan, 0), { type: 'tick', atMs: plan.durationMs })
+    expect(result.counts).toHaveLength(8)
+    expect(sessionSummary(result.session)).toMatchObject({
+      complete: true, completedSets: 1, targetReps: 8, recordedReps: 8, activeMs: plan.durationMs,
+    })
+  })
+
+  it.each([
+    { exercise: 'Media sentadilla', kind: 'work' }, { exercise: 'Plancha frontal', kind: 'hold' },
+  ])('ajusta $exercise con más descanso a un minuto exacto', ({ exercise, kind }) => {
+    const workout: Workout = {
+      ...week(profile).days[0].workout!, gentle: true,
+      exercises: ['Marcha en el sitio', exercise, 'Vuelta a la calma'],
+    }
+    const plan = planSession(workout, profile, { minutes: 1 })
+    expect(plan.blocks).toMatchObject([
+      { kind: 'warmup', durationMs: 15_000 }, { kind, exercise, durationMs: 12_000 },
+      { kind: 'rest', durationMs: 18_000 }, { kind: 'cooldown', durationMs: 15_000 },
+    ])
+    if (kind === 'work') expect(plan.blocks[1]).toMatchObject({ target: 4 })
+    else expect(plan.blocks[1]).not.toHaveProperty('target')
+    expect(plan.durationMs).toBe(60_000)
+    expect(plan.originalMinutes).toBe(30)
+  })
+
   it('recorre una sesión completa de E1 sin atribuir repeticiones al calentamiento o a la vuelta a la calma', () => {
     const workout = week(profile).days[0].workout!
     const plan = planSession(workout, profile, { minutes: 15 })

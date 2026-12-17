@@ -32,7 +32,7 @@ export interface Answers {
   weightKg?: number
   heightCm?: number
 }
-export interface Workout { id: string; title: string; time: string; minutes: number; exercises: string[] }
+export interface Workout { gentle?: true; id: string; title: string; time: string; minutes: number; exercises: string[] }
 export interface Meal { id: string; slot: string; title: string; ingredients: string[] }
 export interface Day { date: ISODate; workout?: Workout; pausedWorkout?: Workout; meals: Meal[] }
 export interface Plan { profileId: string; monday: ISODate; revision: number; days: Day[]; reason: string }

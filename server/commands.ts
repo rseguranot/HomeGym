@@ -125,7 +125,8 @@ const commands = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('advanceWeek'), revision: z.number().int().nonnegative(),
     monday: z.iso.date(), answers, weekMinutes: z.number().int().min(10).max(60).optional(),
-  }),
+    weekGentle: z.literal(true).optional(),
+  }).refine(cmd => !cmd.weekGentle || cmd.weekMinutes === undefined),
   z.strictObject({
     type: z.literal('recordWorkout'),
     idempotencyKey: id,

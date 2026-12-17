@@ -22,6 +22,7 @@ const text = z.string().refine(value => value.trim().length > 0)
 const revision = z.int().nonnegative()
 const workout = z.object({
   id: text, title: text, time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  gentle: z.literal(true).optional(),
   minutes: z.int().refine(value => durations.includes(value)), exercises: z.array(text).min(1),
 })
 const meal = z.object({ id: text, slot: text, title: text, ingredients: z.array(text).min(1) })

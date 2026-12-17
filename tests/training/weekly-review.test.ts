@@ -48,6 +48,7 @@ describe('Revisión del entrenamiento semanal', () => {
     'propone un solo escalón por debajo de %i minutos cuando existe', (minutes, expected) => {
       const review = weeklyReview(plan, [finish(monday, short, true), finish(wednesday, hard)], minutes)
       expect(review.suggested).toBe(expected)
+      expect(review).not.toHaveProperty('gentle')
       expect(review.message).toMatch(/2 sesiones.*tiempo.*muy difícil/)
       if (expected) expect(review.message).toContain(expected + ' minutos')
       else expect(review).not.toHaveProperty('suggested')
@@ -60,24 +61,40 @@ describe('Revisión del entrenamiento semanal', () => {
     const duplicate = structuredClone(both)
     const review = weeklyReview(plan, [both, duplicate, finish(friday)], 30)
     expect(review.suggested).toBeUndefined()
+    expect(review).not.toHaveProperty('gentle')
     expect(review.message).toContain('1 de las 3 sesiones')
     expect(review.message).toContain('una sesión parcial')
     expect(review.message).not.toContain(note)
-    expect(weeklyReview(plan, [both, duplicate, finish(wednesday, hard)], 30).message).toContain('2 sesiones')
+    expect(weeklyReview(plan, [both, duplicate, finish(wednesday, hard)], 30)).toEqual({
+      message: expect.stringMatching(/2 sesiones.*tiempo.*muy difícil/), suggested: 20,
+    })
   })
 
-  it('explica el motivo indicado sin atribuir el otro ni modificar horarios o comentarios', () => {
+  it('propone menos minutos si faltó tiempo y conserva horarios y comentarios', () => {
     const rows = Object.freeze([finish(monday, short, true), finish(wednesday, short, true)])
     const before = structuredClone({ plan, rows })
     const review = weeklyReview(plan, rows, 20)
     expect(review.suggested).toBe(15)
+    expect(review).not.toHaveProperty('gentle')
     expect(review.message).toContain('te faltó tiempo')
     expect(review.message).not.toMatch(/difícil|dificultad|08:00|privado/)
     expect({ plan, rows }).toEqual(before)
-    const difficult = weeklyReview(plan, [finish(wednesday, hard), finish(friday, hard)], 20)
-    expect(difficult.suggested).toBe(15)
-    expect(difficult.message).toContain('muy difícil')
-    expect(difficult.message).not.toMatch(/tiempo|privado/)
+  })
+
+  it.each([10, 20, 60])('propone más descanso con los mismos %i minutos si solo hubo dificultad', minutes => {
+    const rows = [finish(monday), finish(wednesday, hard, true), finish(friday, { ...hard, shortOnTime: false })]
+    const review = weeklyReview(plan, rows, minutes)
+    expect(review.gentle).toBe(true)
+    expect(review).not.toHaveProperty('suggested')
+    expect(review.message).toMatch(/2 sesiones.*muy difícil.*más descanso.*misma duración/)
+    expect(review.message).not.toMatch(/tiempo|privado|08:00/)
+  })
+
+  it('conserva la reducción si una tercera sesión indica falta de tiempo', () => {
+    const rows = [finish(monday, hard), finish(wednesday, hard), finish(friday, short)]
+    expect(weeklyReview(plan, rows, 30)).toEqual({
+      message: expect.stringMatching(/3 sesiones.*tiempo.*muy difícil/), suggested: 20,
+    })
   })
 
   it('aísla el perfil, la semana y los cierres con valoración', () => {
@@ -95,8 +112,9 @@ describe('Revisión del entrenamiento semanal', () => {
     const newer = finish(monday)
     const other = finish(wednesday, hard)
     for (const update of [{ ...newer, revision: newer.revision + 1 }, { ...newer, atMs: newer.atMs + 1 }]) {
-      expect(weeklyReview(plan, [older, update, other], 30).suggested).toBeUndefined()
-      expect(weeklyReview(plan, [update, older, other], 30).suggested).toBeUndefined()
+      const expected = { message: expect.stringContaining('Completaste 2 de las 3 sesiones') }
+      expect(weeklyReview(plan, [older, update, other], 30)).toEqual(expected)
+      expect(weeklyReview(plan, [update, older, other], 30)).toEqual(expected)
     }
   })
 
@@ -136,6 +154,17 @@ describe('Valoraciones semanales de otros dispositivos', () => {
     expect(rows).toEqual(before)
     const extra = { ...remote, feedback: { ...remote.feedback, feeling: note } }
     expect(weeklyReview(plan, [], 20, [extra, extra])).toEqual({ message: 'Registraste una sesión parcial.' })
+  })
+
+  it('usa la valoración confirmada para elegir entre más descanso y menos minutos', () => {
+    const local = [finish(monday, short), finish(wednesday, hard)]
+    const confirmed = { ...remote, feedback: hard }
+    expect(weeklyReview(plan, local, 30, [confirmed, confirmed])).toEqual({
+      gentle: true, message: expect.stringMatching(/2 sesiones.*muy difícil.*más descanso/),
+    })
+    expect(weeklyReview(plan, [finish(monday, hard)], 30, [remote, other])).toEqual({
+      suggested: 20, message: expect.stringMatching(/2 sesiones.*tiempo.*muy difícil/),
+    })
   })
 
   it('sustituye el cierre local completo por el parcial confirmado aunque la revisión local sea mayor', () => {
