@@ -5,6 +5,7 @@ import { Denied, type Access, type Tx } from '../port'
 
 export type Family = NonNullable<AccountView['family']>
 export interface Account {
+  weightUnit?: AccountView['weightUnit']
   login: string
   role: Role
   status: 'needsFamily' | 'active' | 'inactive'

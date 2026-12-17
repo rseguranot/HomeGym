@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { WeightUnit } from '../progress'
+import { WeightSelector } from './WeightSelector'
 
 const formats = ['image/jpeg', 'image/png', 'image/webp']
 const maxBytes = 10 * 1024 * 1024
@@ -99,13 +100,7 @@ function Settings({ profileId }: { profileId: string }) {
 
   return (
     <>
-      <label className="questionnaire-input">
-        Unidad de peso
-        <select value={unit} onChange={event => changeUnit(event.currentTarget.value)}>
-          <option value="lb">Libras (lb)</option>
-          <option value="kg">Kilogramos (kg)</option>
-        </select>
-      </label>
+      <WeightSelector unit={unit} change={changeUnit} />
       {unitError && <p role="alert">No se pudo guardar la unidad de peso en este dispositivo.</p>}
       <div aria-busy={busy}>
         {photo && <img src={photo} alt="Foto de perfil" width={96} height={96} />}

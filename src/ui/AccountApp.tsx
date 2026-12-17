@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, UserRound, Check } from 'lucide-react'
+import { WeightSelector } from './WeightSelector'
 import type { AccountView, AccountCommand, AccountResult } from '../contracts/accounts'
 import type { Action } from '../contracts'
 import { labProfiles } from '../contracts/lab'
@@ -329,6 +330,7 @@ export default function AccountApp() {
         />
       ) : (
         <Questionnaire
+          accountUnit={view?.weightUnit ?? 'lb'}
           snapshot={snapshot}
           busy={busy}
           onAction={apply}
@@ -339,6 +341,16 @@ export default function AccountApp() {
       {profile && view && (
         <Modal title="Mi perfil" close={() => open(false)}>
           <h3>{view.name}</h3>
+          {view.status === 'active' && <>
+            <WeightSelector unit={view.weightUnit ?? 'lb'} disabled={busy} change={unit => {
+              const current = generation.current
+              void send({ type: 'setWeightUnit', unit }).catch(() => {
+                if (current === generation.current && currentHolder.current === holder)
+                  report('No pudimos confirmar la unidad de peso. Revisa tu conexión.')
+              })
+            }} />
+            {error && <p role="alert">{error}</p>}
+          </>}
           <p className="eyebrow">Apariencia en este dispositivo</p>
           {['oscuro', 'claro', 'automático'].map((t) => (
             <button key={t} className="row" aria-pressed={theme === t} onClick={() => setTheme(t)}>

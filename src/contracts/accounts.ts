@@ -1,4 +1,4 @@
-import type { Support, familyBoard } from '../progress'
+import type { Support, WeightUnit, familyBoard } from '../progress'
 import type { Journal, JournalDay } from '../progress/journal'
 import type { Action, Answers, Snapshot } from './index'
 import type { KitchenCommand, KitchenResult } from './kitchen'
@@ -19,6 +19,7 @@ export type AccountCommand =
   | { type: 'recordWorkout'; idempotencyKey: string; report: WorkoutReport }
   | { type: 'workoutHistory' }
   | { type: 'readJournal' }
+  | { type: 'setWeightUnit'; unit: WeightUnit }
   | { type: 'saveJournal'; revision: number; day: JournalDay; originalDate?: string }
   | { type: 'removeJournal'; revision: number; date: string }
   | { type: 'weekHistory' }
@@ -38,6 +39,7 @@ export type AccountCommand =
   | { type: 'approveRecovery'; requestId: string; identityChecked: true }
   | { type: 'planner'; revision: number; action: Action; timeZone?: string }
 export interface AccountView {
+  weightUnit?: WeightUnit
   status: 'invitedOnly' | 'active' | 'inactive' | 'needsFamily'
   role?: Role
   email: string

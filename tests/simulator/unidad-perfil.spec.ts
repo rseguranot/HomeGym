@@ -1,0 +1,23 @@
+import { test, expect } from '@playwright/test'
+
+test('revisar el peso usa la unidad del perfil y permite convertir sin cambiarla', async ({ page }) => {
+  await page.goto('/simulador/')
+  const app = page.frameLocator('iframe[title="HomeGym"]')
+  const press = (name: string) => app.getByRole('button', { name, exact: true }).click()
+  await page.getByRole('button', { name: 'Abrir ejemplo con Ana' }).click()
+  await press('Aceptar mi plan')
+  await press('Mi perfil')
+  const unit = app.getByRole('combobox', { name: 'Unidad de peso' })
+  await unit.selectOption('kg')
+  await press('Cerrar')
+  await press('Progreso')
+  await press('Preparar próxima semana')
+  await press('Revisar mis respuestas')
+  for (let i = 0; i < 7; i++) await press('Continuar')
+  await app.getByLabel('Peso (kg)', { exact: true }).fill('75')
+  await press('Libras (lb)')
+  await expect(app.getByLabel('Peso (lb)', { exact: true })).toHaveValue('165.35')
+  await page.reload()
+  await press('Mi perfil')
+  await expect(unit).toHaveValue('kg')
+})

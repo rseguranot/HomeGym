@@ -48,6 +48,42 @@ async function setup() {
 }
 
 describe('Bitácora privada de cada cuenta', () => {
+  it('guarda y exporta la unidad de cada cuenta sin convertir los registros ni cambiar el plan', async () => {
+    const { send, download, board } = await setup()
+    const { view, journal } = await send(owner, save(0, day))
+    const shared = await send(teen, { type: 'familyBoard' })
+    const stored = await board()
+    expect(view.weightUnit ?? 'lb').toBe('lb')
+    expect(await download(owner)).not.toHaveProperty('weightUnit')
+
+    async function choose(unit: 'kg' | 'lb') {
+      const saved = await send(owner, { type: 'setWeightUnit', unit })
+      expect(saved.view.weightUnit).toBe(unit)
+      const reopened = await send(owner, { type: 'readJournal' })
+      expect(reopened.view).toEqual({ ...view, weightUnit: unit })
+      expect(reopened.journal).toEqual(journal)
+      expect(await download(owner)).toMatchObject({ weightUnit: unit, journal, snapshot: view.snapshot })
+    }
+
+    await choose('kg')
+    expect(await send(teen, { type: 'familyBoard' })).toEqual(shared)
+    expect(await download(teen)).not.toHaveProperty('weightUnit')
+    await send(teen, { type: 'setWeightUnit', unit: 'kg' })
+    await choose('lb')
+    expect((await send(teen, { type: 'view' })).view.weightUnit).toBe('kg')
+    expect(await download(teen)).toHaveProperty('weightUnit', 'kg')
+    expect(await board()).toEqual(stored)
+  })
+
+  it('rechaza unidades distintas de kg y lb y el intento de elegir el perfil de otra persona', async () => {
+    const { send, memberId, download } = await setup()
+    for (const fields of [{ unit: 'kg', profileId: memberId }, { unit: 'oz' }, { unit: 'lbs' }, { unit: 'KG' }]) {
+      await expect(send(owner, { type: 'setWeightUnit', ...fields })).rejects.toMatchObject({ status: 400 })
+    }
+    expect(await download(owner)).not.toHaveProperty('weightUnit')
+    expect(await download(teen)).not.toHaveProperty('weightUnit')
+  })
+
   it('aísla lecturas y exportaciones, marca la adolescencia y mantiene intacto el tablón', async () => {
     const { send, read, download, board } = await setup()
     const before = await send(owner, { type: 'familyBoard' })

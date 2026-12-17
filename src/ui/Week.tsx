@@ -445,7 +445,7 @@ export function Dashboard({
           <small>Cada comida del día cuenta una sola vez, aunque agregues varios platos.</small>
           {(!account || journalRemote) && snapshot.answers.age !== undefined &&
             <BodyJournal key={plan.profileId} profileId={plan.profileId} age={snapshot.answers.age}
-              snapshot={snapshot} remote={account ? journalRemote : undefined} />}
+              snapshot={snapshot} accountUnit={account?.weightUnit} remote={account ? journalRemote : undefined} />}
         </div>
       )}
       {page === 'Familia' &&

@@ -110,7 +110,13 @@ for (const engine of [chromium, webkit]) {
     await expect(recovery).toContainText(/domingo\D+20\b.*07:30/i)
     await recovery.getByRole('button', { name:'Confirmar cambio' }).click()
     await expect(page.getByRole('button', { name:/^domingo\D+20\b/i })).toHaveAttribute('aria-pressed','true')
-    console.log(engine.name(), 'semana, comidas, fotos, recuperación y vista directa verificadas', url)
+    const press = name => page.getByRole('button', { name, exact:true }).click()
+    await press('Progreso')
+    await press('Preparar próxima semana')
+    await press('Revisar mis respuestas')
+    for (let step = 0; step < 7; step++) await press('Continuar')
+    await expect(page.getByLabel('Peso (kg)', { exact:true })).toBeVisible()
+    console.log(engine.name(), 'semana, comidas, fotos, recuperación, unidad del perfil y vista directa verificadas', url)
   } finally {
     await browser.close()
   }

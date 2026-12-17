@@ -58,6 +58,7 @@ async function view(tx: Tx, access: Access, actor?: Account): Promise<AccountVie
   const { status, role, snapshot } = actor
   const { name, email } = snapshot.profile
   const result: AccountView = { status, role, email, name }
+  if (actor.weightUnit && status === 'active') result.weightUnit = actor.weightUnit
   if (snapshot.answers.age !== undefined) result.age = snapshot.answers.age
   if (status === 'inactive') return result
   if (status === 'active') {
@@ -221,6 +222,7 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
     const kitchenShare = await ownKitchen(tx, snapshot.profile.id)
     return { view: own, exported: { role, status, snapshot, ...(weeks.length ? { weeks } : {}),
       ...(journal.records.length ? { journal } : {}),
+      ...(actor.weightUnit ? { weightUnit: actor.weightUnit } : {}),
       ...(memories.length ? { memories } : {}), ...(workouts.length ? { workouts } : {}), ...(kitchenShare ? { kitchenShare } : {}) } }
   }
   if (actor.status === 'inactive' && cmd.type !== 'view') {
@@ -231,6 +233,13 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
   let invitationToken: string | undefined
   const priorPlan = actor.snapshot.active
   switch (cmd.type) {
+    case 'setWeightUnit':
+      if (actor.status !== 'active') throw new Denied('Se requiere una membresía activa.')
+      if (actor.weightUnit !== cmd.unit) {
+        actor.weightUnit = cmd.unit
+        tx.put(accountKey(actor.snapshot.profile.id), actor)
+      }
+      break
     case 'readJournal':
     case 'saveJournal':
     case 'removeJournal': {

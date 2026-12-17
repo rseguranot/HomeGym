@@ -65,7 +65,8 @@ export function NextWeek({ snapshot, account, apply, busy }: {
     }}>Preparar próxima semana</button>
     {!plan && error && <p role="alert">{error}</p>}
     {plan && proposed && <Modal title="Próxima semana" close={close}>
-      {edit ? <Questionnaire snapshot={edit} lockAge={!!account} onAction={update} busy={busy} onExit={() => change(undefined)} /> : <>
+      {edit ? <Questionnaire snapshot={edit} lockAge={!!account} accountUnit={account ? account.weightUnit ?? 'lb' : undefined}
+        onAction={update} busy={busy} onExit={() => change(undefined)} /> : <>
         <h3>Del {label(plan.monday)} al {label(plan.days[6].date)}</h3>
         {plan.days.some(day => day.workout) ? <WeekAdvice current={snapshot.active!} proposal={plan} usual={answers.minutes!} selected={weekMinutes}
           enabled={!busy} choose={minutes => {

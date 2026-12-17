@@ -13,6 +13,7 @@ import type { BodyPart, WeightUnit } from '../progress'
 import { iso, local, Modal } from './Shared'
 
 type Props = {
+  accountUnit?: WeightUnit
   profileId: string
   age: number
   snapshot?: DemoSnapshot
@@ -92,8 +93,8 @@ export function BodyJournal(props: Props) {
   return <ProfileJournal key={JSON.stringify([profileId, age, !!remote])} {...props} />
 }
 
-function ProfileJournal({ profileId, age, snapshot, remote }: Props) {
-  const unit = useSyncExternalStore(subscribeUnit, () => remote ? 'lb' : readUnit(profileId), () => 'lb' as const)
+function ProfileJournal({ profileId, age, snapshot, remote, accountUnit }: Props) {
+  const unit = useSyncExternalStore(subscribeUnit, () => remote ? accountUnit ?? 'lb' : readUnit(profileId), () => 'lb' as const)
   const [journal, setJournal] = useState<Journal>()
   const [dialog, open] = useState<Dialog>()
   const [error, fail] = useState('')

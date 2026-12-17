@@ -66,6 +66,7 @@ const journalDay = z.strictObject({
 })
 const commands = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('readJournal') }),
+  z.strictObject({ type: z.literal('setWeightUnit'), unit: z.enum(['kg', 'lb']) }),
   z.strictObject({ type: z.literal('saveJournal'), revision: z.int().nonnegative(),
     day: journalDay, originalDate: journalDate.optional() }),
   z.strictObject({ type: z.literal('removeJournal'), revision: z.int().nonnegative(), date: journalDate }),
@@ -169,6 +170,7 @@ export function parseCommand(body: string): AccountCommand {
   }
   const result = commands.safeParse(value)
   if (!result.success && typeof value === 'object' && value !== null && 'type' in value) {
+    if (value.type === 'setWeightUnit') throw new Denied('Elige libras o kilogramos.', 400)
     if (value.type === 'readJournal' || value.type === 'saveJournal' || value.type === 'removeJournal')
       throw new Denied('Revisa los datos de la bitácora.', 400)
     if (value.type === 'recordWorkout') throw new Denied('Revisa los datos del entrenamiento.', 400)

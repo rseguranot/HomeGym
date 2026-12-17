@@ -3,6 +3,8 @@ import { Square, Volume2 } from 'lucide-react'
 import { weekdays, type Action, type Answers, type Snapshot } from '../../contracts'
 import { PlannerError, recommendMinutes } from '../../domain/questionnaire'
 import { useNarration } from '../../training/narration'
+import { readUnit, unitEvent } from '../../progress/journal'
+import type { WeightUnit } from '../../progress'
 import { Personalization, type WeightUnitControl } from './Personalization'
 import {
   compatibleAnswers, draftAnswers, isComplete, isMultiple, optional, route,
@@ -10,6 +12,7 @@ import {
 } from './questions'
 
 interface Props {
+  accountUnit?: WeightUnit
   realAccount?: boolean
   lockAge?: boolean
   snapshot: Snapshot
@@ -18,9 +21,19 @@ interface Props {
   onExit: () => void
 }
 
-export default function Questionnaire({ snapshot, ...props }: Props) {
+export default function Questionnaire({ snapshot, accountUnit, ...props }: Props) {
   const { profile, answers, step, revision } = snapshot
-  const [unit, setUnit] = useState('lb')
+  const [unit, setUnit] = useState<string>(() => accountUnit ?? readUnit(profile.id))
+  useLayoutEffect(() => {
+    if (accountUnit) {
+      setUnit(accountUnit)
+      return
+    }
+    const refresh = () => setUnit(readUnit(profile.id))
+    refresh()
+    window.addEventListener(unitEvent, refresh)
+    return () => window.removeEventListener(unitEvent, refresh)
+  }, [accountUnit, profile.id])
   const initial = compatibleAnswers(answers)
   const path = route(initial.age)
   const missing = path.findIndex(field => validationError(field, initial))
