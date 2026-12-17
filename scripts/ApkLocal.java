@@ -81,6 +81,15 @@ class ApkLocal {
                 "media/sentadilla-leo.webp", "media/sentadilla-sofia.webp")) {
             require(web.containsKey(WEB + name) && web.get(WEB + name).length > 0, "Falta dist/" + name);
         }
+        // La base de CI no lleva medios privados. Evitar una APK local con tarjetas vacías.
+        for (var sheet : Map.of("zonas", 16, "objetos", 10, "frutas", 12, "viveres", 16, "otros", 17).entrySet()) {
+            for (int i = 0; i < sheet.getValue(); i++) {
+                String path = "media/q-" + sheet.getKey() + "-" + i + ".webp";
+                byte[] data = web.get(WEB + path);
+                require(data != null && data.length > 12 &&
+                        new String(data, 8, 4, StandardCharsets.US_ASCII).equals("WEBP"), "Revisa dist/" + path);
+            }
+        }
         require(!web.containsKey(WEB + "media/bowl.webp"), "Imagen anterior en dist. Recompila la web.");
         // Repetir la suma que genera scripts/service-worker.mjs para detectar un dist parcial.
         var digest = MessageDigest.getInstance("SHA-256");
