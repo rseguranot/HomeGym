@@ -1,5 +1,6 @@
 import { nextWeek } from '../domain/next-week'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { clearAndroid, isAndroid, syncAndroid } from '../reminders/android'
 import { Bell, ChevronRight } from 'lucide-react'
 import type { Snapshot } from '../contracts'
 import { slots } from '../food/catalog'
@@ -22,6 +23,15 @@ export function ReminderPanel({ snapshot, food, home }: Props) {
   const [draft, edit] = useState<Preferences>()
   const [now, tick] = useState(clock)
   const [error, fail] = useState('')
+  const [warning, warn] = useState('')
+  const ask = useRef(false)
+  const [resume, refreshNative] = useState(0)
+  useEffect(() => {
+    if (!isAndroid()) return
+    const refresh = () => { if (!document.hidden) refreshNative(value => value + 1) }
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
+  }, [])
   const [shown, notify] = useState<string[]>([])
   useEffect(() => {
     const refresh = () => {
@@ -58,6 +68,21 @@ export function ReminderPanel({ snapshot, food, home }: Props) {
   }, [snapshot, food, prefs, now, id, next])
 
   useEffect(() => {
+    if (!isAndroid()) return
+    let active = true
+    const request = ask.current
+    ask.current = false
+    const update = prefs.background ? syncAndroid(id, upcoming, request)
+      : clearAndroid().then(() => 'off', () => 'error')
+    void update.then(status => {
+      if (!active) return
+      warn(status === 'denied' ? 'Sin permiso de Android. Activa las notificaciones de HomeGym en Ajustes.' :
+        status === 'error' ? 'No se pudieron programar los avisos de Android. Revisa los permisos y guarda de nuevo.' : '')
+    })
+    return () => { active = false }
+  }, [id, prefs, prefs.background ? upcoming : null, resume])
+
+  useEffect(() => {
     function deliver() {
       if (document.hidden) return
       const current = clock()
@@ -88,22 +113,34 @@ export function ReminderPanel({ snapshot, food, home }: Props) {
   }
 
   return <>
+    {warning && !draft && <p role="alert">{warning}</p>}
     {upcoming.filter(item => shown.includes(item.key)).map(item =>
       <p className="panel" role="status" key={item.key}>{item.title} · {item.body}</p>)}
     {home && <button className="row" onClick={() => { fail(''); edit(prefs) }}>
       <Bell size={17} /> Mis recordatorios <ChevronRight size={18} />
     </button>}
     {draft && <Modal title="Mis recordatorios" close={() => edit(undefined)}>
-      <p>Los avisos aparecen dentro de la demo mientras esté visible. Usan la hora de este dispositivo.</p>
+      <p>{isAndroid() ? 'Los avisos usan la hora de este teléfono. Android puede retrasarlos para ahorrar batería.' :
+        'Los avisos aparecen dentro de la demo mientras esté visible. Usan la hora de este dispositivo.'}</p>
+      {warning && <p role="alert">{warning}</p>}
       <form onSubmit={event => {
         event.preventDefault()
         try {
           savePreferences(id, draft)
-          select(draft)
+          ask.current = draft.background === true
+          select({ ...draft })
           edit(undefined)
           fail('')
         } catch { fail('No se pudieron guardar los avisos. Revisa las horas y el almacenamiento.') }
       }}>
+        {isAndroid() && <>
+          <label className="row">
+            <input type="checkbox" checked={!!draft.background}
+              onChange={e => edit({ ...draft, background: e.target.checked })} />
+            Avisos con la app cerrada
+          </label>
+          <small>Solo para este perfil en este teléfono. Los avisos externos no muestran datos personales ni platos.</small>
+        </>}
         <label className="row">
           <input type="checkbox" checked={draft.workout} onChange={e => edit({ ...draft, workout: e.target.checked })} />
           Entrenamiento

@@ -201,6 +201,17 @@ if (!$unsigned) {
 
 $archive = [IO.Compression.ZipFile]::OpenRead($path)
 try {
+    if (!$ReferenciaAnterior) {
+        $plugins = $archive.GetEntry('assets/capacitor.plugins.json')
+        if (!$plugins) { throw 'Falta el registro de complementos nativos en la APK.' }
+        $reader = [IO.StreamReader]::new($plugins.Open())
+        try { $registered = @($reader.ReadToEnd() | ConvertFrom-Json) }
+        finally { $reader.Dispose() }
+        if (!($registered | Where-Object {
+            $_.pkg -ceq '@capacitor/local-notifications' -and
+            $_.classpath -ceq 'com.capacitorjs.plugins.localnotifications.LocalNotificationsPlugin'
+        })) { throw 'La APK no registra los avisos locales de HomeGym.' }
+    }
     $cap = $archive.GetEntry('assets/capacitor.config.json')
     if (!$cap) { throw 'Falta la configuración de Capacitor en la APK.' }
     $reader = [IO.StreamReader]::new($cap.Open())

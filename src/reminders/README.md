@@ -39,3 +39,11 @@ Las comidas quedan desactivadas si se omite `mealTimes`. Las claves de esa opci�
 Las fechas usan `YYYY-MM-DD` y las horas `HH:mm` locales. Resolver la zona horaria del perfil y los cambios de horario de verano al convertir los avisos en instantes de entrega.
 
 Para probar desde la raíz del proyecto, ejecutar `npx.cmd vitest run tests/reminders`.
+
+## Android desde 0.7.0
+
+La demo nativa ofrece «Avisos con la app cerrada» al guardar Mis recordatorios. El permiso se solicita por acción explícita. Sin permiso se mantienen los avisos internos. El simulador web usa solo los avisos internos. El [adaptador](android.ts) usa [Capacitor Local Notifications](https://capacitorjs.com/docs/apis/local-notifications) con alarmas inexactas y reserva los identificadores 41000 a 41999. Evita incluir nombres, platos o datos corporales en los avisos del sistema. El reloj del teléfono define la hora y Android puede retrasar la entrega. No se solicita acceso a alarmas exactas.
+
+El alcance es el plan activo descargado en el teléfono. Al guardar cambios, confirmar una comida o regresar se concilian los próximos avisos. Al salir se retiran los programados y visibles de este rango. El cambio de zona horaria sin volver a abrir la app, el reinicio, las restricciones de batería, el cierre forzado y los permisos revocados requieren prueba física.
+
+Prueba con un perfil ficticio. Programa una comida unos minutos más tarde, acepta el permiso, vuelve al inicio del teléfono y espera el aviso sin conexión. Repite con una comida confirmada antes de su hora y con cierre de sesión. Comprueba que esos dos últimos avisos no se entregan. Rechaza el permiso y verifica que siguen disponibles los recordatorios internos.

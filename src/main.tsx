@@ -1,4 +1,5 @@
 import { ProfileSettings } from './ui/ProfileSettings'
+import { clearAndroid } from './reminders/android'
 import { lazy, Suspense, useEffect, useState, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowUpRight, Check, ChevronRight, UserRound } from 'lucide-react'
@@ -88,6 +89,7 @@ function App() {
     show(false)
     void run(async () => {
       await planner.logout()
+      await clearAndroid().catch(() => report('No se pudieron retirar los avisos. Revisa los permisos de Android.'))
       notifySession()
       return null
     }).catch(() => {})

@@ -2,6 +2,7 @@ import { slots } from '../food/catalog'
 import { validateTime } from './local'
 
 export type Preferences = {
+  background?: boolean
   workout: boolean
   weekly?: boolean
   mealTimes: Record<string, string>
@@ -18,13 +19,14 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 function preferences(value: unknown, mode: 'read' | 'write'): Preferences {
-  const { workout, mealTimes, weekly } = record(value) ? value : {}
+  const { workout, mealTimes, weekly, background } = record(value) ? value : {}
   const validMeals = record(mealTimes)
   if (mode === 'write' && (typeof workout !== 'boolean' || !validMeals)) {
     throw new Error('Revisa las preferencias de avisos.')
   }
   const result: Preferences = { workout: typeof workout === 'boolean' ? workout : true, mealTimes: {} }
   if (typeof weekly === 'boolean') result.weekly = weekly
+  if (background === true) result.background = true
   if (!validMeals) return result
 
   // Un turno dañado no debe reactivar los entrenamientos ni borrar los demás horarios.
