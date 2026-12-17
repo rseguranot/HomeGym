@@ -39,5 +39,8 @@ export function buildEnvironment(target, environment = {}) {
     if (!valid(value)) throw new Error('Valor inválido para ' + name + '.')
     selected[name] = value
   }
+  const photos = environment.VITE_PROGRESS_PHOTOS
+  if (photos === 'enabled') selected.VITE_PROGRESS_PHOTOS = photos
+  else if (photos && photos !== 'disabled') throw new Error('Valor inválido para VITE_PROGRESS_PHOTOS.')
   return selected
 }

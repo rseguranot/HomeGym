@@ -9,6 +9,7 @@ import { normalizeProgressPhoto } from '../server/photos/normalize'
 import { memoryStore } from '../server/store'
 import type { AccountCommand, AccountResult, Identity } from '../src/contracts/accounts'
 import type { AndroidDownload } from '../src/contracts/android-download'
+import { example } from '../tests/domain/example'
 
 const tokenExpiresInSeconds = 300
 const downloadExpiresInSeconds = 120
@@ -62,11 +63,10 @@ export async function createOAuthFixture({ origin, userPoolId, clientId }: {
     return payload + '.' + signature.toString('base64url')
   }
 
-  const ownerToken = issueIdToken('owner')
-  async function seed(command: AccountCommand): Promise<AccountResult> {
+  async function seed(command: AccountCommand, account: keyof typeof identities = 'owner'): Promise<AccountResult> {
     const response = await api({
       method: 'POST',
-      headers: { origin, 'content-type': 'application/json', authorization: 'Bearer ' + ownerToken },
+      headers: { origin, 'content-type': 'application/json', authorization: 'Bearer ' + issueIdToken(account) },
       body: JSON.stringify(command),
     })
     if (response.statusCode !== 200) {
@@ -90,6 +90,17 @@ export async function createOAuthFixture({ origin, userPoolId, clientId }: {
     })
     if (!token) throw new Error('Falta la invitación del segundo adulto de prueba.')
     return token
+  }
+
+  async function acceptPlan(account: 'invitee' | 'outsider') {
+    const current = (await seed({ type: 'view' }, account)).view.snapshot
+    if (!current?.answers.age) throw new Error('El perfil de prueba todavía no aceptó su invitación.')
+    const { view } = await seed({
+      type: 'planner', revision: current.revision, timeZone: 'America/Santo_Domingo',
+      action: { type: 'generate', answers: { ...example, age: current.answers.age } },
+    }, account)
+    if (!view.snapshot?.draft) throw new Error('No se pudo preparar el plan ficticio.')
+    await seed({ type: 'planner', revision: view.snapshot.revision, action: { type: 'accept' } }, account)
   }
 
   const photoObjects = new Map<string, PhotoFile>()
@@ -134,6 +145,6 @@ export async function createOAuthFixture({ origin, userPoolId, clientId }: {
 
   return {
     api, issueIdToken, tokenExpiresInSeconds, identities, invitationToken, familyId, householdId,
-    downloadApi, androidArtifact, invitePeer, photoApi, photoObjectCount: () => photoObjects.size,
+    downloadApi, androidArtifact, invitePeer, acceptPlan, photoApi, photoObjectCount: () => photoObjects.size,
   }
 }

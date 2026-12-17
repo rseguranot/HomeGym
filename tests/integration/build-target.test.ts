@@ -28,6 +28,15 @@ describe('Variables públicas por destino de compilación', () => {
     expect(buildEnvironment('lab', { ...fixtures, VITE_ANDROID_UPDATE_URL: update })).toStrictEqual({})
   })
 
+  it('solo habilita la interfaz de fotos con el valor explícito en el piloto', () => {
+    const enabled = { ...fixtures, VITE_PROGRESS_PHOTOS: 'enabled' }
+    expect(buildEnvironment('demo', enabled)).toStrictEqual({})
+    expect(buildEnvironment('lab', enabled)).toStrictEqual({})
+    expect(buildEnvironment('pilot', enabled)).toStrictEqual(enabled)
+    expect(buildEnvironment('pilot', { ...fixtures, VITE_PROGRESS_PHOTOS: 'disabled' })).toStrictEqual(fixtures)
+    expect(() => buildEnvironment('pilot', { ...fixtures, VITE_PROGRESS_PHOTOS: 'true' })).toThrow('VITE_PROGRESS_PHOTOS')
+  })
+
   it.each(['', 'production', 'simulator', 'Pilot', ' pilot '])('rechaza el destino no explícito «%s»', target => {
     expect(() => buildEnvironment(target, fixtures)).toThrow('Destino de compilación inválido')
   })

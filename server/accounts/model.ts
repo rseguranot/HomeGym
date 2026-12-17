@@ -46,7 +46,7 @@ export function unlinkAccount(tx: Tx, account: Account) {
   tx.remove(emailKey(account.snapshot.profile.email))
 }
 
-export async function findAccount(tx: Tx, index: string) {
+export async function findAccount(tx: Pick<Tx, 'get'>, index: string) {
   const id = await tx.get<string>(index)
   if (!id) return undefined
   const account = await tx.get<Account>(accountKey(id))
@@ -54,28 +54,36 @@ export async function findAccount(tx: Tx, index: string) {
   return account
 }
 
-export async function identify(tx: Tx, access: Access) {
+async function identityRecord(tx: Pick<Tx, 'get'>, access: Access) {
   const { identity, ownerSub } = access
-  if (!identity.sub || !ownerSub || !normalize(identity.email)) throw new Denied('Vuelve a iniciar sesión.', 401)
+  const email = normalize(identity.email)
+  if (!identity.sub || !ownerSub || !email) throw new Denied('Vuelve a iniciar sesión.', 401)
   const login = loginKey(identity.sub)
   const actor = await findAccount(tx, login)
   const owner = identity.sub === ownerSub
-  if (owner) {
-    // Un cambio accidental de configuración no debe crear un segundo propietario.
-    const configured = await tx.get<string>('accounts:owner')
-    if (configured && configured !== login) throw new Denied('Revisa la configuración del propietario.', 409)
-    if (!configured) tx.put('accounts:owner', login)
+  const configured = owner ? await tx.get<string>('accounts:owner') : undefined
+  // Un cambio accidental de configuración no debe crear un segundo propietario.
+  if (configured && configured !== login) throw new Denied('Revisa la configuración del propietario.', 409)
+  if (actor && (actor.login !== login || (actor.role === 'owner') !== owner ||
+      actor.snapshot.profile.email !== email)) {
+    throw new Denied('Revisa la cuenta de Google utilizada.')
   }
-  if (actor) {
-    if (actor.login !== login || (actor.role === 'owner') !== owner ||
-        actor.snapshot.profile.email !== normalize(identity.email)) {
-      throw new Denied('Revisa la cuenta de Google utilizada.')
-    }
-    return actor
-  }
+  return { actor, owner, configured, login }
+}
+
+/** Resuelve una cuenta ya vinculada, sin consultar el índice de correo ni inicializar datos. */
+export async function identifyExisting(tx: Pick<Tx, 'get'>, access: Access): Promise<Account | undefined> {
+  const { actor, owner, configured, login } = await identityRecord(tx, access)
+  return owner && configured !== login ? undefined : actor
+}
+
+export async function identify(tx: Tx, access: Access) {
+  const { actor, owner, configured, login } = await identityRecord(tx, access)
+  if (owner && !configured) tx.put('accounts:owner', login)
+  if (actor) return actor
   if (!owner) return undefined
-  if (await tx.get(emailKey(identity.email))) throw new Denied('Revisa la vinculación de la cuenta propietaria.', 409)
-  const initial = createAccount(identity, 'owner')
+  if (await tx.get(emailKey(access.identity.email))) throw new Denied('Revisa la vinculación de la cuenta propietaria.', 409)
+  const initial = createAccount(access.identity, 'owner')
   linkAccount(tx, initial)
   return initial
 }

@@ -13,6 +13,7 @@ const required = {
   VITE_COGNITO_CLIENT_ID: ['hgCheckPublicClient7421', 'hgCheckPublicClient7421'],
 }
 const unrelated = 'VITE_BUILD_ISOLATION_PROBE'
+const photosFlag = 'VITE_PROGRESS_PHOTOS'
 const markers = { ...required, [unrelated]: ['hgCheckUnrelated7421', 'hgCheckUnrelated7421'] }
 const modes = [
   { mode: 'demo', config: 'vite.config.ts', simulator: false },
@@ -23,6 +24,8 @@ const modes = [
 
 function assertPublicEnv({ mode, env, define }) {
   const configValues = JSON.stringify({ env, define })
+  assert.equal(define?.['import.meta.env.' + photosFlag], mode === 'pilot' ? '"enabled"' : undefined,
+    mode + ' expone el interruptor de fotos fuera del piloto.')
   for (const [name, [, marker]] of Object.entries(markers)) {
     if (mode === 'pilot' && Object.hasOwn(required, name)) continue
     assert.ok(!Object.hasOwn(env, name) && !Object.hasOwn(define ?? {}, 'import.meta.env.' + name),
@@ -40,6 +43,8 @@ function checkModules(mode, bundle) {
       const id = moduleId.replaceAll('\\', '/').split('?')[0]
       const oidc = id.includes('/node_modules/oidc-client-ts/')
       const account = /\/src\/(?:data\/accountClient\.ts|ui\/(?:AccountApp|LabCoach)\.tsx)$/.test(id)
+      const photoPanel = id.endsWith('/src/ui/PrivateProgressPhotos.tsx')
+      assert.ok(mode === 'pilot' || !photoPanel, mode + ' incluye el panel privado de fotos.')
       assert.ok(mode === 'pilot' || !oidc, mode + ' incluye OIDC en ' + output.fileName + '.')
       assert.ok(mode === 'pilot' || mode === 'lab' || !account,
         mode + ' incluye ' + id.slice(id.lastIndexOf('/src/') + 1) + ' en ' + output.fileName + '.')
@@ -83,7 +88,7 @@ async function verifyFiles(outDir, { mode, simulator }) {
 }
 
 const directory = await mkdtemp(join(tmpdir(), 'homegym-build-isolation-'))
-const previous = Object.fromEntries(Object.keys(markers).map(name => [name, process.env[name]]))
+const previous = Object.fromEntries([...Object.keys(markers), photosFlag].map(name => [name, process.env[name]]))
 function compile({ mode, config }, name = mode, inspect = false) {
   return build({
     root,
@@ -102,6 +107,7 @@ function compile({ mode, config }, name = mode, inspect = false) {
 
 try {
   for (const [name, [value]] of Object.entries(markers)) process.env[name] = value
+  process.env[photosFlag] = 'enabled'
   for (const target of modes) {
     try {
       await compile(target, target.mode, true)

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { crc32 } from 'node:zlib'
 import { execute } from '../../server/accounts'
-import { accountKey, familyKey, loginKey, type Account, type Family } from '../../server/accounts/model'
+import { accountKey, emailKey, familyKey, loginKey, type Account, type Family } from '../../server/accounts/model'
 import { progressPhotos, stagePhotoErasure, type PhotoCleanupTransport, type PhotoFile, type PhotoTransport } from '../../server/photos'
 import type { Access, Store } from '../../server/port'
 import { memoryStore } from '../../server/store'
@@ -66,9 +66,10 @@ describe('Índice privado de fotos', () => {
   it('consulta fotos sin intentar inicializar ni reparar la identidad propietaria', async () => {
     const store = memoryStore()
     const writes = vi.fn(() => { throw new Error('La consulta intentó escribir.') })
+    const reads = vi.fn<(key: string) => void>()
     const readOnly: Store = {
       run: operation => store.run(tx => operation({
-        get: key => tx.get(key), put: writes, remove: writes,
+        get: key => { reads(key); return tx.get(key) }, put: writes, remove: writes,
       })),
     }
     const transport = { put: vi.fn(), get: vi.fn(), delete: vi.fn() }
@@ -92,6 +93,19 @@ describe('Índice privado de fotos', () => {
     await expect(photos.list(owner)).rejects.toMatchObject({ status: 403 })
     expect(writes).not.toHaveBeenCalled()
     expect(await store.run(tx => tx.get('accounts:owner'))).toBeUndefined()
+
+    // Un marcador puede sobrevivir a la cuenta y al vínculo de inicio de sesión.
+    const login = loginKey(owner.identity.sub)
+    await store.run(async tx => {
+      tx.put('accounts:owner', login)
+      tx.remove(login)
+      tx.remove(pk)
+    })
+    expect(await store.run(tx => tx.get(emailKey(owner.identity.email)))).toBe(view.snapshot!.profile.id)
+    reads.mockClear()
+    await expect(photos.list(owner)).rejects.toMatchObject({ status: 403 })
+    expect(reads.mock.calls).toEqual([[login], ['accounts:owner']])
+    expect(writes).not.toHaveBeenCalled()
   })
 
   it('reserva una referencia por fecha y solo publica después de confirmar una carga privada', async () => {

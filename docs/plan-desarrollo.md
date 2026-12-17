@@ -434,7 +434,7 @@ La [ejecución de GitHub Actions](https://github.com/rseguranot/HomeGym/actions/
 
 El adaptador autenticado comprueba la titularidad y la reserva antes de normalizar la foto. La prueba del piloto en navegador usa dos adultos ficticios del mismo hogar y transporte de objetos en memoria. Cada titular ve y borra sus propias fotos. El simulador público sigue usando datos ficticios.
 
-Quedan por conectar la interfaz de Progreso, la exportación privada y el transporte con limpieza programada. La ruta en AWS sigue deshabilitada. [Contrato y pruebas de fotos](piloto-fotos.md).
+La comparación C ya está conectada a la interfaz privada detrás de un interruptor de compilación. Chromium y WebKit probaron el alta, la comparación, el borrado y el cierre de sesión con fotos sintéticas. Quedan la exportación privada y la validación de la ruta y la limpieza programada en AWS. La ruta sigue deshabilitada. [Contrato y pruebas de fotos](piloto-fotos.md).
 
 ### Actualización de Android en emulador
 

@@ -1,7 +1,7 @@
 import type { ISODate } from '../../src/contracts'
 import { validDate } from '../../src/progress/core'
 import type { Entry, Scope } from '../../src/progress/types'
-import { accountKey, familyOf, identify } from '../accounts/model'
+import { accountKey, familyOf, identifyExisting } from '../accounts/model'
 import { Denied, type Access, type Tx } from '../port'
 
 export type PhotoEntry = Scope & Extract<Entry, { kind: 'photo' }>
@@ -47,17 +47,11 @@ export async function load(tx: Tx, profileId: string) {
 }
 
 export async function own(tx: Tx, access: Access): Promise<PhotoIndex> {
-  const adultAccountRequired = () => new Denied('Las fotos requieren una cuenta adulta activa.')
-  // Las fotos nunca inicializan ni vinculan cuentas. La entrada de cuentas se encarga de eso.
-  const actor = await identify({
-    get: key => tx.get(key),
-    put() { throw adultAccountRequired() },
-    remove() { throw adultAccountRequired() },
-  }, access)
+  const actor = await identifyExisting(tx, access)
   const age = actor?.snapshot.answers.age
   // La autorización general para adolescentes no habilita las fotos del piloto.
   if (actor?.status !== 'active' || age === undefined || !Number.isInteger(age) || age < 18 || age > 110) {
-    throw adultAccountRequired()
+    throw new Denied('Las fotos requieren una cuenta adulta activa.')
   }
   const profileId = actor.snapshot.profile.id
   const family = await familyOf(tx, actor)

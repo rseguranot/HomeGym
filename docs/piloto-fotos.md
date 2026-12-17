@@ -58,7 +58,7 @@ La [función HTTP](../server/photo-lambda.ts) vigila la ruta exacta y la envoltu
 
 El contexto CDK `progressPhotoApi=prepare` añade la función HTTP desactivada, con un rol limitado a escribir sus propios registros. Conserva el bloqueo del bucket y las rutas vigentes. La preparación puede combinarse con `progressPhotoCleanup=prepare` para sintetizar ambos componentes, todavía apagados. El cliente de cuentas comprueba la sesión y el ámbito del titular antes de entregar la respuesta a la interfaz.
 
-**Pendiente para activar el piloto.** Integrar el endpoint privado con API Gateway e IAM, conectar la interfaz de Progreso y la exportación y verificar el borrado programado con S3. Probar que el transporte real impida escrituras posteriores al plazo incluso si se interrumpe el servidor. Verificar el aislamiento y la eliminación en el piloto con imágenes ficticias antes de habilitar el contexto CDK.
+**Pendiente para activar el piloto.** Integrar el endpoint privado con API Gateway e IAM, conectar la exportación y verificar el borrado programado con S3. Probar que el transporte conserve el trabajo pendiente y que el limpiador borre una escritura que termine después del plazo si el servidor se interrumpe. Verificar el aislamiento y la eliminación en el piloto con imágenes ficticias antes de habilitar el contexto CDK.
 
 ## Verificación
 
@@ -78,4 +78,10 @@ Antes de admitir fotos reales, probar en el piloto con material ficticio el acce
 
 Para la operación se recomienda habilitar [registros de acceso, eventos de datos de CloudTrail y métricas de CloudWatch](https://docs.aws.amazon.com/AmazonS3/latest/userguide/monitoring-overview.html). Proteger los destinos de auditoría con acceso restringido, cifrado y retención limitada, ya que pueden contener claves y etiquetas. Limitar los permisos de los servicios al origen y la cuenta autorizados. Presupuestar almacenamiento, solicitudes, transferencia y auditoría según la región y el uso. Consultar [tarifas de S3](https://aws.amazon.com/s3/pricing/).
 
-El [transporte con cliente inyectado](../server/photos/transport.ts) valida rol, etiquetas por operación, propietario, cifrado, clave y plazo. Las [pruebas sintéticas](../tests/photos/transport.test.ts) no crean sesiones reales. Mantenerlo apagado hasta que un cliente autenticado pueda garantizar que S3 no reciba escrituras tardías incluso si el proceso local se interrumpe. Cancelar una solicitud local no prueba que el servidor remoto haya cancelado la escritura.
+El [transporte con cliente inyectado](../server/photos/transport.ts) valida rol, etiquetas por operación, propietario, cifrado, clave y plazo. Las [pruebas sintéticas](../tests/photos/transport.test.ts) no crean sesiones reales. La verificación pendiente en AWS debe cubrir interrupción del proceso, finalización tardía del PUT y borrado posterior por el limpiador.
+
+## Pantalla privada y prueba de navegador
+
+La comparación C del simulador usa un recurso ficticio. En la compilación del piloto, `VITE_PROGRESS_PHOTOS=enabled` es el interruptor de la interfaz privada. Su valor ausente o `disabled` conserva la interfaz apagada. El interruptor de la interfaz no publica una ruta, otorga permisos ni activa la función de AWS. Reservarlo para pruebas aisladas hasta validar el despliegue con cuentas ficticias.
+
+La pantalla privada solo se ofrece a un perfil adulto con plan aceptado y acceso verificado. Las fotos se recuperan únicamente para las fechas seleccionadas. Las URLs de los archivos en memoria se liberan al cambiar fechas, cerrar la pantalla o perder acceso a la cuenta.

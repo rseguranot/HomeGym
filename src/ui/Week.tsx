@@ -302,6 +302,7 @@ export function Dashboard({
   family,
   archive,
   journalRemote,
+  photos,
   advance,
   recover,
   account,
@@ -309,6 +310,7 @@ export function Dashboard({
   busy,
 }: PreviewProps & { family?: import('react').ReactNode; account?: AccountView
   archive?: import('react').ReactNode
+  photos?: import('react').ReactNode
   journalRemote?: (cmd: AccountCommand, signal?: AbortSignal) => Promise<AccountResult>
   advance?: (action: WeekChange) => Promise<void>; recover?: (action: Recovery) => Promise<void> }) {
   const [date, setDate] = useState(() =>
@@ -469,7 +471,7 @@ export function Dashboard({
           {(!account || journalRemote) && snapshot.answers.age !== undefined &&
             <BodyJournal key={plan.profileId} profileId={plan.profileId} age={snapshot.answers.age}
               snapshot={snapshot} accountUnit={account?.weightUnit} remote={account ? journalRemote : undefined} />}
-          {!account && (snapshot.answers.age ?? 0) >= 18 && <DemoProgressPhotos key={'photos:' + plan.profileId} />}
+          {photos ?? (!account && (snapshot.answers.age ?? 0) >= 18 && <DemoProgressPhotos key={'photos:' + plan.profileId} />)}
         </div>
       )}
       {page === 'Familia' &&

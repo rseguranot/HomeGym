@@ -1,5 +1,5 @@
 import { Denied, type Access, type Tx } from '../port'
-import { familyOf, identify } from './model'
+import { familyOf, identifyExisting } from './model'
 
 const denied = () => new Denied('La descarga de Android no está disponible para esta cuenta.')
 
@@ -11,13 +11,7 @@ export async function authorizeAndroidDownload(
 ): Promise<{ profileId: string; familyId: string }> {
   if (!allowedFamilyIds?.size) throw denied()
 
-  // identify puede inicializar la cuenta propietaria en otros flujos.
-  // Una consulta de descarga exige una cuenta existente y nunca escribe.
-  const actor = await identify({
-    get: key => tx.get(key),
-    put() { throw denied() },
-    remove() { throw denied() },
-  }, access)
+  const actor = await identifyExisting(tx, access)
   if (actor?.status !== 'active' || !actor.familyId || !allowedFamilyIds.has(actor.familyId)) {
     throw denied()
   }

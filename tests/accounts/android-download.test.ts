@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { execute } from '../../server/accounts'
 import { authorizeAndroidDownload } from '../../server/accounts/android-download'
-import { familyKey, type Family } from '../../server/accounts/model'
+import { accountKey, emailKey, familyKey, loginKey, type Family } from '../../server/accounts/model'
 import { memoryStore } from '../../server/store'
 import type { AccountCommand, Identity } from '../../src/contracts/accounts'
 
@@ -98,6 +98,25 @@ describe('Autorización de descarga privada de Android', () => {
     await expect(store.run(tx => authorizeAndroidDownload(
       { get: key => tx.get(key), put: writes, remove: writes }, access(owner), new Set(['familia-elegible']),
     ))).rejects.toMatchObject({ status: 403 })
+    expect(writes).not.toHaveBeenCalled()
+  })
+
+  it('deniega la descarga con marcador de propietario y sin cuenta vinculada, sin consultar el correo', async () => {
+    const { store, home } = await setup()
+    const login = loginKey(owner.sub)
+    const profileId = home.snapshot!.profile.id
+    const reads = vi.fn<(key: string) => void>()
+    const writes = vi.fn(() => { throw new Error('La autorización intentó escribir.') })
+    await store.run(async tx => {
+      expect(await tx.get('accounts:owner')).toBe(login)
+      expect(await tx.get(emailKey(owner.email))).toBe(profileId)
+      tx.remove(login)
+      tx.remove(accountKey(profileId))
+    })
+    await expect(store.run(tx => authorizeAndroidDownload({
+      get: key => { reads(key); return tx.get(key) }, put: writes, remove: writes,
+    }, access(owner), new Set([home.family!.id])))).rejects.toMatchObject({ status: 403 })
+    expect(reads.mock.calls).toEqual([[login], ['accounts:owner']])
     expect(writes).not.toHaveBeenCalled()
   })
 })

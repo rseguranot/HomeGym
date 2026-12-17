@@ -16,9 +16,12 @@ const testConfig = {
   VITE_COGNITO_ISSUER: 'https://cognito-idp.us-east-1.amazonaws.com/' + pool,
   VITE_COGNITO_CLIENT_ID: 'testpublicclient',
   VITE_COGNITO_DOMAIN: cognito,
+  VITE_PROGRESS_PHOTOS: 'enabled',
 }
 const downloadEndpoint = testConfig.VITE_ACCOUNT_API + '/android-download'
 const photoEndpoint = testConfig.VITE_ACCOUNT_API + '/progress-photos'
+// PNG sintético de un píxel, sin datos de cámara.
+const testPhoto = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC'
 const outDir = 'private/check-oauth'
 Object.assign(process.env, testConfig)
 await build({
@@ -55,6 +58,10 @@ async function authenticate(browser, fixture, account, { invite = false, invalid
   await page.context().route('**/*', async route => {
     const request = route.request()
     const url = new URL(request.url())
+    // WebKit puede interceptar vistas Blob. Solo continuar con objetos locales de la app.
+    if (url.protocol === 'blob:' && url.origin === base && request.method() === 'GET') {
+      return route.continue()
+    }
     if (url.origin === cognito && url.pathname === '/oauth2/authorize' && request.method() === 'GET') {
       authorization = url
       return route.fulfill({ body: 'Acceso de prueba', contentType: 'text/html' })
@@ -213,12 +220,10 @@ async function verifyProgressPhotos(browser, fixture, ana, anaProfileId) {
     const peerProfileId = verifyMembership(peer.requests.find(record => record.type === 'acceptInvite').result.view, fixture)
     assert.notEqual(peerProfileId, anaProfileId)
 
-    // Imagen estática de un píxel generada para pruebas, sin datos de cámara.
-    const base64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC'
     const date = '2026-01-01'
     const list = session => photoRequest(session, { type: 'list' })
     const reserve = session => photoRequest(session, { type: 'reserve', date })
-    const confirm = (session, photoId) => photoRequest(session, { type: 'confirm', photoId, format: 'png', base64 })
+    const confirm = (session, photoId) => photoRequest(session, { type: 'confirm', photoId, format: 'png', base64: testPhoto })
     assert.deepEqual(await list(ana), [])
     const own = await reserve(ana)
     assert.equal(own.profileId, anaProfileId)
@@ -259,10 +264,115 @@ async function verifyProgressPhotos(browser, fixture, ana, anaProfileId) {
     await photoRequest(ana, { type: 'read', photoId: own.photoId }, 404)
     assert.deepEqual(await list(peer), [ownPeer])
     assert.equal(fixture.photoObjectCount(), 1)
-    verifyTransport(peer)
+    await photoRequest(peer, { type: 'remove', photoId: ownPeer.photoId })
+    return await verifyProgressPhotoPanel(fixture, ana, peer)
   } finally {
-    await peer.page.close()
+    try { verifyTransport(peer) } finally { await peer.page.close() }
   }
+}
+
+async function expectReleasedPhoto(page, url) {
+  await expect.poll(() => page.evaluate(async src => {
+    try {
+      await fetch(src)
+      return false
+    } catch {
+      return true
+    }
+  }, url)).toBe(true)
+}
+
+async function verifyProgressPhotoPanel(fixture, ana, peer) {
+  await fixture.acceptPlan('invitee')
+  await fixture.acceptPlan('outsider')
+  for (const { page } of [ana, peer]) {
+    await page.reload()
+    await page.getByRole('button', { name: 'Progreso', exact: true }).click()
+  }
+  const openButton = ({ page }) => page.getByRole('button', { name: 'Fotos de Progreso', exact: true })
+  const panel = ({ page }) => page.getByRole('dialog', { name: 'Fotos de Progreso', exact: true })
+  const dialog = panel(ana)
+  const first = dialog.getByRole('combobox', { name: 'Primera fecha' })
+  const second = dialog.getByRole('combobox', { name: 'Segunda fecha' })
+  const img = side => dialog.getByRole('img', { name: new RegExp('^' + side + ' foto de progreso del ') })
+  async function loadImage(side) {
+    const image = img(side)
+    await expect(image).toBeVisible()
+    return image.evaluate(async element => {
+      await element.decode()
+      if (element.naturalWidth !== 1 || element.naturalHeight !== 1 || !element.src.startsWith('blob:')) {
+        throw new Error('La vista no muestra el PNG privado de prueba.')
+      }
+      return element.src
+    })
+  }
+  async function upload(date) {
+    const since = ana.requests.length
+    await dialog.getByRole('button', { name: 'Agregar foto', exact: true }).click()
+    await dialog.getByLabel('Fecha de la foto', { exact: true }).fill(date)
+    await dialog.getByLabel('Archivo de foto', { exact: true }).setInputFiles({
+      name: 'progreso-ficticio.png', mimeType: 'image/png', buffer: Buffer.from(testPhoto, 'base64'),
+    })
+    await dialog.getByRole('button', { name: 'Guardar foto', exact: true }).click()
+    await expect(dialog.getByText('Foto guardada.', { exact: true })).toBeVisible()
+    const added = ana.requests.slice(since).find(({ type, status }) => type === 'confirm' && status === 200)?.result
+    assert.equal(added?.date, date)
+    await expect.poll(() => first.locator('option').evaluateAll(options => options.map(option => option.value)))
+      .toContain(added.photoId)
+    return added.photoId
+  }
+
+  await openButton(ana).click()
+  await expect(dialog.getByText('Aún no tienes fotos de progreso.', { exact: true })).toBeVisible()
+  const older = await upload('2026-01-03')
+  await first.selectOption(older)
+  const olderUrl = await loadImage('Primera')
+  const newer = await upload('2026-01-17')
+  await second.selectOption(newer)
+  const newerUrl = await loadImage('Segunda')
+  assert.notEqual(older, newer)
+  await dialog.getByRole('button', { name: 'Comparar', exact: true }).click()
+  await expect(dialog.getByText(/Comparas las fotos del 3 de enero de 2026 y del 17 de enero de 2026/)).toBeVisible()
+  assert.equal(fixture.photoObjectCount(), 2)
+
+  const beforePeer = peer.requests.length
+  await openButton(peer).click()
+  await expect(panel(peer).getByText('Aún no tienes fotos de progreso.', { exact: true })).toBeVisible()
+  await expect(panel(peer).getByRole('img')).toHaveCount(0)
+  await expect(panel(peer).getByRole('combobox', { name: 'Primera fecha' }).locator('option')).toHaveCount(1)
+  const peerPhotoRequests = peer.requests.slice(beforePeer).filter(({ type }) => type === 'list' || type === 'read')
+  assert(peerPhotoRequests.length > 0)
+  for (const { type, result } of peerPhotoRequests) {
+    assert.equal(type, 'list')
+    assert.deepEqual(result, [])
+  }
+  await panel(peer).getByRole('button', { name: 'Cerrar', exact: true }).click()
+
+  await dialog.getByRole('button', { name: 'Cerrar', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expectReleasedPhoto(ana.page, olderUrl)
+  await expectReleasedPhoto(ana.page, newerUrl)
+  await openButton(ana).click()
+  await expect(first).toBeEnabled()
+  await expect(first).toHaveValue('')
+  await expect(second).toHaveValue('')
+  await expect(dialog.getByRole('img')).toHaveCount(0)
+  await first.selectOption(older)
+  await loadImage('Primera')
+  await second.selectOption(newer)
+  const toRemove = await loadImage('Segunda')
+  const priorRemovals = ana.requests.filter(({ type }) => type === 'remove').length
+  await dialog.getByRole('button', { name: 'Eliminar segunda foto' }).click()
+  const confirm = dialog.getByRole('button', { name: 'Confirmar eliminación', exact: true })
+  await expect(confirm).toBeVisible()
+  assert.equal(ana.requests.filter(({ type }) => type === 'remove').length, priorRemovals)
+  await confirm.click()
+  await expect(dialog.getByText('Foto eliminada.', { exact: true })).toBeVisible()
+  await expect(second).toHaveValue('')
+  await expect(img('Segunda')).toHaveCount(0)
+  await expectReleasedPhoto(ana.page, toRemove)
+  assert.equal(fixture.photoObjectCount(), 1)
+  return await loadImage('Primera')
 }
 
 async function verifyAndroidPortal(session, fixture) {
@@ -403,10 +513,12 @@ async function run(name, engine) {
     verifyTransport(fresh)
     await fresh.page.close()
 
-    await verifyProgressPhotos(browser, fixture, correct, profileId)
+    const lastPhotoUrl = await verifyProgressPhotos(browser, fixture, correct, profileId)
     await correct.page.clock.fastForward((fixture.tokenExpiresInSeconds + 1) * 1000)
     await expect(correct.login).toBeVisible()
     await expect(form).toHaveCount(0)
+    await expect(correct.page.getByRole('dialog', { name: 'Fotos de Progreso' })).toHaveCount(0)
+    await expectReleasedPhoto(correct.page, lastPhotoUrl)
     verifyTransport(correct)
     console.log(name + ' · PKCE, invitación, membresía, borrador, descarga, fotos privadas y vencimiento verificados sin red externa.')
   } finally {

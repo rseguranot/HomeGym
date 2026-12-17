@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, UserRound, Check } from 'lucide-react'
 import { WeightSelector } from './WeightSelector'
 import { AccountRejection, type AccountView, type AccountCommand, type AccountResult } from '../contracts/accounts'
@@ -9,6 +9,7 @@ import {
   invitationToken,
   login,
   restoreAccount,
+  requestProgressPhoto,
   sendCommand,
   signOut,
   watchExpiry,
@@ -28,6 +29,11 @@ import { setBackground } from '../reminders/account-device'
 import { deleteFoodProfile } from '../integration/food'
 import { endKey, membershipKey, notifyMembershipChange } from '../integration/account-scope'
 import { classifyAccountView, sameAccountScope } from './account-scope'
+import type { PhotoCommand } from '../progress/photos'
+
+const PrivatePhotos = import.meta.env.MODE === 'pilot' && import.meta.env.VITE_PROGRESS_PHOTOS === 'enabled'
+  ? lazy(() => import('./PrivateProgressPhotos').then(({ PrivateProgressPhotos }) => ({ default: PrivateProgressPhotos })))
+  : null
 
 function PastWeeks({ load }: { load: () => Promise<AccountResult> }) {
   const [weeks, show] = useState<AccountResult['weeks']>()
@@ -192,6 +198,24 @@ export default function AccountApp() {
       throw error
     }
   }, [scopeKey, holder, revalidate, publishView])
+  const photoRemote = useCallback(async <C extends PhotoCommand,>(command: C, signal: AbortSignal) => {
+    const current = generation.current
+    const stillCurrent = () => !signal.aborted && generation.current === current && currentHolder.current === holder
+    if (!scope || !holder || !stillCurrent()) throw new DOMException('Cambió tu sesión.', 'AbortError')
+    try {
+      const result = await requestProgressPhoto(command, scope, signal)
+      if (!stillCurrent()) throw new DOMException('Cambió tu sesión.', 'AbortError')
+      return result
+    } catch (error) {
+      if (error instanceof Expired && stillCurrent()) {
+        generation.current++
+        open(false)
+        publishView(null)
+        report(error.message)
+      }
+      throw error
+    }
+  }, [scopeKey, holder, publishView])
   useEffect(() => {
     setPendingSync('')
     if (!holder) return
@@ -450,6 +474,11 @@ export default function AccountApp() {
       ) : snapshot.active ? (
         <Dashboard
           journalRemote={journalRemote}
+          photos={PrivatePhotos && scope && (snapshot.answers.age ?? 0) >= 18
+            ? <Suspense fallback={<p role="status">Cargando Fotos de Progreso…</p>}>
+              <PrivatePhotos request={photoRemote} />
+            </Suspense>
+            : undefined}
           key={JSON.stringify([scopeKey, snapshot.active.monday])}
           recover={proposal => withUnstarted(snapshot, proposal, async () => {
             await send({ type: 'reschedule', proposal, revision: snapshot.revision, confirm: true })
