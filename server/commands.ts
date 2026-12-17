@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { slots } from '../src/food/catalog'
 import { foodCommands, foodScope, kitchenCommands } from './kitchen-schema'
 import type { AccountCommand } from '../src/contracts/accounts'
 import { Denied } from './port'
@@ -78,6 +79,16 @@ const commands = z.discriminatedUnion('type', [
       ingredients: z.array(z.strictObject({
         ingredient: z.string().trim().min(1).max(120), unit: z.enum(['g','ml','unidad']), quantity: z.number().positive(),
       })).min(1).max(64),
+    }),
+  }),
+  z.strictObject({ type: z.literal('readReminders') }),
+  z.strictObject({
+    type: z.literal('saveReminders'),
+    revision: z.number().int().nonnegative(),
+    preferences: z.strictObject({
+      workout: z.boolean(), weekly: z.boolean().optional(),
+      weight: z.boolean().optional(), measures: z.boolean().optional(),
+      mealTimes: z.record(z.string().refine(slot => slots.includes(slot)), z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/)),
     }),
   }),
   z.strictObject({ type: z.literal('readJournal') }),
@@ -202,6 +213,8 @@ export function parseCommand(body: string): AccountCommand {
   }
   const result = commands.safeParse(value)
   if (!result.success && typeof value === 'object' && value !== null && 'type' in value) {
+    if (value.type === 'saveReminders' || value.type === 'readReminders')
+      throw new Denied('Revisa los avisos y las horas de comida.', 400)
     if (value.type === 'setWeightUnit') throw new Denied('Elige libras o kilogramos.', 400)
     if (value.type === 'readJournal' || value.type === 'saveJournal' || value.type === 'removeJournal')
       throw new Denied('Revisa los datos de la bitácora.', 400)

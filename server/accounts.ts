@@ -233,6 +233,7 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       ...(food ? { food } : {}),
       ...(diary.entries.length ? { diary } : {}),
       ...(journal.records.length ? { journal } : {}),
+      ...(actor.reminders ? { reminders: actor.reminders } : {}),
       ...(actor.weightUnit ? { weightUnit: actor.weightUnit } : {}),
       ...(memories.length ? { memories } : {}), ...(workouts.length ? { workouts } : {}), ...(kitchenShare ? { kitchenShare } : {}) } }
   }
@@ -244,6 +245,23 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
   let invitationToken: string | undefined
   const priorPlan = actor.snapshot.active
   switch (cmd.type) {
+    case 'readReminders':
+    case 'saveReminders': {
+      const own = await view(tx, access, actor)
+      if (!own.family || actor.status !== 'active') throw new Denied('Se requiere una membresía activa.')
+      let reminders = actor.reminders ?? { revision: 0, preferences: { workout: true, mealTimes: {} } }
+      if (cmd.type === 'saveReminders') {
+        const { preferences, revision } = cmd
+        if ((!age || age < 18) && (preferences.weight || preferences.measures))
+          throw new Denied('Estos avisos requieren un perfil adulto.')
+        if (revision !== reminders.revision)
+          throw new Denied('Los avisos cambiaron en otro equipo. Vuelve a abrirlos.', 409)
+        reminders = { revision: revision + 1, preferences }
+        actor.reminders = reminders
+        tx.put(accountKey(actor.snapshot.profile.id), actor)
+      }
+      return { view: own, reminders }
+    }
     case 'setWeightUnit':
       if (actor.status !== 'active') throw new Denied('Se requiere una membresía activa.')
       if (actor.weightUnit !== cmd.unit) {

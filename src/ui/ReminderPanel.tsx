@@ -16,11 +16,67 @@ function clock() {
   return { date: iso(now), time: now.toTimeString().slice(0, 5) }
 }
 
+type Remote = (command: import('../contracts/accounts').AccountCommand) => Promise<import('../contracts/accounts').AccountResult>
+type Settings = import('../contracts/accounts').ReminderSettings
 type Props = { snapshot: Snapshot; food?: FoodState; home: boolean }
 
-export function ReminderPanel({ snapshot, food, home }: Props) {
+export function ReminderPanel({ remote, ...props }: Props & { remote?: Remote }) {
+  if (!remote) return <Panel {...props} />
+  return <AccountPanel {...props} remote={remote} key={props.snapshot.profile.id} />
+}
+
+function AccountPanel({ remote, ...props }: Props & { remote: Remote }) {
+  const [settings, set] = useState<Settings>()
+  const [failed, fail] = useState(false)
+  const [attempt, retry] = useState(0)
+  const id = props.snapshot.profile.id
+  function receive(result: Awaited<ReturnType<Remote>>) {
+    const value = result.reminders
+    if (!value || result.view.snapshot?.profile.id !== id || result.view.status !== 'active')
+      throw new Error('Revisa tu sesión.')
+    set(old => !old || old.revision < value.revision ? value : old)
+    fail(false)
+  }
+  useEffect(() => {
+    let active = true
+    function refresh() {
+      if (document.hidden) return
+      remote({ type: 'readReminders' }).then(result => {
+        if (active) receive(result)
+      }).catch(() => { if (active) fail(true) })
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      active = false
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [remote, id, attempt])
+  return <>
+    {failed && props.home && <button className="row" onClick={() => retry(n => n + 1)}>Volver a consultar mis recordatorios</button>}
+    {settings && <Panel {...props} account={{ settings, remote, async save(revision, preferences) {
+      try {
+        receive(await remote({ type: 'saveReminders', revision, preferences }))
+      } catch (error) {
+        retry(n => n + 1)
+        throw error
+      }
+    } }} />}
+  </>
+}
+
+type Account = { settings: Settings; remote: Remote; save: (revision: number, prefs: Preferences) => Promise<void> }
+
+function Panel({ snapshot, food, home, account }: Props & { account?: Account }) {
+  const remote = account?.remote
+  const native = !remote && isAndroid()
+  const [saving, busy] = useState(false)
+  const revision = useRef(0)
   const id = snapshot.profile.id
-  const [prefs, select] = useState(() => loadPreferences(id))
+  const [local, select] = useState(() => account?.settings.preferences ?? loadPreferences(id))
+  const prefs: Preferences = account?.settings.preferences ?? local
   const [draft, edit] = useState<Preferences>()
   const [now, tick] = useState(clock)
   const [error, fail] = useState('')
@@ -28,7 +84,7 @@ export function ReminderPanel({ snapshot, food, home }: Props) {
   const ask = useRef(false)
   const [resume, refreshNative] = useState(0)
   useEffect(() => {
-    if (!isAndroid()) return
+    if (!native) return
     const refresh = () => { if (!document.hidden) refreshNative(value => value + 1) }
     document.addEventListener('visibilitychange', refresh)
     return () => document.removeEventListener('visibilitychange', refresh)
@@ -42,21 +98,26 @@ export function ReminderPanel({ snapshot, food, home }: Props) {
     let revision = 0
     function reload() {
       const current = ++revision
-      readJournal(id).then(journal => {
+      const request = remote ? remote({ type: 'readJournal' }).then(({ journal, view }) => {
+        if (!journal || view.snapshot?.profile.id !== id) throw new Error('Revisa tu sesión.')
+        return journal
+      }) : readJournal(id)
+      request.then(journal => {
         if (current === revision) setHistory({ id, journal })
       }, () => {
         if (current === revision) setHistory(undefined)
       })
     }
     reload()
-    window.addEventListener('homegym:journal', reload)
+    const event = remote ? 'homegym:account-journal' : 'homegym:journal'
+    window.addEventListener(event, reload)
     window.addEventListener('focus', reload)
     return () => {
       revision++
-      window.removeEventListener('homegym:journal', reload)
+      window.removeEventListener(event, reload)
       window.removeEventListener('focus', reload)
     }
-  }, [track, id])
+  }, [track, id, remote])
   useEffect(() => {
     const refresh = () => {
       if (document.hidden) return
@@ -64,7 +125,7 @@ export function ReminderPanel({ snapshot, food, home }: Props) {
       tick(previous => previous.date === current.date && previous.time === current.time ? previous : current)
     }
     const timer = setInterval(refresh, 5000)
-    const reload = () => select(loadPreferences(id))
+    const reload = () => { if (!remote) select(loadPreferences(id)) }
     document.addEventListener('visibilitychange', refresh)
     window.addEventListener('storage', reload)
     return () => {
@@ -72,7 +133,7 @@ export function ReminderPanel({ snapshot, food, home }: Props) {
       document.removeEventListener('visibilitychange', refresh)
       window.removeEventListener('storage', reload)
     }
-  }, [id])
+  }, [id, remote])
 
   const next = useMemo(() => {
     if (!snapshot.active || prefs.weekly === false) return
@@ -94,7 +155,7 @@ export function ReminderPanel({ snapshot, food, home }: Props) {
   }, [snapshot, food, prefs, now, id, next, track, history, age])
 
   useEffect(() => {
-    if (!isAndroid()) return
+    if (!native) return
     let active = true
     const request = ask.current
     ask.current = false
@@ -142,15 +203,27 @@ export function ReminderPanel({ snapshot, food, home }: Props) {
     {warning && !draft && <p role="alert">{warning}</p>}
     {upcoming.filter(item => shown.includes(item.key)).map(item =>
       <p className="panel" role="status" key={item.key}>{item.title} · {item.body}</p>)}
-    {home && <button className="row" onClick={() => { fail(''); edit(prefs) }}>
+    {home && <button className="row" onClick={() => { fail(''); revision.current = account?.settings.revision ?? 0; edit(prefs) }}>
       <Bell size={17} /> Mis recordatorios <ChevronRight size={18} />
     </button>}
-    {draft && <Modal title="Mis recordatorios" close={() => edit(undefined)}>
-      <p>{isAndroid() ? 'Los avisos usan la hora de este teléfono. Android puede retrasarlos para ahorrar batería.' :
+    {draft && <Modal title="Mis recordatorios" close={() => { if (!saving) edit(undefined) }}>
+      <p>{account ? 'Tus horarios se guardan en tu cuenta. Los avisos aparecen con la app abierta y usan la hora de este equipo.' : native ? 'Los avisos usan la hora de este teléfono. Android puede retrasarlos para ahorrar batería.' :
         'Los avisos aparecen dentro de la demo mientras esté visible. Usan la hora de este dispositivo.'}</p>
       {warning && <p role="alert">{warning}</p>}
-      <form onSubmit={event => {
+      <form onSubmit={async event => {
         event.preventDefault()
+        if (saving) return
+        if (account) {
+          busy(true)
+          try {
+            await account.save(revision.current, draft)
+            edit(undefined)
+            fail('')
+          } catch {
+            fail('No se guardaron los avisos. Revisa tu conexión y vuelve a abrir los recordatorios para consultar los cambios.')
+          } finally { busy(false) }
+          return
+        }
         try {
           savePreferences(id, draft)
           ask.current = draft.background === true
@@ -159,7 +232,8 @@ export function ReminderPanel({ snapshot, food, home }: Props) {
           fail('')
         } catch { fail('No se pudieron guardar los avisos. Revisa las horas y el almacenamiento.') }
       }}>
-        {isAndroid() && <>
+        <fieldset disabled={saving} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+        {native && <>
           <label className="row">
             <input type="checkbox" checked={!!draft.background}
               onChange={e => edit({ ...draft, background: e.target.checked })} />
@@ -205,6 +279,7 @@ export function ReminderPanel({ snapshot, food, home }: Props) {
         })}
         {error && <p role="alert">{error}</p>}
         <button className="large primary">Guardar avisos</button>
+        </fieldset>
       </form>
       <h3>Próximos avisos guardados</h3>
       {upcoming.length === 0 && <p>No tienes avisos pendientes esta semana.</p>}

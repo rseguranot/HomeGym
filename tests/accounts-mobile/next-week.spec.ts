@@ -53,7 +53,6 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
     const saved = await admin({ type: 'recordWorkout', idempotencyKey, report })
     expect(saved.receipt?.workoutId).toBe(plan.workoutId)
   }
-  const before = await admin({ type: 'export' })
 
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const monday = (date: string) => new RegExp('lunes\\D+' + Number(date.slice(-2)) + '\\b', 'i')
@@ -99,6 +98,13 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
   await checkProgress(previous.monday, 2)
 
   await button('Inicio').click()
+  await button('Mis recordatorios').click()
+  const reminders = page.getByRole('dialog', { name: 'Mis recordatorios' })
+  await reminders.getByRole('checkbox', { name: 'Desayuno', exact: true }).check()
+  await reminders.getByLabel('Hora de desayuno').fill('08:35')
+  await button('Guardar avisos').click()
+  await expect(reminders).toBeHidden()
+  const before = await admin({ type: 'export' })
   const firstDay = page.getByRole('button', { name: monday(previous.monday) })
   await firstDay.click()
   await button('Entrenamiento').click()
@@ -175,6 +181,10 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
     await phone.goto('/')
     await phone.getByLabel('Cuenta simulada').selectOption('lab-julia')
     await phone.getByRole('button', { name: 'Entrar al laboratorio' }).click()
+    await phone.getByRole('button', { name: 'Mis recordatorios' }).click()
+    await expect(phone.getByLabel('Hora de desayuno')).toHaveValue('08:35')
+    await phone.getByRole('button', { name: 'Guardar avisos' }).click()
+    await expect(phone.getByRole('dialog', { name: 'Mis recordatorios' })).toBeHidden()
     await phone.getByRole('button', { name: 'Progreso', exact: true }).click()
     const region = phone.getByRole('region', { name: 'Peso y medidas' })
     await expect(region.getByRole('img')).toHaveAccessibleName(/Peso .*72.57 kg/)

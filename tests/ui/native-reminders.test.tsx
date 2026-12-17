@@ -62,6 +62,30 @@ const open = () => click('Mis recordatorios')
 const save = () => act(async () => { click('Guardar avisos') })
 
 describe('Avisos con la app cerrada en Mis recordatorios', () => {
+  it('conserva la revisión del borrador al volver de otro equipo y separa permisos de horarios', async () => {
+    const snapshot = week()
+    const view = { status: 'active' as const, name: 'Ana', email: 'ana@example.test', snapshot }
+    const initial = { view, reminders: { revision: 1, preferences: { workout: true, mealTimes: {} } } }
+    const changed = { view, reminders: { revision: 2, preferences: { workout: false, mealTimes: {} } } }
+    const remote = vi.fn().mockResolvedValueOnce(initial).mockResolvedValueOnce(changed)
+      .mockRejectedValueOnce(new Error('409')).mockResolvedValue(changed)
+    await act(async () => { render(<ReminderPanel snapshot={snapshot} home remote={remote} />) })
+    open()
+    expect(screen.queryByText(background)).toBeNull()
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    expect(checkbox('Entrenamiento')).toBeChecked()
+    await save()
+    expect(remote).toHaveBeenNthCalledWith(3, {
+      type: 'saveReminders', revision: 1, preferences: initial.reminders.preferences,
+    })
+    expect(screen.getByRole('alert')).toHaveTextContent('No se guardaron')
+    click('Cerrar')
+    open()
+    expect(checkbox('Entrenamiento')).not.toBeChecked()
+    expect(sync).not.toHaveBeenCalled()
+    expect(clearAndroid).not.toHaveBeenCalled()
+  })
+
   it('en la web mantiene los avisos locales sin mostrar ni invocar los controles de Android', async () => {
     vi.mocked(isAndroid).mockReturnValue(false)
     render(<ReminderPanel snapshot={week()} home />)

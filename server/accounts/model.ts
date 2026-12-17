@@ -5,6 +5,7 @@ import { Denied, type Access, type Tx } from '../port'
 
 export type Family = NonNullable<AccountView['family']>
 export interface Account {
+  reminders?: import('../../src/contracts/accounts').ReminderSettings
   reservations?: { workoutId: string; holder: string; expiresAt: number }[]
   weightUnit?: AccountView['weightUnit']
   login: string

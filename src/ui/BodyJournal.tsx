@@ -145,8 +145,8 @@ function ProfileJournal({ profileId, age, snapshot, remote, accountUnit }: Props
         next = command.type === 'removeJournal'
           ? await removeJournal(profileId, revision, command.date)
           : await saveJournal(profileId, revision, command.day, age, iso(new Date()), command.originalDate)
-        window.dispatchEvent(new Event('homegym:journal'))
       }
+      window.dispatchEvent(new Event(remote ? 'homegym:account-journal' : 'homegym:journal'))
       setJournal(next)
       open(undefined)
       notify(dialog.mode === 'remove' ? 'Registro eliminado.' : 'Registro guardado.')

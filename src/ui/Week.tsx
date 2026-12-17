@@ -346,7 +346,7 @@ export function Dashboard({
         <RecoveryControl key={date + ':' + snapshot.revision} snapshot={snapshot} date={date}
           remote={account ? journalRemote : undefined} apply={recover} select={select} busy={busy} />
       )}
-      {!account && <ReminderPanel key={plan.profileId} snapshot={snapshot} food={meals.food} home={page === 'Inicio'} />}
+      {(!account || journalRemote) && <ReminderPanel remote={account ? journalRemote : undefined} key={plan.profileId} snapshot={snapshot} food={meals.food} home={page === 'Inicio'} />}
       {!day && paused && pages.indexOf(page) < 2 && (
         <div className="panel">
           <h2>Descanso programado</h2>

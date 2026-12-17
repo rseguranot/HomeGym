@@ -48,6 +48,8 @@ export type AccountCommand =
   | { type: 'reserveWorkout'; scheduledDate?: string; workoutId: string; revision: number; device: string }
   | { type: 'weeklyFeedback' }
   | { type: 'workoutHistory' }
+  | { type: 'readReminders' }
+  | ({ type: 'saveReminders' } & ReminderSettings)
   | { type: 'readJournal' }
   | { type: 'progressTimeline' }
   | { type: 'setWeightUnit'; unit: WeightUnit }
@@ -86,7 +88,12 @@ export interface AccountView {
   invitations?: { id: string; email: string; expiresAt: number; role: 'admin' | 'member' }[]
   recoveries?: { id: string; previousEmail: string; newEmail: string }[]
 }
+export type ReminderSettings = {
+  revision: number
+  preferences: Omit<import('../reminders/preferences').Preferences, 'background'>
+}
 export interface AccountResult {
+  reminders?: ReminderSettings
   timeline?: readonly TimelineItem[]
   food?: AccountFood
   diary?: import('../food/diary').FoodDiary
