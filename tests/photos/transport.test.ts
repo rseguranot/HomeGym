@@ -14,6 +14,8 @@ const object = { Bucket: bucket, ExpectedBucketOwner: '000000000000', Key: key }
 const denied = { status: 503, message: 'No se pudo completar la operación con la foto.' }
 const ok = { $metadata: { httpStatusCode: 200 }, ServerSideEncryption: 'AES256' }
 const missing = { $metadata: { httpStatusCode: 404 }, name: 'NoSuchKey' }
+const precondition = { $metadata: { httpStatusCode: 412 }, name: 'PreconditionFailed' }
+const conditional = { singleAttemptPut: true, conditionalDelete: true } as const
 
 // PNG sintético de un píxel.
 function file() {
@@ -187,6 +189,63 @@ describe('Transporte privado de fotos', () => {
     deleteObject.mockResolvedValueOnce({ $metadata: { httpStatusCode: 202 } })
     await expect(drop()).rejects.toMatchObject(denied)
   })
+
+  it('expone el borrado condicional solo al declarar ambas capacidades y habilitar el transporte', () => {
+    const { options, transport } = setup()
+    expect(transport.deleteIfPresent).toBeUndefined()
+    for (const capabilities of [{ singleAttemptPut: true } as const, { conditionalDelete: true } as const]) {
+      expect(createPhotoTransport({ ...options, client: { ...options.client, capabilities } }).deleteIfPresent).toBeUndefined()
+    }
+    const client = { ...options.client, capabilities: conditional }
+    expect(createPhotoTransport({ ...options, client, enabled: false }).deleteIfPresent).toBeUndefined()
+    expect(createPhotoTransport({ ...options, client }).deleteIfPresent).toBeTypeOf('function')
+  })
+
+  it('envía If-Match con la clave y sesión exactas y solo admite 204 sin versiones como borrado', async () => {
+    const { options, assumeRole, deleteObject, getObject, putObject } = setup()
+    const { deleteIfPresent } = createPhotoTransport({ ...options, client: { ...options.client, capabilities: conditional } })
+    const request = target('DeleteObject')
+    await expect(deleteIfPresent!({ ...request, key: '../' + key })).rejects.toMatchObject(denied)
+    expect(assumeRole).not.toHaveBeenCalled()
+    await expect(deleteIfPresent!(request)).resolves.toBe('deleted')
+    expect(assumeRole).toHaveBeenCalledExactlyOnceWith({
+      RoleArn: roleArn, RoleSessionName: expect.any(String),
+      Tags: [
+        { Key: 'hgProfileId', Value: profile }, { Key: 'hgPhotoId', Value: photo },
+        { Key: 'hgAction', Value: 'DeleteObject' },
+      ],
+    }, expect.any(Object))
+    expect(deleteObject).toHaveBeenCalledExactlyOnceWith({ ...object, IfMatch: '*' }, assumeRole.mock.calls[0][1])
+    for (const result of [
+      { $metadata: { httpStatusCode: 202 } },
+      { $metadata: { httpStatusCode: 204 }, DeleteMarker: true },
+      { $metadata: { httpStatusCode: 204 }, VersionId: 'version-ficticia' },
+    ]) {
+      deleteObject.mockResolvedValueOnce(result)
+      await expect(deleteIfPresent!(request)).rejects.toMatchObject(denied)
+    }
+    expect(getObject).not.toHaveBeenCalled()
+    expect(putObject).not.toHaveBeenCalled()
+  })
+
+  it('distingue la ausencia documentada de una ruta inexistente, permisos o conflictos de S3', async () => {
+    const { options, deleteObject } = setup()
+    const { deleteIfPresent } = createPhotoTransport({ ...options, client: { ...options.client, capabilities: conditional } })
+    const drop = () => deleteIfPresent!(target('DeleteObject'))
+    for (const failure of [missing, { ...missing, name: 'NotFound' }, precondition]) {
+      deleteObject.mockRejectedValueOnce(failure)
+      await expect(drop()).resolves.toBe('absent')
+    }
+    for (const failure of [
+      { ...missing, name: 'NoSuchBucket' }, { ...missing, name: 'AccessDenied' },
+      { name: 'AccessDenied', $metadata: { httpStatusCode: 403 } },
+      { name: 'ConditionalRequestConflict', $metadata: { httpStatusCode: 409 } },
+      { ...precondition, name: 'OtroError' }, { name: 'PreconditionFailed' },
+    ]) {
+      deleteObject.mockRejectedValueOnce(failure)
+      await expect(drop()).rejects.toMatchObject(denied)
+    }
+  })
 })
 
 describe('Plazo de la operación completa', () => {
@@ -228,7 +287,7 @@ describe('Plazo de la operación completa', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  async function withIndex() {
+  async function withIndex(useConditionalDelete = false) {
     const fixture = setup()
     const store = memoryStore()
     const access = { now, identity: { sub: 'demo', name: 'Ana', email: 'ana@example.test' },
@@ -240,7 +299,10 @@ describe('Plazo de la operación completa', () => {
       linkAccount(tx, account)
       tx.put(familyKey(group.id), group)
     })
-    const photos = progressPhotos(store, fixture.transport)
+    const transport = useConditionalDelete
+      ? createPhotoTransport({ ...fixture.options, client: { ...fixture.options.client, capabilities: conditional } })
+      : fixture.transport
+    const photos = progressPhotos(store, transport)
     const entry = await photos.reserve(access, '2026-12-16')
     return { ...fixture, photos, access, entry }
   }
@@ -272,5 +334,33 @@ describe('Plazo de la operación completa', () => {
     for (const mock of [putObject, getObject, deleteObject]) {
       expect(mock.mock.calls[0][0].Key).toBe(`progress/v1/${entry.profileId}/${entry.photoId}`)
     }
+  })
+
+  it('mantiene el PUT incierto por ausencia, conflicto, permisos y timeout hasta un 204 condicional', async () => {
+    const { photos, access, entry, putObject, deleteObject } = await withIndex(true)
+    putObject.mockImplementationOnce(() => new Promise(() => {}))
+    const confirm = expect(photos.confirm(access, entry.photoId, file())).rejects.toMatchObject(denied)
+    await vi.advanceTimersByTimeAsync(60_000)
+    await confirm
+
+    for (const failure of [
+      missing, precondition,
+      { name: 'ConditionalRequestConflict', $metadata: { httpStatusCode: 409 } },
+      { name: 'AccessDenied', $metadata: { httpStatusCode: 403 } },
+    ]) {
+      deleteObject.mockRejectedValueOnce(failure)
+      expect(await photos.retryPending()).toEqual({ pendingProfiles: 1 })
+    }
+    let late!: (receipt: Awaited<ReturnType<PhotoSession['deleteObject']>>) => void
+    deleteObject.mockImplementationOnce(() => new Promise(resolve => { late = resolve }))
+    const blocked = photos.retryPending()
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(await blocked).toEqual({ pendingProfiles: 1 })
+    expect(deleteObject.mock.calls.at(-1)![1].abortSignal.aborted).toBe(true)
+    late({ $metadata: { httpStatusCode: 204 } })
+    expect(await photos.retryPending()).toEqual({ pendingProfiles: 0 })
+    expect(deleteObject).toHaveBeenCalledTimes(6)
+    expect(deleteObject.mock.calls.every(([request]) => request.IfMatch === '*')).toBe(true)
+    expect(await photos.list(access)).toEqual([])
   })
 })

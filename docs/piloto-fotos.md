@@ -48,7 +48,7 @@ El índice `photos:<profileId>` guarda referencias, estado, plazos y huellas. Lo
 
 La cola privada `photos:pending` conserva los identificadores con trabajo incluso después de eliminar la cuenta. Programar `retryPending()` fuera de la transacción y repetirlo periódicamente. Los reintentos de `Store.run` nunca ejecutan el transporte. El índice conserva los registros de borrado hasta que el transporte confirme cada eliminación. La regla de ciclo de vida del bucket no cubre fotos completas sin referencia.
 
-Si el servidor pierde la respuesta de una carga, el índice mantiene la referencia en retiro aunque el primer barrido encuentre la clave vacía. Al reiniciar, sigue comprobándola y conserva los intentos fallidos. El transporte solo puede cerrar ese caso cuando confirma que borró el objeto que existía y garantiza un único PUT remoto para esa clave. El adaptador de S3 y la programación periódica siguen pendientes. [Eliminaciones condicionales de S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-deletes.html).
+Si el servidor pierde la respuesta de una carga, el índice mantiene la referencia en retiro aunque el primer barrido encuentre la clave vacía. Al reiniciar, sigue comprobándola y conserva los intentos fallidos. El transporte solo puede cerrar ese caso cuando confirma que borró el objeto que existía y garantiza un único PUT remoto para esa clave. El transporte admite `If-Match: *` solo cuando el cliente garantiza un único intento de PUT y conserva la respuesta original de S3. Se probó con un cliente simulado. Faltan el cliente real de S3 y la programación periódica. [Eliminaciones condicionales de S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-deletes.html).
 
 ## Adaptador HTTP privado
 

@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { Denied } from '../port'
 import { mealImage as validateContainer } from '../providers/meal-photo'
-import type { PhotoFile, PhotoTransport } from './index'
+import type { PhotoCleanupTransport, PhotoFile, PhotoTransport } from './index'
 
 type Request = Parameters<PhotoTransport[keyof PhotoTransport]>[0]
 type Action = Request['tags']['hgAction']
 type Call = Readonly<{ abortSignal: AbortSignal; deadline: number }>
 type Destination = { Bucket: string; ExpectedBucketOwner: string; Key: string }
 type Receipt = { $metadata: { httpStatusCode?: number } }
+type DeleteReceipt = Receipt & { DeleteMarker?: boolean; VersionId?: string }
 type Download = Receipt & {
   ContentType?: string
   ContentLength?: number
@@ -19,6 +20,12 @@ type Download = Receipt & {
 // el plazo absoluto incluso al reintentar. Las credenciales no salen del cliente.
 // Cancelar la espera local no garantiza que una escritura remota se haya detenido.
 export interface PhotoClient {
+  readonly capabilities?: Readonly<{
+    /** putObject envía a lo sumo una solicitud, sin reintentos ni reenvíos de transporte. */
+    singleAttemptPut?: true
+    /** deleteObject aplica If-Match: * y conserva el estado HTTP y el código original de S3. */
+    conditionalDelete?: true
+  }>
   assumeRole(input: {
     RoleArn: string; RoleSessionName: string; Tags: { Key: string; Value: string }[]
   }, call: Call): Promise<PhotoSession>
@@ -30,7 +37,7 @@ export interface PhotoSession {
     IfNoneMatch: '*'; ServerSideEncryption: 'AES256'; CacheControl: 'private, no-store'
   }, call: Call): Promise<Receipt & { ETag?: string; ServerSideEncryption?: string }>
   getObject(input: Destination, call: Call): Promise<Download>
-  deleteObject(input: Destination, call: Call): Promise<Receipt>
+  deleteObject(input: Destination & { IfMatch?: '*' }, call: Call): Promise<DeleteReceipt>
 }
 
 export interface PhotoTransportOptions {
@@ -95,8 +102,15 @@ async function download(response: Download, check: () => void) {
   return checked({ format: type === 'image/png' ? 'png' : 'jpeg', bytes })
 }
 
+function isMissingOnConditionalDelete(error: unknown) {
+  const failure = error as { name?: string; $metadata?: { httpStatusCode?: number } } | null | undefined
+  const status = failure?.$metadata?.httpStatusCode
+  return (status === 404 && (failure?.name === 'NoSuchKey' || failure?.name === 'NotFound')) ||
+    (status === 412 && failure?.name === 'PreconditionFailed')
+}
+
 /** Solo el adaptador de confianza del servidor puede habilitar el transporte. */
-export function createPhotoTransport(options?: PhotoTransportOptions): PhotoTransport {
+export function createPhotoTransport(options?: PhotoTransportOptions): PhotoCleanupTransport {
   const { enabled, bucket, roleArn, client, timeoutMs = 15_000 } = options ?? {}
 
   async function run<T>(action: Action, request: Request,
@@ -147,7 +161,7 @@ export function createPhotoTransport(options?: PhotoTransportOptions): PhotoTran
     }
   }
 
-  return {
+  const transport: PhotoCleanupTransport = {
     async put(request) {
       const { format, bytes } = checked(request?.file)
       return run('PutObject', request, async (session, object, call) => {
@@ -178,4 +192,21 @@ export function createPhotoTransport(options?: PhotoTransportOptions): PhotoTran
       })
     },
   }
+  if (enabled === true && client?.capabilities?.singleAttemptPut === true &&
+      client.capabilities.conditionalDelete === true) {
+    transport.deleteIfPresent = request => run('DeleteObject', request, async (session, object, call) => {
+      let result: DeleteReceipt
+      try {
+        result = await session.deleteObject({ ...object, IfMatch: '*' }, call)
+      } catch (error) {
+        if (isMissingOnConditionalDelete(error)) return 'absent'
+        throw error
+      }
+      // El contrato de progreso requiere un bucket sin versiones ni marcadores.
+      if (result.$metadata.httpStatusCode !== 204 || result.DeleteMarker || result.VersionId !== undefined)
+        throw unavailable()
+      return 'deleted'
+    })
+  }
+  return transport
 }
