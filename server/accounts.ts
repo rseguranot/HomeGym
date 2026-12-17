@@ -1,6 +1,7 @@
 import { board, detachBoard, publishSchedule, publishWorkout } from './accounts/board'
 import { advanceAccount } from './accounts/advance'
 import { exportWeeks, eraseWeeks } from './accounts/archive'
+import { accountFood, eraseFood, exportFood } from './accounts/food'
 import { accountDiary, eraseDiary, loadDiary } from './accounts/diary'
 import { accountJournal, eraseJournal, loadJournal } from './accounts/journal'
 import { accountTimeline } from '../src/progress/timeline'
@@ -149,6 +150,7 @@ async function depart(tx: Tx, actor: Account, cmd: Extract<AccountCommand, { typ
     await clearRecoveries(tx, actor, now)
     eraseProfileMemory(tx, id)
     eraseWorkouts(tx, id)
+    eraseFood(tx, id)
     eraseDiary(tx, id)
     eraseJournal(tx, id)
     await eraseWeeks(tx, id)
@@ -221,11 +223,13 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       : await view(tx, access, actor)
     const memories = await exportProfileMemory(tx, snapshot.profile.id, access.now)
     const workouts = await readWorkouts(tx, snapshot.profile.id)
+    const food = await exportFood(tx, snapshot.profile.id)
     const diary = await loadDiary(tx, snapshot.profile.id)
     const journal = await loadJournal(tx, snapshot.profile.id)
     const weeks = await exportWeeks(tx, snapshot.profile.id)
     const kitchenShare = await ownKitchen(tx, snapshot.profile.id)
     return { view: own, exported: { role, status, snapshot, ...(weeks.length ? { weeks } : {}),
+      ...(food ? { food } : {}),
       ...(diary.entries.length ? { diary } : {}),
       ...(journal.records.length ? { journal } : {}),
       ...(actor.weightUnit ? { weightUnit: actor.weightUnit } : {}),
@@ -246,10 +250,26 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
         tx.put(accountKey(actor.snapshot.profile.id), actor)
       }
       break
+    case 'readFood':
+    case 'changeFood':
+    case 'saveStock': {
+      const own = await view(tx, access, actor)
+      const food = await accountFood(tx, own, cmd)
+      if (cmd.type === 'changeFood' && own.family && await ownKitchen(tx, food.profileId))
+        await detachKitchen(tx, own.family, food.profileId)
+      return { view: own, food }
+    }
     case 'readDiary':
     case 'saveMeal':
     case 'removeMeal': {
       const own = await view(tx, access, actor)
+      if (cmd.type === 'saveMeal' && cmd.foodScope) {
+        const food = await accountFood(tx, own, { type: 'readFood' })
+        const scope = cmd.foodScope
+        if (food.revision !== scope.revision || food.householdId !== scope.householdId ||
+            food.monday !== scope.monday || food.planRevision !== scope.planRevision)
+          throw new Denied('El menú cambió. Actualiza la página antes de confirmar la comida.', 409)
+      }
       return { view: own, diary: await accountDiary(tx, own, cmd) }
     }
     case 'readJournal':

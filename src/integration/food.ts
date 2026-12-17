@@ -12,7 +12,8 @@ import {
   type MealReview,
   type Stock,
 } from '../food'
-import { accountDiary, cacheKey, type DiarySend } from './account-diary'
+import { forgetAccountFood, readAccountFood, type FoodSend } from './account-food'
+import { accountDiary, cacheKey } from './account-diary'
 import { confirmMeal } from '../food/diary'
 import { diaryStore } from '../food/diary-store'
 import { stockStore } from '../food/stock-store'
@@ -115,30 +116,38 @@ async function forgetMenu(id: string) {
 }
 
 export async function deleteFoodProfile(id: string) {
-  await Promise.all([forgetMenu(id), diaryStore.deleteProfile(id), diaryStore.deleteProfile(cacheKey(id)), stockStore.deleteProfile(id)])
+  await Promise.all([forgetAccountFood(id), forgetMenu(id), diaryStore.deleteProfile(id), diaryStore.deleteProfile(cacheKey(id)), stockStore.deleteProfile(id)])
 }
 
 /** El contexto de la pantalla se deriva de la sesión. Nunca importar IDs del formulario. */
-export async function loadFood(source: FoodSource, send?: DiarySend) {
+export async function loadFood(source: FoodSource, send?: FoodSend, preview = false) {
   const input = structuredClone(source)
   const [id, householdId] = foodKey(input)
   const check = input.mode === 'account' ? watchAccountRevision(id) : () => {}
-  const [{ revision, plan, settings }, channel, inventory] = await Promise.all([
-    menuFor(input),
-    input.mode === 'account' && send
-      ? accountDiary(id, send, check)
+  const remoteSend = input.mode === 'account' ? send : undefined
+  const [remote, channel] = await Promise.all([
+    remoteSend ? readAccountFood(input, remoteSend, check, preview) : undefined,
+    remoteSend
+      ? accountDiary(id, remoteSend, check)
       : diaryStore.read(id).then(diary => ({ diary, write: undefined, offline: false })),
-    stockStore.read(id, householdId),
   ])
+  const { revision, plan, settings } = remote ?? await menuFor(input)
+  const inventory = remote?.inventory ?? await stockStore.read(id, householdId)
   check()
-  const { diary, write, offline } = channel
+  const { diary, write } = channel
+  const offline = channel.offline || !!remote?.offline
+  function writable() {
+    check()
+    if (preview || offline) throw new Error('Abre el menú activo con conexión antes de guardar.')
+  }
   const reload = () => {
     check()
-    return loadFood(input, send)
+    return loadFood(input, send, preview)
   }
   const change = async (action: FoodChange) => {
-    check()
-    await menuFor(input, { revision, action: structuredClone(action) })
+    writable()
+    if (remote) await remote.write({ type: 'changeFood', ...remote.scope, change: structuredClone(action) })
+    else await menuFor(input, { revision, action: structuredClone(action) })
     return reload()
   }
   if (plan.status === 'review') {
@@ -239,7 +248,8 @@ export async function loadFood(source: FoodSource, send?: DiarySend) {
       // Otra pestaña puede haber cambiado el menú mientras estaba abierta la
       // revisión. Capturar primero los datos mostrados, antes de ceder el turno.
       const pending = structuredClone(reviewed)
-      if (confirmed && (await menuFor(input)).revision !== revision) {
+      if (confirmed) writable()
+      if (confirmed && !remote && (await menuFor(input)).revision !== revision) {
         throw new Error('Cambió el menú. Vuelve a revisar la comida antes de confirmarla.')
       }
       check()
@@ -249,12 +259,13 @@ export async function loadFood(source: FoodSource, send?: DiarySend) {
         if (!saved) throw new Error('Vuelve a revisar la comida.')
         const { profileId, ...meal } = saved
         if (profileId !== id) throw new Error('Revisa el perfil de la comida.')
-        await write({ type: 'saveMeal', mode: pending.mode, confirmed: true, revision: diary.revision, meal })
+        await write({ type: 'saveMeal', foodScope: remote?.scope, mode: pending.mode, confirmed: true, revision: diary.revision, meal })
       } else if (!write) await diaryStore.confirm(profile, pending, confirmed)
       return reload()
     },
     async remove(entryId: string) {
       check()
+      writable()
       if (write) await write({ type: 'removeMeal', mealId: entryId, revision: diary.revision })
       else await diaryStore.remove(id, entryId, diary.revision)
       return reload()
@@ -263,7 +274,11 @@ export async function loadFood(source: FoodSource, send?: DiarySend) {
       check()
       // Comprobar las unidades y el ámbito antes de comprometer la transacción.
       shoppingList(menu, stock)
-      await stockStore.save(id, householdId, stock, inventory.revision)
+      writable()
+      if (remote) {
+        if (stock.householdId !== householdId || stock.profileIds) throw new Error('Revisa el hogar de la compra.')
+        await remote.write({ type: 'saveStock', ...remote.scope, pantry: stock.pantry ?? [], purchased: stock.purchased ?? [] })
+      } else await stockStore.save(id, householdId, stock, inventory.revision)
       return reload()
     },
   }

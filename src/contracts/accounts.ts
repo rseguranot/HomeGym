@@ -13,13 +13,32 @@ export interface Identity {
   email: string
   name: string
 }
+export interface AccountFood {
+  profileId: string
+  householdId: string
+  monday: string
+  planRevision: number
+  revision: number
+  settings: import('../integration/food-plan').MenuSettings
+  exclusions: readonly import('../food/catalog').Exclusion[]
+  stock: import('../food/shopping').Stock
+}
+export type FoodCommand =
+  | { type: 'readFood' }
+  | (Pick<AccountFood, 'revision' | 'householdId' | 'monday' | 'planRevision'> & (
+      | { type: 'changeFood'; change: import('../integration/food-plan').FoodChange }
+      | { type: 'saveStock'; pantry: readonly import('../food/shopping').Amount[]
+          purchased: readonly import('../food/shopping').Amount[] }
+    ))
 export type DiaryCommand =
   | { type: 'readDiary' }
   | { type: 'saveMeal'; revision: number; mode: 'add' | 'edit'; confirmed: true
+      foodScope?: Pick<AccountFood, 'revision' | 'householdId' | 'monday' | 'planRevision'>
       meal: Omit<import('../food/diary').ConfirmedMeal, 'profileId'> }
   | { type: 'removeMeal'; revision: number; mealId: string }
 export type AccountCommand =
   | DiaryCommand
+  | FoodCommand
   | KitchenCommand
   | { type: 'familyBoard' }
   | { type: 'support'; targetId: string; support: Support }
@@ -67,6 +86,7 @@ export interface AccountView {
 }
 export interface AccountResult {
   timeline?: readonly TimelineItem[]
+  food?: AccountFood
   diary?: import('../food/diary').FoodDiary
   journal?: Journal
   weeks?: { monday: string; days: { date: string; title?: string; completed?: boolean }[] }[]

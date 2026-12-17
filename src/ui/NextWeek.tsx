@@ -127,7 +127,7 @@ function ReviewedWeek({ proposed, account, busy, activate, edit }: {
   proposed: Snapshot; busy: boolean; activate: () => void; edit: () => void
 }) {
   const review = useMemo(() => account && { ...account, snapshot: proposed }, [account, proposed])
-  const { food, error, refresh } = useMeals(proposed, review)
+  const { food, error, refresh } = useMeals(proposed, review, true)
   const plan = proposed.active!
   return <>
         {error && <><p role="alert">{error}</p><button className="row" onClick={refresh}>Reintentar menú</button></>}

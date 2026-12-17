@@ -82,6 +82,18 @@ async function setup() {
 }
 
 describe('Cocina y compras con autorización recíproca', () => {
+  it('mantiene los permisos al comprar y los retira al cambiar el menú compartido', async () => {
+    const { call, read, authorize, ana } = await setup()
+    await authorize()
+    const scope = { monday, householdId: ana.householdId, planRevision: ana.plan.revision }
+    await call('ana', { type: 'saveStock', ...scope, revision: 0, purchased: [],
+      pantry: [{ ingredient: 'tomate', quantity: 25, unit: 'g' }] })
+    expect((await read('juan')).combined).toBeDefined()
+    await call('ana', { type: 'changeFood', ...scope, revision: 1,
+      change: { type: 'portions', portions: 2 } })
+    for (const name of ['ana', 'juan']) expect(await read(name)).toEqual({ revision: 2, share: null })
+  })
+
   it('empieza sin compartir y devuelve solo la propuesta propia hasta que todos aceptan el grupo exacto', async () => {
     const { read, publish, join, cook, ana, juan, b } = await setup()
     await join('luz')

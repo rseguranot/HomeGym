@@ -86,6 +86,23 @@ const share = z.strictObject({
   return [...remaining].every(turn => week.includes(turn.slice(0, 10)))
 })
 
+export const foodScope = { revision, householdId: id, monday: date, planRevision: revision }
+const rule = z.strictObject({
+  kind: z.enum(['dish', 'ingredient']), name: label, from: date, duration: z.enum(['week', 'permanent']),
+})
+export const foodCommands = [
+  z.strictObject({ type: z.literal('readFood') }),
+  z.strictObject({ type: z.literal('saveStock'), ...foodScope, pantry: stock, purchased: stock }),
+  z.strictObject({ type: z.literal('changeFood'), ...foodScope, change: z.discriminatedUnion('type', [
+    z.strictObject({ type: z.literal('period'), period }),
+    z.strictObject({ type: z.literal('portions'), portions }),
+    z.strictObject({ type: z.literal('portion'), mealId: id, portions }),
+    z.strictObject({ type: z.literal('replace'), mealId: id, title: label }),
+    z.strictObject({ type: z.literal('exclude'), rule }),
+    z.strictObject({ type: z.literal('allow'), rule }),
+  ]) }),
+] as const
+
 export const kitchenCommands = [
   z.strictObject({
     type: z.literal('shareKitchen'),

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { kitchenCommands } from './kitchen-schema'
+import { foodCommands, foodScope, kitchenCommands } from './kitchen-schema'
 import type { AccountCommand } from '../src/contracts/accounts'
 import { Denied } from './port'
 import { choices } from '../src/contracts'
@@ -68,7 +68,7 @@ const commands = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('readDiary') }),
   z.strictObject({ type: z.literal('removeMeal'), revision: z.int().nonnegative(), mealId: id }),
   z.strictObject({
-    type: z.literal('saveMeal'), revision: z.int().nonnegative(), mode: z.enum(['add', 'edit']),
+    type: z.literal('saveMeal'), foodScope: z.strictObject(foodScope).optional(), revision: z.int().nonnegative(), mode: z.enum(['add', 'edit']),
     confirmed: z.literal(true),
     meal: z.strictObject({
       id, date: z.iso.date(), slot: label, title: z.string().trim().min(1).max(160),
@@ -86,6 +86,7 @@ const commands = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('saveJournal'), revision: z.int().nonnegative(),
     day: journalDay, originalDate: journalDate.optional() }),
   z.strictObject({ type: z.literal('removeJournal'), revision: z.int().nonnegative(), date: journalDate }),
+  ...foodCommands,
   ...kitchenCommands,
   z.strictObject({ type: z.literal('familyBoard') }),
   z.strictObject({
@@ -194,6 +195,8 @@ export function parseCommand(body: string): AccountCommand {
     if (value.type === 'setWeightUnit') throw new Denied('Elige libras o kilogramos.', 400)
     if (value.type === 'readJournal' || value.type === 'saveJournal' || value.type === 'removeJournal')
       throw new Denied('Revisa los datos de la bitácora.', 400)
+    if (value.type === 'saveStock' || value.type === 'changeFood' || value.type === 'readFood')
+      throw new Denied('Revisa las opciones del menú, las cantidades y las unidades.', 400)
     if (value.type === 'saveMeal' || value.type === 'removeMeal' || value.type === 'readDiary')
       throw new Denied('Revisa los datos de la comida y confirma la porción.', 400)
     if (value.type === 'recordWorkout') throw new Denied('Revisa los datos del entrenamiento.', 400)

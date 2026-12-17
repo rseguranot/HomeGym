@@ -28,7 +28,7 @@ const errorText = (e: unknown) =>
 
 // Mantener una sola copia de la selección para Inicio y Alimentación.
 // Una promesa tardía nunca debe sustituir el menú de otra cuenta.
-export function useMeals(snapshot: Snapshot, account?: AccountView) {
+export function useMeals(snapshot: Snapshot, account?: AccountView, preview = false) {
   const source = useMemo<FoodSource>(
     () => (account ? { mode: 'account', view: account } : { mode: 'demo', snapshot }),
     [snapshot, account],
@@ -38,7 +38,7 @@ export function useMeals(snapshot: Snapshot, account?: AccountView) {
   useEffect(() => {
     let active = true
     const sync = account && (import.meta.env.MODE === 'lab' || import.meta.env.VITE_ACCOUNT_API)
-    loadFood(source, sync ? sendCommand : undefined).then(
+    loadFood(source, sync ? sendCommand : undefined, preview).then(
       (food) => {
         if (active) set({ source, food })
       },
@@ -49,7 +49,7 @@ export function useMeals(snapshot: Snapshot, account?: AccountView) {
     return () => {
       active = false
     }
-  }, [source, attempt])
+  }, [source, attempt, preview])
   return {
     food: state?.source === source ? state.food : undefined,
     error: state?.source === source ? state.error : undefined,
