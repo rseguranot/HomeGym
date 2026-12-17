@@ -122,6 +122,8 @@ La persona puede pedirle al coach una rutina para hoy indicando la zona que quie
 
 ## Alimentación y metas
 
+**Detalle de la receta.** Al abrir una receta, se podrán consultar dos datos opcionales, el tiempo de preparación y el nivel de dificultad.
+
 **Corrección de comidas.** Cada persona puede editar o eliminar una comida registrada. Al guardar el cambio, se recalcula el total de calorías de ese día y se actualizan las sugerencias pendientes sin duplicar registros ni cambiar lo que ya comió.
 
 **Porción dudosa en una foto.** Si la imagen no permite estimar bien la cantidad, el coach pide a la persona que indique o confirme la porción durante la revisión. No guarda una cantidad promedio por su cuenta.
@@ -164,6 +166,8 @@ Ambas opciones se aplican a los menús individuales y a las comidas compartidas 
 Cada persona podrá registrar su peso y las medidas de cintura, abdomen, pecho, brazos y piernas. Podrá consultar gráficas de evolución por fecha y comparar fotos privadas del antes y el después. Las fotos solo serán visibles para la persona que las guardó. El tablón familiar conserva sus reglas de visibilidad por edad.
 
 ## Tablón familiar
+
+**Reacciones y mensajes de ánimo.** Los integrantes del grupo pueden reaccionar a los logros y avances visibles en Familia y dejar mensajes de apoyo, como «¡Buen trabajo!» o «¡Vamos, tú puedes!». Estas interacciones quedan dentro del grupo familiar.
 
 **Objetivo confirmado.** Motivar al grupo familiar, incluso entre hogares distintos, mediante un tablón de actividad, comparaciones y reconocimientos semanales. Mostrar quién completó qué actividad y quién acumuló más sesiones o minutos. También se pidió comparar las libras perdidas.
 

@@ -8,7 +8,9 @@ Se prioriza definir el recorrido completo. La prueba de una serie en el teléfon
 
 En Progreso, comprobar que la línea de tiempo permita consultar desde el primer registro hasta el más reciente y que cambiar el período de las gráficas conserve el historial.
 
-**Propuesta para Alimentación.** Mostrar las cinco comidas con imagen y accesos para cambiar el plato, registrar el consumo y consultar las compras. Al abrir una receta, mostrar ingredientes, cantidades, calorías estimadas y pasos. Evaluar si conviene incluir también tiempo de preparación y dificultad en ese detalle.
+**Propuesta para Alimentación.** Mostrar las cinco comidas con imagen y accesos para cambiar el plato, registrar el consumo y consultar las compras. Al abrir una receta, mostrar ingredientes, cantidades, calorías estimadas y pasos. El tiempo de preparación y la dificultad están confirmados como datos opcionales dentro de cada receta.
+
+En Familia, comprobar que se pueda reaccionar a una medalla y dejar un mensaje de ánimo. Verificar que las interacciones solo sean visibles dentro del grupo y respeten la privacidad del logro original.
 
 En Entrenamiento, abrir una demostración de la biblioteca sin iniciar ni registrar una sesión. Pedir al coach una rutina de piernas de veinte minutos sin equipo y comprobar que respeta el tiempo, las limitaciones del perfil y el resto del calendario.
 
