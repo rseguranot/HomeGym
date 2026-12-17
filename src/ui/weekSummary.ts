@@ -10,18 +10,24 @@ import type { AccountCommand, AccountResult } from '../contracts/accounts'
 
 export type Remote = (command: AccountCommand) => Promise<AccountResult>
 
+export async function fetchWeeklyResults(current: Plan, remote: Remote) {
+  const { view, weeklyFeedback } = await remote({ type: 'weeklyFeedback' })
+  const saved = view.snapshot
+  if (view.status !== 'active' || saved?.profile.id !== current.profileId ||
+      saved.active?.profileId !== current.profileId || saved.active.monday !== current.monday ||
+      saved.active.revision !== current.revision || !Array.isArray(weeklyFeedback))
+    throw new Error('El calendario cambió. Recarga para ver la sesión actual.')
+  return weeklyFeedback
+}
+
 export function useWeeklyFeedback(current: Plan, remote?: Remote) {
   const [result, set] = useState<{ plan: Plan; request: Remote; rows?: WeeklyResult[] }>()
   useEffect(() => {
     if (!remote) return
     let mounted = true
     const state = { plan: current, request: remote }
-    void remote({ type: 'weeklyFeedback' }).then(({ view, weeklyFeedback }) => {
-      const saved = view.snapshot
-      if (view.status !== 'active' || saved?.profile.id !== current.profileId ||
-          saved.active?.profileId !== current.profileId || saved.active.monday !== current.monday || saved.active.revision !== current.revision ||
-          !Array.isArray(weeklyFeedback)) throw new Error('El plan cambió.')
-      if (mounted) set({ ...state, rows: weeklyFeedback })
+    void fetchWeeklyResults(current, remote).then(rows => {
+      if (mounted) set({ ...state, rows })
     }).catch(() => { if (mounted) set(state) })
     return () => { mounted = false }
   }, [current, remote])

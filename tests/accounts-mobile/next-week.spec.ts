@@ -97,6 +97,18 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
   await checkProgress(previous.monday, 2)
   await page.reload()
   await checkProgress(previous.monday, 2)
+
+  await button('Inicio').click()
+  const firstDay = page.getByRole('button', { name: monday(previous.monday) })
+  await firstDay.click()
+  await button('Entrenamiento').click()
+  await expect(firstDay).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('Cierre anticipado · 10 repeticiones', { exact: true })).toBeVisible()
+  await expect(page.getByText('Tiempo con descansos · 1 min 0 s', { exact: true })).toBeVisible()
+  await expect(button('Empezar entrenamiento')).toHaveCount(0)
+  await expect(page.getByText('Ajustar solo esta sesión', { exact: true })).toHaveCount(0)
+
+  await button('Progreso').click()
   await review()
   await preview.getByRole('button', { name: 'Cerrar', exact: true }).click()
   await expect(preview).toBeHidden()

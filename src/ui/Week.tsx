@@ -404,7 +404,8 @@ export function Dashboard({
           <h2>{w?.title ?? (paused ? 'Descanso programado' : 'Día de descanso')}</h2>
           {w ? (
             <Training
-              key={JSON.stringify([snapshot.profile.id, w.id])}
+              key={JSON.stringify([snapshot.profile.id, plan.revision, date, w.id])}
+              remote={account ? journalRemote : undefined}
               snapshot={snapshot}
               account={account}
               date={date}

@@ -1,5 +1,6 @@
 import { ListenWeek } from './ListenWeek'
-import { useTrainingWeek, trainingLine, useWeeklyFeedback, type Remote } from './weekSummary'
+import type { WeeklyResult } from '../contracts/workout'
+import { fetchWeeklyResults, useTrainingWeek, trainingLine, useWeeklyFeedback, type Remote } from './weekSummary'
 import { combinedWeek } from '../progress/local-week'
 import { useEffect, useRef, useState } from 'react'
 import { choices, type Plan, type Snapshot, type Workout } from '../contracts'
@@ -17,16 +18,28 @@ type Device = Awaited<ReturnType<typeof beginDeviceWorkout>>
 export function Training({
   snapshot,
   account,
+  remote,
   date,
   workout,
 }: {
   snapshot: Snapshot
   account?: AccountView
+  remote?: Remote
   date: string
   workout: Workout
 }) {
   const profileId = snapshot.profile.id
+  const synced = useWeeklyFeedback(snapshot.active!, account ? remote : undefined)
+  const [recent, confirmed] = useState<WeeklyResult>()
+  const match = (row: WeeklyResult) => row.profileId === profileId &&
+    row.workoutId === workout.id && row.scheduledDate === date
+  const result = recent ?? synced?.find(match)
   const [saved, save] = useState<Session | null>()
+  function sameLocalResult(row: WeeklyResult) {
+    return saved?.mode.type === 'finished' && saved.revision === row.revision &&
+      saved.mode.endedAtMs === row.endedAtMs && saved.activeMs === row.activeMs &&
+      saved.sets.reduce((sum, set) => sum + (set.corrected ?? set.coached), 0) === row.recordedReps
+  }
   const [minutes, duration] = useState(String(workout.minutes))
   const [suggested, suggest] = useState<number>()
   const [location, place] = useState(snapshot.answers.location)
@@ -70,8 +83,29 @@ export function Training({
       /* Se valida antes de abrir. */
     }
   }
+  // El bloqueo de inicio ya está tomado. Otra instalación pudo terminar
+  // la rutina mientras la vista previa permanecía abierta.
+  async function checkAccount() {
+    if (!remote || !snapshot.active) throw new Error('No pudimos verificar la rutina. Recarga la cuenta.')
+    let rows: WeeklyResult[]
+    try {
+      rows = await fetchWeeklyResults(snapshot.active, remote)
+    } catch (reason) {
+      // Una sesión ya iniciada sigue disponible si se pierde la red.
+      if (saved && alive.current && (reason instanceof TypeError ||
+          (reason instanceof DOMException && reason.name === 'TimeoutError'))) return
+      if (reason instanceof Error && reason.message.startsWith('El calendario cambió')) throw reason
+      throw new Error('No pudimos verificar la rutina. Revisa la conexión y vuelve a intentarlo.')
+    }
+    if (!alive.current) throw new Error('La sesión cambió.')
+    const closure = rows.find(match)
+    if (closure && !sameLocalResult(closure)) {
+      confirmed(closure)
+      throw new Error('La rutina ya terminó.')
+    }
+  }
   async function begin() {
-    if (opening.current || player.current || !preview) return
+    if (opening.current || player.current || !preview || (result && !sameLocalResult(result))) return
     opening.current = true
     setBusy(true)
     fail('')
@@ -79,7 +113,7 @@ export function Training({
     try {
       const device = await beginDeviceWorkout({
         ...(account
-          ? ({ mode: 'account', view: account } as const)
+          ? ({ mode: 'account', view: account, checkCalendar: checkAccount } as const)
           : ({ mode: 'demo', snapshot, profileId, checkCalendar: async () => {
             const current = await planner.restore()
             if (current?.profile.id !== profileId ||
@@ -107,7 +141,7 @@ export function Training({
       if (player.current) await player.current.close().catch(() => {})
       player.current = null
       fail(
-        reason instanceof Error && /^(Ya hay|El calendario cambió)/.test(reason.message)
+        reason instanceof Error && /^(Ya hay|El calendario cambió|No pudimos verificar la rutina)/.test(reason.message)
           ? reason.message
           : 'No se pudo abrir la sesión. Revisa tu perfil y el almacenamiento local.',
       )
@@ -134,6 +168,15 @@ export function Training({
   function command(action: Command) {
     void player.current?.command(action).catch(issue)
   }
+  if (account && !session && result && !sameLocalResult(result)) {
+    const seconds = Math.floor(result.activeMs / 1000)
+    return <>
+      <small>Resultado sincronizado</small>
+      <p className="row">{result.complete ? 'Completada' : 'Cierre anticipado'} · {result.recordedReps} repeticiones</p>
+      <p>Tiempo con descansos · {Math.floor(seconds / 60)} min {seconds % 60} s</p>
+    </>
+  }
+  if (account && synced === undefined) return <p role="status">Consultando sesiones…</p>
   const exercises = new Set(
     preview?.blocks.flatMap((block) => block.kind === 'work' ? [block.exercise]
       : block.kind === 'hold' ? [block.exercise + ' · por tiempo'] : []),
