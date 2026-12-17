@@ -10,9 +10,20 @@ Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
 $verify = Join-Path $PSScriptRoot 'android-verificar.ps1'
 $old = & $verify -Variante Debug -Apk $Anterior -ReferenciaAnterior
-$new = & $verify -Variante Debug -Apk $Actual -CodigoAnterior $old.VersionCode -CertificadoSHA256 $old.CertificadoSHA256 -CompararWeb
-if ($old.VersionCode -notin 7,8 -or $new.VersionCode -ne 9) {
-    throw 'Este recorrido valida el paso de 0.7.0 u 0.8.0 a 0.9.0.'
+if ($old.VersionCode -notin 7,8,9 -or $old.Version -cne "0.$($old.VersionCode).0") {
+    throw 'Se esperaba una APK de origen 0.7.0 (7), 0.8.0 (8) o 0.9.0 (9).'
+}
+if ($old.VersionCode -eq 9) {
+    $new = & $verify -Variante Debug -Apk $Actual -CodigoAnterior $old.VersionCode -CertificadoSHA256 $old.CertificadoSHA256 -CompararWeb
+    if ($new.VersionCode -ne 10 -or $new.Version -cne '0.10.0') {
+        throw 'Para actualizar desde 0.9.0 se requiere HomeGym 0.10.0 (10).'
+    }
+} else {
+    # Las dos APK históricas deben compartir certificado. El dist actual corresponde a 0.10.0.
+    $new = & $verify -Variante Debug -Apk $Actual -CertificadoSHA256 $old.CertificadoSHA256 -ReferenciaAnterior
+    if ($new.VersionCode -notin 8,9 -or $new.VersionCode -le $old.VersionCode -or $new.Version -cne "0.$($new.VersionCode).0") {
+        throw 'Las rutas históricas admitidas son 0.7.0 a 0.8.0 o 0.9.0 y 0.8.0 a 0.9.0.'
+    }
 }
 
 function Export-HomeGymWeb($Package, [string]$Directory) {
@@ -43,7 +54,10 @@ $previous = Join-Path $folder 'anterior'
 $current = Join-Path $folder 'actual'
 Export-HomeGymWeb $old $previous
 Export-HomeGymWeb $new $current
-$options = @(if ($old.VersionCode -eq 8) { '--desde-08' })
+$options = @(switch ($old.VersionCode) {
+    8 { '--desde-08' }
+    9 { '--desde-09' }
+})
 & node (Join-Path $PSScriptRoot 'probar-actualizacion.mjs') $previous $current @options
 if ($LASTEXITCODE) { throw 'No se pudo comprobar la continuidad de los datos.' }
 $new | Select-Object Version,VersionCode,FirmaV2,FirmaV3,ArchivosWeb,ComparadoConDist,ApkSHA256

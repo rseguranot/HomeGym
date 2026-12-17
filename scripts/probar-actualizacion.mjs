@@ -1,5 +1,6 @@
 // node scripts/probar-actualizacion.mjs private/web07 private/web08
-// node scripts/probar-actualizacion.mjs private/web08 dist --desde-08
+// node scripts/probar-actualizacion.mjs private/web08 private/web09 --desde-08
+// node scripts/probar-actualizacion.mjs private/web09 dist --desde-09
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -8,8 +9,15 @@ import { extname, join, relative, resolve } from 'node:path'
 import { chromium, devices, expect, webkit } from '@playwright/test'
 
 const args = process.argv.slice(2)
-const from08 = args[2] === '--desde-08'
-assert.equal(args.length, from08 ? 3 : 2, 'Uso: node scripts/probar-actualizacion.mjs origen destino [--desde-08]')
+const routes = new Map([
+  [undefined, { source: '0.7.0', targets: ['0.8.0', '0.9.0'] }],
+  ['--desde-08', { source: '0.8.0', targets: ['0.9.0'] }],
+  ['--desde-09', { source: '0.9.0', targets: ['0.10.0'] }],
+])
+assert(args.length >= 2 && args.length <= 3 && routes.has(args[2]),
+  'Uso: node scripts/probar-actualizacion.mjs origen destino [--desde-08|--desde-09]')
+const { source, targets } = routes.get(args[2])
+const cards = source !== '0.7.0'
 
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -48,12 +56,12 @@ async function verify(page, origin, replace) {
     await form.getByLabel('Edad ficticia en años').fill('28')
     await next.click()
     await answer('radio', gender, goal)
-    if (from08) {
+    if (cards) {
       await answer('checkbox', 'Abdomen', 'Mejorar movilidad')
       await answer('radio', 'Mantener el progreso')
     }
     await answer('radio', 'Principiante')
-    if (from08) {
+    if (cards) {
       await later.click() // Peso
       await later.click() // Estatura
     }
@@ -70,6 +78,31 @@ async function verify(page, origin, replace) {
     await expect(page.getByText('3 sesiones previstas', { exact: true })).toBeVisible()
     await expect(page.getByText('0 de 35 comidas registradas', { exact: true })).toBeVisible()
   }
+  async function checkVersion(versions) {
+    await button('Mi perfil').click()
+    const profile = page.getByRole('dialog', { name: 'Mi perfil' })
+    await expect(profile.getByRole('heading', { name: 'Ana', exact: true })).toBeVisible()
+    const label = profile.getByText(/^HomeGym .* · Simulación local$/)
+    await expect(label).toBeVisible()
+    const actual = await label.textContent()
+    const version = versions.find(value => actual === 'HomeGym ' + value + ' · Simulación local')
+    assert(version, 'Se esperaba HomeGym ' + versions.join(' o ') + ' y se encontró ' + actual)
+    return version
+  }
+  async function checkCoach() {
+    await button('Hablar con Sofía').click()
+    const chat = page.getByRole('dialog')
+    const question = chat.getByLabel('Pregunta sobre tu plan')
+    const reply = chat.getByRole('status')
+    await question.fill('¿Cómo me fue el lunes?')
+    await button('Consultar').click()
+    await expect(reply).toContainText(/lunes\D+14\b.*No hay un cierre registrado/i)
+    await expect(reply).not.toContainText('Empiezas con')
+    await question.fill('¿Qué hay de merienda el martes por la tarde?')
+    await button('Consultar').click()
+    await expect(reply).toContainText(/martes\D+15\b.*Merienda de la tarde · \S/i)
+    await expect(reply).not.toContainText('Merienda de la mañana')
+  }
 
   await page.clock.setFixedTime(new Date('2026-12-14T08:00:00-04:00'))
   assert.equal((await page.goto(origin)).status(), 200)
@@ -78,13 +111,13 @@ async function verify(page, origin, replace) {
   await next.click()
   await answer('radio', '20 min', 'Casa')
   await answer('checkbox', 'Sin equipo')
-  if (from08) await answer('checkbox', 'Silla estable')
+  if (cards) await answer('checkbox', 'Silla estable')
   await answer('checkbox', 'Sin saltos')
   await answer('radio', 'Vegetariana')
   await answer('checkbox', 'Ninguna')
-  if (from08) await later.click() // Alimentos que prefiere evitar
+  if (cards) await later.click() // Alimentos que prefiere evitar
   await form.getByRole('radio', { name: 'Dame ánimo' }).check()
-  if (from08) {
+  if (cards) {
     await next.click()
     await form.getByRole('checkbox', { name: 'Que me expliques por qué' }).check()
   }
@@ -96,8 +129,7 @@ async function verify(page, origin, replace) {
   await expect(page.getByTestId('day').first()).toContainText('18:35')
   await button('Aceptar mi plan').click()
   await checkPlan()
-  await button('Mi perfil').click()
-  if (from08) await expect(page.getByText('HomeGym 0.8.0 · Simulación local', { exact: true })).toBeVisible()
+  await checkVersion([source])
   await button('Cerrar sesión').click()
 
   await start('Juan', 'Masculino', 'Mejorar resistencia', ['Martes', 'Jueves'])
@@ -105,7 +137,7 @@ async function verify(page, origin, replace) {
   await next.click()
   await expect(form.getByRole('radio', { name: '15 min' })).toBeVisible()
   await back.click()
-  await expect(form.getByText(from08 ? 'Pregunta 11 de 21' : 'Pregunta 6 de 13', { exact: true })).toBeVisible()
+  await expect(form.getByText(cards ? 'Pregunta 11 de 21' : 'Pregunta 6 de 13', { exact: true })).toBeVisible()
   await expect(time).toHaveValue('16:45')
 
   replace()
@@ -118,7 +150,7 @@ async function verify(page, origin, replace) {
   for (const name of ['Martes', 'Jueves']) {
     await expect(form.getByRole('checkbox', { name })).toBeChecked()
   }
-  if (from08) {
+  if (cards) {
     // Volver desde los días (10) hasta las tarjetas de zonas (4) y revisar las respuestas guardadas.
     for (let step = 10; step > 4; step--) await back.click()
     await expect(form.getByRole('checkbox', { name: 'Abdomen', exact: true })).toBeChecked()
@@ -137,10 +169,12 @@ async function verify(page, origin, replace) {
   await button('Salir').click()
   await button('Entrar como Ana').click()
   await checkPlan()
-  if (from08) {
-    await button('Mi perfil').click()
-    await expect(page.getByText('HomeGym 0.9.0 · Simulación local', { exact: true })).toBeVisible()
+  const target = await checkVersion(targets)
+  if (target === '0.10.0') {
+    await button('Cerrar').click()
+    await checkCoach()
   }
+  return target
 }
 
 async function run(engine, device, previous, current) {
@@ -172,8 +206,8 @@ async function run(engine, device, previous, current) {
       ? route.continue() : route.abort('blockedbyclient'))
     const page = await context.newPage()
     page.setDefaultTimeout(10000)
-    await verify(page, origin, () => { files = current })
-    console.log(engine.name(), '· Juan conserva su horario y Ana mantiene su plan con el lunes ajustado.')
+    const target = await verify(page, origin, () => { files = current })
+    console.log(engine.name(), source, '→', target, '· Juan conserva su horario y Ana mantiene su plan con el lunes ajustado.')
   } finally {
     server.close()
     server.closeAllConnections()

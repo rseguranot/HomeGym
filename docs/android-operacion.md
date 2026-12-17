@@ -98,4 +98,23 @@ Conserva la APK de depuración de la instalación anterior. Compila los recursos
 .\scripts\comprobar-migracion.ps1 -Anterior private/HomeGym-0.8.0-debug.apk -Actual private/HomeGym-0.9.0-debug.apk
 ```
 
-El script comprueba paquete, versiones, códigos y certificado, compara los recursos actuales con dist, y extrae cada carpeta web a un directorio nuevo bajo private. Ejecuta la migración en Chromium y WebKit sobre un mismo origen local con perfiles ficticios. Es una comprobación de persistencia en el navegador. Para validar el instalador de Android se requiere instalar la nueva APK sobre la anterior sin borrar datos y repetir la revisión en el teléfono.
+El script comprueba paquete, versiones, códigos y certificado y extrae cada carpeta web a un directorio nuevo bajo private. La comparación con dist aplica cuando la versión de destino es la vigente. Ejecuta la migración en Chromium y WebKit sobre un mismo origen local con perfiles ficticios. Es una comprobación de persistencia en el navegador. Para validar el instalador de Android se requiere instalar la nueva APK sobre la anterior sin borrar datos y repetir la revisión en el teléfono.
+
+## Verificar la migración a 0.10.0
+
+La compilación de pruebas usa el código 10 y la identidad de depuración local. Conserva por separado la APK anterior verificada. Tras sincronizar la web y comprobar la base de GitHub Actions del mismo código, ejecuta en PowerShell desde la raíz del proyecto lo siguiente.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$anterior = '.\private\HomeGym-0.9.0-debug.apk'
+$actual = '.\private\HomeGym-0.10.0-debug.apk'
+if (Test-Path -LiteralPath $actual) { throw 'Ya existe esa copia local. Verifica su origen antes de continuar.' }
+$ref = .\scripts\android-verificar.ps1 -Variante Debug -ReferenciaAnterior -Apk $anterior
+if ($ref.VersionCode -ne 9) { throw 'Se requiere la versión de referencia 0.9.0.' }
+.\scripts\android-empaquetar.ps1 -Variante Debug -CodigoAnterior 9
+.\scripts\android-verificar.ps1 -Variante Debug -CompararWeb -CodigoAnterior 9 -CertificadoSHA256 $ref.CertificadoSHA256
+Copy-Item -LiteralPath .\private\HomeGym-debug.apk -Destination $actual
+.\scripts\comprobar-migracion.ps1 -Anterior $anterior -Actual $actual
+```
+
+En Chromium y WebKit se comprueban las respuestas del cuestionario en curso, el horario aceptado y las consultas al coach sobre el lunes y la merienda del martes. Las rutas históricas a 0.8.0 y 0.9.0 comparan los certificados y las versiones de ambas APK sin comparar con el dist actual. La prueba en un Android físico debe conservar los datos de la instalación previa y verificar la apertura sin conexión. El archivo de depuración queda fuera del canal de distribución familiar.

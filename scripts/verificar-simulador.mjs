@@ -1,8 +1,10 @@
 // La demo debe abrir sin credenciales y el origen directo debe permanecer privado.
 import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { chromium, webkit, expect } from '@playwright/test'
 
+const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 const outputs = JSON.parse(execFileSync('aws', ['cloudformation','describe-stacks','--profile','personal',
   '--region','us-east-1','--stack-name','HomeGym-Simulador','--query','Stacks[0].Outputs','--output','json'],
   { encoding: 'utf8' }))
@@ -33,6 +35,7 @@ for (const engine of [chromium, webkit]) {
     await app.getByRole('button', { name:'Aceptar mi plan' }).click()
     const button = name => app.getByRole('button', { name, exact:true })
     await button('Mi perfil').click()
+    await expect(app.getByText('HomeGym ' + version + ' · Simulación local', { exact: true })).toBeVisible()
     await app.getByLabel('Unidad de peso').selectOption('kg')
     await button('Cerrar').click()
     await button('Entrenamiento').click()

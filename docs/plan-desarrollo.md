@@ -319,3 +319,11 @@ Pruebas de referencia en tests/simulator/coach.spec.ts y tests/coach/lab-journal
 «¿Cómo me fue el lunes?» consulta la fecha de la semana activa. Si no hay cierre, el coach lo indica sin asumir una ausencia. Una rutina terminada informa si se completó o terminó antes, las repeticiones corregidas y el tiempo con descansos. Las notas privadas quedan fuera. Si la sesión sigue abierta o falta la valoración, la demo local orienta al usuario a Entrenamiento. La consulta no inicia, reinicia ni reprograma nada.
 
 Progreso y el coach usan la misma selección de cierres por perfil, rutina y fecha programada. Las cuentas del laboratorio consultan los cierres sincronizados. Una sesión abierta sin sincronizar sigue en el dispositivo original. El simulador público solo lee datos locales ficticios. Ver tests/coach/workout-answer.test.ts, tests/progress/local-week.test.ts, tests/simulator/coach-week.spec.ts y tests/accounts-mobile/next-week.spec.ts. La APK local 0.9.0 es anterior a estas consultas.
+
+### Android 0.10.0 · código 10
+
+El [cambio de versión](https://github.com/rseguranot/HomeGym/commit/6d005b90387fe1faa95a44269976bd761669df06) incluye las consultas del coach por día, semana y turno de comida. La [base de GitHub Actions](https://github.com/rseguranot/HomeGym/actions/runs/50099809835) se verificó por origen, SHA-256 del ZIP, suma de la APK y firma v2. La copia local de depuración con los medios privados tiene firmas v2 y v3, el certificado anterior y 159 archivos web cotejados con dist. SHA-256 de la APK local de prueba 9FCCD93D4D61EAD1054AA9BFAEFC8C3306BE9C6D196A310C051E49F9C589B1F2.
+
+La [prueba de migración](android-operacion.md#verificar-la-migración-a-0100) pasó en Chromium y WebKit para 0.7.0 → 0.8.0, 0.8.0 → 0.9.0 y 0.9.0 → 0.10.0. Cada recorrido usa dos APK firmadas y un origen local aislado con perfiles ficticios. En el último se verificaron el borrador de Juan, el horario habitual y el lunes ajustado de Ana, el lunes sin cierre y la merienda del martes por la tarde. El simulador público también pasó la comprobación de versión en Mi perfil y las consultas en ambos motores.
+
+Quedan pendientes la instalación sobre la versión anterior y la apertura sin conexión en Android físico. No se publicó la APK de depuración ni se habilitaron cuentas reales o IA paga.
