@@ -219,3 +219,9 @@ En memoria, tests/accounts/year-history.test.ts verifica 54 cambios consecutivos
 El coach simulado consulta la bitácora del titular adulto en la transacción de la cuenta. Comparte con la demo la selección de medidas en orden, la conversión a la unidad elegida y la lectura local opcional. Una molestia tiene prioridad. Se oculta la respuesta previa durante otra consulta o ante errores. El historial de preguntas y respuestas no se guarda como memoria. El límite mensual y la deduplicación siguen activos con importes ficticios.
 
 Pruebas de aislamiento, correcciones, baja de registros, adolescentes y reintentos en tests/coach/lab-journal.test.ts. El recorrido de cuentas next-week.spec.ts comprueba las consultas en un segundo navegador. La publicación pública solo incluye la demo ficticia. Quedan pendientes la voz en dispositivos físicos y el piloto autenticado. No se habilitó IA de pago.
+
+### Cierres sin conexión y medallas de la familia
+
+Una sesión completa de una semana archivada puede acreditar medallas al sincronizarse por primera vez. Se exige la misma familia, titular, fecha programada e identificador de rutina en la agenda reciente. Salir elimina esa evidencia incluso si el perfil vuelve al mismo grupo. Sin coincidencia, la actividad queda solo en el historial personal. Se usa el día de cierre de Santo Domingo y se respeta el plazo del tablón (mes anterior y actual).
+
+El tablón guarda para este cálculo solo los identificadores, fecha de cierre y marcas de finalización y uso para premios. No publica la sesión pasada en el listado actual ni permite reaccionar a ella. No se recalculan envíos ya recibidos antes de esta entrega. Las pruebas de cuentas cubren el cambio de mes, la activación anticipada, la salida y el reingreso, y los reintentos. El cambio es del servidor privado, sin cambios en la demo.

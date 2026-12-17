@@ -406,7 +406,11 @@ it('archiva una sola semana, recibe cierres tardíos en privado y separa al rest
   const { weeks } = await post(ana, { type: 'weekHistory' })
   expect(weeks?.[0]?.days[0]).toEqual({ date: monday, title: first.snapshot!.active!.days[0]!.workout!.title, completed: true })
   expect((await post(owner, { type: 'weekHistory' })).weeks).toEqual([])
-  expect((await post(owner, { type: 'familyBoard' })).board!.members.flatMap(m => m.sessions)).toEqual([])
+  const members = (await post(owner, { type: 'familyBoard' })).board!.members
+  expect(members.flatMap(m => m.sessions)).toEqual([])
+  expect(members.find(m => m.id === late.profileId)).toMatchObject({
+    count: 0, minutes: null, medals: expect.arrayContaining([expect.objectContaining({ category: 'activity' })]),
+  })
   expect((await post(ana, { type: 'export' })).exported).toMatchObject({
     weeks: [{ active: first.snapshot!.active }], snapshot: view.snapshot,
   })

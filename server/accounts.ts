@@ -301,9 +301,7 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
       if (cmd.type === 'workoutHistory') return {view:own,workouts:await readWorkouts(tx,actor.snapshot.profile.id)}
       const existing = await readWorkouts(tx, actor.snapshot.profile.id)
       const receipt = await recordWorkout(tx, own, cmd.idempotencyKey, cmd.report)
-      const current = actor.snapshot.active?.days.some(day =>
-        (day.workout ?? day.pausedWorkout)?.id === receipt.workoutId)
-      if (current && !existing.some(row => row.workoutId === receipt.workoutId)) {
+      if (!existing.some(row => row.workoutId === receipt.workoutId)) {
         await publishWorkout(tx, own, cmd.report, access.now)
       }
       return { view: own, receipt }

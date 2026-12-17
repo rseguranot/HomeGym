@@ -12,7 +12,7 @@ import { readWorkouts } from './workouts'
 type BoardCommand = Extract<AccountCommand, { type: 'familyBoard' | 'support' }>
 type State = {
   scheduled: Scheduled[]
-  sessions: Activity[]
+  sessions: (Activity & { awardsOnly?: true })[]
   reactions: (Reaction & { recipient: string })[]
 }
 
@@ -99,17 +99,29 @@ export async function publishWorkout(tx: Tx, view: AccountView, report: WorkoutR
   const today = dateOf(now)
   const date = dateOf(Math.min(record.endedAtMs, now))
   if (date < oldest(today)) return
-  const day = active.days.find(day => day.date === record.scheduledDate)
-  const workout = day?.workout ?? day?.pausedWorkout
-  if (!workout || workout.id !== record.workoutId) throw denied()
   const scope = { familyId: own.family.id, profileId: profile.id }
   const state = await load(tx, own.family, today)
-  if (state.sessions.some(row => row.profileId === profile.id && row.workoutId === workout.id)) return
-  const session = { ...scope, date, workoutId: workout.id, complete: true, activeMs: record.activeMs }
-  // Aplicar la lista pública de títulos antes de persistir. No copiar el informe ni su valoración.
-  const [safe] = completed({ sessions: [{ ...session, title: workout.title }] }, scope, today)
-  state.sessions = [...state.sessions, { ...session, title: safe.title }].slice(-maxRows)
-  replaceSchedule(state, own, today)
+  if (state.sessions.some(row => row.profileId === profile.id && row.workoutId === record.workoutId)) return
+  const current = start(record.scheduledDate, 'week') === active.monday
+  // La agenda se purga al salir. El archivo personal por sí solo nunca autoriza
+  // publicar en otra familia ni al regresar a una membresía anterior.
+  if (!current && !state.scheduled.some(row =>
+    row.profileId === profile.id && row.workoutId === record.workoutId && row.date === record.scheduledDate
+  )) return
+  const session = { ...scope, date, workoutId: record.workoutId, complete: true }
+  if (current) {
+    const day = active.days.find(day => day.date === record.scheduledDate)
+    const workout = day?.workout ?? day?.pausedWorkout
+    if (!workout || workout.id !== record.workoutId) throw denied()
+    const [safe] = completed({ sessions: [{ ...session, title: workout.title }] }, scope, today)
+    state.sessions.push({ ...session, activeMs: record.activeMs, title: safe.title })
+    replaceSchedule(state, own, today)
+  } else {
+    // recordWorkout ya validó el archivo. Solo acreditar la medalla, sin
+    // publicar título, minutos, valoración ni un destino para reacciones.
+    state.sessions.push({ ...session, awardsOnly: true })
+  }
+  state.sessions = state.sessions.slice(-maxRows)
   tx.put(boardKey(own.family.id), state)
 }
 
@@ -126,7 +138,7 @@ function projection(view: AccountView, state: State, today: string) {
   // Recalcular también los cierres visibles anteriores aunque nadie haya abierto el tablón ese día.
   const dates = new Set([shift(start(today, 'week'), -1), shift(start(today, 'month'), -1), today])
   const medals = [...dates].flatMap(date => calculateMedals(view, data, date))
-  return { ...data, medals }
+  return { ...data, sessions: data.sessions.filter(row => !row.awardsOnly), medals }
 }
 
 export async function board(tx: Tx, view: AccountView, now: number, cmd: BoardCommand):
