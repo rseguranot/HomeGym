@@ -1,5 +1,7 @@
 # Instrucciones de HomeGym
 
+- Para las entregas paralelas, 04 mantiene `src/training`, 05 mantiene `src/food` y 06 mantiene `src/progress`. Cada chat mantiene sus pruebas homónimas. El integrador conserva `src/integration` y las pruebas entre entregas. Coordinar cambios de contratos en el chat 00 antes de editar archivos compartidos.
+
 - El chat 00 coordina HomeGym y mantiene el plan maestro en docs/plan-desarrollo.md. Revisa las entregas y gestiona contratos, dependencias, Git y publicación. Los chats 01, 02 y 03 se encargan de interfaz, lógica de datos y Android respectivamente. Usar ramas codex/ con directorios aislados o archivos exclusivos en una carpeta compartida. Cada chat informa pruebas y bloqueos al integrador.
 - Para toda decisión visual nueva, presentar en el chat integrador exactamente tres imágenes A, B y C comparables (o tres secuencias para movimiento). Esperar elección antes de implementar ese diseño. Avanzar en lo independiente. Respetar identidad B, logo HG B1-A de corte diagonal, grafito y lima. Aplicar el sistema A de tipografía deportiva y diagonales en E1. La elección A de ejercicios es independiente y corresponde a un personaje realista con resaltado muscular.
 

@@ -31,6 +31,16 @@ npm.cmd --prefix infra run synth
 
 El ensayo de autorización comprueba la redirección con PKCE, el canje simulado, la invitación al volver y el cierre al vencer la sesión. El servidor se prueba con una clave efímera y rechaza firmas incorrectas, otro emisor o cliente, credenciales vencidas, tokens de acceso y cuentas sin correo verificado o sin Google. El recorrido de navegador usa el servidor de laboratorio. Las pruebas locales de infraestructura revisan la plantilla sintetizada. Quedan pendientes el recorrido federado con proveedores reales y las operaciones simultáneas contra una tabla de prueba.
 
+## Verificación opcional de DynamoDB Local
+
+Con Java 21 y el paquete ZIP de [DynamoDB Local de AWS](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html) extraído en una carpeta de prueba, indicar esa ruta en el último argumento. Comparar el SHA-256 de la descarga con el publicado por AWS antes de usarla. Se verificó el ZIP de Windows de la serie 2.x con suma `667CDE09F96F4785CEDE4D107D8066011E5EECEB5DD4566EA8C74C0D378FE919`. Las descargas posteriores pueden cambiar.
+
+```powershell
+./node_modules/.bin/tsx.cmd scripts/test-local-db.ts 'C:\ruta\DynamoDBLocal'
+```
+
+El ensayo arranca un proceso temporal en memoria con telemetría desactivada, selecciona un puerto libre, usa el cliente de DynamoDB contra 127.0.0.1 con identificación ficticia y detiene el proceso al finalizar. Los datos se pierden al cerrarlo. Pasó la prueba con dos hogares, dos aceptaciones simultáneas del último lugar, una respuesta de conflicto, cinco miembros, salida, reintento válido y rechazo del enlace consumido. Falta repetir el recorrido en el entorno aislado de AWS para comprobar permisos y operación del servicio administrado.
+
 ## Controles y límites
 
 - Solo el propietario autoriza nuevos administradores. Cada administrador invita a su propia familia, con cinco lugares en total entre todos sus hogares. Los miembros no pueden crear otras familias. Al salir se libera el lugar y para regresar se necesita una nueva invitación.

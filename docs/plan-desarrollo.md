@@ -9,7 +9,7 @@
 | E1 · 00–03 | Web y APK de depuración con datos ficticios. Ver [compilación](compilacion-pruebas.md). | Instalación física y actualización con la misma firma. |
 | E2 · 00 | Integración de cuenta, laboratorio, API, adaptador de DynamoDB y automatización. | [Prueba de cuentas](cuentas.md) y acceso federado en entorno aislado. |
 | E2 · 01 | Panel de familia y perfil en `src/ui/accounts`. | Probar invitación con dos dispositivos. |
-| E2 · 02 | Reglas en `server/accounts` y pruebas en `tests/accounts`. | Repetir la contención por el último cupo en DynamoDB. |
+| E2 · 02 | Reglas en `server/accounts` y pruebas en `tests/accounts`. Último cupo comprobado con [DynamoDB Local](cuentas.md). | Repetir la contención con el rol de la aplicación en un entorno aislado de AWS. |
 | E2 · 03 | [Infraestructura](infra-e2.md) en `infra/`. | Configurar Google y validar el retorno web y móvil. |
 | E3 · 04 | Motor, almacenamiento local, cola y adaptador de audio en `src/training`. | Elegir [distribución](pantallas.md), conectar reproducción, verificar voz y música en teléfonos. |
 | E4 · 05 | Lógica de menús, restricciones, registro y compras en `src/food`. | Conectar al plan aceptado, revisar catálogo, validar porciones y cambios de hogar. |
