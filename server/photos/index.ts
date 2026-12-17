@@ -31,6 +31,7 @@ export interface PhotoCleanupTransport extends PhotoTransport {
 }
 
 export type PhotoCleanupBudget = { maxProfiles?: number; maxDeletes?: number; deadline?: number; abortSignal?: AbortSignal }
+type PhotoIndexOptions = { cleanup?: 'immediate' | 'deferred' }
 type CleanupBudget = { deletesLeft: number; deadline: number; abortSignal?: AbortSignal }
 const reservationMs = 15 * 60_000
 const writeMs = 60_000
@@ -61,7 +62,9 @@ function ready(index: PhotoIndex, photoId: string) {
 }
 
 /** Ejecutar sobre el Store raíz. El transporte nunca corre dentro de una transacción reintentable. */
-export function progressPhotos(store: Store, transport: PhotoCleanupTransport, clock = Date.now) {
+export function progressPhotos(
+  store: Store, transport: PhotoCleanupTransport, clock = Date.now, { cleanup: mode = 'immediate' }: PhotoIndexOptions = {},
+) {
   async function reserve(access: Access, date: ISODate, timeZone = 'America/Santo_Domingo') {
     let today: string
     try {
@@ -251,10 +254,10 @@ export function progressPhotos(store: Store, transport: PhotoCleanupTransport, c
         }
         await save(tx, index)
       })
-      if (written) await cleanup(profileId, photoId)
+      if (written && mode === 'immediate') await cleanup(profileId, photoId)
       throw written && error instanceof Denied ? error : unavailable()
     }
-    if (previous) await cleanup(profileId, previous)
+    if (previous && mode === 'immediate') await cleanup(profileId, previous)
     return claim.entry
   }
 
@@ -283,25 +286,26 @@ export function progressPhotos(store: Store, transport: PhotoCleanupTransport, c
   }
 
   async function remove(access: Access, photoId: string) {
-    const profileId = await store.run(async tx => {
+    const { profileId, pending } = await store.run(async tx => {
       const index = await own(tx, access)
       const row = find(index, photoId)
-      if (row.state === 'reserved') index.rows = index.rows.filter(item => item !== row)
+      const pending = row.state !== 'reserved'
+      if (!pending) index.rows = index.rows.filter(item => item !== row)
       else markDeleted(row)
       await save(tx, index)
-      return index.profileId
+      return { profileId: index.profileId, pending }
     })
-    return cleanup(profileId, photoId)
+    return mode === 'deferred' ? { pending } : cleanup(profileId, photoId)
   }
 
   async function eraseAll(access: Access, confirmed: true) {
     if (confirmed !== true) throw new Denied('Confirma el borrado de las fotos.', 400)
-    const profileId = await store.run(async tx => {
+    const { profileId, pending } = await store.run(async tx => {
       const index = await own(tx, access)
       await markAll(tx, index)
-      return index.profileId
+      return { profileId: index.profileId, pending: index.rows.length > 0 }
     })
-    return cleanup(profileId)
+    return mode === 'deferred' ? { pending } : cleanup(profileId)
   }
 
   async function* exportPhotos(access: Access) {

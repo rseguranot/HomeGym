@@ -125,7 +125,10 @@ describe('Lambda privada de fotos de progreso', () => {
     expect(mocks.verifier).toHaveBeenCalledExactlyOnceWith(env.USER_POOL_ID, env.CLIENT_ID)
     expect(mocks.aws).toHaveBeenCalledExactlyOnceWith({
       region: env.AWS_REGION, bucket: env.PROGRESS_PHOTOS_BUCKET, roleArn: env.PROGRESS_PHOTOS_ROLE_ARN,
+      allowedActions: ['GetObject', 'PutObject'],
     })
+    expect(mocks.transport).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ timeoutMs: 15_000 }))
+    expect(mocks.photos).toHaveBeenCalledExactlyOnceWith(undefined, undefined, Date.now, { cleanup: 'deferred' })
     expect(mocks.list).toHaveBeenCalledTimes(2)
     expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({
       ownerSub: account, allowTeens: false, identity: { sub: account, email: 'ana@example.test', name: 'Ana' },

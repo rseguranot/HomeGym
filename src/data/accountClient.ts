@@ -152,8 +152,8 @@ async function clearInvitation(token: string, invite: string | null, signal: Abo
   })
 }
 
-function requestSignal(signal?: AbortSignal): AbortSignal {
-  const timeout = AbortSignal.timeout(15000)
+function requestSignal(signal?: AbortSignal, timeoutMs = 15000): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs)
   return signal ? AbortSignal.any([signal, timeout]) : timeout
 }
 
@@ -284,7 +284,7 @@ export async function requestAndroidDownload(signal: AbortSignal) {
 export async function requestProgressPhoto<C extends PhotoCommand>(command: C, owner: Scope,
   signal?: AbortSignal): Promise<PhotoResponses[C['type']]> {
   if (import.meta.env.MODE !== 'pilot') throw new Error('Las fotos de Progreso están disponibles en el piloto familiar.')
-  const request = requestSignal(signal)
+  const request = requestSignal(signal, 32000)
   request.throwIfAborted()
   const token = await key()
   request.throwIfAborted()

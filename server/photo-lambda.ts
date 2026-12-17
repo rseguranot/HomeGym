@@ -63,9 +63,9 @@ async function configure(env: Environment) {
   }
   const verifier = accountVerifier(USER_POOL_ID, CLIENT_ID)
   const store = dynamoStore(TABLE_NAME)
-  const client = createPhotoAwsClient({ region: AWS_REGION, bucket, roleArn })
-  const transport = createPhotoTransport({ enabled: true, bucket, roleArn, client })
-  const photos = progressPhotos(store, transport)
+  const client = createPhotoAwsClient({ region: AWS_REGION, bucket, roleArn, allowedActions: ['GetObject', 'PutObject'] })
+  const transport = createPhotoTransport({ enabled: true, bucket, roleArn, client, timeoutMs: 15_000 })
+  const photos = progressPhotos(store, transport, Date.now, { cleanup: 'deferred' })
   // Sharp contiene binarios nativos. Este import solo se resuelve en la función de fotos habilitada.
   const { normalizeProgressPhoto } = await import('./photos/normalize')
   return createProgressPhotoApi({

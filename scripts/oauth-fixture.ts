@@ -115,7 +115,7 @@ export async function createOAuthFixture({ origin, userPoolId, clientId }: {
       return structuredClone(file)
     },
     async delete({ key }) { photoObjects.delete(key) },
-  })
+  }, Date.now, { cleanup: 'deferred' })
   const photoApi = createProgressPhotoApi(settings, photos, normalizeProgressPhoto)
 
   const bytes = Buffer.from('Archivo ficticio de HomeGym 0.15.0')
@@ -146,5 +146,6 @@ export async function createOAuthFixture({ origin, userPoolId, clientId }: {
   return {
     api, issueIdToken, tokenExpiresInSeconds, identities, invitationToken, familyId, householdId,
     downloadApi, androidArtifact, invitePeer, acceptPlan, photoApi, photoObjectCount: () => photoObjects.size,
+    retryPhotoCleanup: () => photos.retryPending(),
   }
 }

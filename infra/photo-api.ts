@@ -1,7 +1,7 @@
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  Stack, aws_dynamodb as dynamo, aws_iam as iam, aws_lambda as lambda,
+  Duration, Stack, aws_dynamodb as dynamo, aws_iam as iam, aws_lambda as lambda,
   aws_logs as logs, aws_s3 as s3,
 } from 'aws-cdk-lib'
 import { Construct } from 'constructs'
@@ -83,7 +83,7 @@ function grantPhotoStore(role: iam.Role, table: dynamo.ITable) {
 }
 
 function photoSessionRole(scope: Construct, executionRole: iam.Role, bucket: s3.IBucket) {
-  const actions = ['GetObject', 'PutObject', 'DeleteObject']
+  const actions = ['GetObject', 'PutObject']
   const uuidShape = '????????-????-4???-????-????????????'
   const caller = new iam.ArnPrincipal(executionRole.roleArn).withSessionTags().withConditions({
     Null: { 'aws:TagKeys': 'false', 'sts:TransitiveTagKeys': 'true' },
@@ -150,6 +150,7 @@ export class PhotoApi extends Construct {
       runtime: lambda.Runtime.NODEJS_24_X,
       architecture: lambda.Architecture.X86_64,
       handler: 'index.handler',
+      timeout: Duration.seconds(28),
       code: lambda.Code.fromAsset(bundleDir),
       environment,
       logGroup,

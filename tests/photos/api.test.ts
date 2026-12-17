@@ -20,7 +20,7 @@ const people = [root, admin, member, peer, outsider, teen]
 const base64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC'
 const file = (): PhotoFile => ({ format: 'png', bytes: Buffer.from(base64, 'base64') })
 
-async function fixture() {
+async function fixture(cleanup?: 'immediate' | 'deferred') {
   const store = memoryStore()
   const access = (person: ReturnType<typeof identity>): Access =>
     ({ identity: person, ownerSub: root.sub, allowTeens: true, now })
@@ -53,7 +53,9 @@ async function fixture() {
   const drop = vi.fn<PhotoTransport['delete']>(async ({ key }) => { objects.delete(key) })
   const normalize = vi.fn(async (_file: PhotoFile) => file())
   let clock = now
-  const photos = progressPhotos(store, { put, get, delete: drop }, () => clock)
+  const transport = { put, get, delete: drop }
+  const photos = progressPhotos(store, transport, () => clock, { cleanup })
+  const worker = progressPhotos(store, transport, () => clock)
   const authenticate = vi.fn(async (token: string) => {
     const person = people.find(item => item.sub === token)
     if (!person) throw new Error('Credencial ficticia inválida.')
@@ -73,13 +75,40 @@ async function fixture() {
     expect(response.statusCode).toBe(200)
     return JSON.parse(response.body)
   }
-  return { account, api, request, post, reserve, settings, photos, view,
+  return { account, api, request, post, reserve, settings, photos, view, worker,
     normalize, authenticate, put, get, drop, objects, advance: (ms: number) => { clock += ms } }
 }
 
 const confirmation = (entry: PhotoEntry) => ({ type: 'confirm', photoId: entry.photoId, format: 'png', base64 })
 
 describe('API privada de fotos de progreso', () => {
+  it('encola reemplazo, borrado y vaciado sin DELETE inline y conserva la respuesta pending', async () => {
+    const { post, reserve, objects, drop, worker } = await fixture('deferred')
+    const first = await reserve()
+    expect(await post(confirmation(first))).toMatchObject({ statusCode: 200 })
+    const replacement = await reserve()
+    expect(await post(confirmation(replacement))).toMatchObject({ statusCode: 200 })
+    expect(JSON.parse((await post({ type: 'list' })).body)).toEqual([replacement])
+    expect(objects.size).toBe(2)
+
+    const unused = await reserve(oldDate)
+    expect(JSON.parse((await post({ type: 'remove', photoId: unused.photoId })).body)).toEqual({ pending: false })
+    expect(JSON.parse((await post({ type: 'remove', photoId: replacement.photoId })).body)).toEqual({ pending: true })
+    const last = await reserve(oldDate)
+    expect(await post(confirmation(last))).toMatchObject({ statusCode: 200 })
+    expect(JSON.parse((await post({ type: 'eraseAll', confirm: true })).body)).toEqual({ pending: true })
+    expect(JSON.parse((await post({ type: 'list' })).body)).toEqual([])
+    expect(objects.size).toBe(3)
+    expect(drop).not.toHaveBeenCalled()
+
+    expect(await worker.retryPending()).toEqual({ pendingProfiles: 1 })
+    expect(await worker.retryPending()).toEqual({ pendingProfiles: 1 })
+    expect(await worker.retryPending()).toEqual({ pendingProfiles: 0 })
+    expect(objects.size).toBe(0)
+    expect(drop.mock.calls.map(([request]) => request.tags.hgPhotoId)).toEqual([first.photoId, replacement.photoId, last.photoId])
+    expect(JSON.parse((await post({ type: 'eraseAll', confirm: true })).body)).toEqual({ pending: false })
+  })
+
   it('cierra el acceso sin las dos dependencias y aplica las comprobaciones HTTP comunes', async () => {
     const { api, post, request, settings, photos, normalize, authenticate } = await fixture()
     const req = request({ type: 'list' })

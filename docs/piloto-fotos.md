@@ -82,6 +82,8 @@ El [transporte con cliente inyectado](../server/photos/transport.ts) valida rol,
 
 ## Pantalla privada y prueba de navegador
 
-La comparación C del simulador usa un recurso ficticio. En la compilación del piloto, `VITE_PROGRESS_PHOTOS=enabled` es el interruptor de la interfaz privada. Su valor ausente o `disabled` conserva la interfaz apagada. El interruptor de la interfaz no publica una ruta, otorga permisos ni activa la función de AWS. Reservarlo para pruebas aisladas hasta validar el despliegue con cuentas ficticias.
+La comparación C del simulador usa un recurso ficticio. En la compilación del piloto, `VITE_PROGRESS_PHOTOS=enabled` es el interruptor de la interfaz privada. Su valor ausente o `disabled` conserva la interfaz apagada. El interruptor de la interfaz se usa en pruebas aisladas. La publicación de la ruta, los permisos y la habilitación de la función requieren su propia configuración.
 
 La pantalla privada solo se ofrece a un perfil adulto con plan aceptado y acceso verificado. Las fotos se recuperan únicamente para las fechas seleccionadas. Las URLs de los archivos en memoria se liberan al cambiar fechas, cerrar la pantalla o perder acceso a la cuenta.
+
+La función tiene un límite de 28 segundos y el navegador espera hasta 32 segundos en las solicitudes de fotos. Esto deja margen al límite de 30 segundos de la integración HTTP de API Gateway. La operación de STS y S3 conserva un máximo de 15 segundos. La API guarda los retiros y reemplazos en la cola antes de responder. El rol HTTP permite leer y cargar. El rol del limpiador ejecuta el borrado. En el ensayo de producción quedan pendientes la ruta, los permisos del bucket y la ejecución programada. [Cuotas de API Gateway](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-quotas.html).

@@ -52,7 +52,8 @@ async function fixture() {
     return 'deleted'
   })
   let time = now
-  const restart = () => progressPhotos(store, { put, get, delete: drop, deleteIfPresent: dropIfPresent }, () => time)
+  const restart = (cleanup?: 'immediate' | 'deferred') =>
+    progressPhotos(store, { put, get, delete: drop, deleteIfPresent: dropIfPresent }, () => time, { cleanup })
   const photos = restart()
   async function upload(date = day, access = member) {
     const row = await photos.reserve(access, date)
@@ -248,6 +249,23 @@ describe('Índice privado de fotos', () => {
 })
 
 describe('Confirmación, concurrencia y eliminación definitiva', () => {
+  it('delega la limpieza si una carga exitosa pierde la confirmación del índice', async () => {
+    const { restart, put, drop, dropIfPresent, objects } = await fixture()
+    const photos = restart('deferred')
+    const { photoId } = await photos.reserve(member, day)
+    put.mockImplementationOnce(async ({ key, file }) => {
+      expect(await photos.remove(member, photoId)).toEqual({ pending: true })
+      objects.set(key, file)
+    })
+    await expect(photos.confirm(member, photoId, file())).rejects.toMatchObject({ status: 409 })
+    expect(objects.size).toBe(1)
+    expect(drop).not.toHaveBeenCalled()
+    expect(dropIfPresent).not.toHaveBeenCalled()
+    expect(await restart().retryPending()).toEqual({ pendingProfiles: 0 })
+    expect(drop).toHaveBeenCalledOnce()
+    expect(objects.size).toBe(0)
+  })
+
   it('una reserva vencida desaparece sin intentar borrar un objeto que nunca se subió', async () => {
     const { photos, restart, advance, drop, put } = await fixture()
     const { photoId } = await photos.reserve(member, day)

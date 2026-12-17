@@ -72,7 +72,7 @@ test('conserva el artefacto nativo completo y prepara la Lambda apagada sin invo
   const role = template.getResourceId('AWS::IAM::Role')
   const logGroup = template.getResourceId('AWS::Logs::LogGroup')
   template.hasResourceProperties('AWS::Lambda::Function', {
-    Runtime: 'nodejs24.x', Architectures: ['x86_64'], Handler: 'index.handler',
+    Runtime: 'nodejs24.x', Architectures: ['x86_64'], Handler: 'index.handler', Timeout: 28,
     Environment: { Variables: Match.exact({ PROGRESS_PHOTOS_API: 'disabled' }) },
     LoggingConfig: { LogGroup: { Ref: logGroup } }, Role: { 'Fn::GetAtt': [role, 'Arn'] },
   })
@@ -133,6 +133,7 @@ test('sintetiza la función con Store limitado y vincula únicamente su sesión 
   const logGroup = template.getResourceId('AWS::Logs::LogGroup')
   const policy = template.getResourceId('AWS::IAM::Policy')
   assert.deepEqual(resources[fn].Properties.Role, arn(executionRole))
+  assert.equal(resources[fn].Properties.Timeout, 28)
   assert.deepEqual(resources[fn].Properties.Environment.Variables, {
     PROGRESS_PHOTOS_API: 'enabled', TABLE_NAME: ref(table), PROGRESS_PHOTOS_BUCKET: ref(bucket),
     PROGRESS_PHOTOS_ROLE_ARN: arn(sessionRole), APP_ORIGIN: identitySettings.appOrigin,
@@ -166,7 +167,7 @@ test('sintetiza la función con Store limitado y vincula únicamente su sesión 
   ])
 })
 
-test('cada sesión queda limitada a una acción y una clave con escritura cifrada y condicional', () => {
+test('cada sesión HTTP autoriza solo lectura o escritura condicional y cifrada de una clave', () => {
   const { template, resources, executionRole, sessionRole } = synthAccess()
   const bucket = template.getResourceId('AWS::S3::Bucket')
   const role = resources[sessionRole].Properties
@@ -176,7 +177,7 @@ test('cada sesión queda limitada a una acción y una clave con escritura cifrad
     Condition: {
       Null: { 'aws:TagKeys': 'false', 'sts:TransitiveTagKeys': 'true' },
       'ForAllValues:StringEquals': { 'aws:TagKeys': ['hgProfileId', 'hgPhotoId', 'hgAction'] },
-      StringEquals: { 'aws:RequestTag/hgAction': ['GetObject', 'PutObject', 'DeleteObject'] },
+      StringEquals: { 'aws:RequestTag/hgAction': ['GetObject', 'PutObject'] },
       StringLike: { 'aws:RequestTag/hgProfileId': uuid, 'aws:RequestTag/hgPhotoId': uuid },
       StringNotLike: { 'aws:RequestTag/hgProfileId': '*/*', 'aws:RequestTag/hgPhotoId': '*/*' },
     },
@@ -203,10 +204,6 @@ test('cada sesión queda limitada a una acción y una clave con escritura cifrad
               ...signedRequest('PutObject'), 's3:if-none-match': '*', 's3:x-amz-server-side-encryption': 'AES256',
             },
           },
-        },
-        {
-          Action: 's3:DeleteObject', Effect: 'Allow', Resource: object,
-          Condition: { Bool: tls, StringEquals: signedRequest('DeleteObject') },
         },
       ],
     },
