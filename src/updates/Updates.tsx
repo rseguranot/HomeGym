@@ -3,13 +3,84 @@ import { Capacitor } from '@capacitor/core'
 import { observeTraining, trainingBusy } from './guard'
 import { watchSimulator } from './simulator'
 import { checkAndroidUpdate } from './android'
+import { nativeAndroidUpdateAvailable, openAndroidInstaller, selectAndroidUpdate } from './native'
+
+type Release = NonNullable<Awaited<ReturnType<typeof checkAndroidUpdate>>>
+
+function AndroidOffer({ release, blocked }: { release: Release; blocked: () => boolean }) {
+  const [ticket, setTicket] = useState<string>()
+  const [working, setWorking] = useState(false)
+  const [notice, setNotice] = useState('')
+  const operation = useRef(false)
+
+  async function verify() {
+    if (operation.current || blocked()) return
+    operation.current = true
+    setTicket(undefined)
+    setNotice('')
+    setWorking(true)
+    try {
+      const result = await selectAndroidUpdate(release)
+      if (result.status === 'verified') {
+        setTicket(result.ticket)
+        setNotice('APK verificada. Ya puedes abrir el instalador de Android.')
+      } else setNotice('Selección cancelada.')
+    } catch {
+      setNotice('No se pudo verificar la APK. Vuelve a descargar la versión anunciada.')
+    } finally {
+      operation.current = false
+      setWorking(false)
+    }
+  }
+
+  async function install() {
+    if (!ticket || operation.current || blocked()) return
+    operation.current = true
+    setWorking(true)
+    setNotice('')
+    try {
+      const result = await openAndroidInstaller(ticket)
+      if (result.status === 'permission-required') {
+        setNotice('Autoriza a HomeGym a instalar aplicaciones desde esta fuente en Ajustes de Android. Luego vuelve a intentarlo.')
+      } else {
+        setTicket(undefined)
+        setNotice('Confirma la actualización en el instalador de Android.')
+      }
+    } catch {
+      setTicket(undefined)
+      setNotice('No se pudo abrir el instalador. Verifica la APK de nuevo.')
+    } finally {
+      operation.current = false
+      setWorking(false)
+    }
+  }
+
+  return <aside className="panel">
+    <a href={release.url} target="_blank" rel="noreferrer">
+      Descargar HomeGym {release.version}
+    </a>
+    <details>
+      <summary>Verificación SHA-256</summary>
+      {release.sha256}
+    </details>
+    {nativeAndroidUpdateAvailable() && <>
+      <button className="row" type="button" disabled={working} onClick={() => void verify()}>
+        Verificar APK descargada
+      </button>
+      {ticket && <button className="large primary" type="button" disabled={working} onClick={() => void install()}>
+        Instalar actualización
+      </button>}
+      {notice && <p role="status">{notice}</p>}
+    </>}
+  </aside>
+}
 
 export function Updates({ busy }: { busy: boolean }) {
   const [refresh, setRefresh] = useState(false)
   const training = useSyncExternalStore(observeTraining, trainingBusy)
   const saving = useRef(busy)
   useLayoutEffect(() => { saving.current = busy }, [busy])
-  const [release, offer] = useState<{ version: string; url: string; sha256: string } | null>(null)
+  const [release, offer] = useState<Release | null>(null)
   const [waiting, ready] = useState<ServiceWorker>()
   useEffect(() => {
     const endpoint =
@@ -17,14 +88,19 @@ export function Updates({ busy }: { busy: boolean }) {
       'https://raw.githubusercontent.com/rseguranot/HomeGym/refs/heads/codex/e1-homegym/updates/android-debug.json'
     if (Capacitor.isNativePlatform()) {
       if (!endpoint) return
+      let sequence = 0
       const poll = () => {
-        void checkAndroidUpdate(endpoint, __VERSION__)
-          .then(offer)
-          .catch(() => {})
+        const request = ++sequence
+        void checkAndroidUpdate(endpoint, __VERSION__).then(result => {
+          if (request === sequence) offer(result)
+        }).catch(() => {})
       }
       poll()
       window.addEventListener('focus', poll)
-      return () => window.removeEventListener('focus', poll)
+      return () => {
+        sequence++
+        window.removeEventListener('focus', poll)
+      }
     }
     if (!import.meta.env.PROD || import.meta.env.MODE === 'lab' || import.meta.env.MODE === 'pilot') return
     if (import.meta.env.MODE === 'simulator') return watchSimulator(setRefresh)
@@ -92,18 +168,10 @@ export function Updates({ busy }: { busy: boolean }) {
     waiting.postMessage('INSTALL')
   }
   if (training || busy) return null
-  if (release)
-    return (
-      <aside className="panel">
-        <a href={release.url} target="_blank" rel="noreferrer">
-          Descargar HomeGym {release.version}
-        </a>
-        <details>
-          <summary>Verificación SHA-256</summary>
-          {release.sha256}
-        </details>
-      </aside>
-    )
+  if (release) return <AndroidOffer
+    key={JSON.stringify([release.version, release.url, release.sha256.toLowerCase()])}
+    release={release} blocked={() => saving.current || trainingBusy()}
+  />
   if (!waiting && !refresh) return null
   return (
     <aside className="panel">

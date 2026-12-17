@@ -35,7 +35,9 @@ La consulta omite credenciales, evita la caché HTTP y rechaza redirecciones. El
 - Con un resultado válido, ofrecer la versión y el SHA-256. Abrir la página únicamente si la persona lo solicita.
 - Con `null`, conservar la pantalla y el plan actuales. Puede tratarse de una versión igual o anterior, una configuración inválida, una respuesta incorrecta o una consulta fallida. Evitar afirmar que la versión instalada es la última.
 
-La función solo valida los metadatos. No descarga el APK, comprueba sus bytes, recarga la aplicación ni solicita una instalación.
+La consulta valida los metadatos. En los paquetes Android con el complemento instalado, la pantalla ofrece **Verificar APK descargada** después de anunciar una versión. Descarga el archivo desde el portal autorizado y elígelo en el [selector de documentos de Android](https://developer.android.com/guide/topics/providers/document-provider). La aplicación compara el SHA-256, el paquete, la versión y los firmantes actuales con los de la app instalada. La comparación de firmas usa la información del [administrador de paquetes de Android](https://developer.android.com/reference/android/content/pm/PackageManager#GET_SIGNING_CERTIFICATES).
+
+Solo después de verificar, **Instalar actualización** abre el instalador del sistema para que la persona confirme. Si Android requiere permiso para instalar desde HomeGym, la app indica cómo habilitarlo desde Ajustes y espera un nuevo toque. La copia de trabajo queda en almacenamiento privado. El instalador recibe acceso temporal únicamente a esa copia. Las APK se entregan como archivos únicos firmados y con la misma clave que la instalación anterior.
 
 ## Publicación privada propuesta
 
@@ -47,5 +49,11 @@ La función solo valida los metadatos. No descarga el APK, comprueba sus bytes, 
 6. Publicar al final el manifiesto con los tres campos de esa misma entrega. Ante un problema, retirar el anuncio y preparar una versión corregida superior. El cliente descarta las versiones anteriores.
 
 ## Prueba local
+
+`npm.cmd test -- tests/domain/android-update.test.ts tests/ui/native-update-ui.test.tsx` comprueba los metadatos, la selección y la confirmación por separado, el permiso requerido y las guardas durante el guardado o entrenamiento. El puente y el instalador se simulan en estas pruebas.
+
+La instalación física requiere dos APK de la misma identidad, un manifiesto temporal con acceso a su portal de prueba y un dispositivo Android autorizado. Probar archivo correcto, otro paquete, una copia alterada, versión anterior, cancelación y permiso de fuentes externas desactivado. Verificar que el plan siga disponible al abrir la nueva versión.
+
+### Prueba del manifiesto
 
 `npx.cmd vitest run tests/domain/android-update.test.ts` usa HTTP simulado y un reloj de prueba. No requiere un servidor de actualizaciones, una clave de firma ni un teléfono.

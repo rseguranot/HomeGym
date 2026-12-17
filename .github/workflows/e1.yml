@@ -54,6 +54,7 @@ jobs:
           unzip -p app-debug.apk assets/capacitor.plugins.json | jq -e 'any(.[]; .classpath == "com.capacitorjs.plugins.localnotifications.LocalNotificationsPlugin")'
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions app-debug.apk > permissions.txt
           grep -F 'android.permission.POST_NOTIFICATIONS' permissions.txt
+          grep -F 'android.permission.REQUEST_INSTALL_PACKAGES' permissions.txt
           if grep -E 'android.permission.(SCHEDULE|USE)_EXACT_ALARM' permissions.txt; then exit 1; fi
           sha256sum app-debug.apk > SHA256SUMS
       - uses: actions/upload-artifact@v4
