@@ -54,7 +54,8 @@ function Invoke-FixtureReminders {
     function Resolve-ReminderCheckbox($Tree, [string]$Label) {
         $nodes = @($Tree.SelectNodes('//node') | Where-Object { $_.GetAttribute('package') -ceq $packageId })
         $checkboxes = @($nodes | Where-Object {
-            $_.GetAttribute('class') -cmatch '\.CheckBox$' -and $_.GetAttribute('checkable') -ceq 'true' -and
+            $_.GetAttribute('class') -cin 'android.widget.CheckBox','android.widget.CompoundButton','android.view.View' -and
+            $_.GetAttribute('checkable') -ceq 'true' -and
             $_.GetAttribute('enabled') -ceq 'true' -and $_.GetAttribute('checked') -cin 'true','false' -and
             $null -ne (Get-UiBounds $_)
         })
@@ -95,11 +96,46 @@ function Invoke-FixtureReminders {
         $locations[0].Group[0]
     }
 
+    function Get-ReminderTreeDiagnostic($Tree, [string]$Label) {
+        $markers = @('Mis recordatorios', 'Cerrar', $Label, 'Entrenamiento', 'Cierre semanal',
+            'Guardar avisos', 'Próximos avisos guardados', 'Tu semana está lista')
+        $rows = @(
+            foreach ($node in $Tree.SelectNodes('//node')) {
+                if ($node.GetAttribute('package') -cne $packageId) { continue }
+                $name = Get-UiLabel $node
+                $description = $node.GetAttribute('content-desc')
+                $marker = $markers | Where-Object {
+                    $name.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or
+                        $description.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -ge 0
+                } | Select-Object -First 1
+                $class = $node.GetAttribute('class')
+                $checkable = $node.GetAttribute('checkable') -ceq 'true'
+                if (!$marker -and !$checkable -and $class -cnotmatch '\.(CheckBox|CompoundButton|Switch)$') { continue }
+                if (!$marker) { $marker = 'control sin rótulo conocido' }
+                if ($class -cnotmatch '^android\.(?:view|widget|webkit|app)\.[A-Za-z]+$') { $class = 'otra' }
+                $parentClass = if ($node.ParentNode -is [System.Xml.XmlElement]) { $node.ParentNode.GetAttribute('class') } else { '' }
+                if ($parentClass -cnotmatch '^android\.(?:view|widget|webkit|app)\.[A-Za-z]+$') { $parentClass = 'otra' }
+                $bounds = Get-UiBounds $node
+                $position = if ($null -ne $bounds) { "$($bounds.Left),$($bounds.Top),$($bounds.Right),$($bounds.Bottom)" } else { 'sin área' }
+                $checked = $node.GetAttribute('checked')
+                if ($checked -cnotin 'true','false') { $checked = 'ausente' }
+                $enabled = $node.GetAttribute('enabled') -ceq 'true'
+                "$marker clase=$class padre=$parentClass bounds=$position checkable=$checkable checked=$checked enabled=$enabled"
+            }
+        )
+        $selected = @($rows | Select-Object -Unique -First 12)
+        if (!$selected.Count) { return 'sin controles identificables del panel de avisos' }
+        $selected -join ' | '
+    }
+
     function Get-ReminderCheckbox([string]$Label) {
+        $first = $null
         for ($attempt = 0; $attempt -lt 6; $attempt++) {
             $tree = Get-EmulatorScreen
-            $checkbox = Resolve-ReminderCheckbox $tree $Label
+            try { $checkbox = Resolve-ReminderCheckbox $tree $Label }
+            catch { throw "$($_.Exception.Message) Captura: $(Get-ReminderTreeDiagnostic $tree $Label)." }
             if ($null -ne $checkbox) { return $checkbox }
+            if ($attempt -eq 0) { $first = Get-ReminderTreeDiagnostic $tree $Label }
             $viewport = Get-UiBounds ($tree.SelectSingleNode('/hierarchy/node'))
             if ($null -ne $viewport -and $attempt -lt 5) {
                 $height = $viewport.Bottom - $viewport.Top
@@ -108,7 +144,9 @@ function Invoke-FixtureReminders {
                 $null = Invoke-EmulatorAdb @('shell','input','swipe',"$($viewport.CenterX)","$from","$($viewport.CenterX)","$to",'350')
             }
         }
-        throw "Android no expuso una casilla accesible asociada al rótulo ($Label)."
+        $last = Get-ReminderTreeDiagnostic $tree $Label
+        $captureSummary = if ($last -ceq $first) { $last } else { "$first → $last" }
+        throw "Android no expuso una casilla accesible asociada al rótulo ($Label). Capturas: $captureSummary."
     }
 
     function Test-NotificationGrant {
@@ -167,14 +205,16 @@ function Invoke-FixtureReminders {
         ($localTime.StartsWith('7-') -and [int]$localTime.Substring(2) -ge 1658)) {
         throw 'El reloj del AVD no deja margen para el aviso dominical de las 17:00. Configura la zona al arrancar el fixture.'
     }
-    try { $null = Find-UiNode 'Tu semana está lista' -Scroll }
-    catch { throw 'El plan ficticio no muestra un cierre dominical futuro programable en Mis recordatorios.' }
     $checkbox = Get-ReminderCheckbox $background
     if ($checkbox.GetAttribute('checked') -cne 'false') { throw 'Los avisos con la app cerrada ya estaban activos.' }
     Send-UiTap $checkbox
     if ((Get-ReminderCheckbox $background).GetAttribute('checked') -cne 'true') { throw 'La casilla no se activó.' }
+    # El aviso dominical vive debajo del formulario. Revisar la casilla antes
+    # de bajar hasta ese aviso, mientras el diálogo aún está en su inicio.
+    try { $null = Find-UiNode 'Tu semana está lista' -Scroll }
+    catch { throw 'El plan ficticio no muestra un cierre dominical futuro programable en Mis recordatorios.' }
     if (Test-NotificationGrant) { throw 'El permiso cambió antes de guardar la preferencia.' }
-    Select-UiLabel 'Guardar avisos'
+    Send-UiTap (Find-UiNode '^Guardar avisos$' -ScrollBack)
     Accept-NotificationDialog
     $permissionDeadline = [Diagnostics.Stopwatch]::StartNew()
     do {

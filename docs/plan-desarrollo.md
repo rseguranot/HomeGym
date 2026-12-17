@@ -442,6 +442,8 @@ Se añadió al trabajo `release-fixture` el recorrido de reemplazo de dos APK Re
 
 Android 16 completó el selector, el permiso por origen desde Ajustes y la instalación de 0.14.0 mediante el instalador del sistema. Al volver a HomeGym, Mi perfil mostró la nueva versión y se verificaron el perfil de Ana, la semana aceptada y sus conteos de Progreso. Android 14 también conservó esos datos en su recorrido con el selector y el reemplazo por ADB. Siguen pendientes el recorrido de Android 7 y la prueba en teléfono físico. [Instalador de Android 16](https://github.com/rseguranot/HomeGym/actions/runs/50163915086/job/154693916135). [Prueba de Android 14](https://github.com/rseguranot/HomeGym/actions/runs/50160886564/job/154683194026).
 
+CI volvió a confirmar la instalación y la persistencia de datos en Android 16. El ensayo de avisos llegó a «Mis recordatorios» y se detuvo antes del permiso del sistema. Quedan por verificar la programación y el retiro de alarmas en el emulador, y la entrega con la app cerrada en un dispositivo. [Ensayo de Android 16](https://github.com/rseguranot/HomeGym/actions/runs/50173961015/job/154729053921).
+
 ### Reintentos de borrado de fotos
 
 La cola de fotos rota entre perfiles y limita el trabajo de cada pasada. Conserva el borrado pendiente si se interrumpe el servidor y una escritura aún puede llegar. Una regresión reproduce ausencia al primer barrido, carga posterior y limpieza en una nueva ejecución. El cliente SDK y el limpiador se empaquetan aparte de la API de cuentas. La verificación usa un transporte simulado y compara los plazos, el borrado condicional y el alcance de la sesión. La ruta y el programador del piloto siguen desactivados. [Reintentos y plazos](piloto-fotos.md#integración-de-la-baja-y-los-reintentos).
