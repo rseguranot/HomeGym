@@ -407,3 +407,9 @@ El recorrido con dos contextos verifica el cambio de hogar y la salida del grupo
 ### Invitación del piloto con API de cuentas y OAuth simulado
 
 La prueba de navegador compila el piloto privado y conecta los POST de la cuenta a createApi y execute con almacenamiento en memoria. Usa tokens firmados con claves efímeras y el mismo validador de identidad que el servidor. Comprueba el retorno y el estado de OAuth, el correo asociado al enlace, el uso único, la membresía, el cuestionario al volver desde otro contexto y el vencimiento de la sesión. El ensayo bloquea los destinos externos. La validación con Google y Cognito reales sigue pendiente.
+
+### Android y simulador 0.13.0
+
+El simulador público usa la compilación de demo separada del piloto. La APK local de depuración 0.13.0 conserva el certificado de 0.12.0 y contiene 157 archivos web que coinciden con dist. Pasaron la comprobación del ZIP de GitHub Actions y de la APK base, las firmas v2 y v3 y la migración entre los recursos extraídos en Chromium y WebKit. SHA-256 de la copia local 341BD71F58580DADDEF9FF7CD52F9A00C4486B5EF14567F25D7C59FF287600FC.
+
+Se conservaron el borrador de Juan y el horario de Ana. También se probó la vista previa de una rutina a pedido tras actualizar. La instalación sobre 0.12.0 en un teléfono con la misma identidad de firma y la apertura sin conexión siguen pendientes. [Guía de comprobación](android-operacion.md#verificar-la-migración-a-0130).

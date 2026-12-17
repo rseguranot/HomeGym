@@ -153,3 +153,17 @@ Copy-Item -LiteralPath private/HomeGym-debug.apk -Destination private/HomeGym-0.
 ```
 
 La prueba comprueba el certificado de depuración, los recursos web y la continuidad del cuestionario y de la semana aceptada. Incluye una solicitud de rutina de piernas. La instalación sobre una versión anterior y la apertura sin conexión se verifican en Android físico.
+
+## Verificar la migración a 0.13.0
+
+Usa la base de [GitHub Actions para 0.13.0](https://github.com/rseguranot/HomeGym/actions/runs/50119823437) y confirma que el SHA-256 del ZIP coincida con el registrado por Actions. Comprueba el manifiesto del ZIP antes de colocar la base Android en private/ci. La APK 0.12.0 sirve como referencia para el certificado local de depuración.
+
+```powershell
+npm.cmd run android:sync
+if ($LASTEXITCODE) { throw 'Falló la sincronización de Android.' }
+./scripts/android-empaquetar.ps1 -Variante Debug -CodigoAnterior 12
+Copy-Item -LiteralPath private/HomeGym-debug.apk -Destination private/HomeGym-0.13.0-debug.apk
+./scripts/comprobar-migracion.ps1 -Anterior private/HomeGym-0.12.0-debug.apk -Actual private/HomeGym-0.13.0-debug.apk
+```
+
+La prueba comprueba los recursos de demo, la continuidad de los datos y la vista previa de la rutina en Chromium y WebKit. La instalación sobre la versión anterior y la apertura sin conexión se comprueban por separado en Android físico.
