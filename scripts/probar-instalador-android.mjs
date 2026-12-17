@@ -58,15 +58,18 @@ function foreground() {
 }
 
 function capture() {
-  device(['shell', 'uiautomator', 'dump', dump])
+  const result = device(['shell', 'uiautomator', 'dump', dump])
+  assert.doesNotMatch(result, /(?:^|\n)\s*ERROR:/i, 'UI Automator no produjo una captura nueva.')
   const dom = new JSDOM(device(['exec-out', 'cat', dump]), { contentType: 'text/xml' })
   try {
     return Array.from(dom.window.document.querySelectorAll('node'), node => ({
       pkg: node.getAttribute('package'),
       labels: ['text', 'content-desc'].map(attr => (node.getAttribute(attr) ?? '').replace(/\s+/g, ' ').trim()),
       id: node.getAttribute('resource-id') ?? '',
+      className: node.getAttribute('class') ?? '',
       bounds: node.getAttribute('bounds'),
       enabled: node.getAttribute('enabled') === 'true',
+      clickable: node.getAttribute('clickable') === 'true',
       checkable: node.getAttribute('checkable') === 'true',
       checked: node.getAttribute('checked') === 'true',
     }))
@@ -91,9 +94,50 @@ async function find(description, read, attempts = 10) {
 const labels = (node, pattern) => node.labels.some(label => pattern.test(label))
 const appLabel = pattern => node => node.pkg === appId && labels(node, pattern)
 const install = node => node.enabled && appLabel(/^Instalar actualización$/i)(node)
-const settingSwitch = node => node.pkg === 'com.android.settings' && node.checkable && node.enabled &&
-  /(?:^|[:/])(?:switch_widget|switchWidget|switch_bar|switchWidgetView|switch)$/i.test(node.id)
 const bounds = node => /^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/.exec(node.bounds ?? '')
+const settingsPackage = 'com.android.settings'
+const sourcePermissionLabel = /^(Allow from this source|Permitir desde esta fuente)$/i
+
+function sameRow(left, right) {
+  const a = bounds(left)
+  const b = bounds(right)
+  return a && b && Number(a[2]) < Number(b[4]) && Number(b[2]) < Number(a[4])
+}
+
+function permissionControl(screen) {
+  const settings = screen.filter(node => node.pkg === settingsPackage)
+  if (!settings.some(node => labels(node, /^HomeGym$/i))) return
+  const rows = settings.filter(node => node.enabled && labels(node, sourcePermissionLabel) && bounds(node))
+  const row = rows.find(node => node.clickable) ?? rows[0]
+  const toggles = settings.filter(node => node.enabled && node.checkable && bounds(node) &&
+    (/\.Switch$/i.test(node.className) || /[:/]switch(?:_widget|_bar|WidgetView|Widget)?$/i.test(node.id)))
+  if (row) {
+    const neighbors = toggles.filter(node => sameRow(node, row))
+    return neighbors.length === 1 ? neighbors[0] : row
+  }
+  if (toggles.length === 1 && settings.some(node => labels(node, /^(Install unknown apps|Instalar (?:apps|aplicaciones) desconocidas)$/i))) {
+    return toggles[0]
+  }
+}
+
+function permissionMode(output) {
+  const modes = [...new Set(Array.from(output.matchAll(/\bREQUEST_INSTALL_PACKAGES:\s*(allow|default|deny|ignore|errored)\b/gi),
+    match => match[1].toLowerCase()))]
+  if (modes.length === 0 && /^No operations\.$/mi.test(output)) return 'default'
+  assert.equal(modes.length, 1, 'Android no informó un estado inequívoco para el permiso de HomeGym.')
+  return modes[0]
+}
+
+function installPermission() {
+  return permissionMode(device(['shell', 'cmd', 'appops', 'get', appId, 'REQUEST_INSTALL_PACKAGES']))
+}
+
+function permissionControlsSeen(screen) {
+  return screen.filter(node => node.pkg === settingsPackage &&
+    (node.checkable || labels(node, /^(HomeGym|Install unknown apps|Allow from this source|Instalar aplicaciones desconocidas|Permitir desde esta fuente)$/i)))
+    .slice(0, 8).map(({ className, id, enabled, checkable, checked, bounds }) =>
+      ({ className, id, enabled, checkable, checked, bounds }))
+}
 
 function tap(node) {
   assert(node.enabled, 'El control está deshabilitado.')
@@ -123,18 +167,21 @@ try {
   assert.equal(foreground(), appId, 'Se abrió otra pantalla después del aviso de permiso.')
 
   // Acción del arnés equivalente a navegar a esta pantalla en Ajustes.
-  // El permiso cambia únicamente al pulsar el interruptor del sistema.
+  // El permiso cambia únicamente al pulsar el renglón o el interruptor en Ajustes.
+  assert.notEqual(installPermission(), 'allow', 'La fuente debía estar desautorizada inicialmente.')
   device(['shell', 'am', 'start', '-W', '-a', 'android.settings.MANAGE_UNKNOWN_APP_SOURCES', '-d', 'package:' + appId])
-  await find('pantalla del permiso de la fuente HomeGym', () => {
-    const screen = capture()
-    return screen.some(node => node.pkg === 'com.android.settings' && labels(node, /^HomeGym$/i)) &&
-      screen.some(node => node.pkg === 'com.android.settings' && labels(node,
-        /^(Install unknown apps|Allow from this source|Instalar (?:apps|aplicaciones) desconocidas|Permitir desde esta fuente)$/i))
+  let lastSettings
+  const toggle = await find('control de permiso para la fuente HomeGym', () => {
+    lastSettings = capture()
+    return permissionControl(lastSettings)
+  }).catch(error => {
+    throw new Error(error.message + ' Controles de Ajustes: ' + JSON.stringify(permissionControlsSeen(lastSettings ?? [])))
   })
-  const toggle = await find('interruptor de instalación de esta fuente', () => capture().find(settingSwitch))
-  assert(!toggle.checked, 'El interruptor debía estar apagado inicialmente.')
+  assert.equal(foreground(), settingsPackage, 'El permiso debe cambiarse en Ajustes.')
+  if (toggle.checkable) assert(!toggle.checked, 'El interruptor debía estar apagado inicialmente.')
   tap(toggle)
-  await find('permiso activado por Ajustes', () => capture().some(node => settingSwitch(node) && node.checked))
+  // AppOps únicamente consulta si el toque real concedió el permiso.
+  await find('permiso activado por Ajustes', () => installPermission() === 'allow')
   device(['shell', 'input', 'keyevent', 'KEYCODE_BACK'])
   await find('vuelta a HomeGym sin reiniciar la app', () => foreground() === appId)
   tap(await find('reintento con la misma verificación', () => capture().find(install)))
