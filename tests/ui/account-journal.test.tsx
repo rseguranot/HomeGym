@@ -60,6 +60,43 @@ afterEach(() => {
 })
 
 describe('Bitácora privada en la cuenta', () => {
+  const entry = { id: 'plan:2026-04-27', date: '2026-04-27', title: 'Plan actual',
+    kind: 'plan', detail: '3 sesiones previstas' } as const
+  const toggleTimeline = async () => fireEvent.click(await screen.findByText('Línea de tiempo'))
+
+  it('consulta bajo demanda, rechaza otra identidad y vuelve a consultar al reabrir', async () => {
+    const send = transport().mockResolvedValueOnce(result())
+      .mockResolvedValueOnce({ ...result(empty, 'otro'), timeline: [entry] })
+      .mockResolvedValueOnce({ ...result(), timeline: [entry] })
+    render(panel(send))
+    await screen.findByText('Línea de tiempo')
+    expect(send).toHaveBeenCalledTimes(1)
+    await toggleTimeline()
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos consultar tu historial')
+    expect(screen.queryByText(entry.title)).not.toBeInTheDocument()
+    await toggleTimeline()
+    await screen.findByText('Línea de tiempo')
+    await vi.waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    await toggleTimeline()
+    await screen.findByText(entry.title)
+    expect(send).toHaveBeenLastCalledWith({ type: 'progressTimeline' })
+  })
+
+  it('descarta la línea de tiempo pendiente al cambiar de cuenta', async () => {
+    let resolve!: (data: AccountResult) => void
+    const pending = new Promise<AccountResult>(done => { resolve = done })
+    const send = transport().mockResolvedValueOnce(result()).mockReturnValueOnce(pending)
+      .mockResolvedValueOnce(result(empty, 'otro'))
+    const ui = render(panel(send))
+    await toggleTimeline()
+    await screen.findByText('Consultando tu historial…')
+    ui.rerender(panel(send, 'otro'))
+    await screen.findByText('Línea de tiempo')
+    await act(async () => resolve({ ...result(), timeline: [entry] }))
+    expect(screen.queryByText(entry.title)).not.toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Historial de progreso' })).not.toBeInTheDocument()
+  })
+
   it('usa la revisión de la cuenta, registra en libras, cambia la fecha y confirma la eliminación', async () => {
     const edit = { ...day, date: '2026-05-02', measures: { waist: 74 } }
     const send = transport().mockResolvedValueOnce(result()).mockResolvedValueOnce(result(saved))
@@ -68,7 +105,8 @@ describe('Bitácora privada en la cuenta', () => {
     render(panel(send))
     await screen.findByText('Aún no tienes registros.')
     expect(screen.getByText(/Bitácora privada de tu cuenta/)).toBeVisible()
-    expect(screen.queryByText(/dispositivo|Mi perfil|Línea de tiempo/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/dispositivo|Mi perfil/)).not.toBeInTheDocument()
+    expect(screen.getByText('Línea de tiempo')).toBeInTheDocument()
     click('Registrar peso y medidas')
     expect(screen.getByLabelText('Fecha')).toHaveValue('2026-05-02')
     fill('Fecha', day.date)

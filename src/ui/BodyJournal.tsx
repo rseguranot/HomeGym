@@ -196,7 +196,7 @@ function ProfileJournal({ profileId, age, snapshot, remote, accountUnit }: Props
       {journal && <>
         <button type="button" className="large secondary" disabled={busy}
           onClick={() => show({ mode: 'edit', unit })}>Registrar peso y medidas</button>
-        {!remote && own && <ProgressTimeline snapshot={own} journal={journal} unit={unit} />}
+        {own && <ProgressTimeline snapshot={own} journal={journal} unit={unit} remote={remote} />}
         {!history.length && <p>Aún no tienes registros.</p>}
         {age >= 18 && history.length > 0 && <>
           <TrendChart records={history} unit={unit} today={today} names={names} />

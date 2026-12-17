@@ -2,6 +2,7 @@ import { board, detachBoard, publishSchedule, publishWorkout } from './accounts/
 import { advanceAccount } from './accounts/advance'
 import { exportWeeks, eraseWeeks } from './accounts/archive'
 import { accountJournal, eraseJournal, loadJournal } from './accounts/journal'
+import { accountTimeline } from '../src/progress/timeline'
 import { stagePhotoErasure } from './photos/records'
 import { randomUUID } from 'node:crypto'
 import { eraseWorkouts, readWorkouts, recordWorkout } from './accounts/workouts'
@@ -266,6 +267,18 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
     case 'kitchen':
     case 'shareKitchen':
       return { view: await view(tx, access, actor), kitchen: await kitchen(tx, actor, access.allowTeens, cmd) }
+    case 'progressTimeline': {
+      if (actor.status !== 'active') throw new Denied('Se requiere una membresía activa.')
+      const own = await view(tx, access, actor)
+      const id = actor.snapshot.profile.id
+      const weeks = await exportWeeks(tx, id)
+      const history = weeks.flatMap(week => week.active ? [week.active] : [])
+      const journal = await loadJournal(tx, id)
+      const workouts = await readWorkouts(tx, id)
+      const timeline = accountTimeline({ ...actor.snapshot, history }, { ...journal, profileId: id },
+        workouts, actor.weightUnit ?? 'lb')
+      return { view: own, timeline }
+    }
     case 'weekHistory': {
       if (actor.status !== 'active') throw new Denied('Se requiere una membresía activa.')
       const own = await view(tx, access, actor)

@@ -1,4 +1,5 @@
 import type { ISODate, Plan } from '../contracts'
+import type { StoredWorkout } from '../contracts/workout'
 import type { DemoSnapshot } from '../data/planner'
 import type { Session } from '../training'
 import { sessionSummary } from '../training/summary'
@@ -57,6 +58,18 @@ function journalItems(journal: TimelineJournal, unit: WeightUnit): TimelineItem[
   return rows
 }
 
+function sessionItem(scheduledDate: ISODate, date: ISODate, complete: boolean, activeMs: number,
+  reps?: number): TimelineItem {
+  const seconds = Math.floor(activeMs / 1000)
+  const minutes = Math.floor(seconds / 60)
+  const duration = minutes ? minutes + ' min' + (seconds % 60 ? ' ' + seconds % 60 + ' s' : '') : seconds + ' s'
+  return {
+    id: 'session:' + scheduledDate, date, kind: 'session',
+    title: complete ? 'Sesión completada' : 'Cierre anticipado',
+    detail: duration + (reps === undefined ? '' : ' · ' + reps + (reps === 1 ? ' repetición' : ' repeticiones')),
+  }
+}
+
 function sessionItems(profileId: string, workouts: ReadonlyMap<string, ISODate>, sessions: readonly Session[],
   timeZone: string): TimelineItem[] {
   const latest = new Map<string, Session>()
@@ -78,15 +91,8 @@ function sessionItems(profileId: string, workouts: ReadonlyMap<string, ISODate>,
         !Number.isSafeInteger(result.activeMs) || result.activeMs < 0) continue
     const date = clock.format(result.endedAtMs)
     if (!validDate(date)) continue
-    const seconds = Math.floor(result.activeMs / 1000)
-    const minutes = Math.floor(seconds / 60)
-    const duration = minutes ? minutes + ' min' + (seconds % 60 ? ' ' + seconds % 60 + ' s' : '') : seconds + ' s'
-    const reps = result.recordedReps
-    rows.push({
-      id: 'session:' + workouts.get(id), date, kind: 'session',
-      title: result.complete ? 'Sesión completada' : 'Cierre anticipado',
-      detail: duration + (result.plannedSets ? ' · ' + reps + (reps === 1 ? ' repetición' : ' repeticiones') : ''),
-    })
+    rows.push(sessionItem(workouts.get(id)!, date, result.complete, result.activeMs,
+      result.plannedSets ? result.recordedReps : undefined))
   }
   return rows
 }
@@ -120,5 +126,47 @@ export function demoTimeline(snapshot: DemoSnapshot, journal?: TimelineJournal, 
   if (journal?.profileId === id && age !== undefined && Number.isInteger(age) && age >= 18 && age <= 110)
     rows.push(...journalItems(journal, unit))
   if (sessions.length) rows.push(...sessionItems(id, workouts, sessions, timeZone))
+  return rows.sort((a, b) => byDate(b, a) || a.id.localeCompare(b.id))
+}
+
+/** El servidor ya calculó recordedReps con las correcciones, incluidos los ceros explícitos. */
+export function accountTimeline(snapshot: DemoSnapshot, journal: TimelineJournal, workouts: readonly StoredWorkout[],
+  unit: WeightUnit): readonly TimelineItem[] {
+  const { id } = snapshot.profile
+  if (!id.trim()) return []
+  const rows = [...demoTimeline(snapshot, journal, [], unit)]
+  const accepted = new Map<string, ISODate>()
+  const dates = new Set<ISODate>()
+  for (const plan of plansOf(snapshot)) {
+    for (const day of plan.days) {
+      const workout = day.workout ?? day.pausedWorkout
+      if (!workout?.id.trim() || accepted.has(workout.id) || dates.has(day.date) ||
+          !validDate(day.date) || start(day.date, 'week') !== plan.monday) continue
+      accepted.set(workout.id, day.date)
+      dates.add(day.date)
+    }
+  }
+  const latest = new Map<string, StoredWorkout>()
+  for (const workout of workouts) {
+    const { profileId, workoutId, scheduledDate, startedAtMs, endedAtMs, activeMs, revision, recordedReps } = workout
+    if (profileId !== id || !scheduledDate || accepted.get(workoutId) !== scheduledDate ||
+        !Number.isSafeInteger(revision) || revision < 1 || typeof workout.complete !== 'boolean' ||
+        !Number.isSafeInteger(startedAtMs) || startedAtMs < 0 || !Number.isSafeInteger(endedAtMs) ||
+        !Number.isFinite(new Date(endedAtMs).getTime()) || !Number.isSafeInteger(activeMs) ||
+        activeMs < 0 || activeMs > endedAtMs - startedAtMs ||
+        !Number.isSafeInteger(recordedReps) || recordedReps < 0 || !Array.isArray(workout.sets)) continue
+    const previous = latest.get(workoutId)
+    if (!previous || revision > previous.revision ||
+        (revision === previous.revision && endedAtMs > previous.endedAtMs)) latest.set(workoutId, workout)
+  }
+  const clock = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'America/Santo_Domingo', year: 'numeric', month: '2-digit', day: '2-digit',
+  })
+  for (const workout of latest.values()) {
+    const date = clock.format(workout.endedAtMs)
+    if (!validDate(date)) continue
+    const reps = workout.sets.length || workout.recordedReps ? workout.recordedReps : undefined
+    rows.push(sessionItem(workout.scheduledDate, date, workout.complete, workout.activeMs, reps))
+  }
   return rows.sort((a, b) => byDate(b, a) || a.id.localeCompare(b.id))
 }

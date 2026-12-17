@@ -201,3 +201,9 @@ Prueba reproducible con npm run test:accounts -- next-week.spec.ts en Chromium y
 En Mi perfil se eligen libras o kilogramos. La cuenta guarda la preferencia privada, la devuelve en su exportación y la recupera al iniciar sesión desde otro navegador. Sin preferencia previa se muestran libras. El simulador conserva la elección local por perfil. La gráfica y la bitácora convierten para mostrar el valor, sin reescribir registros ni cambiar la revisión de la semana. El cuestionario y la revisión de respuestas toman esa unidad como punto de partida. Cambiarla dentro de la pregunta solo convierte la vista.
 
 Validación con los recorridos next-week.spec.ts del laboratorio y unidad-perfil.spec.ts y bitacora.spec.ts del simulador en Chromium y WebKit. Un registro ficticio de 160 lb se muestra como 72.57 kg en un segundo navegador y conserva el valor de origen.
+
+### Línea de tiempo de las cuentas privadas
+
+En Progreso → Peso y medidas → Línea de tiempo, la cuenta consulta progressTimeline al abrir el historial. El servidor usa el perfil de la sesión, los planes aceptados, los entrenamientos sincronizados y la bitácora. Muestra la fecha del cierre en Santo Domingo, los tiempos y las repeticiones corregidas. Omite los comentarios personales y las medidas de la etapa adolescente. Una respuesta para otro perfil se descarta. Reabrir vuelve a consultar. Los cierres sin enviar se incorporan después de sincronizar y volver a abrir. La demo mantiene su propia línea de tiempo local.
+
+Pruebas con perfiles ficticios en tests/accounts/timeline.test.ts y tests/progress/account-timeline.test.ts. El recorrido next-week.spec.ts verifica en un segundo navegador la semana activa, la archivada y la conversión de medidas. Sin despliegue de la API de cuentas ni datos reales. El historial usa la misma ventana de hasta 48 semanas archivadas del piloto.

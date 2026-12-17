@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest'
+import { execute } from '../../server/accounts'
+import { parseCommand } from '../../server/commands'
+import { memoryStore } from '../../server/store'
+import type { AccountView, Identity } from '../../src/contracts/accounts'
+import { prepareAccountWorkout } from '../../src/integration/prepare'
+import { workoutReport } from '../../src/integration/sync'
+import { startSession, stepSession } from '../../src/training'
+import { example } from '../domain/example'
+
+const owner = { sub: 'duena', name: 'Eva', email: 'eva@example.test' }
+const member = { sub: 'miembro', name: 'Pablo', email: 'pablo@example.test' }
+const monday = '2027-01-25'
+const nextMonday = '2027-02-01'
+const day = { date: '2027-01-30', weight: { value: 160, unit: 'lb' }, measures: { waist: 82 } }
+const note = 'Comentario privado de la sesión de prueba'
+
+async function setup(age = 25) {
+  const store = memoryStore()
+  let now = Date.parse(monday + 'T12:00:00-04:00')
+  async function send(identity: Identity, body: unknown) {
+    const cmd = parseCommand(JSON.stringify(body))
+    return store.run(tx => execute(tx, { identity, ownerSub: owner.sub, allowTeens: true, now }, cmd))
+  }
+  async function activate(identity: Identity, age: number, days: number[]) {
+    const draft = await send(identity, {
+      type: 'planner', revision: 0, timeZone: 'America/Santo_Domingo',
+      action: { type: 'generate', answers: { ...example, age, days } },
+    })
+    return (await send(identity, {
+      type: 'planner', revision: draft.view.snapshot!.revision, action: { type: 'accept' },
+    })).view
+  }
+  await send(owner, { type: 'createFamily', name: 'Ceibas', household: 'Casa' })
+  const invite = await send(owner, { type: 'invite', role: 'member', email: member.email })
+  await send(member, { type: 'acceptInvite', token: invite.invitationToken, age })
+  const first = await activate(owner, example.age, example.days)
+  const second = await activate(member, age, [1, 3])
+  now = Date.parse(nextMonday + 'T12:00:00-04:00')
+  const read = async (identity: Identity) => (await send(identity, { type: 'progressTimeline' })).timeline!
+  return { send, read, first, second }
+}
+
+function closing(view: AccountView) {
+  const profileId = view.snapshot!.profile.id
+  const plan = prepareAccountWorkout(view, '2027-01-29', { minutes: 2 })
+  // La sesión del viernes terminó el domingo a las 23:45 en Santo Domingo.
+  const atMs = Date.parse('2027-02-01T03:45:00Z')
+  const { session } = stepSession(startSession(profileId, plan, atMs - plan.durationMs), {
+    type: 'command', id: 'cierre', source: 'touch', atMs,
+    command: { type: 'feedback', feedback: { difficulty: 'Adecuada', feeling: note } },
+  })
+  const idempotencyKey = 'cierre-del-viernes'
+  return { type: 'recordWorkout', idempotencyKey, report: workoutReport(profileId, { session, idempotencyKey }) }
+}
+
+describe('Línea de tiempo privada de cuentas', () => {
+  it('ordena el plan actual, un cierre sincronizado tarde y la semana anterior sin duplicar el cierre', async () => {
+    const { send, read, first } = await setup()
+    const pending = closing(first)
+    await send(owner, {
+      type: 'advanceWeek', revision: first.snapshot!.revision, monday: nextMonday,
+      answers: { ...example, days: [0] },
+    })
+    const { receipt } = await send(owner, pending)
+    expect(receipt?.workoutId).toBe(pending.report.workoutId)
+    expect((await send(owner, pending)).receipt).toEqual(receipt)
+    const rows = await read(owner)
+    expect(rows).toMatchObject([
+      { kind: 'plan', date: nextMonday, title: 'Plan actual', detail: '1 sesión prevista' },
+      { kind: 'session', date: '2027-01-31', title: 'Sesión completada', detail: expect.stringMatching(/^2 min\b/) },
+      { kind: 'plan', date: monday, title: 'Plan aceptado', detail: '3 sesiones previstas' },
+    ])
+    expect(JSON.stringify(rows)).not.toContain(note)
+    expect(JSON.stringify(rows)).not.toContain(first.snapshot!.profile.id)
+    expect(await read(member)).toMatchObject([
+      { kind: 'plan', date: monday, title: 'Plan actual', detail: '2 sesiones previstas' },
+    ])
+  })
+
+  it('convierte el peso en la unidad de su titular y separa registros de la misma fecha', async () => {
+    const { send, read } = await setup()
+    await send(owner, { type: 'saveJournal', revision: 0, day })
+    await send(member, { type: 'saveJournal', revision: 0, day: { date: day.date, measures: { arms: 31 } } })
+    const entries = async (identity: Identity) => (await read(identity)).filter(row => row.kind === 'journal')
+    expect(await entries(owner)).toMatchObject([{ date: day.date, detail: 'Peso 160 lb · Cintura 82 cm' }])
+    await send(owner, { type: 'setWeightUnit', unit: 'kg' })
+    expect(await entries(owner)).toMatchObject([{ date: day.date, detail: 'Peso 72.57 kg · Cintura 82 cm' }])
+    expect(await entries(member)).toMatchObject([{ date: day.date, detail: 'Brazos 31 cm' }])
+    await send(owner, { type: 'removeJournal', revision: 1, date: day.date })
+    expect(await entries(owner)).toEqual([])
+    expect(await entries(member)).toHaveLength(1)
+  })
+
+  it('conserva el plan adolescente y excluye sus medidas de ambas líneas de tiempo', async () => {
+    const { send, read } = await setup(16)
+    const { journal } = await send(member, { type: 'saveJournal', revision: 0, day })
+    expect(journal?.records).toEqual([{ ...day, adult: false }])
+    expect(await read(member)).toMatchObject([{ kind: 'plan', date: monday, detail: '2 sesiones previstas' }])
+    expect(await read(owner)).toMatchObject([{ kind: 'plan', date: monday, detail: '3 sesiones previstas' }])
+  })
+
+  it('rechaza un perfil indicado por el cliente y bloquea la consulta al salir de la familia', async () => {
+    const { send, read, second } = await setup()
+    await expect(send(owner, { type: 'progressTimeline', profileId: second.snapshot!.profile.id }))
+      .rejects.toMatchObject({ status: 400 })
+    await send(member, { type: 'leave', confirm: true })
+    await expect(read(member)).rejects.toMatchObject({ status: 403 })
+  })
+})

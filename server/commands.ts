@@ -66,6 +66,7 @@ const journalDay = z.strictObject({
 })
 const commands = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('readJournal') }),
+  z.strictObject({ type: z.literal('progressTimeline') }),
   z.strictObject({ type: z.literal('setWeightUnit'), unit: z.enum(['kg', 'lb']) }),
   z.strictObject({ type: z.literal('saveJournal'), revision: z.int().nonnegative(),
     day: journalDay, originalDate: journalDate.optional() }),

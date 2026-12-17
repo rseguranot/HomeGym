@@ -102,6 +102,12 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
     await expect(region.getByRole('img')).toHaveAccessibleName(/Peso .*72.57 kg/)
     await region.getByLabel('Medida de la gráfica').selectOption('waist')
     await expect(region.getByRole('img')).toHaveAccessibleName(/Cintura .*82 cm/)
+    await region.getByText('Línea de tiempo', { exact: true }).click()
+    const timeline = region.getByRole('list', { name: 'Historial de progreso' })
+    await expect(timeline.getByRole('listitem')).toHaveCount(3)
+    await expect(timeline).toContainText('Plan aceptado')
+    await expect(timeline).toContainText('Plan actual')
+    await expect(timeline).toContainText('Peso 72.57 kg · Cintura 82 cm')
   } finally {
     await second.close()
   }
