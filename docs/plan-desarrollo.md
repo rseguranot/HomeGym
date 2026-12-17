@@ -1,6 +1,6 @@
 # HomeGym · Cierre del análisis y plan de desarrollo
 
-16 de diciembre de 2026 · Rama de integración `codex/e2-cuentas`. Consultar el [README](../README.md) y los [casos de aceptación](alcance-funcional.md). Cada entrega requiere sus propias verificaciones.
+16 de diciembre de 2026 · Rama de integración `codex/e3-entrenamiento`. La [verificación de E2](https://github.com/rseguranot/HomeGym/actions/runs/49955331314) terminó correctamente. Consultar el [README](../README.md) y los [casos de aceptación](alcance-funcional.md). Cada entrega requiere sus propias verificaciones.
 
 ## Estado y responsables
 
@@ -11,7 +11,7 @@
 | E2 · 01 | Panel de familia y perfil en `src/ui/accounts`. | Probar invitación con dos dispositivos. |
 | E2 · 02 | Reglas en `server/accounts` y pruebas en `tests/accounts`. Último cupo comprobado con [DynamoDB Local](cuentas.md). | Repetir la contención con el rol de la aplicación en un entorno aislado de AWS. |
 | E2 · 03 | [Infraestructura](infra-e2.md) en `infra/`. | Configurar Google y validar el retorno web y móvil. |
-| E3 · 04 | Motor, almacenamiento local, cola y adaptador de audio en `src/training`. | Elegir [distribución](pantallas.md), conectar reproducción, verificar voz y música en teléfonos. |
+| E3 · 00, 02 y 04 | [Controlador y ensayo local](entrenamiento-e3.md) en `src/integration`, motor, cola, voz y música en `src/training`. | Elegir [distribución](pantallas.md), integrar la pantalla y verificar voz, movimiento y música en teléfonos. |
 | E4 · 05 | Lógica de menús, restricciones, registro y compras en `src/food`. | Conectar al plan aceptado, revisar catálogo, validar porciones y cambios de hogar. |
 | E5 · 02 y 03 | [Presupuestos y memoria](../src/coach/README.md) en `src/coach`. Lógica de programación de avisos en `src/reminders`. | Persistencia, envío real de avisos y pruebas controladas de fotos y voz con límites efectivos. |
 | E6 · 06 | Cálculos y vistas de datos de progreso en `src/progress`. | Integrar gráficas, privacidad y reconocimientos con datos de sesiones reales de prueba. |
