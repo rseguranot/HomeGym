@@ -83,6 +83,7 @@ export function LocalCoach({ plan, breaks, date, meals, age = 0, minutes = 0 }: 
     }
     if (intent === 'food') {
       if (!meals.food) return meals.error ? 'No pude leer tu menú.' : 'Consultando el menú…'
+      if (meals.food.plan.agenda.profileId !== plan.profileId) return 'No pude verificar tu menú.'
       return menuAnswer(submitted, target, meals.food.plan,
         meals.food.status === 'ready' ? meals.food.diary : undefined)
     }

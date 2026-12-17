@@ -1,6 +1,8 @@
 import { buildFoodPlan, type FoodChange } from '../../src/integration/food-plan'
 import { weeklyFood } from '../../src/integration/food-week'
 import { dishAlternatives, recipeAmounts, shoppingList } from '../../src/food'
+import { recipeGuide } from '../../src/food/recipes'
+import { menuRows } from '../../src/integration/menu-rows'
 import { shoppingAnswer } from '../../src/coach/shopping-answer'
 import { describe, expect, it } from 'vitest'
 import { labCoach, labExecute, labOwner } from '../../server/lab-coach'
@@ -292,4 +294,34 @@ it('reserva las existencias de la primera semana antes de consultar la segunda y
   expect(month).toMatch(/martes,? 1 dic.*jueves,? 31 dic.*Te falta comprar/)
   const partial = shoppingAnswer(weekly, monthly, stock, '2027-01-01', plan.profile.id)
   expect(partial).toMatch(/lunes,? 28 dic.*jueves,? 31 dic/)
+})
+
+it('el coach consulta la receta y las cantidades vigentes del titular', async () => {
+  const { ask, send } = await setup()
+  const question = '¿Cómo preparo el desayuno del lunes?'
+  const { food } = await send(owner, { type: 'readFood' })
+  const { revision, householdId, monday, planRevision } = food!
+  const change = { type: 'changeFood', revision, householdId, monday, planRevision } as const
+  const updated = await send(owner, { ...change, change: { type: 'portions', portions: 2 } })
+  const plan = buildFoodPlan({ mode: 'account', view: updated.view }, updated.food!.settings, updated.food!.exclusions)
+  const [dish] = menuRows(plan, monday)!
+  const response = (await ask(owner, 'recipe_01', question)).reply!
+  expect(response).toContain(dish.title)
+  expect(response).toContain('Ingredientes para 2 porciones')
+  for (const { ingredient, quantity, unit } of recipeAmounts(dish, 2))
+    expect(response).toContain(ingredient + ' · ' + quantity + ' ' + unit)
+  for (const step of recipeGuide(dish.title)!.steps) expect(response).toContain(step)
+  expect((await ask(member, 'recipe_01', question)).reply).toContain('Confirma las porciones')
+  expect((await ask(owner, 'recipe_02', 'Dame la receta de la merienda')).reply).toContain('mañana o de la tarde')
+  const snack = (await ask(owner, 'recipe_03', '¿Cómo se prepara la merienda de la tarde?')).reply!
+  expect(snack).toContain('Merienda de la tarde')
+  expect(snack).not.toContain('Para una porción, sirve')
+  if (plan.status !== 'ready') throw new Error('Falta menú')
+  const title = dishAlternatives(plan.menu, [plan.profile], dish.id)[0].title
+  await send(owner, { ...change, revision: updated.food!.revision,
+    change: { type: 'replace', mealId: dish.id, title } })
+  const replacement = (await ask(owner, 'recipe_04', question)).reply!
+  expect(replacement).toContain(title)
+  expect(replacement).not.toContain(dish.title)
+  expect(replacement).toContain(recipeGuide(title)!.steps[0])
 })

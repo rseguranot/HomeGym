@@ -143,3 +143,7 @@ Al cambiar Desde o Hasta en Programar descanso, revisa el conteo y las fechas de
 ## Probar el comentario semanal
 
 Con Ana, confirma porciones y registra un desayuno ficticio distinto del sugerido en un día transcurrido de la semana activa. En Progreso, escucha el resumen y pregunta a Sofía «¿Cómo voy esta semana?». Ambos deben mencionar el cambio. Elimina la comida y vuelve a consultar. El comentario desaparece si era el único registro. La lectura requiere voz local en español.
+
+## Probar recetas con Sofía
+
+En el ejemplo de Ana, confirma porciones en Alimentación y compara la receta del lunes con la respuesta a «¿Cómo preparo el desayuno del lunes?». Cambia el plato o la porción y vuelve a preguntar. Prueba también «¿Qué ingredientes lleva la cena?» y «Dame la receta de la merienda del martes por la tarde». El botón Escuchar respuesta usa la voz local disponible.

@@ -504,7 +504,7 @@ function Dish({
   const [portions, setPortions] = useState(String(draft.portions))
   const [selection, choose] = useState('')
   const [ingredient, avoid] = useState('')
-  const guide = recipeGuide(draft.title)
+  const guide = recipeGuide(draft.title, draft.portions)
   const alternatives = food.alternatives(id)
   const entries = food.day(date).entries.filter((entry) => entry.slot === draft.slot)
   return (

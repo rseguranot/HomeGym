@@ -80,6 +80,11 @@ const food = [
   /\b(que como|que preparo|que cocino|que pico|mangu|habichuelas|guandules|viveres)\b/,
 ]
 
+const foodEdits = [
+  /\b(?:agreg|anad|apunt|marca|borr|elimin|quit|exclu[yi])\w*\b/,
+  /\b(?:cambi|intercambi|modific|edit|corrig|corrij|correg|ajust|actualiz|adapt|ree?mplaz|sustitu[yi])\w*\b/,
+]
+
 function requestText(text: string) {
   return text
     .replace(/^(?:hola |buenas |buenos dias )?(?:(?:leo|sofia|coach) )?(?:por favor )?/, '')
@@ -125,8 +130,6 @@ function diaryIntent(text: string, original: string): 'diary' | 'help' | undefin
       /\b(comio|almorzo|merendo|consumio|comieron|desayunaron|almorzaron|merendaron|cenaron)\b/.test(text) ||
       /\b(comiste|desayunaste|almorzaste|merendaste|cenaste|consumiste)\b/.test(text)) return 'help'
   const log = /\b(registr\w*|anot\w*|guard\w*|confirm\w*|consum\w*|diario|historial)\b/
-  const edit = /\b(agrega\w*|anadi\w*|anade|apunta\w*|cambia\w*|modifica\w*|edita\w*|borra\w*|elimina\w*|corrige|corregir|quita\w*|marca\w*)\b/
-  if (edit.test(text) && (meal.test(text) || matches(food, text))) return 'help'
   if (!ate.test(text) && !calories.test(text) && !(meal.test(text) && log.test(text))) return
 
   // Validar la consulta completa antes de separar temas. No abrir el diario
@@ -206,6 +209,8 @@ export function localIntent(question: string): Intent {
   const text = words(normalized)
   if (matches(discomfort, text)) return 'pain'
   if (matches(unsupported, text)) return 'help'
+  // Revisar la petición completa para que «dame la receta y cámbiala» no abra el menú.
+  if (matches(foodEdits, text) && (meal.test(text) || matches(food, text))) return 'help'
   const shopping = shoppingIntent(text, question)
   if (shopping) return shopping
   const diary = diaryIntent(text, question)

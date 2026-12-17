@@ -10,16 +10,21 @@ function guide(minutes: number, difficulty: Guide['difficulty'], ...steps: strin
   return Object.freeze({ steps: Object.freeze(steps), minutes, difficulty })
 }
 
-// La guía describe una porción base. Las cantidades ajustadas las calcula recipeAmounts.
 function fruit(name: string, preparation: string) {
-  const [item] = recipeAmounts({ ingredients: [name] }, 1)
-  const portion = item.unit === 'unidad' ? '1 ' + name : item.quantity + ' g de ' + name
-  return guide(3, 'Fácil', preparation, 'Para una porción, sirve ' + portion + '.')
+  return (portions: number) => {
+    const [{ quantity, unit }] = recipeAmounts({ ingredients: [name] }, portions)
+    const measure = unit === 'unidad' && quantity > 1 ? 'unidades' : unit
+    const amount = unit === 'unidad' && quantity === 1
+      ? `${quantity} ${name}`
+      : `${quantity} ${measure} de ${name}`
+    const serve = portions === 1 ? 'Para una porción, sirve' : 'Sirve'
+    return guide(3, 'Fácil', preparation, `${serve} ${amount}.`)
+  }
 }
 
 // Demo de E4. Los tiempos y la dificultad son orientativos para los pasos descritos.
 // La cocción previa de los ingredientes indicados como cocidos queda fuera de esos tiempos.
-const guides = new Map<string, Guide>([
+const guides = new Map<string, Guide | ((portions: number) => Guide)>([
   // Desayunos, almuerzos y cenas del menú dominicano.
   ['Avena con manzana', guide(10, 'Fácil',
     'Corta la manzana en cubitos y retira las semillas.',
@@ -268,6 +273,7 @@ const guides = new Map<string, Guide>([
 ])
 
 /** Solo para títulos exactos del catálogo de la demo. Las restricciones se revisan en el menú. */
-export function recipeGuide(title: string): Guide | undefined {
-  return guides.get(title)
+export function recipeGuide(title: string, portions = 1): Guide | undefined {
+  const recipe = guides.get(title)
+  return typeof recipe === 'function' ? recipe(portions) : recipe
 }

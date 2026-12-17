@@ -355,3 +355,7 @@ La prueba de servidor adelanta el reloj más de dos horas. El recorrido de cuent
 ## Resumen privado de comidas
 
 Progreso, la lectura semanal y la consulta semanal del coach reutilizan el comentario de Alimentación. Se compara con el menú vigente del titular hasta hoy. El contador conserva todos los turnos confirmados de la semana. El comentario omite platos, calorías y días futuros. Si no hay registros transcurridos o no se puede validar el perfil, hogar o menú, se omite. El laboratorio consulta el diario y menú en la misma transacción. Sin IA externa ni publicación en Familia.
+
+## Recetas en el coach
+
+La demo y las cuentas de laboratorio consultan la misma receta que Alimentación, con el menú vigente, porciones confirmadas, ingredientes, tiempo y pasos del catálogo. La consulta es de lectura. Si hay dos meriendas y falta el turno, el coach pide precisarlo. Se conserva el menú del día al pedir la lista de comidas. No se envían datos a IA.

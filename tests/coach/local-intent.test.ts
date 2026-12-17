@@ -1,6 +1,48 @@
 import { describe, expect, it } from 'vitest'
 import { journalMetric, journalMetrics, localIntent } from '../../src/coach/local-intent'
 
+describe('Consultas de recetas del menú', () => {
+  it.each([
+    '¿Cómo preparo el desayuno del lunes?',
+    '¿Qué ingredientes lleva la cena?',
+    'Dame la receta del almuerzo',
+    '¿Cómo se prepara la merienda de la tarde?',
+    '¿Cuánto tarda la cena?',
+    'Sofía, ¿qué ingredientes lleva la merienda de la mañana?',
+    '¿CUÁNTO TARDA EN PREPARARSE EL ALMUERZO?'.normalize('NFD'),
+  ])('consulta la preparación sin modificar el menú en «%s»', question => {
+    expect(localIntent(question)).toBe('food')
+  })
+
+  it.each([
+    'Cámbiame la receta del almuerzo.',
+    'Reemplaza el desayuno del lunes.',
+    'Sustituye el pollo de la cena por pescado.',
+    'Quiero sustituir un ingrediente en la receta del almuerzo.',
+    'Ajusta las porciones de la merienda de la tarde.',
+    'Modifica los ingredientes de la cena.',
+    '¿Cómo edito la receta de la cena?',
+    '¿Cómo cambio el desayuno del lunes?',
+    'Quiero que cambies la merienda de la mañana.',
+    'Quita el huevo del desayuno.',
+    '¿Cómo preparo la cena? Añádele arroz.',
+    'Dame la receta del almuerzo y actualiza las porciones.',
+    '¿Cuánto tarda la cena? Si toma mucho tiempo, reemplázala.',
+  ])('rechaza la edición aunque acompañe una consulta en «%s»', question => {
+    expect(localIntent(question)).toBe('help')
+  })
+
+  it.each([
+    ['¿Qué ingredientes lleva la cena? Tengo alergia al huevo.', 'help'],
+    ['¿Cómo preparo el desayuno si tengo diabetes?', 'help'],
+    ['Dame la receta del almuerzo para bajar de peso.', 'help'],
+    ['Me duele el estómago, ¿cómo se prepara la merienda de la tarde?', 'pain'],
+    ['Estoy mareada y tengo diabetes, cambia la receta de la cena.', 'pain'],
+  ])('mantiene la prioridad de seguridad en «%s»', (question, expected) => {
+    expect(localIntent(question)).toBe(expected)
+  })
+})
+
 describe('Consultas personales de compras', () => {
   it.each([
     '¿Qué me falta comprar?',

@@ -7,7 +7,7 @@ import { requestedDate } from '../src/coach/plan-date'
 import { dailyProgress, restAnswer, workoutAnswer } from '../src/coach/workout-answer'
 import { shoppingAnswer } from '../src/coach/shopping-answer'
 import type { Stock } from '../src/food/shopping'
-import { menuAnswer } from '../src/coach/menu-answer'
+import { isRecipeQuestion, menuAnswer } from '../src/coach/menu-answer'
 import type { FoodPlan } from '../src/integration/food-plan'
 import type { Tx } from './port'
 import { foodComment } from '../src/integration/food-week'
@@ -169,7 +169,7 @@ export async function demoCoach(
           const menu = await readMenu(tx)
           if (menu.agenda.profileId !== profile.profileId) throw new Denied('Revisa el perfil activo.')
           personalReply = menuAnswer(command.text, requestedDate(command.text, active, calendar.format(now)),
-            menu, await loadDiary(tx, profile.profileId))
+            menu, isRecipeQuestion(command.text) ? undefined : await loadDiary(tx, profile.profileId))
         } else if (intent === 'progress') {
           const id = profile.profileId
           const rows = weeklyResults(active, id, await readWorkouts(tx, id))
