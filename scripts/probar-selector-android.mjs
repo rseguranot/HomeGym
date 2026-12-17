@@ -263,6 +263,15 @@ function pickerControl(nodes, control) {
     const button = candidates.find(node => node.clickable || /(?:Image)?Button$/.test(node.className ?? ''))
     return button ? pickerTarget(button, nodes) : null
   }
+  if (control === 'menu' || control === 'drawerClose') {
+    for (const candidate of candidates) {
+      const target = pickerTarget(candidate, nodes)
+      if (!target?.clickable) continue
+      const bounds = /^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/.exec(target.bounds)
+      if (bounds && Number(bounds[1]) < Number(bounds[3]) && Number(bounds[2]) < Number(bounds[4])) return target
+    }
+    return null
+  }
   if (control === 'downloads') {
     const row = candidates.find(node => node.clickable || nodes[node.parent]?.clickable)
     if (row) return pickerTarget(row, nodes)
@@ -270,15 +279,12 @@ function pickerControl(nodes, control) {
   return candidates.length ? pickerTarget(candidates[0], nodes) : null
 }
 
-const rootsVisible = nodes => Boolean(pickerControl(nodes, 'drawerClose')) ||
-  nodes.some(node => isPicker(node) && /:id\/roots_list$/.test(node.resource))
-
 function describePicker(nodes, storageNames) {
   const picker = nodes.filter(isPicker)
   const controls = Object.entries(pickerControls).filter(([, pattern]) =>
     picker.some(node => labelMatches(node, pattern))).map(([name]) => name)
   if (picker.some(node => node.labels.some(label => storageNames.has(label)))) controls.push('deviceStorage')
-  if (rootsVisible(nodes)) controls.push('rootsList')
+  if (picker.some(node => /:id\/roots_list$/.test(node.resource))) controls.push('rootsList')
   const names = picker.filter(node => node.labels.includes(filename) || node.labels.includes(filenameStem))
   return {
     packages: [...new Set(nodes.map(node => node.pkg).filter(pkg => /^[a-zA-Z0-9_.]+$/.test(pkg ?? '')))].slice(0, 4),
@@ -332,21 +338,23 @@ async function selectFixtureDocument(legacy) {
       const initial = await read('el archivo o la navegación de Documentos', nodes => {
         const file = fixtureDocument(nodes)
         if (file) return file.ambiguous ? file : { file }
-        const navigation = root(nodes) || control(nodes, 'drawerOpen') || rootsVisible(nodes) || control(nodes, 'menu')
+        const navigation = root(nodes) || control(nodes, 'drawerOpen') || control(nodes, 'drawerClose') || control(nodes, 'menu')
         return navigation ? { nodes } : null
       })
       if (initial.file) { tap(initial.file); return }
       let nodes = initial.nodes
-      if (!root(nodes) && !rootsVisible(nodes) && !control(nodes, 'menu') && control(nodes, 'drawerOpen')) {
+      if (!root(nodes) && !control(nodes, 'drawerClose') && !control(nodes, 'menu') && control(nodes, 'drawerOpen')) {
         tap(control(nodes, 'drawerOpen'))
         nodes = await read('las raíces de Documentos', nodes =>
-          root(nodes) || rootsVisible(nodes) ? nodes : null)
+          root(nodes) || control(nodes, 'drawerClose') ? nodes : null)
       }
       if (!root(nodes)) {
         const close = control(nodes, 'drawerClose')
+        // Nougat incluye roots_list en algunas capturas con el cajón cerrado.
+        // Solo accionar el cierre si Android expone su botón pulsable.
         if (close) tap(close)
-        else if (rootsVisible(nodes)) device(['shell', 'input', 'keyevent', 'KEYCODE_BACK'])
-        tap(await read('Más opciones de Documentos', nodes => control(nodes, 'menu')))
+        const menu = close ? null : control(nodes, 'menu')
+        tap(menu ?? await read('Más opciones de Documentos', nodes => control(nodes, 'menu')))
         const storageOption = await read('la opción de almacenamiento interno', nodes => {
           const show = control(nodes, 'showStorage')
           return show ? { show } : control(nodes, 'hideStorage') ? { alreadyShown: true } : null
@@ -366,7 +374,7 @@ async function selectFixtureDocument(legacy) {
         tap(root(nodes))
       }
       tap(await read('la carpeta Download del almacenamiento interno', nodes =>
-        rootsVisible(nodes) ? null : control(nodes, 'folder')))
+        control(nodes, 'drawerClose') ? null : control(nodes, 'folder')))
     } else {
       const initial = await read('el archivo o la navegación del selector', nodes => {
         const file = fixtureDocument(nodes)

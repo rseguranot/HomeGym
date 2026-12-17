@@ -21,6 +21,20 @@ Antes de producir la biblioteca se propone probar una sola media sentadilla en e
 
 La propuesta es preparar una demostración por ejercicio y variante, reutilizarla en cada perfil y controlar series, repeticiones y descansos desde la app. Reproducir un archivo ya preparado no requiere consultar un modelo de IA. Conviene medir por separado la generación inicial, las consultas al coach y los costos de almacenamiento y transferencia de [Amazon S3](https://aws.amazon.com/s3/pricing/). Una copia local en el dispositivo permitiría evitar descargas repetidas.
 
+## Tres secuencias para elegir el encuadre
+
+Las láminas de consulta del 17 de diciembre muestran a Leo y Sofía en inicio, bajada y subida, con el cuádriceps resaltado sobre el personaje. A usa perfil lateral, B usa una sola cámara en tres cuartos y C muestra ambos ángulos simultáneos. La selección del encuadre y la comprobación de técnica y sincronía en movimiento quedan pendientes. Las láminas son referencias de diseño.
+
+Las tres imágenes se generaron con la herramienta integrada, usando la misma descripción de los entrenadores ficticios, tres instantes de una media sentadilla y fondo de estudio. La descripción cambia el encuadre de cada lámina. En C las dos vistas corresponden al mismo instante.
+
+| Lámina | Clave en el bucket privado de medios | SHA-256 |
+| --- | --- | --- |
+| A | `diseno/ejercicios/media-sentadilla/secuencia-a-v1.png` | `4D358F7E0C3B0B049134A71C2A54969568FDF9BBB882B799C9B27B63265AF501` |
+| B | `diseno/ejercicios/media-sentadilla/secuencia-b-v1.png` | `A95485DE2AB6F88CBDCD0E8495FE2B0EE6C883EA9C49CECBE96A917161955B61` |
+| C | `diseno/ejercicios/media-sentadilla/secuencia-c-v1.png` | `0AB2B17CC4B5AF883DA7F401FD098B8068542E0B2A310834695CC8E884AE536A` |
+
+Para recuperar una secuencia, usar el comando de recuperación de abajo con la clave y el SHA-256 de la tabla. En `$destino`, reemplazar `diseno/` por `design/`. La cuenta y el propietario esperado se validan con el perfil `personal`.
+
 ## Recuperar la lámina en otra PC
 
 - Primera versión, 16 de diciembre de 2026. Imagen estática PNG producida con la herramienta integrada de generación de imágenes.

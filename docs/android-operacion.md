@@ -227,6 +227,8 @@ En la primera ejecución con `adb pull`, la comparación SHA-256 pasó y el sele
 
 En API 24, el ensayo busca el archivo desde la raíz de almacenamiento interno y su carpeta `Download`. La vista de Descargas del proveedor antiguo puede omitir archivos copiados directamente por ADB. El nombre, la suma de la copia y la verificación de la APK por HomeGym siguen siendo obligatorios. [Proveedor de Descargas de Android 7](https://raw.githubusercontent.com/aosp-mirror/platform_packages_providers_downloadprovider/android-7.0.0_r1/src/com/android/providers/downloads/DownloadStorageProvider.java).
 
+La captura de Android 7 mostró «Más opciones» junto al árbol de ubicaciones. El árbol seguía presente aunque la acción Atrás cerró el selector. El ensayo abre «Más opciones» cuando su botón está visible y solo cierra el panel de ubicaciones mediante su control de cierre. [Navegación del selector](https://github.com/rseguranot/HomeGym/actions/runs/50184051571/job/154764096396).
+
 El trabajo web de CI comprueba el arranque y el cuestionario a partir de `dist` generado por `android:sync`. Antes de cargar la app, la prueba retira las API que faltan en Chrome 69. Comprueba la clonación de datos, las operaciones de listas y la generación de UUID. El recorrido nativo sigue en el emulador. [Prueba de compatibilidad](../scripts/check-android-compat.mjs).
 
 Para compilar los recursos de una APK Release, `npm run android:sync:release` usa el modo `android-release`. El canal de actualizaciones queda apagado cuando falta `VITE_ANDROID_UPDATE_URL`. El ensayo verifica que una URL de prueba explícita llegue a la APK y que el canal de depuración quede fuera de los recursos Release. [Validación de compilaciones](../scripts/check-build-isolation.mjs).

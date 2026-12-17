@@ -12,9 +12,14 @@ const sunday = '2026-12-20'
 const nextMonday = '2026-12-21'
 const zone = 'America/Santo_Domingo'
 const privateNote = 'Valoración personal de la semana ficticia'
+const firstBreakfast = 'Desayuno casero del norte'
+const editedBreakfast = 'Desayuno del norte corregido'
+const thursdayBreakfast = 'Desayuno casero del jueves'
+const todayCalories = '¿Cuántas calorías registré hoy?'
 const time = (date: string, hour = '08:00') => new Date(date + 'T' + hour + ':00-04:00')
 const button = (page: Page | Locator, name: string) => page.getByRole('button', { name, exact: true })
 const activity = (page: Page) => page.getByRole('dialog', { name: 'Actividad familiar' })
+const diary = (page: Page) => page.getByRole('region', { name: 'Diario de comidas', exact: true })
 
 async function account(request: APIRequestContext, origin: string, name: string) {
   const login = await request.post(origin + '/session', { headers: { origin }, data: { sub: 'lab-' + name } })
@@ -83,6 +88,32 @@ async function shareDinner(kitchen: Locator, partner: string) {
   await kitchen.getByRole('checkbox', { name: /Autorizo la compra conjunta/ }).check()
   await button(kitchen, 'Confirmar permiso').click()
   await expect(kitchen.getByText('Compras con ' + partner + '.', { exact: true })).toBeVisible()
+}
+
+async function confirmBreakfast(page: Page, title: string, calories: number, previousTitle?: string) {
+  await button(previousTitle ? diary(page) : page, previousTitle ? 'Desayuno · ' + previousTitle : 'Agregar comida').click()
+  const editor = page.getByRole('dialog', { name: previousTitle ? 'Editar comida' : 'Agregar comida', exact: true })
+  await editor.getByLabel('Plato', { exact: true }).fill(title)
+  await editor.getByLabel(/Kcal estimadas/).fill(String(calories))
+  await editor.getByLabel(/Revisé la porción/).check()
+  await button(editor, 'Revisar comida').click()
+  const review = page.getByRole('dialog', { name: 'Revisar comida', exact: true })
+  await button(review, previousTitle ? 'Confirmar cambios' : 'Confirmar comida').click()
+  await expect(button(diary(page), 'Desayuno · ' + title)).toBeVisible()
+  await expect(diary(page)).toContainText(calories + ' kcal estimadas')
+}
+
+async function expectCoach(page: Page, text: string, expected: readonly string[], excluded: readonly string[] = []) {
+  await button(page, 'Hablar con Sofía').click()
+  const chat = page.getByRole('dialog')
+  const question = chat.getByLabel('Pregunta sobre tu plan')
+  await question.fill(text)
+  await button(chat, 'Consultar').click()
+  await expect(question).toHaveValue('')
+  const reply = chat.getByRole('status')
+  for (const phrase of expected) await expect(reply).toContainText(phrase)
+  for (const phrase of excluded) await expect(reply).not.toContainText(phrase)
+  await button(chat, 'Cerrar').click()
 }
 
 async function closeWorkout(page: Page, note: string, offline = false) {
@@ -221,6 +252,28 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       await button(northMar, 'Cerrar').click()
     })
 
+    const mondayEntry = await test.step('Lunes: confirmar y corregir una comida visible solo para Mar', async () => {
+      await confirmBreakfast(mar, firstBreakfast, 250)
+      const original = (await accounts.mar.send({ type: 'readDiary' })).diary!.entries[0]
+      expect(original).toMatchObject({ date: monday, title: firstBreakfast, estimatedKcal: 250 })
+      await confirmBreakfast(mar, editedBreakfast, 275, firstBreakfast)
+      await expect(diary(mar).getByRole('button')).toHaveCount(1)
+      await expect(diary(mar)).not.toContainText('250 kcal')
+      const edited = { id: original.id, date: monday, title: editedBreakfast, estimatedKcal: 275 }
+      expect((await accounts.mar.send({ type: 'readDiary' })).diary?.entries).toMatchObject([edited])
+      await expectCoach(mar, todayCalories, [editedBreakfast, '275 kcal'], [firstBreakfast, '250 kcal'])
+
+      for (const [page, actor] of [[ana, accounts.ana], [eva, accounts.eva]] as const) {
+        await button(page.getByRole('dialog', { name: 'Compras del hogar' }), 'Cerrar').click()
+        await expect(page.getByLabel('Período del menú')).toBeVisible()
+        await expect(diary(page)).toHaveCount(0)
+        await expectCoach(page, todayCalories, ['Sin comidas confirmadas'], [editedBreakfast, '275 kcal'])
+        expect((await actor.send({ type: 'readDiary' })).diary?.entries).toEqual([])
+        expect((await actor.send({ type: 'export' })).exported).not.toHaveProperty('diary')
+      }
+      return edited
+    })
+
     await test.step('Jueves: recuperar la rutina perdida sin cambiar menús ni sumar sesiones', async () => {
       await serverTime(thursday, '06:00')
       await mar.clock.setSystemTime(time(thursday, '06:00'))
@@ -241,6 +294,18 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       await serverTime(thursday)
       await mar.clock.setSystemTime(time(thursday))
       await closeWorkout(mar, 'Rutina recuperada')
+    })
+
+    const thursdayEntry = await test.step('Jueves: otra comida confirmada completa el total privado de la semana', async () => {
+      await button(mar, 'Alimentación').click()
+      await expect(mar.locator('.calendar').getByRole('button', { name: /^jueves\D+17\b/i, pressed: true })).toBeVisible()
+      await confirmBreakfast(mar, thursdayBreakfast, 310)
+      const saved = (await accounts.mar.send({ type: 'readDiary' })).diary!.entries.find(entry => entry.date === thursday)!
+      const entry = { id: saved.id, date: thursday, title: thursdayBreakfast, estimatedKcal: 310 }
+      expect(saved).toMatchObject(entry)
+      await expectCoach(mar, '¿Cuántas kcal he registrado esta semana?',
+        [editedBreakfast, thursdayBreakfast, '2 comidas confirmadas', '585 kcal'], [firstBreakfast, '560 kcal'])
+      return entry
     })
 
     await test.step('Domingo: cerrar la semana y revisar el lunes sin activar', async () => {
@@ -270,11 +335,17 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       const fresh = await open('mar', nextMonday)
       await button(fresh, 'Progreso').click()
       await expect(fresh.getByText('0 de 3 sesiones completadas', { exact: true })).toBeVisible()
+      await expectCoach(fresh, '¿Cómo voy esta semana?', ['0 de 35 comidas registradas'],
+        [editedBreakfast, thursdayBreakfast, '585 kcal'])
       await fresh.getByText('Semanas anteriores', { exact: true }).click()
       await expect(fresh.locator('details > summary').filter({ hasText: /lunes\D+14\b/i })).toBeVisible()
 
       const history = await accounts.mar.send({ type: 'weekHistory' })
       expect(history.weeks).toEqual([expect.objectContaining({ monday })])
+      expect((await accounts.mar.send({ type: 'export' })).exported).toMatchObject({
+        snapshot: { active: { monday: nextMonday } },
+        diary: { entries: [mondayEntry, thursdayEntry] },
+      })
       const { workouts } = await accounts.mar.send({ type: 'workoutHistory' })
       expect(workouts!.map(row => row.scheduledDate).sort()).toEqual([monday, thursday, sunday])
       expect(workouts!.every(row => row.complete)).toBe(true)
