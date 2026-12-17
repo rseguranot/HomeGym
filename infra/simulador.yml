@@ -1,5 +1,10 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: HomeGym - simulador publico sin API
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+  com.aws.cloudformation.Context:
+    ref: docs/simulador.md
 Resources:
   Web:
     Type: AWS::S3::Bucket
@@ -23,6 +28,12 @@ Resources:
         SigningProtocol: sigv4
   Gate:
     Type: AWS::CloudFront::Function
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: El simulador sirve rutas estáticas desde un origen privado.
+        must:
+          - Permitir solo rutas de la demo y los medios ficticios previstos.
+          - Retirar la cabecera Authorization antes del acceso al origen.
     Properties:
       Name: !Sub '${AWS::StackName}-gate'
       AutoPublish: true
@@ -35,7 +46,7 @@ Resources:
           delete req.headers.authorization;
           if (req.uri === '/') req.uri = '/index.html';
           if (req.uri === '/simulador' || req.uri === '/simulador/') req.uri = '/simulador/index.html';
-          if (!/^\/(index\.html|simulador\/index\.html|hg\.svg|manifest\.webmanifest|assets\/[\w.-]+\.(js|css|woff2?)|media\/(plato-\d+|q-(zonas|objetos|frutas|viveres|otros)-\d{1,2}|desayunos|progreso-ejemplo|(leo|sofia)-hg|(plancha|sentadilla|hombros)-(leo|sofia))\.webp|media\/icon-(192|512)\.png)$/.test(req.uri)) {
+          if (!/^\/(index\.html|simulador\/index\.html|hg\.svg|manifest\.webmanifest|assets\/[\w.-]+\.(js|css|woff2?)|media\/(plato-\d+|q-(zonas|objetos|frutas|viveres|otros)-\d{1,2}|desayunos|progreso-ejemplo|(leo|sofia)-hg|(plancha|sentadilla|hombros)-(leo|sofia)|sentadilla-secuencia-(leo|sofia)-[0-2])\.webp|media\/icon-(192|512)\.png)$/.test(req.uri)) {
             return {statusCode:404};
           }
           return req;

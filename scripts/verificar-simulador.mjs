@@ -27,6 +27,8 @@ for (const coach of ['leo', 'sofia']) {
 assert.equal(await status('https://' + value('BucketName') + '.s3.us-east-1.amazonaws.com/site/index.html'), 403)
 assert.equal(await status(origin + '/private/simulador.txt'), 404)
 assert.equal(await status(origin + '/account/progress-photos'), 404)
+assert.equal(await status(origin + '/media/sentadilla-secuencia-sofia-3.webp'), 404)
+assert.equal(await status(origin + '/diseno/ejercicios/media-sentadilla/secuencia-b-v1.png'), 404)
 console.log('Demo sin contraseña, rutas ajenas bloqueadas y S3 privado')
 for (const engine of [chromium, webkit]) {
   const browser = await engine.launch()
