@@ -229,6 +229,8 @@ En API 24, el ensayo busca el archivo desde la raíz de almacenamiento interno y
 
 La captura de Android 7 mostró «Más opciones» junto al árbol de ubicaciones. El árbol seguía presente aunque la acción Atrás cerró el selector. El ensayo abre «Más opciones» cuando su botón está visible y solo cierra el panel de ubicaciones mediante su control de cierre. [Navegación del selector](https://github.com/rseguranot/HomeGym/actions/runs/50184051571/job/154764096396).
 
+La siguiente captura muestra que después del primer toque de «Más opciones» desapareció el árbol de ubicaciones y Documentos siguió abierto. El guion permite un segundo toque cuando dos capturas confirman el mismo botón y la ausencia del árbol y del menú emergente. El ensayo sigue usando la APK de prueba identificada por nombre y suma SHA-256. [Captura del selector en Android 7](https://github.com/rseguranot/HomeGym/actions/runs/50185577694/job/154769330954).
+
 El trabajo web de CI comprueba el arranque y el cuestionario a partir de `dist` generado por `android:sync`. Antes de cargar la app, la prueba retira las API que faltan en Chrome 69. Comprueba la clonación de datos, las operaciones de listas y la generación de UUID. El recorrido nativo sigue en el emulador. [Prueba de compatibilidad](../scripts/check-android-compat.mjs).
 
 Para compilar los recursos de una APK Release, `npm run android:sync:release` usa el modo `android-release`. El canal de actualizaciones queda apagado cuando falta `VITE_ANDROID_UPDATE_URL`. El ensayo verifica que una URL de prueba explícita llegue a la APK y que el canal de depuración quede fuera de los recursos Release. [Validación de compilaciones](../scripts/check-build-isolation.mjs).
@@ -246,6 +248,8 @@ Una captura posterior encontró la casilla habilitada, con su rótulo y coordena
 El siguiente ensayo conservó el plan durante la actualización y se detuvo en el panel de avisos al intentar tocar un control que UI Automator reportó sin área visible. Todavía falta comprobar el permiso de notificaciones y la programación y cancelación de alarmas. [Ensayo del panel](https://github.com/rseguranot/HomeGym/actions/runs/50179151909/job/154747151487).
 
 El guion acotado llegó a «Guardar avisos» y no encontró un área alcanzable en la captura. El nuevo recorrido busca el botón hacia el final del formulario. Si WebView sigue omitiendo el área, solo confirma con Enter cuando el foco corresponde al botón exacto del diálogo de avisos. [Ensayo al guardar](https://github.com/rseguranot/HomeGym/actions/runs/50181731190/job/154756102550).
+
+La búsqueda por teclado tampoco confirmó el foco en «Guardar avisos». El ensayo ahora compara la posición de controles conocidos antes y después de desplazamientos breves en tres franjas del diálogo. Cuando aparece un botón único y habilitado, usa el área que se puede pulsar dentro del panel. [Captura de foco en Android 16](https://github.com/rseguranot/HomeGym/actions/runs/50184032414/job/154764031737).
 
 ```powershell
 git push origin HEAD:refs/heads/codex/verificacion-android-api34

@@ -246,33 +246,130 @@ function Invoke-FixtureReminders {
         throw "No se encontró el control visible y alcanzable «$($Label -join '/')»."
     }
 
-    function Save-ReminderPreferences {
-        $label = 'Guardar avisos'
-        try {
-            Send-UiTap (Find-ReminderControl $label -InDialog -Scroll Down)
-            return
-        } catch {
-            if ($_.Exception.Message -cne "No se encontró el control visible y alcanzable «$label».") { throw }
+    function Read-ReminderSaveScreen($Tree) {
+        $scope = Get-ReminderScope $Tree -InDialog
+        if ($null -eq $scope) { throw 'El diálogo de avisos se cerró antes de guardar.' }
+        $area = $scope.Area
+        $known = [ordered]@{
+            'Cerrar' = 'cerrar'; 'Avisos con la app cerrada' = 'avisos'; 'Entrenamiento' = 'entrenamiento'
+            'Cierre semanal' = 'cierre'; 'Desayuno' = 'desayuno'; 'Merienda' = 'merienda'
+            'Almuerzo' = 'almuerzo'; 'Cena' = 'cena'; 'Próximos avisos guardados' = 'próximos'
         }
+        $anchors = @{}
+        $points = @{}
+        $focused = @()
+        $targets = @()
+        foreach ($node in $scope.Node.SelectNodes('.//node')) {
+            if ($node.GetAttribute('package') -cne $packageId) { continue }
+            $name = Get-UiLabel $node
+            $description = ($node.GetAttribute('content-desc') -replace '\s+', ' ').Trim()
+            $bounds = Get-UiBounds $node
+            if ($null -ne $bounds -and $bounds.Top -gt $area.Top + 2 -and $bounds.Bottom -lt $area.Bottom - 2) {
+                $marker = if ($name -and $known.Contains($name)) { $known[$name] } elseif ($description -and $known.Contains($description)) { $known[$description] }
+                if ($marker) {
+                    $boundsKey = "$($bounds.Top):$($bounds.Bottom)"
+                    if (!$anchors.ContainsKey($marker)) { $anchors[$marker] = @{} }
+                    $anchors[$marker][$boundsKey] = $bounds.CenterY - $area.Top
+                }
+            }
+            if ($name -cne 'Guardar avisos' -and $description -cne 'Guardar avisos') { continue }
+            $button = $node.GetAttribute('class') -ceq 'android.widget.Button' -or $node.GetAttribute('clickable') -ceq 'true'
+            $enabled = $node.GetAttribute('enabled') -ceq 'true'
+            $hasFocus = $node.GetAttribute('focused') -ceq 'true'
+            $position = if ($null -eq $bounds) { 'sin área' } else { "$($bounds.Left),$($bounds.Top),$($bounds.Right),$($bounds.Bottom)" }
+            $targets += "$position habilitado=$enabled foco=$hasFocus botón=$button"
+            if (!$enabled -or !$button) { continue }
+            if ($hasFocus) { $focused += $node }
+            if ($null -eq $bounds) { continue }
+            $left = [Math]::Max($area.Left, $bounds.Left)
+            $right = [Math]::Min($area.Right, $bounds.Right)
+            $top = [Math]::Max($area.Top, $bounds.Top)
+            $bottom = [Math]::Min($area.Bottom, $bounds.Bottom)
+            if ($right - $left -le 12 -or $bottom - $top -le 12) { continue }
+            $x = [int](($left + $right) / 2)
+            $y = [int](($top + $bottom) / 2)
+            $points["$x,$y"] = @{ X = $x; Y = $y }
+        }
+        $positions = [ordered]@{}
+        foreach ($marker in $known.Values) {
+            if ($anchors.ContainsKey($marker) -and $anchors[$marker].Count -eq 1) {
+                $positions[$marker] = @($anchors[$marker].Values)[0]
+            }
+        }
+        [pscustomobject]@{
+            Area = $area; Anchors = $positions; Points = @($points.Values)
+            Focused = $focused.Count; Targets = @($targets | Select-Object -Unique -First 4)
+        }
+    }
 
-        # WebView puede exponer un botón en el formulario sin un área tocable.
-        # Solo activar con Enter si el diálogo confirma el foco del botón exacto.
-        for ($attempt = 0; $attempt -le 18; $attempt++) {
-            $tree = Get-EmulatorScreen
-            $scope = Get-ReminderScope $tree -InDialog
-            if ($null -eq $scope) { throw 'El diálogo de avisos se cerró antes de guardar.' }
-            $focused = @($scope.Node.SelectNodes('.//node[@focused="true"]') | Where-Object {
-                $_.GetAttribute('package') -ceq $packageId
-            })
-            if ($focused.Count -eq 1 -and $focused[0].GetAttribute('class') -ceq 'android.widget.Button' -and
-                $focused[0].GetAttribute('enabled') -ceq 'true' -and (Get-UiLabel $focused[0]) -ceq $label) {
+    function Get-ReminderScrollEvidence($Before, $After) {
+        $changes = @(
+            foreach ($marker in $Before.Anchors.Keys) {
+                if (!$After.Anchors.Contains($marker)) { continue }
+                $start = $Before.Anchors[$marker]
+                $end = $After.Anchors[$marker]
+                [pscustomobject]@{ Label = $marker; Start = $start; End = $end; Delta = $end - $start }
+            }
+        )
+        $content = @($changes | Where-Object Label -CNE 'cerrar')
+        $up = @($content | Where-Object Delta -LT -5).Count
+        $down = @($content | Where-Object Delta -GT 5).Count
+        $status = if ($up -and $down) { 'mixto' } elseif ($up) { 'hacia guardar' } elseif ($down) { 'hacia arriba' }
+            elseif ($content.Count) { 'sin movimiento observado' } else { 'sin puntos comunes de contenido' }
+        $positions = @($changes | Sort-Object { [Math]::Abs($_.Delta) } -Descending |
+            Select-Object -First 3 | ForEach-Object { "$($_.Label)=$($_.Start)→$($_.End)" })
+        [pscustomobject]@{ Status = $status; Positions = $positions -join ', ' }
+    }
+
+    function Save-ReminderPreferences {
+        $lanes = @(0.72, 0.33, 0.58, 0.72, 0.33, 0.58, 0.72, 0.33)
+        $history = [Collections.Generic.List[string]]::new()
+        $screen = Read-ReminderSaveScreen (Get-EmulatorScreen)
+        $deadline = [Diagnostics.Stopwatch]::StartNew()
+        $still = 0
+        for ($attempt = 0; ; $attempt++) {
+            $area = $screen.Area
+            $dialog = "$($area.Left),$($area.Top),$($area.Right),$($area.Bottom)"
+            $targets = if ($screen.Targets.Count) { $screen.Targets -join ' | ' } else { 'ausente' }
+            $trace = $history -join ' / '
+            if ($screen.Points.Count -gt 1 -or $screen.Focused -gt 1) {
+                throw "Guardar avisos es ambiguo. Diálogo=$dialog. Puntos=$($screen.Points.Count). Guardar=$targets. Gestos: $trace."
+            }
+            if ($screen.Points.Count -eq 1) {
+                $point = $screen.Points[0]
+                $null = Invoke-EmulatorAdb @('shell','input','tap',"$($point.X)","$($point.Y)") 6
+                if ($history.Count) { Write-Host "Guardar avisos visible. Diálogo=$dialog. Gestos: $trace." }
+                return
+            }
+            # No buscar foco mediante Tab. Enter solo si ya se observa en el
+            # único Guardar avisos, habilitado y dentro del diálogo correcto.
+            if ($screen.Focused -eq 1) {
                 $null = Invoke-EmulatorAdb @('shell','input','keyevent','KEYCODE_ENTER') 6
                 Write-Host 'Avisos nativos: se confirmó el foco de Guardar avisos antes de pulsar Enter.'
                 return
             }
-            if ($attempt -lt 18) { $null = Invoke-EmulatorAdb @('shell','input','keyevent','KEYCODE_TAB') 6 }
+            $width = $area.Right - $area.Left
+            $height = $area.Bottom - $area.Top
+            if ($attempt -ge $lanes.Count -or $deadline.Elapsed.TotalSeconds -ge 22 -or $still -ge 3 -or
+                $width -lt 80 -or $height -lt 100) {
+                throw "No se encontró un punto alcanzable para Guardar avisos. Diálogo=$dialog. Guardar=$targets. Gestos: $trace."
+            }
+            # Variar la franja horizontal para evitar casillas o elementos que
+            # intercepten el desplazamiento. Empezar siempre dentro del diálogo.
+            $x = $area.Left + [int]($width * $lanes[$attempt])
+            $from = $area.Top + [int]($height * 0.76)
+            $to = $area.Top + [int]($height * 0.59)
+            $null = Invoke-EmulatorAdb @('shell','input','swipe',"$x","$from","$x","$to",'380') 6
+            Start-Sleep -Milliseconds 300
+            $after = Read-ReminderSaveScreen (Get-EmulatorScreen)
+            $motion = Get-ReminderScrollEvidence $screen $after
+            $still = if ($motion.Status -ceq 'sin movimiento observado') { $still + 1 } else { 0 }
+            $nextArea = $after.Area
+            $nextDialog = "$($nextArea.Left),$($nextArea.Top),$($nextArea.Right),$($nextArea.Bottom)"
+            $shift = if ($nextDialog -cne $dialog) { " diálogo=$dialog→$nextDialog" } else { '' }
+            $history.Add("$x,$from→$to $($motion.Status) [$($motion.Positions)]$shift")
+            $screen = $after
         }
-        throw "No se encontró «$label» con foco. Captura: $(Get-ReminderTreeDiagnostic $tree $label)."
     }
 
     function Test-NotificationGrant {

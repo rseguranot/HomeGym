@@ -29,6 +29,8 @@ Las respuestas se calculan con reglas locales. El coach puede leer el plan, avis
 
 Para cada avance integrado, ejecutar las pruebas de las funciones modificadas y del simulador, publicar con `scripts/simulador-cloudfront.ps1 -Publicar` y comprobar la URL con `node scripts/verificar-simulador.mjs`. El integrador coordina los dos pasos. Un commit por sí solo no publica en AWS.
 
+La guía por fases de Media sentadilla se encuentra en Entrenamiento → Biblioteca de ejercicios. CloudFront admite los seis WebP de Leo y Sofía derivados de la opción B. La verificación remota abre la guía en Chromium y WebKit, comprueba las fases manuales con movimiento reducido y exige que la URL de la lámina original y una fase fuera de rango respondan 404. Las imágenes originales se recuperan desde el bucket privado de medios. [Guía y archivos de referencia](demostraciones.md#probar-la-guía-de-media-sentadilla).
+
 ## Uso local
 
 La herramienta de escritorio incluye la aplicación real dentro de un marco con un tamaño fijo en píxeles CSS. El marco se reduce si la ventana es pequeña. Los controles exteriores quedan fuera de la APK y de la web normal.

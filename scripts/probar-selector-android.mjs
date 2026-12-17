@@ -220,7 +220,7 @@ async function openSelector() {
 const pickerControls = {
   downloads: /^(Downloads|Descargas)$/i,
   folder: /^Download$/i,
-  recent: /^(Recent|Recents|Recientes)$/i,
+  recent: /^(Recent|Recents|Reciente|Recientes)$/i,
   drawerOpen: /^(Show roots|Open (?:navigation drawer|drawer|from)|Mostrar raíces|Abrir (?:desde|menú de navegación))$/i,
   drawerClose: /^(Hide roots|Close (?:navigation drawer|drawer)|Ocultar raíces|Cerrar (?:menú de navegación|panel de navegación))$/i,
   menu: /^(More options|Más opciones)$/i,
@@ -228,6 +228,22 @@ const pickerControls = {
   hideStorage: /^(Hide internal storage|Ocultar (?:almacenamiento|almac\.) interno)$/i,
   storage: /^(Internal(?: shared)? storage|Almacenamiento interno(?: compartido)?)$/i,
 }
+// Opciones de desbordamiento de DocumentsUI en AOSP Nougat. Sirven para
+// diagnosticar que hay un menú abierto, nunca como destinos de toque.
+const pickerPopupLabels = {
+  fileSize: /^(?:(?:Show|Hide) file size|(?:Mostrar|Ocultar) tamaño del archivo)$/i,
+  storageSettings: /^(Storage settings|Ajustes de almacenamiento)$/i,
+}
+const rootsList = node => isPicker(node) && /:id\/roots_list$/.test(node.resource)
+const validBounds = node => {
+  const match = /^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/.exec(node.bounds ?? '')
+  return !!match && Number(match[1]) < Number(match[3]) && Number(match[2]) < Number(match[4])
+}
+const visiblePopup = node => isPicker(node) && validBounds(node) && !rootsList(node) && (
+  /(?:PopupDecorView|ListMenuItemView|DropDownListView|\.ListView)$/.test(node.className ?? '') ||
+  /:id\/menu_(?:advanced|file_size|settings)$/.test(node.resource) ||
+  labelMatches(node, pickerControls.showStorage) || labelMatches(node, pickerControls.hideStorage) ||
+  Object.values(pickerPopupLabels).some(pattern => labelMatches(node, pattern)))
 const filenameStem = filename.slice(0, -4)
 const fileType = /^(?:\.?APK(?: file)?|Archivo APK|application\/vnd\.android\.package-archive)$/i
 
@@ -256,21 +272,25 @@ function fixtureDocument(nodes) {
   return matches.values().next().value
 }
 
+function pickerButtons(nodes, pattern) {
+  const buttons = new Map()
+  for (const node of nodes) {
+    if (!pickerLabel(pattern)(node)) continue
+    const target = pickerTarget(node, nodes)
+    if (target?.clickable && validBounds(target)) buttons.set(target.pkg + ' ' + target.bounds, target)
+  }
+  return [...buttons.values()]
+}
+
 function pickerControl(nodes, control) {
+  if (control === 'menu' || control === 'drawerClose') {
+    return pickerButtons(nodes, pickerControls[control])[0] ?? null
+  }
   const candidates = nodes.filter(node => node.enabled && pickerLabel(pickerControls[control])(node))
   if (control === 'drawerOpen') {
     // «Open from» también puede ser el título del cajón, separado del botón real.
     const button = candidates.find(node => node.clickable || /(?:Image)?Button$/.test(node.className ?? ''))
     return button ? pickerTarget(button, nodes) : null
-  }
-  if (control === 'menu' || control === 'drawerClose') {
-    for (const candidate of candidates) {
-      const target = pickerTarget(candidate, nodes)
-      if (!target?.clickable) continue
-      const bounds = /^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/.exec(target.bounds)
-      if (bounds && Number(bounds[1]) < Number(bounds[3]) && Number(bounds[2]) < Number(bounds[4])) return target
-    }
-    return null
   }
   if (control === 'downloads') {
     const row = candidates.find(node => node.clickable || nodes[node.parent]?.clickable)
@@ -279,16 +299,54 @@ function pickerControl(nodes, control) {
   return candidates.length ? pickerTarget(candidates[0], nodes) : null
 }
 
+function storageMenuOption(nodes) {
+  const show = pickerControl(nodes, 'showStorage')
+  if (show && validBounds(show)) return { show }
+  const hide = pickerControl(nodes, 'hideStorage')
+  return hide && validBounds(hide) ? { alreadyShown: true } : null
+}
+
+function legacyStorageMenuProbe(before, menu) {
+  const hadRoots = before.some(node => rootsList(node) && validBounds(node))
+  let confirmedClosed = false
+  return nodes => {
+    const option = storageMenuOption(nodes)
+    if (option) return option
+    const menus = pickerButtons(nodes, pickerControls.menu)
+    const currentMenu = menus.length === 1 ? menus[0] : null
+    const drawer = pickerControl(nodes, 'drawerOpen')
+    // El primer toque puede haber cerrado el cajón al caer sobre su fondo.
+    // Exigir dos capturas con el cajón fuera, la misma barra y ningún popup.
+    const closed = hadRoots && nodes.some(node => node.parent === undefined && node.pkg === menu.pkg) &&
+      !nodes.some(rootsList) && !nodes.some(visiblePopup) &&
+      !nodes.some(node => isPicker(node) && labelMatches(node, pickerControls.drawerClose)) &&
+      drawer && validBounds(drawer) && drawer.pkg === menu.pkg &&
+      currentMenu?.pkg === menu.pkg && currentMenu.bounds === menu.bounds
+    if (closed && confirmedClosed) return { retry: currentMenu }
+    confirmedClosed = !!closed
+    return null
+  }
+}
+
 function describePicker(nodes, storageNames) {
   const picker = nodes.filter(isPicker)
   const controls = Object.entries(pickerControls).filter(([, pattern]) =>
     picker.some(node => labelMatches(node, pattern))).map(([name]) => name)
   if (picker.some(node => node.labels.some(label => storageNames.has(label)))) controls.push('deviceStorage')
-  if (picker.some(node => /:id\/roots_list$/.test(node.resource))) controls.push('rootsList')
+  if (picker.some(rootsList)) controls.push('rootsList')
+  if (picker.some(visiblePopup)) controls.push('overflowPopup')
+  const labels = { drawerOpen: pickerControls.drawerOpen, drawerClose: pickerControls.drawerClose,
+    menu: pickerControls.menu, showStorage: pickerControls.showStorage, hideStorage: pickerControls.hideStorage,
+    ...pickerPopupLabels }
   const names = picker.filter(node => node.labels.includes(filename) || node.labels.includes(filenameStem))
   return {
     packages: [...new Set(nodes.map(node => node.pkg).filter(pkg => /^[a-zA-Z0-9_.]+$/.test(pkg ?? '')))].slice(0, 4),
     controls,
+    candidates: Object.entries(labels).flatMap(([label, pattern]) => picker.filter(node => labelMatches(node, pattern))
+      .map(node => {
+        const target = pickerTarget(node, nodes)
+        return { label, enabled: node.enabled, clickable: target?.clickable === true, visible: !!target && validBounds(target) }
+      })).slice(0, 12),
     fixture: names.slice(0, 4).map(node => ({
       name: node.labels.includes(filename) ? 'complete' : 'stem',
       enabled: node.enabled,
@@ -353,12 +411,18 @@ async function selectFixtureDocument(legacy) {
         // Nougat incluye roots_list en algunas capturas con el cajón cerrado.
         // Solo accionar el cierre si Android expone su botón pulsable.
         if (close) tap(close)
-        const menu = close ? null : control(nodes, 'menu')
-        tap(menu ?? await read('Más opciones de Documentos', nodes => control(nodes, 'menu')))
-        const storageOption = await read('la opción de almacenamiento interno', nodes => {
-          const show = control(nodes, 'showStorage')
-          return show ? { show } : control(nodes, 'hideStorage') ? { alreadyShown: true } : null
+        const firstMenu = close ? null : control(nodes, 'menu')
+        const menuState = firstMenu ? { nodes, menu: firstMenu } : await read('Más opciones de Documentos', nodes => {
+          const menu = control(nodes, 'menu')
+          return menu ? { nodes, menu } : null
         })
+        tap(menuState.menu)
+        let storageOption = await read('la opción de almacenamiento interno',
+          legacyStorageMenuProbe(menuState.nodes, menuState.menu))
+        if (storageOption.retry) {
+          tap(storageOption.retry)
+          storageOption = await read('la opción de almacenamiento interno tras reabrir el menú', storageMenuOption)
+        }
         if (storageOption.show) tap(storageOption.show)
         else device(['shell', 'input', 'keyevent', 'KEYCODE_BACK'])
         // Según la imagen, habilitar el almacenamiento deja el cajón abierto o
