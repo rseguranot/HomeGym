@@ -167,3 +167,17 @@ Copy-Item -LiteralPath private/HomeGym-debug.apk -Destination private/HomeGym-0.
 ```
 
 La prueba comprueba los recursos de demo, la continuidad de los datos y la vista previa de la rutina en Chromium y WebKit. La instalación sobre la versión anterior y la apertura sin conexión se comprueban por separado en Android físico.
+
+## Verificar la migración a 0.14.0
+
+Usa [la base compilada por GitHub Actions](https://github.com/rseguranot/HomeGym/actions/runs/50122015188), valida el hash del ZIP y el manifiesto SHA256SUMS antes de instalar la base local. Conserva la APK 0.13.0 como referencia de firma.
+
+```powershell
+npm.cmd run android:sync
+if ($LASTEXITCODE) { throw 'Falló la sincronización de Android.' }
+./scripts/android-empaquetar.ps1 -Variante Debug -CodigoAnterior 13
+Copy-Item -LiteralPath private/HomeGym-debug.apk -Destination private/HomeGym-0.14.0-debug.apk
+./scripts/comprobar-migracion.ps1 -Anterior private/HomeGym-0.13.0-debug.apk -Actual private/HomeGym-0.14.0-debug.apk
+```
+
+La 0.14.0 incorpora el selector y verificador del archivo para anuncios posteriores. La [prueba física de actualización](actualizaciones-android.md#prueba-local) requiere un anuncio de prueba y una APK posterior con el mismo identificador y certificado.

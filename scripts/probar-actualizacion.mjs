@@ -3,7 +3,8 @@
 // node scripts/probar-actualizacion.mjs private/web09 private/web10 --desde-09
 // node scripts/probar-actualizacion.mjs private/web10 private/web11 --desde-10
 // node scripts/probar-actualizacion.mjs private/web11 private/web12 --desde-11
-// node scripts/probar-actualizacion.mjs private/web12 dist --desde-12
+// node scripts/probar-actualizacion.mjs private/web12 private/web13 --desde-12
+// node scripts/probar-actualizacion.mjs private/web13 dist --desde-13
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -19,9 +20,10 @@ const routes = new Map([
   ['--desde-10', { source: '0.10.0', targets: ['0.11.0'] }],
   ['--desde-11', { source: '0.11.0', targets: ['0.12.0'] }],
   ['--desde-12', { source: '0.12.0', targets: ['0.13.0'] }],
+  ['--desde-13', { source: '0.13.0', targets: ['0.14.0'] }],
 ])
 assert(args.length >= 2 && args.length <= 3 && routes.has(args[2]),
-  'Uso: node scripts/probar-actualizacion.mjs origen destino [--desde-08|--desde-09|--desde-10|--desde-11|--desde-12]')
+  'Uso: node scripts/probar-actualizacion.mjs origen destino [--desde-08|--desde-09|--desde-10|--desde-11|--desde-12|--desde-13]')
 const { source, targets } = routes.get(args[2])
 const cards = source !== '0.7.0'
 

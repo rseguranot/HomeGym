@@ -413,3 +413,9 @@ La prueba de navegador compila el piloto privado y conecta los POST de la cuenta
 El simulador público usa la compilación de demo separada del piloto. La APK local de depuración 0.13.0 conserva el certificado de 0.12.0 y contiene 157 archivos web que coinciden con dist. Pasaron la comprobación del ZIP de GitHub Actions y de la APK base, las firmas v2 y v3 y la migración entre los recursos extraídos en Chromium y WebKit. SHA-256 de la copia local 341BD71F58580DADDEF9FF7CD52F9A00C4486B5EF14567F25D7C59FF287600FC.
 
 Se conservaron el borrador de Juan y el horario de Ana. También se probó la vista previa de una rutina a pedido tras actualizar. La instalación sobre 0.12.0 en un teléfono con la misma identidad de firma y la apertura sin conexión siguen pendientes. [Guía de comprobación](android-operacion.md#verificar-la-migración-a-0130).
+
+### Android 0.14.0 · verificación antes de instalar
+
+El verificador comprueba SHA-256, paquete, versión anunciada, código de versión superior y firmantes actuales. Seleccionar el archivo y abrir el instalador son acciones separadas. La APK local con el complemento conserva el certificado de 0.13.0. Se verificaron las firmas v2 y v3 y los 157 archivos web frente a dist. La migración con recursos de ambas APK conservó los datos de prueba en Chromium y WebKit. SHA-256 de la copia local 57253751073617ECF02B467BEAED1B7F5D83745C3413CCDB79171B044779A26E.
+
+Quedan por verificar en Android físico el selector de archivos, el permiso y la instalación de una actualización posterior. El portal de descarga autenticada y el anuncio de una APK familiar siguen pendientes. [Guía de actualización](actualizaciones-android.md#integración-desde-react).
