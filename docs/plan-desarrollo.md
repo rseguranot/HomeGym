@@ -465,3 +465,7 @@ Las reservas inciertas mantienen su efecto sobre el saldo global y familiar al c
 ### Recuperación entre cuentas de Google
 
 La API del piloto rechaza solicitudes y aprobaciones de transferencia a otro correo por defecto. Mi cuenta muestra esos controles únicamente si el servidor habilita la recuperación. El laboratorio conserva el ensayo con datos ficticios. El ingreso con el mismo Google y las invitaciones normales siguen disponibles. [Pruebas y alcance de cuentas](cuentas.md).
+
+### Estado del entorno de ensayo en AWS
+
+La consulta del 17 de diciembre de 2026 al perfil `personal` en `us-east-1` encontró activa la pila `HomeGym-Simulador`. La lista de pilas de HomeGym no mostró `HomeGymAccounts` ni `HomeGymPhotoIamLab`, y la consulta de Cognito no devolvió pools con nombre HomeGym en esa región. El simulador público se verificó por separado. Las pruebas reales de autenticación y fotos quedan pendientes de un entorno de ensayo con un pool y un cliente de Google dedicados.

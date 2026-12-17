@@ -158,9 +158,16 @@ jobs:
           flags=(-SerialEmulador "$serial" -ProbarSelector)
           if [ "$sdk_version" = 24 ]; then
             "$adb" -s "$serial" shell input keyevent KEYCODE_MENU
-            printf 'Apagando Wi-Fi y los datos móviles.\n'
-            "$adb" -s "$serial" shell svc wifi disable
-            "$adb" -s "$serial" shell svc data disable
+            printf 'Activando modo avión en Android 7.\n'
+            "$adb" -s "$serial" shell settings put global airplane_mode_on 1
+            "$adb" -s "$serial" shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true
+            test "$("$adb" -s "$serial" shell settings get global airplane_mode_on | tr -d '\r')" = 1
+            for attempt in {1..10}; do
+              active=$("$adb" -s "$serial" shell dumpsys connectivity | sed -n 's/.*Active default network: *//p' | tr -d '\r')
+              if [ "$active" = none ]; then break; fi
+              sleep 1
+            done
+            test "$active" = none
           else
             "$adb" -s "$serial" shell wm dismiss-keyguard
             "$adb" -s "$serial" shell cmd connectivity airplane-mode enable
