@@ -68,6 +68,29 @@ it('al salir espera la programación pendiente y retira solo las notificaciones 
   expect(device.removeDeliveredNotifications).toHaveBeenCalledWith({ notifications: [{ id: 41002 }] })
 })
 
+it('retira lo entregado aunque falle la consulta de pendientes al salir', async () => {
+  device.getPending.mockRejectedValueOnce(new Error())
+  device.getDeliveredNotifications.mockResolvedValue({ notifications: [{ id: 41001 }, { id: 5 }] })
+  await expect(clearAndroid()).rejects.toThrow()
+  expect(device.removeDeliveredNotifications).toHaveBeenCalledWith({ notifications: [{ id: 41001 }] })
+})
+
+it('espera la cancelación tardía antes de programar otro perfil aunque falle la bandeja', async () => {
+  let finish!: () => void
+  device.getPending.mockReturnValueOnce(new Promise(resolve => {
+    finish = () => resolve({ notifications: [{ id: 41001 }] })
+  }))
+  device.getDeliveredNotifications.mockRejectedValueOnce(new Error())
+  const cleared = expect(clearAndroid()).rejects.toThrow()
+  const next = syncAndroid('otro', [{ ...meal, profileId: 'otro' }])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(device.checkPermissions).not.toHaveBeenCalled()
+  finish()
+  await cleared
+  expect(await next).toBe('ready')
+  expect(device.cancel).toHaveBeenCalledBefore(device.schedule)
+})
+
 it('detecta entregas incompletas y admite reintentar tras un fallo', async () => {
   device.schedule.mockResolvedValueOnce({ notifications: [] })
   expect(await syncAndroid('persona', [meal])).toBe('error')

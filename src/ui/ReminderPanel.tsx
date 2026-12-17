@@ -2,6 +2,7 @@ import { nextWeek } from '../domain/next-week'
 import { readJournal, type Journal } from '../progress/journal'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { clearAndroid, isAndroid, syncAndroid } from '../reminders/android'
+import { backgroundEnabled, setBackground } from '../reminders/account-device'
 import { Bell, ChevronRight } from 'lucide-react'
 import type { Snapshot } from '../contracts'
 import { slots } from '../food/catalog'
@@ -71,12 +72,23 @@ type Account = { settings: Settings; remote: Remote; save: (revision: number, pr
 
 function Panel({ snapshot, food, home, account }: Props & { account?: Account }) {
   const remote = account?.remote
-  const native = !remote && isAndroid()
+  const native = isAndroid()
   const [saving, busy] = useState(false)
   const revision = useRef(0)
   const id = snapshot.profile.id
   const [local, select] = useState(() => account?.settings.preferences ?? loadPreferences(id))
-  const prefs: Preferences = account?.settings.preferences ?? local
+  const [background, enable] = useState(() => !!remote && native && backgroundEnabled(id))
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      if (remote && native) void clearAndroid().catch(() => {})
+    }
+  }, [remote, native, id])
+  const settings = account?.settings
+  const prefs: Preferences = useMemo(() => settings
+    ? { ...settings.preferences, background } : local, [settings, background, local])
   const [draft, edit] = useState<Preferences>()
   const [now, tick] = useState(clock)
   const [error, fail] = useState('')
@@ -207,7 +219,7 @@ function Panel({ snapshot, food, home, account }: Props & { account?: Account })
       <Bell size={17} /> Mis recordatorios <ChevronRight size={18} />
     </button>}
     {draft && <Modal title="Mis recordatorios" close={() => { if (!saving) edit(undefined) }}>
-      <p>{account ? 'Tus horarios se guardan en tu cuenta. Los avisos aparecen con la app abierta y usan la hora de este equipo.' : native ? 'Los avisos usan la hora de este teléfono. Android puede retrasarlos para ahorrar batería.' :
+      <p>{account && !native ? 'Tus horarios se guardan en tu cuenta. Los avisos aparecen con la app abierta y usan la hora de este equipo.' : native ? 'Los avisos usan la hora de este teléfono. Android puede retrasarlos para ahorrar batería.' :
         'Los avisos aparecen dentro de la demo mientras esté visible. Usan la hora de este dispositivo.'}</p>
       {warning && <p role="alert">{warning}</p>}
       <form onSubmit={async event => {
@@ -216,7 +228,26 @@ function Panel({ snapshot, food, home, account }: Props & { account?: Account })
         if (account) {
           busy(true)
           try {
-            await account.save(revision.current, draft)
+            const { background: requested, ...preferences } = draft
+            // Apagar los avisos del teléfono funciona incluso si falla la red.
+            if (native && background && !requested) {
+              enable(false)
+              setBackground(id, false)
+            }
+            await account.save(revision.current, preferences)
+            if (!mounted.current) return
+            if (native && requested) {
+              try {
+                setBackground(id, true)
+              } catch {
+                fail('Se guardaron los horarios. No se pudo activar el aviso en este teléfono.')
+                revision.current++
+                return
+              }
+              ask.current = true
+              enable(true)
+              refreshNative(value => value + 1)
+            }
             edit(undefined)
             fail('')
           } catch {

@@ -61,17 +61,50 @@ const click = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 const open = () => click('Mis recordatorios')
 const save = () => act(async () => { click('Guardar avisos') })
 
+function account(id = 'ana') {
+  const snapshot = week(id)
+  const view = { status: 'active' as const, name: snapshot.profile.name, email: snapshot.profile.email, snapshot }
+  const initial = { view, reminders: { revision: 1, preferences: { workout: true, mealTimes: {} } } }
+  const remote = vi.fn().mockResolvedValue(initial)
+  const panel = <ReminderPanel key={id} snapshot={snapshot} home remote={remote} />
+  return { panel, remote, initial }
+}
+
+async function pendingActivation() {
+  const { panel, remote, initial } = account()
+  const app = render(panel)
+  await screen.findByRole('button', { name: 'Mis recordatorios' })
+  open()
+  expect(checkbox(background)).not.toBeChecked()
+  fireEvent.click(checkbox(background))
+  fireEvent.click(checkbox('Cierre semanal'))
+  const preferences = { ...initial.reminders.preferences, weekly: false }
+  const saved = { view: initial.view, reminders: { revision: 2, preferences } }
+  let approve!: () => void
+  let reject!: () => void
+  remote.mockImplementationOnce(() => new Promise((resolve, fail) => {
+    approve = () => { remote.mockResolvedValue(saved); resolve(saved) }
+    reject = () => fail(new Error('Sin conexión'))
+  }))
+  await save()
+  expect(remote.mock.calls).toStrictEqual([
+    [{ type: 'readReminders' }],
+    [{ type: 'saveReminders', revision: 1, preferences }],
+  ])
+  expect(sync).not.toHaveBeenCalled()
+  return { app, panel, remote, saved, approve, reject }
+}
+
 describe('Avisos con la app cerrada en Mis recordatorios', () => {
   it('conserva la revisión del borrador al volver de otro equipo y separa permisos de horarios', async () => {
-    const snapshot = week()
-    const view = { status: 'active' as const, name: 'Ana', email: 'ana@example.test', snapshot }
-    const initial = { view, reminders: { revision: 1, preferences: { workout: true, mealTimes: {} } } }
-    const changed = { view, reminders: { revision: 2, preferences: { workout: false, mealTimes: {} } } }
-    const remote = vi.fn().mockResolvedValueOnce(initial).mockResolvedValueOnce(changed)
+    const { panel, initial, remote } = account()
+    const changed = { view: initial.view, reminders: { revision: 2, preferences: { workout: false, mealTimes: {} } } }
+    remote.mockResolvedValueOnce(initial).mockResolvedValueOnce(changed)
       .mockRejectedValueOnce(new Error('409')).mockResolvedValue(changed)
-    await act(async () => { render(<ReminderPanel snapshot={snapshot} home remote={remote} />) })
+    await act(async () => { render(panel) })
     open()
-    expect(screen.queryByText(background)).toBeNull()
+    expect(checkbox(background)).toBeVisible()
+    expect(checkbox(background)).not.toBeChecked()
     await act(async () => { window.dispatchEvent(new Event('focus')) })
     expect(checkbox('Entrenamiento')).toBeChecked()
     await save()
@@ -82,8 +115,71 @@ describe('Avisos con la app cerrada en Mis recordatorios', () => {
     click('Cerrar')
     open()
     expect(checkbox('Entrenamiento')).not.toBeChecked()
+    expect(checkbox(background)).not.toBeChecked()
     expect(sync).not.toHaveBeenCalled()
-    expect(clearAndroid).not.toHaveBeenCalled()
+  })
+
+  it('activa solo tras guardar la cuenta, recuerda el permiso por perfil y limpia los avisos al apagarlo', async () => {
+    const { app, panel, remote, saved, approve } = await pendingActivation()
+    await act(async () => { approve() })
+    expect(sync).toHaveBeenCalledWith('ana', expect.arrayContaining([
+      expect.objectContaining({ profileId: 'ana', kind: 'workout', time: '07:15' }),
+    ]), true)
+    expect(sync.mock.lastCall![1].some(row => row.kind === 'weekly')).toBe(false)
+    expect(sync.mock.calls.filter(([, , request]) => request)).toHaveLength(1)
+    sync.mockClear()
+
+    const other = account('juan')
+    await act(async () => { app.rerender(other.panel) })
+    open()
+    expect(checkbox(background)).not.toBeChecked()
+    expect(sync).not.toHaveBeenCalled()
+    await act(async () => { app.rerender(panel) })
+    expect(sync).toHaveBeenCalledWith('ana', expect.any(Array), false)
+    expect(sync.mock.calls.some(([, , request]) => request)).toBe(false)
+    open()
+    expect(checkbox(background)).toBeChecked()
+    expect(checkbox('Cierre semanal')).not.toBeChecked()
+
+    sync.mockClear()
+    vi.mocked(clearAndroid).mockClear()
+    remote.mockResolvedValue({ view: saved.view, reminders: { ...saved.reminders, revision: 3 } })
+    fireEvent.click(checkbox(background))
+    await save()
+    expect(remote.mock.lastCall).toStrictEqual([
+      { type: 'saveReminders', revision: 2, preferences: saved.reminders.preferences },
+    ])
+    expect(clearAndroid).toHaveBeenCalled()
+    app.unmount()
+    await act(async () => { render(panel) })
+    open()
+    expect(checkbox(background)).not.toBeChecked()
+    expect(sync).not.toHaveBeenCalled()
+  })
+
+  it('no activa Android si la cuenta rechaza los cambios', async () => {
+    const { app, panel, reject } = await pendingActivation()
+    await act(async () => { reject() })
+    expect(screen.getByRole('alert')).toHaveTextContent('No se guardaron')
+    app.unmount()
+    await act(async () => { render(panel) })
+    open()
+    expect(checkbox(background)).not.toBeChecked()
+    expect(checkbox('Cierre semanal')).toBeChecked()
+    expect(sync).not.toHaveBeenCalled()
+  })
+
+  it('descarta la activación pendiente al salir aunque la cuenta termine de guardar los horarios', async () => {
+    const { app, panel, approve } = await pendingActivation()
+    vi.mocked(clearAndroid).mockClear()
+    app.unmount()
+    expect(clearAndroid).toHaveBeenCalled()
+    await act(async () => { approve() })
+    await act(async () => { render(panel) })
+    open()
+    expect(checkbox('Cierre semanal')).not.toBeChecked()
+    expect(checkbox(background)).not.toBeChecked()
+    expect(sync).not.toHaveBeenCalled()
   })
 
   it('en la web mantiene los avisos locales sin mostrar ni invocar los controles de Android', async () => {

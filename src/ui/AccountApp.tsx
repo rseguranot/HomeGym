@@ -22,6 +22,8 @@ import Questionnaire from './questionnaire/Questionnaire'
 import { Updates } from '../updates/Updates'
 import { watchTrainingSync } from '../integration/sync'
 import { trainingStore } from '../training/storage'
+import { clearAndroid, isAndroid } from '../reminders/android'
+import { setBackground } from '../reminders/account-device'
 import { deleteFoodProfile } from '../integration/food'
 import { endKey, membershipKey, notifyMembershipChange } from '../integration/account-scope'
 
@@ -59,6 +61,16 @@ export default function AccountApp() {
   const [pendingSync, setPendingSync] = useState('')
   const [purgeIssue, setPurgeIssue] = useState(false)
   const holder = view?.status === 'active' ? view.snapshot?.profile.id : undefined
+  // También al arrancar sin sesión recuperable, cuando no se llegó a montar el panel.
+  const activeProfile = holder && view?.snapshot?.active ? holder : undefined
+  useEffect(() => {
+    if (view === undefined || activeProfile || !isAndroid()) return
+    let current = true
+    void clearAndroid().catch(() => {
+      if (current) report('No se pudieron retirar los avisos. Revisa los permisos de Android.')
+    })
+    return () => { current = false }
+  }, [activeProfile, view === undefined])
   const currentHolder = useRef(holder)
   currentHolder.current = holder
   const [token, setToken] = useState(invitationToken)
@@ -200,6 +212,7 @@ export default function AccountApp() {
       if (command.type === 'delete' && response.deletedProfileId) {
         await Promise.all([
           Promise.resolve().then(() => localStorage.removeItem('hg-training-device:' + response.deletedProfileId)),
+          Promise.resolve().then(() => setBackground(response.deletedProfileId!, false)),
           trainingStore.deleteProfile(response.deletedProfileId),
           deleteFoodProfile(response.deletedProfileId),
         ]).catch(() => {

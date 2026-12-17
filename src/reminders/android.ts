@@ -16,11 +16,21 @@ function enqueue<T>(task: () => Promise<T>) {
   return result
 }
 
-async function clear() {
+async function cancelPending() {
   const pending = (await device.getPending()).notifications.filter(owned)
   if (pending.length) await device.cancel({ notifications: pending.map(({ id }) => ({ id })) })
+}
+
+async function removeDelivered() {
   const delivered = (await device.getDeliveredNotifications()).notifications.filter(owned)
   if (delivered.length) await device.removeDeliveredNotifications({ notifications: delivered })
+}
+
+async function clear() {
+  // Un fallo en una de las dos listas no debe impedir limpiar la otra.
+  // Esperar ambas antes de dejar que el siguiente perfil programe su semana.
+  const results = await Promise.allSettled([cancelPending(), removeDelivered()])
+  if (results.some(result => result.status === 'rejected')) throw new Error('No se pudieron retirar todos los avisos.')
 }
 
 export function clearAndroid(): Promise<void> {

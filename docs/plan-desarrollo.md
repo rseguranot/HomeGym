@@ -281,3 +281,11 @@ La cuenta requiere conexión para reprogramar. Una sesión sin sincronizar en ot
 Inicio → Mis recordatorios guarda los turnos de comida, el entrenamiento y el cierre semanal en la cuenta activa. Peso y medidas son opcionales y exclusivos de adultos. La lectura se actualiza al abrir la semana o volver a la ventana. Se usa la hora local del equipo. Ante conflicto se conserva el borrador y se requiere cerrar y volver a abrir el formulario para revisar la versión vigente. La exportación incluye las preferencias guardadas.
 
 El laboratorio requiere conexión para guardar. Los avisos aparecen con la app visible. Los permisos, las marcas de entrega y la programación en segundo plano permanecen en el dispositivo. El simulador público mantiene datos ficticios locales. Pendientes la entrega en segundo plano para cuentas y la validación física. Pruebas en tests/accounts/reminders.test.ts, tests/ui/native-reminders.test.tsx y tests/accounts-mobile/next-week.spec.ts.
+
+### Avisos locales de cuentas en Android
+
+En una compilación Android configurada para cuentas, Inicio → Mis recordatorios permite activar los avisos con la app cerrada. La opción empieza apagada por perfil e instalación. Se pide permiso solo tras guardar correctamente los horarios con la casilla marcada. Al volver a abrir se comprueba el permiso sin pedirlo de nuevo. Desactivar cancela la programación local incluso si falla el guardado remoto. Salir o cambiar de perfil retira los avisos de HomeGym. Borrar la cuenta elimina la preferencia en el teléfono que ejecuta la baja.
+
+Los avisos usan texto genérico, la zona horaria local y la semana que ya se cargó. Cambios hechos en otro teléfono requieren volver a abrir la app y sincronizar. No hay entrega remota inmediata ni garantía de hora exacta. La web continúa usando avisos visibles. La APK pública de demostración sigue separada del piloto.
+
+Pruebas con adaptadores simulados en tests/ui/native-reminders.test.tsx y tests/reminders/android.test.ts. Pendiente instalar una compilación de cuentas en Android físico, verificar permiso concedido y denegado, entrega con pantalla bloqueada, cambio de perfil y cierre con programación pendiente.
