@@ -213,6 +213,10 @@ El recorrido con el teclado confirmó la transición al horario tras tres tabula
 
 En API 24 el ensayo ahora comprueba las siete tarjetas de la propuesta, con entrenamiento el lunes, miércoles y viernes. Después de aceptar, abre esos tres días en Inicio y exige que las rutinas duren 20 minutos. La comprobación del resumen de Sofía se conserva para API 36.
 
+La primera ejecución con las tarjetas confirmó de nuevo el horario. Se detuvo al tratar de asociar la tarjeta del sábado con su estado de descanso en una captura parcial de WebView. [Captura de tarjetas en API 24](https://github.com/rseguranot/HomeGym/actions/runs/50177470854/job/154741281568).
+
+El recorrido revisado selecciona las siete fechas desde el calendario de Inicio después de aceptar la propuesta. Comprueba la fecha seleccionada, el título y la duración de cada rutina o el estado de descanso del día. Las comprobaciones de Progreso se mantienen antes y después de la actualización.
+
 El trabajo web de CI comprueba el arranque y el cuestionario a partir de `dist` generado por `android:sync`. Antes de cargar la app, la prueba retira las API que faltan en Chrome 69. Comprueba la clonación de datos, las operaciones de listas y la generación de UUID. El recorrido nativo sigue en el emulador. [Prueba de compatibilidad](../scripts/check-android-compat.mjs).
 
 Para compilar los recursos de una APK Release, `npm run android:sync:release` usa el modo `android-release`. El canal de actualizaciones queda apagado cuando falta `VITE_ANDROID_UPDATE_URL`. El ensayo verifica que una URL de prueba explícita llegue a la APK y que el canal de depuración quede fuera de los recursos Release. [Validación de compilaciones](../scripts/check-build-isolation.mjs).
@@ -224,6 +228,8 @@ El ensayo opcional `-ProbarAvisos` usa el mismo emulador desechable y empieza de
 La primera ejecución de avisos confirmó que HomeGym conservó el plan tras instalar la actualización. El guion se detuvo al identificar la casilla «Entrenamiento» en el panel, antes de solicitar el permiso. La navegación principal también tiene un control con ese nombre. El guion ahora comprueba la casilla «Avisos con la app cerrada», el aviso dominical futuro y las alarmas del paquete de HomeGym. [Primera ejecución de avisos](https://github.com/rseguranot/HomeGym/actions/runs/50171822054/job/154721577930).
 
 La siguiente ejecución volvió a completar el selector y la instalación mediante el instalador de Android. Conservó el perfil de Ana, la semana y los conteos de Progreso. UI Automator no identificó la casilla «Avisos con la app cerrada» en la captura del panel. El permiso, la programación y el retiro de alarmas siguen pendientes de verificación en el emulador. [Instalación y ensayo de avisos](https://github.com/rseguranot/HomeGym/actions/runs/50173961015/job/154729053921).
+
+Una captura posterior encontró la casilla habilitada, con su rótulo y coordenadas. UI Automator informó `checkable=false` incluso para «Cierre semanal», que en el ejemplo comienza activo. El ensayo debe verificar el resultado mediante el permiso del sistema y el estado de AlarmManager cuando WebView omite el estado marcado. [Captura del panel de avisos](https://github.com/rseguranot/HomeGym/actions/runs/50176752974/job/154738780125).
 
 ```powershell
 git push origin HEAD:refs/heads/codex/verificacion-android-api34

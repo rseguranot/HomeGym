@@ -90,10 +90,31 @@ function Invoke-FixtureReminders {
             }
         )
         $locations = @($matches | Group-Object { $_.GetAttribute('bounds') })
-        if ($locations.Count -eq 0) { return }
-        $states = @($locations[0].Group | ForEach-Object { $_.GetAttribute('checked') } | Sort-Object -Unique)
-        if ($locations.Count -ne 1 -or $states.Count -ne 1) { throw "Android expuso más de un estado o lugar para la casilla ($Label)." }
-        $locations[0].Group[0]
+        if ($locations.Count -gt 0) {
+            $states = @($locations[0].Group | ForEach-Object { $_.GetAttribute('checked') } | Sort-Object -Unique)
+            if ($locations.Count -ne 1 -or $states.Count -ne 1) { throw "Android expuso más de un estado o lugar para la casilla ($Label)." }
+            return $locations[0].Group[0]
+        }
+
+        # WebView puede exponer la casilla HTML por clase y rótulo, con checked=false fijo.
+        # En ese caso solo tocar una casilla inequívoca dentro del diálogo visible.
+        $fallback = @(
+            foreach ($node in $nodes) {
+                if ($node.GetAttribute('class') -cne 'android.widget.CheckBox' -or
+                    $node.GetAttribute('enabled') -cne 'true' -or $node.GetAttribute('checkable') -cne 'false' -or
+                    ((Get-UiLabel $node) -cne $Label -and ($node.GetAttribute('content-desc') -replace '\s+', ' ').Trim() -cne $Label)) { continue }
+                $dialog = $node.SelectSingleNode('ancestor::node[@class="android.app.Dialog"][1]')
+                if ($null -eq $dialog -or $dialog.GetAttribute('package') -cne $packageId -or
+                    (Get-UiLabel $dialog) -cne 'Mis recordatorios') { continue }
+                $box = Get-UiBounds $node
+                $area = Get-UiBounds $dialog
+                if ($null -ne $box -and $null -ne $area -and
+                    $box.CenterX -ge $area.Left -and $box.CenterX -lt $area.Right -and
+                    $box.CenterY -ge $area.Top -and $box.CenterY -lt $area.Bottom) { $node }
+            }
+        )
+        if ($fallback.Count -gt 1) { throw "Android expuso más de una casilla sin estado para el rótulo ($Label)." }
+        if ($fallback.Count -eq 1) { $fallback[0] }
     }
 
     function Get-ReminderTreeDiagnostic($Tree, [string]$Label) {
@@ -153,16 +174,25 @@ function Invoke-FixtureReminders {
         Get-NotificationGrant (Invoke-EmulatorAdb @('shell','dumpsys','package',$packageId) 8)
     }
 
+    function Assert-ReminderCheckboxState($Checkbox, [bool]$Expected, [string]$Failure) {
+        if ($Checkbox.GetAttribute('checkable') -ceq 'true' -and
+            ($Checkbox.GetAttribute('checked') -ceq 'true') -ne $Expected) { throw $Failure }
+    }
+
     function Get-ReminderAlarmState {
         Get-ActiveReminderAlarms (Invoke-EmulatorAdb @('shell','dumpsys','alarm') 10) $packageId $appUid
     }
 
-    function Wait-ReminderAlarmState([bool]$Present) {
+    function Wait-ReminderAlarmState([bool]$Present, [switch]$ConfirmAfterReload) {
         $deadline = [Diagnostics.Stopwatch]::StartNew()
         do {
             $state = Get-ReminderAlarmState
             if ($Present -and $state.Records.Count -gt 0 -and $state.UidCount -ge $state.Records.Count) { return $state }
-            if (!$Present -and $state.Records.Count -eq 0 -and $state.UidCount -eq 0) { return $state }
+            if (!$Present -and $state.Records.Count -eq 0 -and $state.UidCount -eq 0) {
+                if (!$ConfirmAfterReload -or $deadline.Elapsed.TotalSeconds -ge 3) { return $state }
+            } elseif ($ConfirmAfterReload) {
+                throw 'HomeGym volvió a programar alarmas después de guardar la desactivación y reabrir.'
+            }
             Start-Sleep -Milliseconds 500
         } while ($deadline.Elapsed.TotalSeconds -lt 18)
         throw "AlarmManager no confirmó el estado esperado ($Present). Cola activa del paquete: $($state.Records.Count). Total para su UID: $($state.UidCount)."
@@ -206,9 +236,9 @@ function Invoke-FixtureReminders {
         throw 'El reloj del AVD no deja margen para el aviso dominical de las 17:00. Configura la zona al arrancar el fixture.'
     }
     $checkbox = Get-ReminderCheckbox $background
-    if ($checkbox.GetAttribute('checked') -cne 'false') { throw 'Los avisos con la app cerrada ya estaban activos.' }
+    Assert-ReminderCheckboxState $checkbox $false 'Los avisos con la app cerrada ya estaban activos.'
     Send-UiTap $checkbox
-    if ((Get-ReminderCheckbox $background).GetAttribute('checked') -cne 'true') { throw 'La casilla no se activó.' }
+    Assert-ReminderCheckboxState (Get-ReminderCheckbox $background) $true 'La casilla no se activó.'
     # El aviso dominical vive debajo del formulario. Revisar la casilla antes
     # de bajar hasta ese aviso, mientras el diálogo aún está en su inicio.
     try { $null = Find-UiNode 'Tu semana está lista' -Scroll }
@@ -233,14 +263,20 @@ function Invoke-FixtureReminders {
 
     Select-UiLabel 'Mis recordatorios'
     $checkbox = Get-ReminderCheckbox $background
-    if ($checkbox.GetAttribute('checked') -cne 'true') { throw 'La activación guardada no se conservó.' }
+    Assert-ReminderCheckboxState $checkbox $true 'La activación guardada no se conservó.'
     Send-UiTap $checkbox
-    if ((Get-ReminderCheckbox $background).GetAttribute('checked') -cne 'false') { throw 'La casilla no se desactivó.' }
+    Assert-ReminderCheckboxState (Get-ReminderCheckbox $background) $false 'La casilla no se desactivó.'
     Select-UiLabel 'Guardar avisos'
     $null = Wait-ReminderAlarmState $false
     if (!(Test-NotificationGrant)) { throw 'Al desactivar los avisos también se perdió el permiso de Android.' }
+    # La cancelación ya se comprobó con la app en ejecución. Relanzar obliga a
+    # leer la preferencia guardada y permite detectar una nueva programación.
+    Start-FixtureApp -Restart
+    Select-UiLabel 'Inicio'
     Select-UiLabel 'Mis recordatorios'
-    if ((Get-ReminderCheckbox $background).GetAttribute('checked') -cne 'false') { throw 'La desactivación guardada no se conservó.' }
+    Assert-ReminderCheckboxState (Get-ReminderCheckbox $background) $false 'La desactivación guardada no se conservó.'
     Send-UiTap (Find-UiNode '^Cerrar$' -ScrollBack)
-    Write-Host 'Avisos nativos: casilla apagada, cero alarmas activas y permiso de Android conservado.'
+    $null = Wait-ReminderAlarmState $false -ConfirmAfterReload
+    if (!(Test-NotificationGrant)) { throw 'El permiso de Android cambió después de reabrir HomeGym.' }
+    Write-Host 'Avisos nativos: alarmas retiradas, cero al reabrir y permiso de Android conservado.'
 }

@@ -629,59 +629,41 @@ function Get-FixtureAppLabels($Tree) {
     }
 }
 
-function Get-FixtureProposalCards([string[]]$Labels, [string[]]$Titles) {
-    $day = ''
-    $dateLabel = ''
-    $dayPattern = '^(?<day>' + ($weekdays -join '|') + '),\s*\d{1,2}\s+\p{L}+\.?$'
-    $titlePattern = '^(?<title>' + (($Titles | ForEach-Object { [regex]::Escape($_) }) -join '|') +
-        ')(?:\s*(?:·\s*)?\d{1,2}:\d{2}(?:\s*[ap]\.?\s*m\.?)?)?$'
-    foreach ($label in $Labels) {
-        if ($label -match $dayPattern) {
-            $day = $Matches['day']
-            $dateLabel = $label
-        } elseif ($day -and $label -match $titlePattern) {
-            [pscustomobject]@{ Day = $day; DateLabel = $dateLabel; Title = $Matches['title'] }
-            $day = ''
+function Get-FixtureCalendarDays($Tree) {
+    $viewport = Get-UiBounds ($Tree.SelectSingleNode('/hierarchy/node'))
+    $pattern = '^(?<day>' + ($weekdays -join '|') + '),\s*\d{1,2}\s+\p{L}+\.?$'
+    $options = [Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant'
+    foreach ($node in $Tree.SelectNodes('//node')) {
+        if ($node.GetAttribute('package') -cne $packageId -or
+            ($node.GetAttribute('class') -cnotin 'android.widget.Button','android.widget.ToggleButton' -and
+                $node.GetAttribute('clickable') -cne 'true')) { continue }
+        $target = Get-ReachableQuestionnaireControl $node $viewport
+        if ($null -eq $target) { continue }
+        $description = ($node.GetAttribute('content-desc') -replace '\s+', ' ').Trim().Normalize()
+        $found = [regex]::Match($description, $pattern, $options)
+        if (!$found.Success) {
+            $found = [regex]::Match((Get-UiLabel $node).Normalize(), $pattern, $options)
+        }
+        if (!$found.Success) { continue }
+        $name = $found.Groups['day'].Value
+        $day = $weekdays | Where-Object { [string]::Equals($_, $name, [StringComparison]::OrdinalIgnoreCase) }
+        if (!$day) { continue }
+        [pscustomobject]@{
+            Day = $day; DateLabel = $found.Value; Node = $node
+            Selected = $node.GetAttribute('selected') -ceq 'true' -or
+                ($node.GetAttribute('checkable') -ceq 'true' -and $node.GetAttribute('checked') -ceq 'true')
         }
     }
 }
 
-function Assert-FixtureProposalCards {
-    $expected = [ordered]@{
-        'Lunes' = 'Fuerza de cuerpo completo'; 'Martes' = 'Descanso'
-        'Miércoles' = 'Piernas y estabilidad'; 'Jueves' = 'Descanso'
-        'Viernes' = 'Fuerza y postura'; 'Sábado' = 'Descanso'; 'Domingo' = 'Descanso'
+function Get-FixtureCalendarDay($Tree, [string]$Day) {
+    $buttons = @(Get-FixtureCalendarDays $Tree | Where-Object Day -CEQ $Day)
+    $locations = @($buttons | Group-Object { $_.Node.GetAttribute('bounds') })
+    $states = @($buttons | ForEach-Object Selected | Select-Object -Unique)
+    if ($locations.Count -gt 1 -or $states.Count -gt 1) {
+        throw "Inicio mostró más de un botón o estado para $Day en el calendario semanal."
     }
-    $null = Find-UiNode '^Tu primera semana$' -ScrollBack
-    $cards = @{}
-    for ($attempt = 0; $attempt -lt 11; $attempt++) {
-        $tree = Get-EmulatorScreen
-        $labels = @(Get-FixtureAppLabels $tree)
-        foreach ($card in Get-FixtureProposalCards $labels @($expected.Values | Select-Object -Unique)) {
-            $day = $card.Day
-            if ($card.Title -ne $expected[$day]) {
-                throw "La propuesta no muestra la rutina o el descanso esperado para $day."
-            }
-            if ($cards.ContainsKey($day) -and $cards[$day].DateLabel -ne $card.DateLabel) {
-                throw "La propuesta muestra más de una fecha para $day."
-            }
-            $cards[$day] = $card
-        }
-        if ($cards.Count -eq $expected.Count) {
-            Write-Host 'Propuesta confirmada por tarjetas: siete días, con rutina lunes, miércoles y viernes.'
-            return ($fixtureDays | ForEach-Object { $cards[$_] })
-        }
-        $viewport = Get-UiBounds ($tree.SelectSingleNode('/hierarchy/node'))
-        if ($null -ne $viewport -and $attempt -lt 10) {
-            # Conservar solape para asociar cada encabezado con su propia rutina.
-            $height = $viewport.Bottom - $viewport.Top
-            $from = $viewport.Top + [int]($height * 0.70)
-            $to = $viewport.Top + [int]($height * 0.36)
-            $null = Invoke-EmulatorAdb @('shell','input','swipe',"$($viewport.CenterX)","$from","$($viewport.CenterX)","$to",'350')
-        }
-    }
-    $missing = @($weekdays | Where-Object { !$cards.ContainsKey($_) }) -join ', '
-    throw "No se pudieron verificar las siete tarjetas de la propuesta. Días sin comprobar: $missing."
+    if ($buttons.Count) { $buttons[0] }
 }
 
 function Test-FixtureHomeWorkoutDuration([string[]]$Labels, [string]$Title) {
@@ -701,19 +683,59 @@ function Test-FixtureHomeWorkoutDuration([string[]]$Labels, [string]$Title) {
     $false
 }
 
-function Assert-FixtureHomeWorkoutDurations($Cards) {
+function Assert-FixtureHomeWeek {
+    $workouts = @{
+        'Lunes' = 'Fuerza de cuerpo completo'
+        'Miércoles' = 'Piernas y estabilidad'
+        'Viernes' = 'Fuerza y postura'
+    }
     Select-UiLabel 'Inicio'
-    foreach ($card in $Cards) {
-        $datePattern = '^' + [regex]::Escape($card.DateLabel) + '$'
-        Send-UiTap (Find-UiNode $datePattern -ScrollBack)
-        # Desplazar hasta la rutina seleccionada y comprobar título y duración
-        # en la misma captura de Inicio, tanto si el botón combina su texto como si no.
-        $titlePattern = '^' + [regex]::Escape($card.Title) + '(?:\s|$)'
-        $null = Find-UiNode $titlePattern -Scroll
+    $weekPattern = '^(?:' + ($weekdays -join '|') + '),\s*\d{1,2}\s+\p{L}+\.?$'
+    $null = Find-UiNode $weekPattern -Scroll
+    $calendar = Get-EmulatorScreen
+    $dates = @{}
+    foreach ($day in $weekdays) {
+        $date = Get-FixtureCalendarDay $calendar $day
+        if ($null -eq $date) { throw "No se encontró el botón de $day en el calendario de Inicio." }
+        $dates[$day] = $date.DateLabel
+    }
+
+    foreach ($day in $weekdays) {
+        $dateLabel = $dates[$day]
+        $null = Find-UiNode $weekPattern -ScrollBack
+        $button = Get-FixtureCalendarDay (Get-EmulatorScreen) $day
+        if ($null -eq $button -or ![string]::Equals($button.DateLabel, $dateLabel, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Cambió la fecha de $day en el calendario de Inicio."
+        }
+        Send-UiTap $button.Node
+        $selected = $false
+        for ($attempt = 0; $attempt -lt 5; $attempt++) {
+            $tree = Get-EmulatorScreen
+            $button = Get-FixtureCalendarDay $tree $day
+            $selectedDays = @(Get-FixtureCalendarDays $tree | Where-Object Selected | ForEach-Object Day | Select-Object -Unique)
+            if ($null -ne $button -and [string]::Equals($button.DateLabel, $dateLabel, [StringComparison]::OrdinalIgnoreCase) -and
+                $button.Selected -and $selectedDays.Count -eq 1 -and $selectedDays[0] -ceq $day) {
+                $selected = $true
+                break
+            }
+            Start-Sleep -Milliseconds 350
+        }
+        if (!$selected) { throw "UI Automator no confirmó la selección de $dateLabel en Inicio." }
+
+        if ($day -cnotin $fixtureDays) {
+            try { $null = Find-UiNode '^Tu día de descanso$' -ScrollBack }
+            catch { throw "Inicio no mostró descanso para $dateLabel." }
+            Write-Host "Inicio, $($dateLabel): descanso."
+            continue
+        }
+
+        $title = $workouts[$day]
+        try { $null = Find-UiNode ('^' + [regex]::Escape($title) + '(?:\s|$)') -Scroll }
+        catch { throw "Inicio no mostró la rutina esperada para $dateLabel ($title)." }
         $confirmed = $false
         for ($attempt = 0; $attempt -lt 4; $attempt++) {
             $tree = Get-EmulatorScreen
-            if (Test-FixtureHomeWorkoutDuration @(Get-FixtureAppLabels $tree) $card.Title) {
+            if (Test-FixtureHomeWorkoutDuration @(Get-FixtureAppLabels $tree) $title) {
                 $confirmed = $true
                 break
             }
@@ -728,10 +750,10 @@ function Assert-FixtureHomeWorkoutDurations($Cards) {
             }
             Start-Sleep -Milliseconds 400
         }
-        if (!$confirmed) { throw "Inicio no mostró 20 minutos en la rutina de $($card.Day)." }
+        if (!$confirmed) { throw "Inicio no mostró 20 minutos en la rutina de $($dateLabel) ($title)." }
+        Write-Host "Inicio, $($dateLabel): $title, 20 minutos."
     }
     $null = Find-UiNode '^(?:Hola,\s*)?Ana$' -ScrollBack
-    Write-Host 'Inicio confirmó 20 minutos en cada una de las tres rutinas.'
 }
 
 $old = Get-FixtureApk $oldFile
@@ -802,10 +824,10 @@ try {
     Skip-Question '¿Qué alimentos prefieres evitar?'
     Select-QuestionAnswer 'Dame ánimo'
     Skip-Question '¿Cómo más puedo motivarte?' 'Ver mi plan'
-    if ($legacyTrainingKeyboard) { $proposalCards = @(Assert-FixtureProposalCards) }
+    if ($legacyTrainingKeyboard) { $null = Find-UiNode '^Tu primera semana$' -ScrollBack }
     else { $null = Find-UiNode '\bpreparé 3 sesiones de 20 minutos\b' -Scroll }
     Select-UiLabel 'Aceptar mi plan'
-    if ($legacyTrainingKeyboard) { Assert-FixtureHomeWorkoutDurations $proposalCards }
+    if ($legacyTrainingKeyboard) { Assert-FixtureHomeWeek }
 
     if ($ProbarSelector) {
         & node "$PSScriptRoot/probar-selector-android.mjs" --serial $Serial --anterior $oldFile --actual $newFile --adb $Adb --aapt $Aapt
