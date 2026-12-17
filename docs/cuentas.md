@@ -43,6 +43,15 @@ El ejecutor se probó con un transporte simulado. Verifica que el usuario de Cog
 
 Los paquetes de ensayo se construyen con `node scripts/build-api.mjs --cognito-signup-guard` y `node scripts/build-api.mjs --cognito-erasure-worker`. Se guardan en `private` y quedan fuera del simulador. El ejecutor queda apagado si falta `COGNITO_ERASURE_WORKER=enabled`. La guardia rechaza una invocación sin `COGNITO_SIGNUP_GUARD=enabled` y usa lecturas consistentes del registro de bloqueo con la configuración de ensayo. Los dobles de transporte verifican que el SDK emita como máximo un borrado por llamada, incluso ante errores temporales de Cognito.
 
+Para sintetizar el ensayo local, guarda un JSON en `private/cognito-lab.json` con `mode` igual a `manual-synthetic` y con `account` y `region` explícitos. En CI se usa la cuenta ficticia `000000000000`. Construye ambos paquetes privados y ejecuta lo siguiente desde la raíz.
+
+```powershell
+$env:HOMEGYM_COGNITO_LAB_CONFIG = (Resolve-Path private/cognito-lab.json).Path
+npm.cmd --prefix infra run synth:cognito-lab
+```
+
+La síntesis imprime el directorio temporal que contiene `HomeGymCognitoErasureLab.template.json`. Para usar otro directorio, indica una ruta fuera de carpetas sincronizadas en `HOMEGYM_COGNITO_LAB_OUTDIR`. La primera fase prepara el pool, la tabla y las dos funciones con el ejecutor apagado. La variante con `attachGuard` igual a `true` conecta el trigger `PreSignUp` a la función ya preparada y habilita el ejecutor para invocación manual. En AWS la preparación del pool y la conexión del trigger son dos cambios consecutivos. El ensayo de CI sintetiza ambas variantes con los paquetes reales y una cuenta ficticia. El ensayo carece de aplicación pública, proveedor Google y programación automática. Sigue pendiente validar los permisos y la baja en AWS con identidades de ensayo. [Documentación del trigger de alta de Cognito](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-lambda-pre-sign-up.html).
+
 ## Verificación opcional de DynamoDB Local
 
 Con Java 21 y el paquete ZIP de [DynamoDB Local de AWS](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html) extraído en una carpeta de prueba, indicar esa ruta en el último argumento. Comparar el SHA-256 de la descarga con el publicado por AWS antes de usarla. Se verificó el ZIP de Windows de la serie 2.x con suma `667CDE09F96F4785CEDE4D107D8066011E5EECEB5DD4566EA8C74C0D378FE919`. Las descargas posteriores pueden cambiar.

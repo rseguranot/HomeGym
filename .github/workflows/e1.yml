@@ -50,6 +50,27 @@ jobs:
       - run: npm --prefix infra run typecheck
       - run: npm --prefix infra test
       - run: npm --prefix infra run synth
+      - name: Sintetizar el laboratorio aislado de Cognito
+        run: |
+          for phase in prepare attached; do
+            export HOMEGYM_COGNITO_LAB_CONFIG="$RUNNER_TEMP/homegym-cognito-$phase.json"
+            export HOMEGYM_COGNITO_LAB_OUTDIR="$RUNNER_TEMP/homegym-cognito-$phase-cdk"
+            jq -n --arg phase "$phase" '
+              {mode:"manual-synthetic",account:"000000000000",region:"us-east-1"}
+              + (if $phase == "attached" then {attachGuard:true} else {} end)
+            ' >"$HOMEGYM_COGNITO_LAB_CONFIG"
+            npm --prefix infra run synth:cognito-lab
+            test -s "$HOMEGYM_COGNITO_LAB_OUTDIR/HomeGymCognitoErasureLab.template.json"
+            test ! -e "$HOMEGYM_COGNITO_LAB_OUTDIR/HomeGymAccounts.template.json"
+            jq -e --arg phase "$phase" '
+              ($phase == "attached") as $attached |
+              ([.Resources[] | select(.Type == "AWS::Cognito::UserPool") |
+                (.Properties.LambdaConfig.PreSignUp != null)] == [$attached]) and
+              ([.Resources[] | .Properties.Environment.Variables.COGNITO_ERASURE_WORKER // empty]
+                == [if $attached then "enabled" else "disabled" end]) and
+              ([.Resources[] | select(.Type == "AWS::Scheduler::Schedule")] | length == 0)
+            ' "$HOMEGYM_COGNITO_LAB_OUTDIR/HomeGymCognitoErasureLab.template.json"
+          done
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:accounts
       - run: node scripts/check-build-isolation.mjs

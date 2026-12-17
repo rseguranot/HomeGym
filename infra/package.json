@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test test/stack.test.ts test/photos.test.ts test/photo-api.test.ts test/photo-cleanup.test.ts test/photo-lab.test.ts test/android-download.test.ts",
+    "test": "tsx --test test/stack.test.ts test/photos.test.ts test/photo-api.test.ts test/photo-cleanup.test.ts test/photo-lab.test.ts test/android-download.test.ts test/cognito-erasure-lab.test.ts",
     "synth": "tsx app.ts",
-    "synth:photo-lab": "tsx photo-lab-app.ts"
+    "synth:photo-lab": "tsx photo-lab-app.ts",
+    "synth:cognito-lab": "tsx cognito-erasure-lab-app.ts"
   },
   "dependencies": {
     "aws-cdk-lib": "2.279.0",
