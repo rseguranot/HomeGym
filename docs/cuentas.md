@@ -41,6 +41,8 @@ La API de ensayo obtiene el usuario de Cognito del JWT de ID verificado. El coma
 
 El ejecutor se probó con un transporte simulado. Verifica que el usuario de Cognito siga siendo el de la generación solicitada, reclama cada trabajo una sola vez y conserva el bloqueo si se pierde la respuesta. En la función desplegable de cuentas sigue apagada la conexión de esta cola. Faltan conectar la guardia de altas al pool de ensayo y el transporte con permisos de ese pool, además de verificar la conciliación de respuestas inciertas en AWS. [Operación administrativa de Cognito](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_AdminDeleteUser.html).
 
+Los paquetes de ensayo se construyen con `node scripts/build-api.mjs --cognito-signup-guard` y `node scripts/build-api.mjs --cognito-erasure-worker`. Se guardan en `private` y quedan fuera del simulador. El ejecutor queda apagado si falta `COGNITO_ERASURE_WORKER=enabled`. La guardia rechaza una invocación sin `COGNITO_SIGNUP_GUARD=enabled` y usa lecturas consistentes del registro de bloqueo con la configuración de ensayo. Los dobles de transporte verifican que el SDK emita como máximo un borrado por llamada, incluso ante errores temporales de Cognito.
+
 ## Verificación opcional de DynamoDB Local
 
 Con Java 21 y el paquete ZIP de [DynamoDB Local de AWS](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html) extraído en una carpeta de prueba, indicar esa ruta en el último argumento. Comparar el SHA-256 de la descarga con el publicado por AWS antes de usarla. Se verificó el ZIP de Windows de la serie 2.x con suma `667CDE09F96F4785CEDE4D107D8066011E5EECEB5DD4566EA8C74C0D378FE919`. Las descargas posteriores pueden cambiar.

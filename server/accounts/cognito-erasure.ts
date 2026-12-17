@@ -71,6 +71,14 @@ export async function pendingCognitoErasures(tx: Pick<Tx, 'get'>): Promise<Cogni
   return rows
 }
 
+/** Selección de solo lectura. El reclamo vuelve a comprobar la generación en su transacción. */
+export async function nextPendingCognitoErasure(tx: Pick<Tx, 'get'>, poolId: string) {
+  for (const ref of await pendingCognitoErasures(tx)) {
+    const job = await tx.get<CognitoErasureJob>(jobKey(ref.usernameHash))
+    if (job?.poolId === poolId && job.jobId === ref.jobId && job.state === 'pending') return ref
+  }
+}
+
 /** Registrar dentro de la misma transacción de baja del perfil, con identidad verificada por el servidor. */
 export async function stageCognitoErasure(tx: Tx, identity: CognitoErasureIdentity, now: number): Promise<void> {
   const { poolId, username, sub } = identity

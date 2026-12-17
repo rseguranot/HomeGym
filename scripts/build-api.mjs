@@ -1,15 +1,23 @@
 import { build } from 'esbuild'
 import { writeFile } from 'node:fs/promises'
 const args = process.argv.slice(2)
-const worker = args.length === 1 && args[0] === '--photo-worker'
-if (args.length && !worker) throw new Error('Opción de empaquetado no reconocida.')
+const targets = {
+  '--photo-worker': ['server/photo-worker.ts', 'private/photo-worker'],
+  '--cognito-erasure-worker': ['server/cognito-erasure-lambda.ts', 'private/cognito-erasure-worker'],
+  '--cognito-signup-guard': ['server/cognito-signup-lambda.ts', 'private/cognito-signup-guard'],
+}
+const [option] = args
+if (args.length > 1 || option && !Object.hasOwn(targets, option)) {
+  throw new Error('Opción de empaquetado no reconocida.')
+}
+const [entry, dir] = option ? targets[option] : ['server/lambda.ts', 'private/backend']
 await build({
-  entryPoints: [worker ? 'server/photo-worker.ts' : 'server/lambda.ts'],
+  entryPoints: [entry],
   bundle: true,
   platform: 'node',
   format: 'cjs',
   target: 'node22',
-  outfile: worker ? 'private/photo-worker/index.js' : 'private/backend/index.js',
+  outfile: dir + '/index.js',
   logLevel: 'info',
 })
-if (worker) await writeFile('private/photo-worker/package.json', '{"type":"commonjs"}\n')
+if (option) await writeFile(dir + '/package.json', '{"type":"commonjs"}\n')

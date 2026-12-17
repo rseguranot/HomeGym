@@ -194,9 +194,13 @@ El mismo trabajo de CI prepara un anuncio simulado dentro de la APK anterior de 
 
 El guion cancela la primera selección y luego elige la APK de ensayo desde Descargas. CI comprobó que cancelar conserve la versión anterior y que la APK válida habilite el botón de instalación. El flujo de API 36 añade el permiso por origen y el instalador del sistema. Su resultado se verifica aparte de la instalación en un teléfono físico. [Resultado del selector](https://github.com/rseguranot/HomeGym/actions/runs/50141909899/job/154616226324). [Selector de documentos de Android](https://developer.android.com/training/data-storage/shared/documents-files).
 
+CI confirmó la actualización a 0.14.0 desde el instalador del sistema después de conceder el permiso en Ajustes en el emulador Android 16. El ensayo se detuvo al buscar **Mi perfil** después de la instalación. Queda por comprobar el regreso a HomeGym y la conservación del plan usando esa vía de instalación. [Ejecución del instalador](https://github.com/rseguranot/HomeGym/actions/runs/50161394222/job/154685023212).
+
 ### Compatibilidad en Android 14 y Android 7
 
 En las ramas `codex/verificacion-android-api34` y `codex/verificacion-android-api24` se ejecuta solo el ensayo de distribución. Las demás ramas conservan API 36. Las pruebas de API 34 y API 24 usan el selector y verifican la persistencia tras reemplazar la APK por ADB. El permiso por origen se comprueba en el recorrido de API 36. Cada ejecución registra la API efectiva y el proveedor de WebView.
+
+Android 14 completó la cancelación y la verificación de la APK desde Descargas. El reemplazo 0.13.0 → 0.14.0 por ADB conservó el perfil de Ana, la semana y sus conteos. [Resultado de API 34](https://github.com/rseguranot/HomeGym/actions/runs/50160886564/job/154683194026).
 
 ```powershell
 git push origin HEAD:refs/heads/codex/verificacion-android-api34
