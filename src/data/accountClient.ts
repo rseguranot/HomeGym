@@ -8,6 +8,21 @@ const sessionKey = 'hg-lab-token'
 const inviteKey = 'hg-invite'
 const returnTo = location.origin + '/'
 let oidc: UserManager | undefined
+const denials = new EventTarget()
+let credentialQueue: Promise<void> = Promise.resolve()
+
+export function watchAccountDenial(listener: () => void): () => void {
+  const notify = () => listener()
+  denials.addEventListener('denied', notify)
+  return () => denials.removeEventListener('denied', notify)
+}
+
+// El retorno de Google y las limpiezas comparten el mismo almacenamiento de esta pestaña.
+function withCredential<T>(operation: () => Promise<T>): Promise<T> {
+  const result = credentialQueue.then(operation)
+  credentialQueue = result.then(() => {}, () => {})
+  return result
+}
 
 function config() {
   const domain = import.meta.env.VITE_COGNITO_DOMAIN
@@ -82,18 +97,81 @@ async function key() {
   if (laboratory) return sessionStorage.getItem(sessionKey)
   const auth = await manager()
   const user = await auth.getUser()
-  if (!user || user.expired) {
-    await auth.removeUser()
-    return null
+  return user && !user.expired ? user.id_token : null
+}
+
+function changedSession(): never {
+  throw new DOMException('Cambió la sesión.', 'AbortError')
+}
+
+async function handleAccessRejection(token: string, signal: AbortSignal, status: 401 | 403, notify: boolean) {
+  signal.throwIfAborted()
+  if (laboratory) {
+    if (sessionStorage.getItem(sessionKey) !== token) changedSession()
+    if (status === 401) {
+      sessionStorage.removeItem(sessionKey)
+      if (notify) denials.dispatchEvent(new Event('denied'))
+      throw new Expired('Vuelve a iniciar sesión.')
+    }
+    if (notify) denials.dispatchEvent(new Event('denied'))
+    return
   }
-  return user.id_token
+  await withCredential(async () => {
+    signal.throwIfAborted()
+    const auth = await manager()
+    const user = await auth.getUser()
+    signal.throwIfAborted()
+    if (user?.id_token !== token || (status === 403 && user.expired)) changedSession()
+    if (status === 401) {
+      await auth.removeUser()
+      const replacement = await auth.getUser()
+      signal.throwIfAborted()
+      if (replacement) changedSession()
+      if (notify) denials.dispatchEvent(new Event('denied'))
+      throw new Expired('Vuelve a iniciar sesión.')
+    }
+    if (notify) denials.dispatchEvent(new Event('denied'))
+  })
+}
+
+async function clearInvitation(token: string, invite: string | null, signal: AbortSignal) {
+  const clear = () => {
+    if (!signal.aborted && sessionStorage.getItem(inviteKey) === invite) sessionStorage.removeItem(inviteKey)
+  }
+  if (laboratory) {
+    if (sessionStorage.getItem(sessionKey) === token) clear()
+    return
+  }
+  await withCredential(async () => {
+    const user = await (await manager()).getUser()
+    if (user?.id_token === token && !user.expired) clear()
+  })
+}
+
+function requestSignal(signal?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(15000)
+  return signal ? AbortSignal.any([signal, timeout]) : timeout
+}
+
+async function responseData(
+  response: Response, token: string, signal: AbortSignal, notify: boolean, fallback: string,
+) {
+  if (response.status === 401) await handleAccessRejection(token, signal, 401, notify)
+  const data = await response.json().catch(error => {
+    if (response.status !== 403) throw error
+    return null
+  })
+  if (response.status === 403) await handleAccessRejection(token, signal, 403, notify)
+  if (!response.ok) throw new AccountRejection(response.status, data?.error || fallback)
+  return data
 }
 // Los tokens viven en la pestaña. Al volver del segundo plano el reloj puede haber avanzado.
 export function watchExpiry(onExpired: () => void) {
   if (laboratory) return () => {}
   let stopped = false
   let timer: number | undefined
-  const check = async () => {
+  const check = () => withCredential(async () => {
+    if (stopped) return
     const auth = await manager()
     const current = await auth.getUser()
     if (stopped) return
@@ -103,14 +181,16 @@ export function watchExpiry(onExpired: () => void) {
     if (delay > 0) {
       timer = window.setTimeout(refresh, Math.min(delay, 2_147_483_647))
     } else {
-      onExpired()
-      await auth.removeUser()
+      if (current) await auth.removeUser()
+      if (!(await auth.getUser()) && !stopped) {
+        stopped = true
+        onExpired()
+      }
     }
-  }
+  })
   function refresh() {
-    void check().catch(() => {
-      if (!stopped) onExpired()
-    })
+    // Un fallo de almacenamiento se puede volver a comprobar al regresar a la pestaña.
+    void check().catch(() => {})
   }
   window.addEventListener('pageshow', refresh)
   document.addEventListener('visibilitychange', refresh)
@@ -133,7 +213,7 @@ export async function signOut() {
       }).catch(() => {})
   } else {
     const auth = await manager()
-    await auth.removeUser()
+    await withCredential(() => auth.removeUser())
     const { domain, client_id } = config()
     const params = new URLSearchParams({ client_id, logout_uri: returnTo })
     location.assign(domain + '/logout?' + params)
@@ -144,8 +224,13 @@ export async function sendCommand(
   cmd: AccountCommand,
   signal?: AbortSignal,
 ): Promise<AccountResult> {
+  const request = requestSignal(signal)
+  request.throwIfAborted()
   const token = await key()
+  request.throwIfAborted()
   if (!token) throw new Expired('Sesión vencida. Vuelve a entrar.')
+  const clearsInvitation = cmd.type === 'acceptInvite' || cmd.type === 'delete'
+  const invite = clearsInvitation ? sessionStorage.getItem(inviteKey) : null
   const response = await fetch(endpoint, {
     method: 'POST',
     cache: 'no-store',
@@ -154,22 +239,14 @@ export async function sendCommand(
     referrerPolicy: 'no-referrer',
     headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
     body: JSON.stringify(cmd),
-    signal: signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
-      : AbortSignal.timeout(15000),
+    signal: request,
   })
-  if (response.status === 401) {
-    if (laboratory) sessionStorage.removeItem(sessionKey)
-    else await (await manager()).removeUser()
-    throw new Expired('Vuelve a iniciar sesión.')
+  const data = await responseData(response, token, request, cmd.type !== 'view',
+    'No se pudo guardar. Revisa la conexión.')
+  if (clearsInvitation && invite !== null) {
+    // La limpieza local no debe perder un recibo que el servidor ya confirmó.
+    await clearInvitation(token, invite, request).catch(() => {})
   }
-  const data = await response.json()
-  if (!response.ok)
-    throw new AccountRejection(
-      response.status,
-      data.error || 'No se pudo guardar. Revisa la conexión.',
-    )
-  if (cmd.type === 'acceptInvite' || cmd.type === 'delete') sessionStorage.removeItem(inviteKey)
   return data
 }
 // En producción el coach de prueba no tiene ruta ni credenciales.
@@ -178,7 +255,10 @@ export async function sendLabCoach(
   signal: AbortSignal,
 ): Promise<import('../contracts/coach').CoachResult> {
   if (!laboratory) throw new Error('Solo en el laboratorio.')
+  const request = requestSignal(signal)
+  request.throwIfAborted()
   const token = await key()
+  request.throwIfAborted()
   if (!token) throw new Expired('Vuelve a entrar.')
   const response = await fetch('/coach', {
     method: 'POST',
@@ -188,13 +268,9 @@ export async function sendLabCoach(
     referrerPolicy: 'no-referrer',
     headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
     body: JSON.stringify(command),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+    signal: request,
   })
-  if (response.status === 401) throw new Expired('Vuelve a entrar.')
-  const data = await response.json()
-  if (!response.ok)
-    throw new AccountRejection(response.status, data.error || 'No se pudo consultar al coach.')
-  return data
+  return responseData(response, token, request, true, 'No se pudo consultar al coach.')
 }
 
 export async function restoreAccount() {
@@ -204,7 +280,7 @@ export async function restoreAccount() {
       const url = location.href
       history.replaceState(null, '', location.pathname)
       try {
-        await (await manager()).signinRedirectCallback(url)
+        await withCredential(async () => (await manager()).signinRedirectCallback(url))
       } catch {
         throw new Error('No se completó el acceso con Google. Inténtalo otra vez.')
       }

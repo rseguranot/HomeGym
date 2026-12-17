@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, UserRound, Check } from 'lucide-react'
 import { WeightSelector } from './WeightSelector'
-import type { AccountView, AccountCommand, AccountResult } from '../contracts/accounts'
+import { AccountRejection, type AccountView, type AccountCommand, type AccountResult } from '../contracts/accounts'
 import type { Action } from '../contracts'
 import { labProfiles } from '../contracts/lab'
 import {
@@ -12,6 +12,7 @@ import {
   sendCommand,
   signOut,
   watchExpiry,
+  watchAccountDenial,
   Expired,
 } from '../data/accountClient'
 import { AccountPanel } from './accounts/AccountPanel'
@@ -26,6 +27,7 @@ import { clearAndroid, isAndroid } from '../reminders/android'
 import { setBackground } from '../reminders/account-device'
 import { deleteFoodProfile } from '../integration/food'
 import { endKey, membershipKey, notifyMembershipChange } from '../integration/account-scope'
+import { classifyAccountView, sameAccountScope } from './account-scope'
 
 function PastWeeks({ load }: { load: () => Promise<AccountResult> }) {
   const [weeks, show] = useState<AccountResult['weeks']>()
@@ -55,12 +57,20 @@ function PastWeeks({ load }: { load: () => Promise<AccountResult> }) {
 
 export default function AccountApp() {
   const [view, setView] = useState<AccountView | null>()
+  const [accessUnverified, concealAccount] = useState(false)
+  const verified = useRef<AccountView | null>(null)
+  const verification = useRef<AbortController | null>(null)
+  const requested = useRef(false)
+  const afterDenial = useRef(false)
   const [profile, open] = useState(false)
   const [busy, lock] = useState(false)
   const [error, report] = useState('')
   const [pendingSync, setPendingSync] = useState('')
   const [purgeIssue, setPurgeIssue] = useState(false)
-  const holder = view?.status === 'active' ? view.snapshot?.profile.id : undefined
+  const membership = view && classifyAccountView(view)
+  const scope = !accessUnverified && membership?.kind === 'confirmed' ? membership.scope : undefined
+  const scopeKey = scope && JSON.stringify(scope)
+  const holder = scope?.profileId
   // También al arrancar sin sesión recuperable, cuando no se llegó a montar el panel.
   const activeProfile = holder && view?.snapshot?.active ? holder : undefined
   useEffect(() => {
@@ -77,25 +87,111 @@ export default function AccountApp() {
   const [theme, setTheme] = useState(() => localStorage.getItem('hg-theme') || 'oscuro')
   const generation = useRef(0)
   const pending = useRef(false)
+  const publishView = useCallback((next: AccountView | null) => {
+    const previous = verified.current && classifyAccountView(verified.current)
+    const incoming = next && classifyAccountView(next)
+    if (incoming?.kind === 'invalid') {
+      generation.current++
+      currentHolder.current = undefined
+      concealAccount(true)
+      open(false)
+      throw new Error('No pudimos verificar tu acceso a la familia.')
+    }
+    if (previous?.kind === 'confirmed' &&
+        (incoming?.kind !== 'confirmed' || !sameAccountScope(previous.scope, incoming.scope))) {
+      generation.current++
+      currentHolder.current = undefined
+      open(false)
+    }
+    verified.current = next
+    concealAccount(false)
+    setView(next)
+  }, [])
+
+  const revalidate = useCallback((denied = false): void => {
+    if (!verified.current || document.hidden) {
+      if (denied && verified.current) afterDenial.current = true
+      return
+    }
+    if (denied) afterDenial.current = true
+    if (verification.current) {
+      if (denied) requested.current = true
+      return
+    }
+    if (pending.current) {
+      requested.current = true
+      return
+    }
+    const controller = new AbortController()
+    const current = generation.current
+    verification.current = controller
+    const stillCurrent = () => !controller.signal.aborted && generation.current === current
+    void sendCommand({ type: 'view' }, controller.signal).then(({ view: next }) => {
+      if (!stillCurrent()) return
+      publishView(next)
+    }).catch((error: unknown) => {
+      if (!stillCurrent()) return
+      if (error instanceof Expired) {
+        publishView(null)
+        report(error.message)
+      } else if (afterDenial.current || (error instanceof AccountRejection && error.status === 403)) {
+        generation.current++
+        currentHolder.current = undefined
+        concealAccount(true)
+        open(false)
+      }
+    }).finally(() => {
+      if (verification.current !== controller) return
+      verification.current = null
+      const interrupted = requested.current
+      requested.current = false
+      const deniedAgain = interrupted && afterDenial.current
+      afterDenial.current = false
+      if (interrupted) revalidate(deniedAgain)
+    })
+  }, [publishView])
+
+  useEffect(() => {
+    const resume = () => revalidate()
+    const unsubscribe = watchAccountDenial(() => revalidate(true))
+    window.addEventListener('focus', resume)
+    window.addEventListener('online', resume)
+    window.addEventListener('pageshow', resume)
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      verification.current?.abort()
+      verification.current = null
+      unsubscribe()
+      window.removeEventListener('focus', resume)
+      window.removeEventListener('online', resume)
+      window.removeEventListener('pageshow', resume)
+      document.removeEventListener('visibilitychange', resume)
+    }
+  }, [revalidate])
+
   // Consultar la bitácora no debe reemplazar la vista del plan con una respuesta vieja.
   const journalRemote = useCallback(async (command: AccountCommand) => {
     const current = generation.current
     if (!holder || currentHolder.current !== holder) throw new Error('Revisa tu sesión.')
     try {
       const response = await sendCommand(command)
-      if (current !== generation.current || currentHolder.current !== holder ||
-          response.view.snapshot?.profile.id !== holder) throw new Error('Cambió la sesión.')
+      if (current !== generation.current || currentHolder.current !== holder) throw new Error('Cambió la sesión.')
+      const incoming = classifyAccountView(response.view)
+      if (!scope || incoming.kind !== 'confirmed' || !sameAccountScope(scope, incoming.scope)) {
+        revalidate(true)
+        throw new Error('Cambió tu acceso a la familia.')
+      }
       return response
     } catch (error) {
       if (error instanceof Expired && current === generation.current && currentHolder.current === holder) {
         generation.current++
         open(false)
-        setView(null)
+        publishView(null)
         report(error.message)
       }
       throw error
     }
-  }, [holder])
+  }, [scopeKey, holder, revalidate, publishView])
   useEffect(() => {
     setPendingSync('')
     if (!holder) return
@@ -104,12 +200,18 @@ export default function AccountApp() {
       holder,
       async (command, signal) => {
         try {
-          return await sendCommand(command, signal)
+          const response = await sendCommand(command, signal)
+          if (signal?.aborted || generation.current !== current) throw new Error('Cambió la sesión.')
+          const incoming = classifyAccountView(response.view)
+          if (!scope || incoming.kind !== 'confirmed' || !sameAccountScope(scope, incoming.scope))
+            revalidate(true)
+          // Un cierre ya aceptado conserva el recibo y no vuelve a enviarse.
+          return response
         } catch (error) {
           if (error instanceof Expired && !signal?.aborted && generation.current === current) {
             generation.current++
             open(false)
-            setView(null)
+            publishView(null)
             report(error.message)
           }
           throw error
@@ -117,7 +219,7 @@ export default function AccountApp() {
       },
       setPendingSync,
     )
-  }, [holder])
+  }, [scopeKey, holder, revalidate, publishView])
   const [identity, choose] = useState(labProfiles[0].sub)
   const authenticated = Boolean(view)
   useEffect(() => {
@@ -125,10 +227,10 @@ export default function AccountApp() {
     return watchExpiry(() => {
       generation.current++
       open(false)
-      setView(null)
+      publishView(null)
       report('La sesión venció. Vuelve a entrar con Google.')
     })
-  }, [authenticated])
+  }, [authenticated, publishView])
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     localStorage.setItem('hg-theme', theme)
@@ -137,10 +239,11 @@ export default function AccountApp() {
     const current = generation.current
     restoreAccount()
       .then((v) => {
-        if (current === generation.current) setView(v)
+        if (current === generation.current) publishView(v)
       })
       .catch(() => {
-        setView(null)
+        if (current !== generation.current) return
+        publishView(null)
         report('No pudimos recuperar la sesión. Revisa tu conexión o inicia sesión de nuevo.')
       })
     function change() {
@@ -149,13 +252,17 @@ export default function AccountApp() {
     function changed(event: StorageEvent) {
       const member = currentHolder.current
       const changedGroup = member && event.key === membershipKey(member)
-      if (event.key === endKey || changedGroup) {
+      if (changedGroup) revalidate(true)
+      if (event.key === endKey) {
         generation.current++
+        verification.current?.abort()
+        verification.current = null
+        requested.current = false
+        afterDenial.current = false
         open(false)
-        setView(null)
-        if (changedGroup) report('Cambió tu acceso a la familia. Vuelve a entrar.')
+        publishView(null)
         if (laboratory) sessionStorage.removeItem('hg-lab-token')
-        else if (!changedGroup) void signOut()
+        else void signOut()
       }
     }
     window.addEventListener('hashchange', change)
@@ -164,7 +271,7 @@ export default function AccountApp() {
       window.removeEventListener('hashchange', change)
       window.removeEventListener('storage', changed)
     }
-  }, [])
+  }, [publishView, revalidate])
   async function enter() {
     if (pending.current) return
     pending.current = true
@@ -172,7 +279,7 @@ export default function AccountApp() {
     report('')
     try {
       await login(identity)
-      if (laboratory) setView(await restoreAccount())
+      if (laboratory) publishView(await restoreAccount())
     } catch {
       report('No se pudo abrir la cuenta. Intenta de nuevo.')
     } finally {
@@ -182,8 +289,12 @@ export default function AccountApp() {
   }
   function logout() {
     generation.current++
+    verification.current?.abort()
+    verification.current = null
+    requested.current = false
+    afterDenial.current = false
     open(false)
-    setView(null)
+    publishView(null)
     report('')
     localStorage.setItem(endKey, crypto.getRandomValues(new Uint32Array(4)).join('-'))
     void signOut().catch(() => report('Revisa tu conexión para cerrar la sesión en Google.'))
@@ -191,6 +302,11 @@ export default function AccountApp() {
   async function send(command: AccountCommand) {
     if (pending.current) throw new Error('Espera a que termine la operación anterior.')
     const current = generation.current
+    if (verification.current) {
+      verification.current.abort()
+      verification.current = null
+      requested.current = true
+    }
     pending.current = true
     lock(true)
     report('')
@@ -228,12 +344,12 @@ export default function AccountApp() {
       if (current !== generation.current) throw new Error('Cambió la sesión.')
       if (command.type === 'acceptInvite' || command.type === 'delete') setToken(undefined)
       if (response.view.status !== 'active') open(false)
-      setView(response.view)
+      publishView(response.view)
       return response
     } catch (e) {
-      if (e instanceof Expired) {
+      if (e instanceof Expired && current === generation.current) {
         open(false)
-        setView(null)
+        publishView(null)
         report(e.message)
       } else if (command.type === 'planner')
         report(e instanceof Error ? e.message : 'No pudimos guardar.')
@@ -241,9 +357,13 @@ export default function AccountApp() {
     } finally {
       pending.current = false
       lock(false)
+      if (requested.current) {
+        requested.current = false
+        revalidate()
+      }
     }
   }
-  const snapshot = view?.status === 'active' ? view.snapshot : undefined
+  const snapshot = scope ? view?.snapshot : undefined
   const coach = snapshot?.answers.gender === 'Masculino' ? 'Leo' : 'Sofía'
   const apply = async (action: Action) => {
     if (snapshot)
@@ -254,7 +374,7 @@ export default function AccountApp() {
         timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       })
   }
-  const panel = view ? <AccountPanel view={view} token={token} send={send} logout={logout} /> : null
+  const panel = view && !accessUnverified ? <AccountPanel view={view} token={token} send={send} logout={logout} /> : null
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [view?.status, snapshot?.step, snapshot?.active?.monday, snapshot?.draft?.monday])
@@ -271,6 +391,7 @@ export default function AccountApp() {
       </header>
       <Updates busy={busy} />
       {error && <p role="alert">{error}</p>}
+      {accessUnverified && <p role="alert">No pudimos verificar tu acceso a la familia.</p>}
       {pendingSync && holder && <p role="status">{pendingSync}</p>}
       {purgeIssue && (
         <p role="alert">
@@ -319,12 +440,17 @@ export default function AccountApp() {
             {laboratory && <small>Los datos se eliminan al reiniciar el servidor.</small>}
           </section>
         </section>
+      ) : accessUnverified ? (
+        <section className="panel">
+          <button className="large secondary" onClick={() => revalidate(true)}>Volver a verificar el acceso</button>
+          <button className="row" onClick={logout}>Cerrar sesión</button>
+        </section>
       ) : !snapshot ? (
         panel
       ) : snapshot.active ? (
         <Dashboard
           journalRemote={journalRemote}
-          key={snapshot.profile.id + snapshot.active.monday}
+          key={JSON.stringify([scopeKey, snapshot.active.monday])}
           recover={proposal => withUnstarted(snapshot, proposal, async () => {
             await send({ type: 'reschedule', proposal, revision: snapshot.revision, confirm: true })
           })}
@@ -346,6 +472,7 @@ export default function AccountApp() {
         />
       ) : snapshot.draft ? (
         <Preview
+          key={scopeKey}
           snapshot={snapshot}
           plan={snapshot.draft}
           coach={coach}
@@ -354,6 +481,7 @@ export default function AccountApp() {
         />
       ) : (
         <Questionnaire
+          key={scopeKey}
           accountUnit={view?.weightUnit ?? 'lb'}
           snapshot={snapshot}
           busy={busy}
@@ -362,7 +490,7 @@ export default function AccountApp() {
           realAccount={!laboratory}
         />
       )}
-      {profile && view && (
+      {profile && view && !accessUnverified && (
         <Modal title="Mi perfil" close={() => open(false)}>
           <h3>{view.name}</h3>
           {view.status === 'active' && <>

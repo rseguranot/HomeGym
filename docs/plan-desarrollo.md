@@ -391,3 +391,9 @@ Chromium y WebKit conservaron los datos ficticios al migrar entre los recursos e
 ### Vista previa de rutinas en cuentas de prueba
 
 El coach del laboratorio prepara una rutina para el día seleccionado según las restricciones del perfil y la revisión vigente del calendario. Consultar y revisar la propuesta no consume presupuesto simulado, no reserva la rutina y no modifica la semana. El inicio conserva la validación de disponibilidad y el cierre puede sincronizarse con el enfoque elegido. Si se descarta la propuesta o se cambia de fecha, Entrenamiento vuelve a mostrar la sesión original. La demo pública y el laboratorio mantienen sus recorridos con datos ficticios.
+
+### Revalidación de membresía al retomar la app
+
+El laboratorio comprueba el perfil, el grupo, el hogar y el rol al recuperar el foco y tras una denegación de acceso. Si el servidor confirma un cambio de ámbito, vuelve a montar la vista con los datos vigentes. Si la cuenta salió del grupo, muestra la pantalla de historial conservado. Una denegación funcional con membresía vigente conserva la sesión. Un fallo de conexión al retomar sin indicios de revocación permite seguir con la copia local. Si la verificación falla después de una denegación, los datos privados quedan ocultos hasta poder comprobar el acceso.
+
+El recorrido con dos contextos verifica el cambio de hogar y la salida del grupo en Chromium y WebKit con datos ficticios. La retirada de avisos en segundo plano sigue sujeta a que Android vuelva a ejecutar la app. La validación en un teléfono y con Google/Cognito queda pendiente.
