@@ -1,5 +1,14 @@
 # HomeGym · Compilación y pruebas de E1
 
+## Copias locales con medios privados · 1f8122e
+
+Se recompiló la web predeterminada de demostración con los cambios de [integración](https://github.com/rseguranot/HomeGym/commit/1f8122e618a7ef7b05222f43aecebf334daf40ab). Se usó la misma base nativa de E1 y la misma clave local de depuración. La comprobación verificó las firmas v2 y v3, 411 entradas nativas preservadas y 22 archivos web. También se comparó cada archivo del ZIP local con `dist/`. Los módulos de servidor y el laboratorio de cuentas se ejecutan por separado. Estas copias mantienen la versión 0.1.0 y no se anunciaron como actualización remota.
+
+```text
+27064BF077CA904242C15835F021CA473D90F877F2F15809EE9DAB111241DCBA  HomeGym-debug.apk
+4AE92732B344FEA04C934493E7BC65B211F6615819D0A211E9A91E40CE6D12C5  HomeGym-web-1f8122e.zip
+```
+
 ## Resultado de la demostración 0.1.0
 
 El código de [5949c5f](https://github.com/rseguranot/HomeGym/commit/5949c5f27f87f99ff40e1b25b6987bf7db642c44) pasó localmente 118 pruebas de Vitest y 32 casos de Playwright en Chromium y WebKit. La [ejecución en GitHub Actions](https://github.com/rseguranot/HomeGym/actions/runs/49944938713) produjo el artefacto Android de depuración. Se comprobaron el hash del ZIP publicado por Actions y el SHA-256 de la APK de origen. Si el artefacto expira, repetir el flujo en la misma revisión de código.

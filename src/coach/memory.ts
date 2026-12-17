@@ -19,7 +19,14 @@ function normalize(text: string) {
   return summary
 }
 
-/** Integración prevista con la baja definitiva, dentro de la transacción de la cuenta. */
+/** La exportación lee solo la libreta del titular dentro de la misma transacción. */
+export async function exportProfileMemory(tx: Tx, profileId: string, now: number) {
+  const book = await tx.get<Notebook>(memoryKey(profileId))
+  return book?.entries.filter(entry => entry.scope === 'profile' ||
+    entry.date === localDate(now, entry.timeZone)) ?? []
+}
+
+/** Baja definitiva, dentro de la transacción de la cuenta. */
 export function eraseProfileMemory(tx: Tx, profileId: string) {
   tx.remove(memoryKey(profileId))
 }

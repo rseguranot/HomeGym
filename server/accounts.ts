@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { eraseProfileMemory, exportProfileMemory } from '../src/coach/memory'
 import type { AccountCommand, AccountResult, AccountView } from '../src/contracts/accounts'
 import { transition } from '../src/domain/actions'
 import { PlannerError } from '../src/domain/questionnaire'
@@ -87,6 +88,7 @@ async function depart(tx: Tx, actor: Account, cmd: Extract<AccountCommand, { typ
   if (actor.role === 'admin') await discardOutgoing(tx, actor)
   if (cmd.type === 'delete') {
     await clearRecoveries(tx, actor, now)
+    eraseProfileMemory(tx, id)
     unlinkAccount(tx, actor)
     tx.remove(accountKey(id))
     return undefined
@@ -150,7 +152,8 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
     const own = age !== undefined && age < 18 && !access.allowTeens
       ? { role, status, email, name, age }
       : await view(tx, access, actor)
-    return { view: own, exported: { role, status, snapshot } }
+    const memories = await exportProfileMemory(tx, snapshot.profile.id, access.now)
+    return { view: own, exported: { role, status, snapshot, ...(memories.length ? { memories } : {}) } }
   }
   if (actor.status === 'inactive' && cmd.type !== 'view') {
     throw new Denied('Necesitas una nueva invitación para volver al grupo.')

@@ -1,17 +1,19 @@
 import { strict as assert } from 'node:assert'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
 import { after, test } from 'node:test'
 import { App } from 'aws-cdk-lib'
 import { Template } from 'aws-cdk-lib/assertions'
 import { AccountStack } from '../stack.js'
 
 // El material sintético nunca se utiliza desde app.ts ni se escribe en private/.
-const infra = resolve(import.meta.dirname, '..')
-const tmp = mkdtempSync(join(infra, 'cdk.out-test-'))
+// Evitar que la sincronización de OneDrive bloquee el cambio de nombre atómico de CDK.
+const scratch = resolve(tmpdir())
+const tmp = mkdtempSync(join(scratch, 'homegym-cdk-test-'))
 after(() => {
-  assert.equal(dirname(tmp), infra)
-  rmSync(tmp, { recursive: true, force: true })
+  assert.equal(dirname(tmp), scratch)
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 3 })
 })
 const src = join(tmp, 'backend')
 const outdir = join(tmp, 'out')

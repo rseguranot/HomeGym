@@ -5,6 +5,7 @@ import { Denied, type Access, type Store } from '../../server/port'
 import { memoryStore, transactional } from '../../server/store'
 import type { AccountCommand, Identity } from '../../src/contracts/accounts'
 import { example } from '../domain/example'
+import { coachMemory } from '../../src/coach/memory'
 
 function person(name: string): Identity {
   return { name, sub: 'google-' + name, email: name.toLowerCase() + '@example.test' }
@@ -63,6 +64,26 @@ function scenario(store: Store = memoryStore()) {
 }
 
 describe('Acceso y grupos privados', () => {
+  it('exporta solo recuerdos propios vigentes, los conserva al salir y los purga al eliminar la cuenta', async () => {
+    const store = memoryStore()
+    const { call, addMember } = scenario(store)
+    await call(owner, familyCommand)
+    const view = await addMember(member)
+    const book = coachMemory(store, {
+      status: 'active', familyId: view.family!.id, snapshot: view.snapshot!,
+    }, 'America/La_Paz', () => now)
+    await book.add(0, 'Prefiero entrenar temprano', 'profile')
+    await book.add(1, 'Hoy entreno en casa', 'today')
+    expect((await call(owner, { type: 'export' })).exported).not.toHaveProperty('memories')
+    expect((await call(member, { type: 'export' })).exported).toMatchObject({
+      memories: [{ scope: 'profile' }, { scope: 'today' }],
+    })
+    await call(member, leave)
+    const archived = await call(member, { type: 'export' }, { now: now + twoDays })
+    expect(archived.exported).toMatchObject({ memories: [{ text: 'Prefiero entrenar temprano' }] })
+    await call(member, erase, { now: now + twoDays })
+    expect((await book.view()).entries).toEqual([])
+  })
   it('impide crear otro propietario si cambia la configuración de un almacén ya inicializado', async () => {
     const store = memoryStore()
     const { view } = scenario(store)

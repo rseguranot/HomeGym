@@ -39,7 +39,8 @@ Crear `const memory = coachMemory(store, account, timeZone)` con una zona IANA v
 | `correct(revision, id, text)` | Modifica la nota existente conservando su vencimiento. |
 | `remove(revision, id)` | Elimina la nota y su texto. |
 | `summary()` | Reconstruye el contexto con las notas vigentes más recientes, sin fragmentar una nota ni recuperar versiones antiguas. |
-| `eraseProfileMemory(tx, profileId)` | Elimina la memoria completa dentro de la transacción de baja definitiva. Falta incorporar esta llamada y la exportación al flujo de cuentas. |
+| `eraseProfileMemory(tx, profileId)` | Elimina la memoria completa dentro de la transacción de baja definitiva de E2. Salir de la familia conserva la memoria. |
+| `exportProfileMemory(tx, profileId, now)` | La descarga de E2 incluye las notas propias vigentes. Omite las temporales vencidas y las de otros perfiles. |
 
 Usar la revisión devuelta por la última lectura o edición. Ante un conflicto, consultar de nuevo antes de decidir qué conservar. No reinsertar automáticamente una nota anterior. El módulo no genera resúmenes a partir de conversaciones ni decide qué recordar.
 
