@@ -1,5 +1,7 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import type { AccountCommand, AccountResult, AccountView, Role } from '../../contracts/accounts'
+import { laboratory } from '../../data/accountClient'
+import { withLocalMeals } from '../../integration/food-export'
 import { AccountDialog, type AccountAction, type AccountTask } from './AccountDialog'
 
 interface Props {
@@ -43,8 +45,8 @@ function download(exported: unknown) {
 
 // Descartar los datos de formularios y enlaces al cambiar la cuenta o sus permisos.
 export function AccountPanel(props: Props) {
-  const { email, status, role, family } = props.view
-  return <Panel key={JSON.stringify([email, status, role, family?.id])} {...props} />
+  const { email, status, role, family, snapshot } = props.view
+  return <Panel key={JSON.stringify([email, status, role, family?.id, snapshot?.profile.id])} {...props} />
 }
 
 function Panel({ view, send, logout, token }: Props) {
@@ -53,6 +55,7 @@ function Panel({ view, send, logout, token }: Props) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const pending = useRef(false)
+  const panel = useRef<HTMLElement>(null)
   const errorId = useId()
   const { role, status } = view
   const family = status === 'active' ? view.family : undefined
@@ -84,7 +87,13 @@ function Panel({ view, send, logout, token }: Props) {
         const url = base + '#invite=' + encodeURIComponent(result.invitationToken)
         setTask({ type: 'link', url, email: command.email })
       } else {
-        if (command.type === 'export') download(result.exported)
+        if (command.type === 'export') {
+          if (!panel.current?.isConnected) return
+          const history = laboratory ? await withLocalMeals(view, result) : result.exported
+          // Una salida o un cambio de perfil durante la lectura invalida la descarga.
+          if (!panel.current?.isConnected) return
+          download(history)
+        }
         setTask(undefined)
         setNotice(success[command.type] ?? '')
         if (command.type === 'delete') logout()
@@ -125,7 +134,7 @@ function Panel({ view, send, logout, token }: Props) {
   }
 
   return (
-    <section aria-label="Cuenta y familia" aria-busy={busy}
+    <section ref={panel} aria-label="Cuenta y familia" aria-busy={busy}
       onKeyDownCapture={event => {
         if (event.key === 'Escape' && pending.current) event.preventDefault()
       }}>

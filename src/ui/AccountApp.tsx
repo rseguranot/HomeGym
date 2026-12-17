@@ -21,6 +21,7 @@ import { Updates } from '../updates/Updates'
 import { watchTrainingSync } from '../integration/sync'
 import { trainingStore } from '../training/storage'
 import { deleteFoodProfile } from '../integration/food'
+import { endKey, membershipKey, notifyMembershipChange } from '../integration/account-scope'
 
 export default function AccountApp() {
   const [view, setView] = useState<AccountView | null>()
@@ -30,6 +31,8 @@ export default function AccountApp() {
   const [pendingSync, setPendingSync] = useState('')
   const [purgeIssue, setPurgeIssue] = useState(false)
   const holder = view?.status === 'active' ? view.snapshot?.profile.id : undefined
+  const currentHolder = useRef(holder)
+  currentHolder.current = holder
   const [token, setToken] = useState(invitationToken)
   const [theme, setTheme] = useState(() => localStorage.getItem('hg-theme') || 'oscuro')
   const generation = useRef(0)
@@ -85,12 +88,15 @@ export default function AccountApp() {
       setToken(invitationToken())
     }
     function changed(event: StorageEvent) {
-      if (event.key === 'hg-account-ended') {
+      const member = currentHolder.current
+      const changedGroup = member && event.key === membershipKey(member)
+      if (event.key === endKey || changedGroup) {
         generation.current++
         open(false)
         setView(null)
+        if (changedGroup) report('Cambió tu acceso a la familia. Vuelve a entrar.')
         if (laboratory) sessionStorage.removeItem('hg-lab-token')
-        else void signOut()
+        else if (!changedGroup) void signOut()
       }
     }
     window.addEventListener('hashchange', change)
@@ -120,7 +126,7 @@ export default function AccountApp() {
     open(false)
     setView(null)
     report('')
-    localStorage.setItem('hg-account-ended', crypto.getRandomValues(new Uint32Array(4)).join('-'))
+    localStorage.setItem(endKey, crypto.getRandomValues(new Uint32Array(4)).join('-'))
     void signOut().catch(() => report('Revisa tu conexión para cerrar la sesión en Google.'))
   }
   async function send(command: AccountCommand) {
@@ -131,6 +137,19 @@ export default function AccountApp() {
     report('')
     try {
       const response = await sendCommand(command)
+      const affected =
+        command.type === 'move'
+          ? command.memberId
+          : command.type === 'leave' || command.type === 'delete'
+            ? holder
+            : undefined
+      if (affected) {
+        try {
+          notifyMembershipChange(affected)
+        } catch {
+          report('Cierra las otras pestañas de HomeGym para actualizar el acceso.')
+        }
+      }
       if (command.type === 'delete' && response.deletedProfileId) {
         await Promise.all([
           trainingStore.deleteProfile(response.deletedProfileId),

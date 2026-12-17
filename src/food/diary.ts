@@ -34,11 +34,37 @@ export function emptyDiary(profileId: string): FoodDiary {
   return { profileId, revision: 0, entries: [] }
 }
 
-export function plannedDraft(menu: Menu, profileId: string, mealId: string): MealDraft {
-  for (const day of profileMenu(menu, profileId)) {
+// La corrección conserva el ID de la ingesta aunque cambie de día o turno.
+// Buscar primero un reemplazo ya registrado evita duplicarlo si se borró el original.
+function intakeId(diary: FoodDiary, mealId: string, date: ISODate, slot: string, menuIds: Set<string>) {
+  const here = (entry: ConfirmedMeal) => entry.date === date && entry.slot === slot
+  const original = diary.entries.find(entry => entry.id === mealId)
+  if (original && here(original)) return mealId
+  const prefix = mealId + ':ingesta:'
+  const replacement = diary.entries.find(entry => here(entry) && entry.id.startsWith(prefix) &&
+    /^[1-9]\d*$/.test(entry.id.slice(prefix.length)) && !menuIds.has(entry.id))
+  if (replacement) return replacement.id
+  if (!original) return mealId
+
+  // Reservar también los IDs importados de otros turnos, incluso si aún no se confirmaron.
+  const used = new Set(diary.entries.map(entry => entry.id))
+  let index = 1
+  while (used.has(prefix + index) || menuIds.has(prefix + index)) index++
+  return prefix + index
+}
+
+export function plannedDraft(menu: Menu, profileId: string, mealId: string, diary?: FoodDiary): MealDraft {
+  if (diary && (diary.profileId !== profileId || diary.entries.some(entry => entry.profileId !== profileId))) {
+    throw new Error('El diario y la comida deben pertenecer al mismo perfil.')
+  }
+  const days = profileMenu(menu, profileId)
+  for (const day of days) {
     const meal = day.meals.find(item => item.id === mealId)
     if (meal) return {
-      id: mealId, profileId, date: day.date, slot: meal.slot, source: 'menu', title: meal.title,
+      id: diary?.entries.length
+        ? intakeId(diary, mealId, day.date, meal.slot, new Set(days.flatMap(d => d.meals.map(item => item.id))))
+        : mealId,
+      profileId, date: day.date, slot: meal.slot, source: 'menu', title: meal.title,
       ingredients: recipeAmounts(meal, meal.portions), ingredientsVerified: false, portions: meal.portions,
     }
   }

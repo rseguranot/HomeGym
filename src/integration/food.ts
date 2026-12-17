@@ -15,6 +15,7 @@ import {
 import { diaryStore } from '../food/diary-store'
 import { stockStore } from '../food/stock-store'
 import { explainMeal, type IntakeContext } from './food-query'
+import { watchAccountRevision } from './account-scope'
 import {
   activeAgenda,
   buildFoodPlan,
@@ -119,23 +120,34 @@ export async function deleteFoodProfile(id: string) {
 export async function loadFood(source: FoodSource) {
   const input = structuredClone(source)
   const [id, householdId] = foodKey(input)
+  const check = input.mode === 'account' ? watchAccountRevision(id) : () => {}
   const [{ revision, plan, settings }, diary, inventory] = await Promise.all([
     menuFor(input),
     diaryStore.read(id),
     stockStore.read(id, householdId),
   ])
-  const change = async (action: FoodChange) => {
-    await menuFor(input, { revision, action: structuredClone(action) })
+  check()
+  const reload = () => {
+    check()
     return loadFood(input)
+  }
+  const change = async (action: FoodChange) => {
+    check()
+    await menuFor(input, { revision, action: structuredClone(action) })
+    return reload()
   }
   if (plan.status === 'review') return { status: 'review' as const, plan, change }
   const { menu, profile } = structuredClone(plan)
   const purchases = shoppingList(menu, inventory.stock)
-  const day = (date: string) => foodDay(diary, menu, date)
+  const day = (date: string) => {
+    check()
+    return foodDay(diary, menu, date)
+  }
   // Una edición después de abrir la revisión invalida la confirmación.
   // Estas instantáneas viven sólo mientras la pantalla conserva la revisión.
   const previews = new WeakMap<MealReview, string>()
   function review(draft: MealDraft, mode: MealReview['mode'] = 'add') {
+    check()
     if (!menu.days.some((day) => day.date === draft.date))
       throw new Error('La fecha no está en el menú.')
     const checked = reviewMeal(diary, profile, draft, mode)
@@ -152,6 +164,7 @@ export async function loadFood(source: FoodSource) {
     day,
     /** Vista previa de la próxima semana. No activa un plan ni registra consumos. */
     nextWeek() {
+      check()
       const fortnight = buildFoodPlan(
         input,
         {
@@ -178,8 +191,14 @@ export async function loadFood(source: FoodSource) {
         purchases: shoppingList(upcoming, { householdId, pantry: leftovers }),
       }
     },
-    alternatives: (mealId: string) => dishAlternatives(menu, [profile], mealId),
-    draft: (mealId: string) => plannedDraft(menu, id, mealId),
+    alternatives(mealId: string) {
+      check()
+      return dishAlternatives(menu, [profile], mealId)
+    },
+    draft(mealId: string) {
+      check()
+      return plannedDraft(menu, id, mealId, diary)
+    },
     review,
     consult(draft: MealDraft, context: IntakeContext = {}) {
       const checked = review(draft)
@@ -187,6 +206,7 @@ export async function loadFood(source: FoodSource) {
       return { ...explainMeal(diary, checked, snapshot?.answers.age, context), review: checked }
     },
     async confirm(reviewed: MealReview, confirmed: boolean) {
+      check()
       if (confirmed && previews.get(reviewed) !== JSON.stringify(reviewed)) {
         throw new Error('Vuelve a revisar la comida antes de confirmarla.')
       }
@@ -198,18 +218,21 @@ export async function loadFood(source: FoodSource) {
       if (confirmed && (await menuFor(input)).revision !== revision) {
         throw new Error('Cambió el menú. Vuelve a revisar la comida antes de confirmarla.')
       }
+      check()
       await diaryStore.confirm(profile, pending, confirmed)
-      return loadFood(input)
+      return reload()
     },
     async remove(entryId: string) {
+      check()
       await diaryStore.remove(id, entryId, diary.revision)
-      return loadFood(input)
+      return reload()
     },
     async saveStock(stock: Stock) {
+      check()
       // Comprobar las unidades y el ámbito antes de comprometer la transacción.
       shoppingList(menu, stock)
       await stockStore.save(id, householdId, stock, inventory.revision)
-      return loadFood(input)
+      return reload()
     },
   }
 }

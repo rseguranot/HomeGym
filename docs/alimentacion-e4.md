@@ -11,6 +11,14 @@ La rama `codex/e4-alimentacion` parte de la [demo E3](https://github.com/rsegura
 - `draft` crea un borrador del menú. `review` verifica los datos de la ingesta, calcula el total proyectado y entrega la revisión para mostrarla. Solo `confirm` con esa revisión y confirmación explícita cambia el diario. Una corrección requiere el identificador original, el modo `edit` y otra revisión. Un reintento idéntico no suma calorías. Al eliminar se vuelve a calcular el día.
 - `saveStock` recibe existencias y compras ya hechas. Cada cantidad se descuenta una vez en el período. Los frescos semanales son el desglose del total general. Si se sustituye un plato, lo comprado sigue disponible y el excedente queda en `leftovers`. Un cambio de hogar mantiene el diario de la persona y utiliza una despensa distinta.
 - `deleteFoodProfile` limpia en el dispositivo el diario, las preferencias, los cambios por semana y la despensa vinculada al perfil eliminado. Salir del grupo conserva el historial. El borrado remoto de otras copias desconectadas queda pendiente.
+- Si una corrección mueve la ingesta a otro turno, el turno libre admite un nuevo registro. Un segundo intento conserva el mismo identificador. Cambiar el período conserva el plato al que se ajustó cada porción.
+- `FoodSource.restrictions` admite ingredientes de intolerancias e indicaciones adicionales del perfil, sin anular la dieta ni las alergias. Los datos deben venir de una fuente de confianza. La captura en el cuestionario sigue pendiente.
+
+## Sesión y privacidad
+
+Al salir, cambiar de hogar o eliminar una cuenta en una pestaña, se invalida el acceso anterior del perfil afectado en otras pestañas del mismo origen. Al cerrar la sesión general se invalidan todas. La comprobación local complementa los permisos del servidor. Los dispositivos distintos y los cambios realizados sin conexión necesitan revalidación remota.
+
+En el laboratorio, la descarga del historial agrega `localMeals` cuando la cuenta activa y la exportación identifican al mismo titular y hay comidas confirmadas. No incorpora despensa, consultas, fotos ni grabaciones. Una cuenta sin membresía activa solo recibe la exportación del servidor. Para recuperar los registros del dispositivo hace falta reingresar con una invitación nueva y la misma cuenta.
 
 Una revisión abierta se vuelve a comprobar al confirmar. Si cambió el menú en otra pestaña se pide una nueva revisión. El diario solo registra lo que se comió. Se puede declarar un plato legítimo aunque esté pausado por gusto. Una alergia o incompatibilidad de dieta sí bloquea el registro incompatible.
 

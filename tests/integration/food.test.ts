@@ -11,6 +11,7 @@ import {
 } from '../../src/integration/food'
 import type { Snapshot } from '../../src/contracts'
 import { recipeAmounts } from '../../src/food'
+import { membershipKey, endKey } from '../../src/integration/account-scope'
 
 beforeEach(() => {
   vi.stubGlobal('indexedDB', new IDBFactory())
@@ -67,6 +68,28 @@ async function start(source: FoodSource = demo()) {
 const monday = '2026-12-28'
 const next = '2027-01-04'
 describe('Alimentación desde el plan aceptado', () => {
+  it.each([membershipKey('m1'), endKey])(
+    'invalida una vista abierta al cambiar %s en otra pestaña',
+    async (signal) => {
+      const storage = new Map<string, string>()
+      vi.stubGlobal('localStorage', { getItem: (key: string) => storage.get(key) ?? null })
+      const food = await start(account())
+      const other = await start()
+      const meal = food.day(monday).planned[0]
+      const draft = food.draft(meal.id)
+      const pending = food.review({ ...draft, ingredientsVerified: true, estimatedKcal: 142 })
+      storage.set(membershipKey('m2'), '1')
+      expect(food.day(monday).entries).toEqual([])
+      storage.set(signal, '2')
+      expect(() => food.draft(meal.id)).toThrow(/sesión/)
+      expect(() => food.nextWeek()).toThrow(/sesión/)
+      await expect(food.confirm(pending, true)).rejects.toThrow(/sesión/)
+      await expect(food.change({ type: 'portions', portions: 2 })).rejects.toThrow(/sesión/)
+      await expect(food.saveStock({ householdId: 'norte' })).rejects.toThrow(/sesión/)
+      expect(other.day(monday).entries).toEqual([])
+      expect(ready(await loadFood(account())).diary.entries).toEqual([])
+    },
+  )
   it('prepara el lunes sin regenerar turnos ya elegidos ni asignar dos veces la misma despensa', async () => {
     const state = await start()
     const two = ready(await state.change({ type: 'period', period: { start: monday, days: 14 } }))

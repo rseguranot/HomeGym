@@ -5,6 +5,7 @@ import {
   changePortions,
   planMenu,
   replaceDish,
+  shoppingList,
   type Exclusion,
   type FoodProfile,
   type FoodAgenda,
@@ -14,10 +15,12 @@ import {
 } from '../food'
 import { demoFoodAgenda } from '../food/snapshot'
 import { menuDates } from '../food/calendar'
-import { key } from '../food/catalog'
+import { dietaryRules, key, validQuantity } from '../food/catalog'
 
-export type FoodSource =
-  { mode: 'demo'; snapshot: Snapshot } | { mode: 'account'; view: AccountView }
+export type FoodSource = (
+  | { mode: 'demo'; snapshot: Snapshot }
+  | { mode: 'account'; view: AccountView }
+) & { restrictions?: Pick<FoodProfile, 'intolerances' | 'professionalAvoid'> }
 
 export type FoodChange =
   | { type: 'portions'; portions: number }
@@ -86,6 +89,41 @@ function validatePeriod(period: MenuPeriod, agenda: FoodAgenda) {
   }
 }
 
+// Las reglas adicionales se aplican incluso cuando todavía no hay porciones.
+// El plan aceptado conserva sus identificadores y solo cambian platos incompatibles.
+function compatibleAgenda(agenda: FoodAgenda, preferences: Omit<FoodProfile, 'portions'>): FoodAgenda {
+  if (
+    !preferences.intolerances?.length &&
+    !preferences.professionalAvoid?.length &&
+    !preferences.exclusions?.length
+  ) return agenda
+  const rules = dietaryRules(preferences)
+  const days = agenda.days.map(({ date, meals }, index) => {
+    const chosen = new Set<string>()
+    const compatible = meals.map((meal, slot) => {
+      const options = rules.options(slot, date, index)
+      const recipe = options.find(item => item.title === meal.title) ??
+        options.find(item => !chosen.has(item.title)) ?? options[0]
+      if (!recipe) throw new Error(`Sin opciones compatibles para ${meal.slot} del ${date}.`)
+      chosen.add(recipe.title)
+      return { ...meal, title: recipe.title, ingredients: [...recipe.ingredients] }
+    })
+    return { date, meals: compatible }
+  })
+  if (agenda.status === 'review') return { ...agenda, days }
+  const menu = {
+    ...agenda.menu,
+    days: agenda.menu.days.map((day, i) => ({
+      ...day,
+      dishes: day.dishes.map((dish, j) => {
+        const { title, ingredients } = days[i].meals[j]
+        return { ...dish, title, ingredients }
+      }),
+    })),
+  }
+  return { ...agenda, days, menu }
+}
+
 /** E1 crea un identificador estable por perfil, fecha y turno. Las sustituciones
  * conservan ese identificador y las porciones, aunque cambie la duración del menú. */
 export function buildFoodPlan(
@@ -94,10 +132,10 @@ export function buildFoodPlan(
   exclusions: readonly Exclusion[],
 ): FoodPlan {
   const { period, portions, changes } = settings
-  const agenda = activeAgenda(source, portions)
-  validatePeriod(period, agenda)
+  const accepted = activeAgenda(source, portions)
+  validatePeriod(period, accepted)
   if (
-    agenda.days.some((day) =>
+    accepted.days.some((day) =>
       day.meals.some((meal) => meal.issues.some((issue) => issue !== 'missing-portions')),
     )
   ) {
@@ -105,19 +143,22 @@ export function buildFoodPlan(
       'Revisa los platos, las restricciones y las porciones del plan antes de continuar.',
     )
   }
-  if (agenda.status === 'review' || portions === undefined)
-    return { status: 'review', agenda, period, exclusions }
   const snapshot = source.mode === 'demo' ? source.snapshot : source.view.snapshot!
   const { diet, allergies } = snapshot.answers
   if (!diet || !allergies) throw new Error('Faltan las preferencias de alimentación.')
-  const profile: FoodProfile = {
-    id: agenda.profileId,
-    householdId: agenda.householdId,
+  const preferences = {
+    id: accepted.profileId,
+    householdId: accepted.householdId,
     diet,
     allergies,
-    portions,
+    intolerances: source.restrictions?.intolerances,
+    professionalAvoid: source.restrictions?.professionalAvoid,
     exclusions,
   }
+  const agenda = compatibleAgenda(accepted, preferences)
+  if (agenda.status === 'review' || portions === undefined)
+    return { status: 'review', agenda, period, exclusions }
+  const profile: FoodProfile = { ...preferences, portions }
   // Reaplicar únicamente títulos que el catálogo aún permita. La lista de ingredientes
   // se toma del catálogo y nunca de una copia almacenada por el navegador.
   const proposed = planMenu({ period, profiles: [profile] }, agenda.menu)
@@ -156,6 +197,11 @@ export function editFoodPlan(
   const current = buildFoodPlan(source, settings, exclusions)
   let next = settings
   let rules = exclusions
+  // El catálogo incluye medias unidades. Evitar que una cantidad positiva se convierta en cero.
+  if (
+    (change.type === 'portion' || change.type === 'portions') &&
+    (!validQuantity(change.portions) || change.portions / 2 === 0)
+  ) throw new Error('Cantidad de porciones fuera de rango.')
   if (change.type === 'period') next = { ...settings, period: change.period }
   else if (change.type === 'portions') next = { ...settings, portions: change.portions }
   else {
@@ -170,16 +216,27 @@ export function editFoodPlan(
       if (change.type === 'exclude') rules = [...rules, rule]
     } else {
       const mealId = change.mealId
-      if (change.type === 'replace')
-        replaceDish(current.menu, [current.profile], mealId, change.title)
-      else changePortions(current.menu, mealId, change.portions)
-      const override =
-        change.type === 'replace' ? { title: change.title } : { portions: change.portions }
+      const adjusted = change.type === 'replace'
+        ? replaceDish(current.menu, [current.profile], mealId, change.title)
+        : changePortions(current.menu, mealId, change.portions)
+      // El índice de rotación cambia entre mes y quincena. Fijar el plato que se ajustó.
+      const { title } = adjusted.days.flatMap(day => day.dishes)
+        .find(dish => dish.servings.some(serving => serving.mealId === mealId))!
+      const override = change.type === 'replace' ? { title } : { title, portions: change.portions }
       next = {
         ...settings,
         changes: { ...settings.changes, [mealId]: { ...settings.changes[mealId], ...override } },
       }
     }
   }
-  return { settings: next, exclusions: rules, plan: buildFoodPlan(source, next, rules) }
+  const plan = buildFoodPlan(source, next, rules)
+  if (plan.status === 'ready') {
+    // Comprobar que los totales conservan precisión de unidades antes de guardar.
+    // Sin despensa, para que las existencias no oculten un desbordamiento.
+    const { general } = shoppingList(plan.menu, { householdId: plan.profile.householdId })
+    if (general.some(item => !validQuantity(item.quantity) || !Number.isSafeInteger(Math.trunc(item.quantity)))) {
+      throw new Error('Cantidad fuera de rango para calcular las compras.')
+    }
+  }
+  return { settings: next, exclusions: rules, plan }
 }
