@@ -35,7 +35,7 @@ Resources:
           delete req.headers.authorization;
           if (req.uri === '/') req.uri = '/index.html';
           if (req.uri === '/simulador' || req.uri === '/simulador/') req.uri = '/simulador/index.html';
-          if (!/^\/(index\.html|simulador\/index\.html|hg\.svg|manifest\.webmanifest|assets\/[\w.-]+\.(js|css|woff2?)|media\/(plato-\d+|desayunos|(leo|sofia)-hg|(plancha|sentadilla|hombros)-(leo|sofia))\.webp|media\/icon-(192|512)\.png)$/.test(req.uri)) {
+          if (!/^\/(index\.html|simulador\/index\.html|hg\.svg|manifest\.webmanifest|assets\/[\w.-]+\.(js|css|woff2?)|media\/(plato-\d+|q-(zonas|objetos|frutas|viveres|otros)-\d{1,2}|desayunos|(leo|sofia)-hg|(plancha|sentadilla|hombros)-(leo|sofia))\.webp|media\/icon-(192|512)\.png)$/.test(req.uri)) {
             return {statusCode:404};
           }
           return req;

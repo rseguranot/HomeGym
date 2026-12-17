@@ -18,15 +18,32 @@ async function checkWidth(page: Page, container = page.locator('html')) {
 async function activateWeek(page: Page) {
   const form = page.getByRole('form', { name: 'Cuestionario inicial' })
   const next = button(form, 'Continuar')
+  const later = button(form, 'Responder después')
+  const progress = form.getByRole('progressbar', { name: 'Progreso del cuestionario' })
+  async function skip(step: number) {
+    await expect(progress).toHaveAttribute('value', String(step))
+    await checkWidth(page)
+    await later.tap()
+  }
+  async function choose(...names: string[]) {
+    for (const name of names) {
+      await form.getByLabel(name, { exact: true }).check()
+      await next.tap()
+    }
+  }
   const age = form.getByRole('spinbutton')
   await age.fill('28')
   await expect(age).toHaveValue('28')
   await next.tap()
-  await expect(form.getByRole('heading')).toHaveAccessibleDescription('Pregunta 2 de 13')
-  for (const name of ['Femenino', 'Ganar fuerza', 'Principiante']) {
-    await form.getByRole('radio', { name, exact: true }).check()
-    await next.tap()
-  }
+  await expect(form.getByRole('heading')).toHaveAccessibleDescription('Pregunta 2 de 21')
+  await expect(progress).toHaveAttribute('max', '21')
+  await choose('Femenino', 'Ganar fuerza')
+  await skip(4)
+  await skip(5)
+  await skip(6)
+  await choose('Principiante')
+  await skip(8)
+  await skip(9)
   for (const name of ['Lunes', 'Miércoles', 'Viernes']) {
     await form.getByRole('checkbox', { name }).check()
   }
@@ -37,15 +54,22 @@ async function activateWeek(page: Page) {
   await time.blur()
   await expect(time).toHaveValue('07:05')
   await next.tap()
-  for (const name of ['20 min', 'Casa', 'Sin equipo', 'Sin saltos', 'Vegetariana', 'Ninguna']) {
-    await form.getByLabel(name, { exact: true }).check()
-    await next.tap()
-  }
+  await choose('20 min', 'Casa', 'Sin equipo')
+  await skip(15)
+  await choose('Sin saltos', 'Vegetariana', 'Ninguna')
+  await skip(19)
   const motivation = form.getByRole('radio', { name: 'Dame ánimo', exact: true })
   await motivation.check()
-  await form.getByText('Otras formas de motivarte (opcional)', { exact: true }).tap()
-  await form.getByRole('checkbox', { name: 'Que me retes', exact: true }).check()
+  await expect(button(form, 'Ver mi plan')).toHaveCount(0)
+  await next.tap()
+  await expect(progress).toHaveAttribute('value', '21')
+  await expect(later).toBeVisible()
+  const extra = form.getByRole('checkbox', { name: 'Que me retes', exact: true })
+  await extra.check()
+  await button(form, 'Atrás').tap()
   await expect(motivation).toBeChecked()
+  await next.tap()
+  await expect(extra).toBeChecked()
   await checkWidth(page)
   await button(form, 'Ver mi plan').tap()
   await expect(page.getByTestId('day')).toHaveCount(7)
@@ -81,7 +105,9 @@ for (const viewport of viewports) {
       const heading = form.getByRole('heading', { level: 1 })
       const age = form.getByRole('spinbutton', { name: 'Edad ficticia en años' })
       const progress = form.getByRole('progressbar', { name: 'Progreso del cuestionario' })
-      await expect(heading).toHaveAccessibleDescription('Pregunta 1 de 13')
+      const initialTotal = await progress.getAttribute('max')
+      expect(['19', '21']).toContain(initialTotal)
+      await expect(heading).toHaveAccessibleDescription('Pregunta 1 de ' + initialTotal)
       await expect(progress).toHaveAttribute('value', '1')
       await age.fill('14')
       await age.press('Enter')
@@ -93,7 +119,8 @@ for (const viewport of viewports) {
       await age.fill('15')
       await age.press('Enter')
       await expect(progress).toHaveAttribute('value', '2')
-      await expect(heading).toHaveAccessibleDescription('Pregunta 2 de 13')
+      await expect(progress).toHaveAttribute('max', '19')
+      await expect(heading).toHaveAccessibleDescription('Pregunta 2 de 19')
       await expect(heading).toBeFocused()
       await expect(form.getByRole('alert')).toHaveCount(0)
     })

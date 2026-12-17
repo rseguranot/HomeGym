@@ -13,20 +13,26 @@ async function acceptWeek(page: Page, profile: 'Ana' | 'Juan') {
   await button(page, 'Entrar como ' + profile).tap()
   const form = page.getByRole('form', { name: 'Cuestionario inicial' })
   const next = button(form, 'Continuar')
+  const later = button(form, 'Responder después')
+  async function choose(...names: string[]) {
+    for (const name of names) {
+      await form.getByLabel(name, { exact: true }).check()
+      await next.tap()
+    }
+  }
   await expect(form.getByRole('heading')).toBeFocused()
   const age = form.getByRole('spinbutton', { name: 'Edad ficticia en años' })
   await age.fill('28')
   await expect(age).toHaveValue('28')
   await next.tap()
-  await expect(form.getByRole('heading')).toHaveAccessibleDescription('Pregunta 2 de 13')
-  for (const name of [
-    profile === 'Ana' ? 'Femenino' : 'Masculino',
-    'Ganar fuerza',
-    'Principiante',
-  ]) {
-    await form.getByRole('radio', { name, exact: true }).check()
-    await next.tap()
-  }
+  await expect(form.getByRole('heading')).toHaveAccessibleDescription('Pregunta 2 de 21')
+  await choose(profile === 'Ana' ? 'Femenino' : 'Masculino', 'Ganar fuerza')
+  await later.tap() // Zonas
+  await later.tap() // Capacidades
+  await later.tap() // Próxima meta
+  await choose('Principiante')
+  await later.tap() // Peso
+  await later.tap() // Estatura
   for (const name of ['Lunes', 'Miércoles', 'Viernes']) {
     await form.getByRole('checkbox', { name, exact: true }).check()
   }
@@ -36,11 +42,11 @@ async function acceptWeek(page: Page, profile: 'Ana' | 'Juan') {
   await time.blur()
   await expect(time).toHaveValue('07:05')
   await next.tap()
-  for (const name of ['20 min', 'Casa', 'Sin equipo', 'Sin saltos', 'Vegetariana', 'Ninguna']) {
-    await form.getByLabel(name, { exact: true }).check()
-    await next.tap()
-  }
-  await form.getByRole('radio', { name: 'Dame ánimo' }).check()
+  await choose('20 min', 'Casa', 'Sin equipo')
+  await later.tap() // Objetos de la casa
+  await choose('Sin saltos', 'Vegetariana', 'Ninguna')
+  await later.tap() // Alimentos que prefiere evitar
+  await choose('Dame ánimo')
   await button(form, 'Ver mi plan').tap()
   await expect(page.getByTestId('day')).toHaveCount(7)
   await expect(page.getByTestId('day').first()).toContainText(original)

@@ -72,6 +72,8 @@ test('al cambiar de tamaño conserva respuestas pendientes y al recargar recuper
   for (const name of ['Femenino', 'Ganar fuerza', 'Principiante']) {
     await form.getByRole('radio', { name, exact: true }).check()
     await next.click()
+    const skip = name === 'Ganar fuerza' ? 3 : name === 'Principiante' ? 2 : 0
+    for (let i = 0; i < skip; i++) await form.getByRole('button', { name: 'Responder después' }).click()
   }
   const monday = form.getByRole('checkbox', { name: 'Lunes', exact: true })
   const friday = form.getByRole('checkbox', { name: 'Viernes', exact: true })

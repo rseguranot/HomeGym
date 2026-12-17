@@ -173,3 +173,9 @@ En el laboratorio de cuentas, Progreso permite revisar los siete días, las 35 c
 En Semanas anteriores, el simulador usa los cierres locales y las cuentas consultan solo sus propios días y cierres sincronizados. Una sesión enviada tarde se valida contra su plan original y queda fuera del tablón actual. La exportación incluye las semanas aceptadas del perfil y la baja definitiva borra el archivo. Las cuentas del laboratorio son ficticias y siguen separadas del simulador público.
 
 El archivo del piloto admite 48 semanas de hasta 48 KiB cada una. Si se agota el espacio se conserva el historial y se rechaza el avance. Antes de extender el piloto se requiere paginación y borrado por lotes para respetar el límite de la transacción. Las pruebas móviles de navegador usan Chromium y WebKit.
+
+### Cuestionario por pasos y tarjetas B
+
+Se conservaron los identificadores 0 a 12 de los borradores anteriores. La ruta intercala ocho preguntas opcionales con identificadores 13 a 20. Zonas, capacidades y próxima meta siguen al objetivo. Peso y estatura aparecen por separado solo a partir de los 18 años. Objetos, alimentos a evitar y motivación adicional siguen a sus respectivas preguntas obligatorias. «Responder después» descarta la edición de ese paso y conserva cualquier respuesta guardada antes. Para volver a contestar se puede retroceder o revisar las respuestas al preparar la próxima semana. Hay 21 pasos para adultos y 19 para adolescentes.
+
+Las imágenes se regeneran desde los originales privados documentados en pantallas.md. Los controles siguen disponibles cuando falta el material en un entorno de pruebas. Probar desde el simulador entrando como un perfil ficticio sin plan o desde Progreso, Preparar próxima semana, Revisar mis respuestas.

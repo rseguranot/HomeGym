@@ -83,3 +83,25 @@ for (const [name, rows, offset, count, columns = 4] of [
       .toFile(path)
   }
 }
+
+// Tarjetas del cuestionario B. El mismo orden se usa en FoodImage y Personalization.
+for (const [sheet, rows, count] of [
+  ['zonas', 4, 16], ['objetos', 3, 10], ['frutas', 3, 12], ['viveres', 4, 16], ['otros', 5, 17],
+]) {
+  const path = 'design/pantallas/preguntas-' + sheet + '-v1.png'
+  const image = await access(path).then(() => sharp(path), () => null)
+  const meta = await image?.metadata()
+  for (let index = 0; index < count; index++) {
+    const target = 'public/media/q-' + sheet + '-' + index + '.webp'
+    if (!meta) {
+      await rm(target, { force: true })
+      continue
+    }
+    const width = Math.floor(meta.width / 4)
+    const height = Math.floor(meta.height / rows)
+    await image.clone().extract({
+      left: index % 4 * width + 4, top: Math.floor(index / 4) * height + 5,
+      width: width - 8, height: height - 10,
+    }).resize(252, 222, { fit: 'contain', background: '#101114' }).webp({ quality: 86 }).toFile(target)
+  }
+}

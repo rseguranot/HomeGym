@@ -5,7 +5,7 @@ import { PlannerError, recommendMinutes } from '../../domain/questionnaire'
 import { useNarration } from '../../training/narration'
 import { Personalization, type WeightUnitControl } from './Personalization'
 import {
-  compatibleAnswers, draftAnswers, isComplete, isMultiple, measurementError,
+  compatibleAnswers, draftAnswers, isComplete, isMultiple, optional, route,
   optionsFor, prompts, selectOption, steps, validationError,
 } from './questions'
 
@@ -22,9 +22,10 @@ export default function Questionnaire({ snapshot, ...props }: Props) {
   const { profile, answers, step, revision } = snapshot
   const [unit, setUnit] = useState('lb')
   const initial = compatibleAnswers(answers)
-  const missing = steps.findIndex(field => validationError(field, initial))
-  const last = missing < 0 ? steps.length - 1 : missing
-  const current = Math.min(Math.max(0, step), last)
+  const path = route(initial.age)
+  const missing = path.findIndex(field => validationError(field, initial))
+  const last = missing < 0 ? path.length - 1 : missing
+  const current = Math.min(Math.max(0, path.indexOf(steps[step]!)), last)
   return (
     <QuestionForm key={`${profile.id}:${revision}:${current}`} {...props} initial={initial} current={current}
       unit={unit} setUnit={setUnit} />
@@ -43,14 +44,17 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, l
   const heading = useRef<HTMLHeadingElement>(null)
   const group = useRef<HTMLFieldSetElement>(null)
   const id = useId()
-  const field = steps[current]!
+  const path = route(initial.age)
+  const field = path[current]!
+  const canSkip = optional(field)
   const question = realAccount && field === 'age' ? '¿Cuántos años tienes?' : prompts[field]
   const narration = useNarration(question)
   const suggestion = field === 'minutes' ? recommendMinutes(answers) : field === 'diet' ? 'Variada' : undefined
   const value = answers[field] ?? suggestion
   const coach = answers.gender === 'Femenino' ? 'Sofía' : 'Leo'
+  const cards = field === 'equipment'
   const multiple = isMultiple(field)
-  const last = current === steps.length - 1
+  const last = current === path.length - 1
   const disabled = busy || pending
 
   // Llevar el foco al enunciado antes de que el usuario pueda editar el primer campo.
@@ -86,8 +90,6 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, l
   function showError(name: keyof Answers, message: string) {
     setError({ field: name, message })
     const input = group.current?.querySelector<HTMLInputElement>(`input[name="${name}"]`)
-    const details = input?.closest('details')
-    if (details) details.open = true
     input?.focus()
   }
 
@@ -99,14 +101,13 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, l
     const next = compatibleAnswers({ ...answers, [field]: value })
     const problem = validationError(field, next)
     if (problem) return showError(field, problem)
-    if (field === 'level') {
-      for (const name of ['weightKg', 'heightCm'] as const) {
-        const problem = measurementError(name, next[name])
-        if (problem) return showError(name, problem)
-      }
-    }
+    advance(next)
+  }
+
+  function advance(next: Partial<Answers>) {
+    narration.stop()
     if (!last) {
-      void send({ type: 'save', step: current + 1, answers: next })
+      void send({ type: 'save', step: steps.indexOf(path[current + 1]!), answers: next })
     } else if (isComplete(next)) {
       void send({ type: 'generate', answers: next })
     }
@@ -121,7 +122,7 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, l
     if (exit && !changed) return onExit()
     void send({
       type: 'save',
-      step: exit ? current : current - 1,
+      step: steps.indexOf(path[exit ? current : current - 1]!),
       answers: changed ? next : initial,
     }, exit)
   }
@@ -138,16 +139,18 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, l
       onSubmit={submit} noValidate autoComplete="off">
       <header className="questionnaire-header">
         <button type="button" disabled={disabled} onClick={() => leave(true)}>Salir</button>
-        <span id={`${id}-step`}>Pregunta {current + 1} de {steps.length}</span>
-        <progress value={current + 1} max={steps.length} aria-label="Progreso del cuestionario" />
+        <span id={`${id}-step`}>Pregunta {current + 1} de {path.length}</span>
+        <progress value={current + 1} max={path.length} aria-label="Progreso del cuestionario" />
       </header>
       {current >= 2 && (
         <p id={`${id}-coach`} className="questionnaire-coach">
-          {current === 2 ? `¡Hola! Soy ${coach}, tu coach.` : `Tu coach, ${coach}`}
+          {current === 2 ? `¡Hola! Soy ${coach}, tu coach.` : `Tu coach, ${coach}`}{canSkip && " · Opcional"}
         </p>
       )}
       <fieldset ref={group} className="questionnaire-field" disabled={disabled}>
         <legend>
+          {(field === 'focusAreas' || field === 'homeObjects' || field === 'dislikedFoods') &&
+            <img className="hg-coach" alt="" src={'/media/' + (coach === 'Leo' ? 'leo' : 'sofia') + '-hg.webp'} />}
           <h1 ref={heading} tabIndex={-1}
             aria-describedby={current >= 2 ? `${id}-step ${id}-coach` : `${id}-step`}>
             {question}
@@ -160,7 +163,8 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, l
         {narration.error && (
           <p role="status">No se pudo leer la pregunta. Puedes seguir en pantalla o probar con una voz local en español.</p>
         )}
-        {field === 'age' ? (
+        {canSkip ? <Personalization field={field} answers={answers} update={update} unit={unit} setUnit={setUnit}
+          invalid={error?.field} errorId={`${id}-error`} /> : field === 'age' ? (
           <label className="questionnaire-input">
             {lockAge ? 'Edad registrada en la cuenta' : realAccount ? 'Edad en años' : 'Edad ficticia en años'}
             <input {...inputProps} type="number" inputMode="numeric" min={15} max={110} step={1}
@@ -173,29 +177,30 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, l
               onChange={event => update({ ...answers, time: event.currentTarget.value })} />
           </label>
         ) : (
-          <div className="questionnaire-options">
+          <div className={cards ? "hg-cards" : "questionnaire-options"}>
             {multiple && <p>Selecciona una o más opciones.</p>}
             {field === 'minutes' && <p>Te sugiero {suggestion} minutos. Puedes elegir otra duración.</p>}
             {field === 'motivation' && <p>Elige la que más te ayuda. Puedes agregar otras después.</p>}
             {optionsFor(field, answers).map(option => (
-              <label key={option} className="questionnaire-option">
+              <label key={option} className={cards ? "hg-card" : "questionnaire-option"}>
                 <input {...inputProps} type={multiple ? 'checkbox' : 'radio'} value={option}
                   required={!multiple}
                   checked={Array.isArray(value) ? value.some(item => item === option) : value === option}
                   onChange={() => update(selectOption(answers, field, option))} />
-                <span>{field === 'days' ? weekdays[Number(option)] : field === 'minutes' ? `${option} min` : option}</span>
+                {cards && <img alt="" src={'/media/q-objetos-' + ({ 'Sin equipo': 9, Mancuernas: 6, Bandas: 7, Máquinas: 8 }[option] ?? 9) + '.webp'} />}
+                <span>{field === 'days' ? weekdays[Number(option)] : field === 'minutes' ? `${option} min` : option === 'Mancuernas' ? 'Pesas de mano (mancuernas)' : option}</span>
               </label>
             ))}
           </div>
         )}
-        <Personalization field={field} answers={answers} update={update} unit={unit} setUnit={setUnit}
-          invalid={error?.field} errorId={`${id}-error`} />
         {error && <p id={`${id}-error`} role="alert">{error.message}</p>}
         {failed && <p role="alert">{failed}</p>}
       </fieldset>
       <footer className="questionnaire-actions">
         {current > 0 && <button type="button" disabled={disabled} onClick={() => leave(false)}>Atrás</button>}
         <button type="submit" disabled={disabled}>{last ? 'Ver mi plan' : 'Continuar'}</button>
+        {canSkip && <button type="button" className="skip-question" disabled={disabled}
+          onClick={() => advance(initial)}>Responder después</button>}
       </footer>
     </form>
   )

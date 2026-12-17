@@ -48,7 +48,7 @@ const action = z.discriminatedUnion('type', [
   }),
   z.strictObject({
     type: z.literal('save'),
-    step: z.number().int().min(0).max(12),
+    step: z.number().int().min(0).max(20),
     answers: answers.partial(),
   }),
   z.strictObject({ type: z.literal('generate'), answers }),

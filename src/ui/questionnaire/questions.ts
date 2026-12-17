@@ -14,10 +14,29 @@ export const prompts = {
   diet: '¿Qué tipo de alimentación prefieres?',
   allergies: '¿Qué alergias alimentarias debo tener en cuenta?',
   motivation: 'Cuando te cuesta seguir, ¿prefieres que te rete, que te anime o que te explique para qué sirve el ejercicio?',
+  focusAreas: '¿Qué zonas quieres trabajar?',
+  abilities: '¿Qué capacidades quieres mejorar?',
+  nextGoal: '¿Cuál será tu próxima meta?',
+  weightKg: '¿Cuánto pesas?',
+  heightCm: '¿Cuál es tu estatura?',
+  homeObjects: '¿Qué tienes en casa?',
+  dislikedFoods: '¿Qué alimentos prefieres evitar?',
+  extraMotivation: '¿Cómo más puedo motivarte?',
 } satisfies Partial<Record<keyof Answers, string>>
 
 export type Field = keyof typeof prompts
 export const steps = Object.keys(prompts) as Field[]
+
+// Los índices persistidos de las primeras 13 preguntas permanecen estables.
+export function route(age?: number): Field[] {
+  return stepsByScreen.filter(field => (age ?? 18) >= 18 || (field !== 'weightKg' && field !== 'heightCm'))
+}
+const stepsByScreen: Field[] = [
+  'age','gender','goal','focusAreas','abilities','nextGoal','level','weightKg','heightCm',
+  'days','time','minutes','location','equipment','homeObjects','limitations','diet','allergies',
+  'dislikedFoods','motivation','extraMotivation',
+]
+export const optional = (field: Field) => steps.indexOf(field) >= 13
 
 const exclusive = {
   equipment: 'Sin equipo',
@@ -31,6 +50,10 @@ export function isMultiple(field: Field) {
 
 export function optionsFor(field: Field, answers: Partial<Answers>): readonly (string | number)[] {
   switch (field) {
+    case 'weightKg':
+    case 'heightCm':
+    case 'dislikedFoods':
+    case 'extraMotivation':
     case 'age':
     case 'time':
       return []
@@ -126,6 +149,8 @@ export function draftAnswers(initial: Partial<Answers>, answers: Partial<Answers
 
 export function validationError(field: Field, answers: Partial<Answers>): string | undefined {
   const value = answers[field]
+  if (field === 'weightKg' || field === 'heightCm') return measurementError(field, answers[field])
+  if (optional(field)) return
   if (field === 'age') {
     if (typeof value !== 'number' || !Number.isInteger(value) || value > 110) {
       return 'Ingresa una edad en años cumplidos, entre 15 y 110.'

@@ -27,7 +27,7 @@ if ($Publicar) {
   $root = (Resolve-Path $out).Path
   foreach ($item in Get-ChildItem $root -File -Force -Recurse) {
     $path = [IO.Path]::GetRelativePath($root,$item.FullName).Replace('\','/')
-    if ($path -cnotmatch '^(index\.html|simulador/index\.html|hg\.svg|manifest\.webmanifest|assets/[\w.-]+\.(js|css|woff2?)|media/(plato-\d+|desayunos|(?:leo|sofia)-hg|(?:plancha|sentadilla|hombros)-(?:leo|sofia))\.webp|media/icon-(192|512)\.png)$') { throw "Revisar archivo $path" }
+    if ($path -cnotmatch '^(index\.html|simulador/index\.html|hg\.svg|manifest\.webmanifest|assets/[\w.-]+\.(js|css|woff2?)|media/(plato-\d+|q-(zonas|objetos|frutas|viveres|otros)-\d{1,2}|desayunos|(?:leo|sofia)-hg|(?:plancha|sentadilla|hombros)-(?:leo|sofia))\.webp|media/icon-(192|512)\.png)$') { throw "Revisar archivo $path" }
   }
   $target = "s3://$bucket/site"
   aws s3 sync @opt $out "$target/" --exclude '*.html' --cache-control 'private,no-cache' --no-follow-symlinks --only-show-errors

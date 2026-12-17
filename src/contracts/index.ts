@@ -73,6 +73,6 @@ export const choices = {
   focusAreas: ['Abdomen','Cintura','Pecho','Brazos','Piernas','Espalda','Glúteos'],
   abilities: ['Mejorar resistencia','Cargar objetos','Mejorar movilidad'],
   nextGoal: ['Ganar fuerza','Definición muscular','Mantener el progreso','Mejorar resistencia'],
-  homeObjects: ['Silla estable','Botellas de agua','Mochila','Toalla','Pelota'],
+  homeObjects: ['Silla estable','Botellas de agua','Mochila','Toalla','Pelota','Cuerda para saltar'],
   motivation: ['Rétame','Dame ánimo','Explícame por qué'],
 } as const

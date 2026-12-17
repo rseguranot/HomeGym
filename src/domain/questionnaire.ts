@@ -53,6 +53,7 @@ function validSelection(values: string[], options: readonly [string, ...string[]
 }
 
 function validateOptional(answers: Partial<Answers>) {
+  // Tener una cuerda en casa es compatible con «Sin equipo» y «Sin saltos».
   for (const field of ['focusAreas', 'abilities', 'homeObjects', 'extraMotivation'] as const) {
     const values = answers[field]
     if (values === undefined) continue
