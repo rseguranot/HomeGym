@@ -1,0 +1,52 @@
+import { useEffect, useState } from 'react'
+import type { Plan } from '../contracts'
+import type { FoodState } from '../integration/food'
+import { weeklyFood } from '../integration/food-week'
+import { localWeek } from '../progress/local-week'
+import { trainingStore, type Session } from '../training'
+
+type History = { plan: Plan; sessions?: Session[]; error?: string }
+
+export function useTrainingWeek(plan: Plan) {
+  const [history, set] = useState<History>()
+  useEffect(() => {
+    let active = true
+    void Promise.all(plan.days.map(async day => {
+      const routine = day.workout ?? day.pausedWorkout
+      if (!routine) return null
+      const session = await trainingStore.read(plan.profileId, routine.id)
+      if (session && (session.profileId !== plan.profileId || session.plan.workoutId !== routine.id))
+        throw new Error('Sesión ajena a este plan')
+      return session
+    })).then(results => {
+      if (active) set({ plan, sessions: results.filter((s): s is Session => !!s) })
+    }, () => {
+      if (active) set({ plan, error: 'No se pudo consultar el historial del dispositivo.' })
+    })
+    return () => { active = false }
+  }, [plan])
+  const current = history?.plan === plan ? history : undefined
+  const sessions = current?.sessions
+  return { sessions, error: current?.error, summary: sessions && localWeek(plan, sessions) }
+}
+
+export function trainingLine(summary: ReturnType<typeof localWeek>) {
+  const { completed, planned } = summary
+  if (!planned) return 'Semana sin entrenamientos previstos'
+  return completed + ' de ' + planned + (planned === 1 ? ' sesión completada' : ' sesiones completadas')
+}
+
+export function foodLine(plan: Plan, food: FoodState | undefined, error?: string) {
+  const unavailable = 'No se pudo verificar el registro de comidas de esta semana.'
+  if (!food) return error ? unavailable : 'Consultando comidas…'
+  if (food.plan.agenda.profileId !== plan.profileId ||
+    food.plan.agenda.monday !== plan.monday) return unavailable
+  try {
+    const count = food.status === 'review' ? food.recordedSlots :
+      weeklyFood(food, plan.days[6].date, plan.monday).recordedSlots
+    const total = plan.days.reduce((sum, day) => sum + day.meals.length, 0)
+    return count + ' de ' + total + ' comidas registradas'
+  } catch {
+    return unavailable
+  }
+}

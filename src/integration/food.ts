@@ -136,7 +136,15 @@ export async function loadFood(source: FoodSource) {
     await menuFor(input, { revision, action: structuredClone(action) })
     return reload()
   }
-  if (plan.status === 'review') return { status: 'review' as const, plan, change }
+  if (plan.status === 'review') {
+    // El resumen puede contar turnos confirmados sin revelar el diario ni asumir porciones.
+    const dates = new Set(plan.agenda.days.map(day => day.date))
+    if (diary.profileId !== id || diary.entries.some(entry => entry.profileId !== id))
+      throw new Error('El diario no corresponde al perfil activo.')
+    const recordedSlots = new Set(diary.entries.filter(entry => dates.has(entry.date))
+      .map(entry => entry.date + '/' + entry.slot)).size
+    return { status: 'review' as const, plan, change, recordedSlots }
+  }
   const { menu, profile } = structuredClone(plan)
   const purchases = shoppingList(menu, inventory.stock)
   const day = (date: string) => {

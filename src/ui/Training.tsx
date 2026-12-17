@@ -1,3 +1,4 @@
+import { useTrainingWeek, trainingLine } from './weekSummary'
 import { useEffect, useRef, useState } from 'react'
 import { choices, type Plan, type Snapshot, type Workout } from '../contracts'
 import type { AccountView } from '../contracts/accounts'
@@ -222,33 +223,22 @@ export function Training({
 }
 
 export function WeeklyActivity({ plan }: { plan: Plan }) {
-  const [history, set] = useState<Session[]>()
-  const [error, fail] = useState(false)
-  useEffect(() => {
-    let ignore = false
-    void Promise.all(
-      plan.days.map((day) =>
-          day.workout || day.pausedWorkout
-            ? trainingStore.read(plan.profileId, (day.workout ?? day.pausedWorkout)!.id)
-            : null,
-      ),
-    ).then(
-      (results) => {
-        if (!ignore) set(results.filter((s): s is Session => !!s))
-      },
-      () => {
-        if (!ignore) fail(true)
-      },
-    )
-    return () => {
-      ignore = true
-    }
-  }, [plan])
-  if (error) return <p role="alert">No se pudo consultar el historial del dispositivo.</p>
-  if (!history) return <p>Consultando sesiones…</p>
+  const { sessions: history, error, summary } = useTrainingWeek(plan)
+  if (error) return <p role="alert">{error}</p>
+  if (!history || !summary) return <p>Consultando sesiones…</p>
+  const seconds = Math.floor(summary.activeMs / 1000)
   return (
     <>
       <small>En este dispositivo</small>
+      <p>{trainingLine(summary)}</p>
+      {summary.percent !== null && <p className="row">
+        {summary.percent} % del plan · {summary.partial} con cierre anticipado
+      </p>}
+      {seconds > 0 && <p>Tiempo con descansos · {Math.floor(seconds / 60)} min {seconds % 60} s</p>}
+      <p>{summary.feedback}</p>
+      {plan.days.some(day => day.pausedWorkout) && (
+        <small>Los descansos programados quedan fuera del cálculo. Tu historial se conserva.</small>
+      )}
       {!history.length && <p>Aún no hay entrenamientos registrados.</p>}
       {history.map((session) => {
           const day = plan.days.find((d) => (d.workout ?? d.pausedWorkout)?.id === session.plan.workoutId)!

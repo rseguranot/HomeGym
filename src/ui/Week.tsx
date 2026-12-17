@@ -1,3 +1,4 @@
+import { foodLine } from './weekSummary'
 import { BreakControl } from './BreakControl'
 import { pausedOn } from '../domain/breaks'
 import { LabCoach } from './LabCoach'
@@ -412,6 +413,9 @@ export function Dashboard({
           <p className="eyebrow">Semana del {label(plan.monday)}</p>
           <h2>{planned === 1 ? '1 sesión prevista' : planned + ' sesiones previstas'}</h2>
           <WeeklyActivity plan={plan} />
+          <h2>Alimentación</h2>
+          <p>{foodLine(plan, meals.food, meals.error)}</p>
+          <small>Cada comida del día cuenta una sola vez, aunque agregues varios platos.</small>
         </div>
       )}
       {page === 'Familia' &&
