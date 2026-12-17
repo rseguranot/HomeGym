@@ -62,10 +62,32 @@ Guarda el archivo de configuración fuera del repositorio. La función del pilot
 
 1. Coordinar `version` en `package.json` con `versionName` en `android/app/build.gradle`. Incrementar `versionCode` respecto de la entrega instalada y sincronizar el contenido web según la [guía de compilación](compilacion-pruebas.md).
 2. Generar la variante de distribución con el mismo identificador `com.rseguranot.homegym` y la misma clave de firma de la entrega privada anterior. Mantener la clave y su respaldo fuera del repositorio. Reservar `com.rseguranot.homegym.debug` para las pruebas independientes.
-3. Verificar la firma del APK final y comparar la huella del certificado con la registrada para la entrega anterior. Calcular por separado el SHA-256 del archivo firmado, por ejemplo con `Get-FileHash -LiteralPath '.\homegym-0.2.0.apk' -Algorithm SHA256`. Copiar el valor de `Hash` al manifiesto.
-4. Guardar el APK en almacenamiento privado. Publicar primero la página de la versión. El servidor debe autenticar a la persona y verificar su autorización antes de entregar el archivo. El manifiesto solo contiene metadatos que se pueden consultar sin credenciales.
+3. Verificar la firma del APK final y comparar la huella del certificado con la registrada para la entrega anterior. Guardar el APK en el bucket privado y registrar el ID de la versión exacta que devuelve S3.
+4. Generar ambos archivos JSON a partir del APK firmado con `preparar-publicacion-android.ps1`. Habilitar primero el portal y comprobar la descarga. El manifiesto solo contiene metadatos que se pueden consultar sin credenciales.
 5. Probar que una persona sin permiso no obtiene el APK. Con una cuenta de prueba autorizada, comprobar la suma del archivo descargado y la actualización manual sobre la versión anterior. Verificar que se conservan los perfiles ficticios y sus planes.
 6. Publicar al final el manifiesto con los tres campos de esa misma entrega. Ante un problema, retirar el anuncio y preparar una versión corregida superior. El cliente descarta las versiones anteriores.
+
+### Preparar los metadatos de una entrega
+
+Ejecuta el comando desde la raíz del repositorio. El ejemplo usa valores ficticios y presupone que `dist` coincide con la APK nueva.
+
+```powershell
+$release = @{
+    Apk = 'private/HomeGym-0.15.0-release.apk'
+    Anterior = 'private/HomeGym-0.14.0-release.apk'
+    CertificadoSHA256 = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+    Portal = 'https://piloto.example.test/'
+    EndpointManifiesto = 'https://piloto.example.test/updates/android.json'
+    ClaveObjeto = 'releases/HomeGym-0.15.0.apk'
+    VersionId = 'VersionIdFicticio'
+    Familias = @('00000000-0000-4000-8000-000000000001')
+}
+./scripts/preparar-publicacion-android.ps1 @release
+```
+
+El script escribe `manifest.json` y `release-config.json` en una carpeta nueva bajo `private`. Usa el segundo como entrada de `HOMEGYM_ANDROID_RELEASE_CONFIG` y reserva el primero hasta que la descarga autorizada funcione. Si es la primera APK de distribución, sustituye `Anterior` por `PrimeraDistribucion = $true`. Esta opción sigue exigiendo una firma válida con el certificado esperado.
+
+El ensayo de CI compila dos APK de prueba y las firma con una identidad efímera. Comprueba que el reporte de la APK final coincida con los JSON y que CDK acepte ese contexto. El trabajo descarta la clave efímera. [Referencia de las opciones de firma de Android](https://developer.android.com/tools/apksigner)
 
 ## Prueba local
 

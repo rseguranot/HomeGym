@@ -1,0 +1,127 @@
+#Requires -Version 7.2
+# Ensayo de distribución con una clave efímera y valores ficticios.
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$root = Split-Path -Parent $PSScriptRoot
+$sdk = $env:ANDROID_HOME ?? $env:ANDROID_SDK_ROOT
+if (!$sdk -or !$env:JAVA_HOME) { throw 'Configura el SDK Android y JAVA_HOME.' }
+$exe = if ($IsWindows) { '.exe' } else { '' }
+$java = Join-Path $env:JAVA_HOME "bin/java$exe"
+$keytool = Join-Path $env:JAVA_HOME "bin/keytool$exe"
+$zipalign = Join-Path $sdk "build-tools/35.0.0/zipalign$exe"
+$apksigner = Join-Path $sdk 'build-tools/35.0.0/lib/apksigner.jar'
+foreach ($tool in @($java, $keytool, $zipalign, $apksigner)) {
+    if (!(Test-Path -LiteralPath $tool -PathType Leaf)) { throw 'Falta una herramienta de firma de prueba.' }
+}
+
+function Invoke-HomeGymFixtureTool([string]$Executable, [string[]]$Arguments) {
+    & $Executable @Arguments
+    if ($LASTEXITCODE -ne 0) { throw 'Falló una herramienta del ensayo de distribución.' }
+}
+
+function Build-HomeGymFixtureRelease([string]$OutputFile) {
+    $arguments = @('-p', 'android', ':app:assembleRelease', '-Pandroid.builder.sdkDownload=false', '--no-daemon')
+    if ($IsWindows) {
+        Invoke-HomeGymFixtureTool './android/gradlew.bat' $arguments
+    } else {
+        Invoke-HomeGymFixtureTool 'sh' (@('android/gradlew') + $arguments)
+    }
+    $unsigned = Join-Path $root 'android/app/build/outputs/apk/release/app-release-unsigned.apk'
+    $aligned = [IO.Path]::ChangeExtension($OutputFile, '.aligned.apk')
+    Invoke-HomeGymFixtureTool $zipalign @('-P', '16', '4', $unsigned, $aligned)
+    Invoke-HomeGymFixtureTool $java @('-jar', $apksigner, 'sign', '--ks', $keyStore,
+        '--ks-key-alias', 'fixture', '--ks-pass', 'env:HG_FIXTURE_SIGNING_PASSWORD',
+        '--key-pass', 'env:HG_FIXTURE_SIGNING_PASSWORD', '--v1-signing-enabled', 'false',
+        '--v2-signing-enabled', 'true', '--v3-signing-enabled', 'true',
+        '--v4-signing-enabled', 'false', '--out', $OutputFile, $aligned)
+    Invoke-HomeGymFixtureTool $zipalign @('-c', '-P', '16', '4', $OutputFile)
+}
+
+$fixture = Join-Path $root ('private/ensayo-release-' + [guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory($fixture)
+$keyStore = Join-Path $fixture 'firma-efimera.p12'
+$cert = Join-Path $fixture 'firma-efimera.der'
+$gradle = Join-Path $root 'android/app/build.gradle'
+$original = [IO.File]::ReadAllText($gradle)
+$current = [version]((Get-Content -LiteralPath "$root/package.json" -Raw | ConvertFrom-Json).version)
+$codeMatch = [regex]::Match($original, '(?m)^\s*versionCode\s+([0-9]+)\s*$')
+if (!$codeMatch.Success -or [int]$codeMatch.Groups[1].Value -lt 2 -or $current -eq [version]'0.0.0') {
+    throw 'El ensayo requiere una versión con una predecesora.'
+}
+$code = [int]$codeMatch.Groups[1].Value
+$previous = if ($current.Build -gt 0) {
+    "$($current.Major).$($current.Minor).$($current.Build - 1)"
+} elseif ($current.Minor -gt 0) {
+    "$($current.Major).$($current.Minor - 1).0"
+} else {
+    "$($current.Major - 1).0.0"
+}
+
+Push-Location $root
+$oldPassword = $env:HG_FIXTURE_SIGNING_PASSWORD
+$oldConfig = $env:HOMEGYM_ANDROID_RELEASE_CONFIG
+$oldCdkOut = $env:CDK_OUTDIR
+$env:HG_FIXTURE_SIGNING_PASSWORD = [guid]::NewGuid().ToString('N')
+try {
+    Invoke-HomeGymFixtureTool $keytool @('-genkeypair', '-keystore', $keyStore, '-storetype', 'PKCS12',
+        '-alias', 'fixture', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '2',
+        '-dname', 'CN=HomeGym CI Ficticio', '-storepass:env', 'HG_FIXTURE_SIGNING_PASSWORD')
+    Invoke-HomeGymFixtureTool $keytool @('-exportcert', '-alias', 'fixture', '-keystore', $keyStore,
+        '-storepass:env', 'HG_FIXTURE_SIGNING_PASSWORD', '-file', $cert)
+    $fingerprint = (Get-FileHash -LiteralPath $cert -Algorithm SHA256).Hash
+    $priorApk = Join-Path $fixture 'anterior.apk'
+    $currentApk = Join-Path $fixture 'actual.apk'
+    $priorConfig = $original -replace '(?m)^(\s*versionCode\s+)[0-9]+', { $_.Groups[1].Value + ($code - 1) }
+    $priorConfig = $priorConfig -replace '(?m)^(\s*versionName\s+)"[^"]+"', { $_.Groups[1].Value + '"' + $previous + '"' }
+    try {
+        [IO.File]::WriteAllText($gradle, $priorConfig)
+        Build-HomeGymFixtureRelease $priorApk
+    } finally {
+        [IO.File]::WriteAllText($gradle, $original)
+    }
+    Build-HomeGymFixtureRelease $currentApk
+    $wrongCertificateRejected = $false
+    try {
+        & "$PSScriptRoot/android-verificar.ps1" -Variante Release -Apk $currentApk -CertificadoSHA256 ('0' * 64) | Out-Null
+    } catch {
+        if ($_.Exception.Message -ne 'El certificado no coincide con la huella indicada.') { throw }
+        $wrongCertificateRejected = $true
+    }
+    if (!$wrongCertificateRejected) { throw 'Se aceptó una huella ajena a la APK de prueba.' }
+
+    $out = Join-Path $fixture 'publicacion'
+    $releaseArguments = @{
+        Apk = $currentApk; Anterior = $priorApk; CertificadoSHA256 = $fingerprint
+        Portal = 'https://piloto.example.test/'; EndpointManifiesto = 'https://piloto.example.test/updates/android.json'
+        ClaveObjeto = "releases/HomeGym-$current.apk"; VersionId = 'version-ficticia-ci'
+        Familias = @('00000000-0000-4000-8000-000000000001'); DirectorioSalida = $out
+    }
+    & "$PSScriptRoot/preparar-publicacion-android.ps1" @releaseArguments
+    $digest = (Get-FileHash -LiteralPath $currentApk -Algorithm SHA256).Hash.ToLowerInvariant()
+    $announcement = Get-Content -LiteralPath "$out/manifest.json" -Raw | ConvertFrom-Json
+    $release = Get-Content -LiteralPath "$out/release-config.json" -Raw | ConvertFrom-Json
+    if ($announcement.sha256 -cne $digest -or $release.sha256 -cne $digest -or
+        $announcement.version -cne $current.ToString(3) -or $release.versionCode -ne $code) {
+        throw 'Los metadatos del ensayo difieren de la APK final.'
+    }
+
+    $env:HOMEGYM_ANDROID_RELEASE_CONFIG = Join-Path $out 'release-config.json'
+    $env:CDK_OUTDIR = Join-Path $fixture 'cdk'
+    $npm = if ($IsWindows) { 'npm.cmd' } else { 'npm' }
+    Invoke-HomeGymFixtureTool $npm @('--prefix', 'infra', 'run', 'synth')
+    $template = Get-Content -LiteralPath "$env:CDK_OUTDIR/HomeGymAccounts.template.json" -Raw | ConvertFrom-Json -AsHashtable
+    if (!($template.Resources.Values | Where-Object {
+        $_['Properties'] -and $_['Properties']['RouteKey'] -eq 'POST /account/android-download'
+    })) {
+        throw 'CDK no generó la ruta con la configuración verificada.'
+    }
+    Write-Output 'Dos APK firmadas con una identidad efímera y la configuración de CDK se verificaron.'
+} finally {
+    $env:HG_FIXTURE_SIGNING_PASSWORD = $oldPassword
+    $env:HOMEGYM_ANDROID_RELEASE_CONFIG = $oldConfig
+    $env:CDK_OUTDIR = $oldCdkOut
+    foreach ($file in @($keyStore, $cert)) {
+        if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file }
+    }
+    Pop-Location
+}

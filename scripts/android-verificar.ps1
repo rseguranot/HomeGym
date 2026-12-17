@@ -13,15 +13,23 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-if (!$IsWindows) { throw 'Usa PowerShell 7.2 o superior en Windows.' }
+if (!$IsWindows -and !$IsLinux) { throw 'Usa PowerShell 7.2 o superior en Windows o Linux.' }
 $root = Split-Path -Parent $PSScriptRoot
-$local = Join-Path $env:LOCALAPPDATA 'HomeGym'
-$jdk = Join-Path $local 'jdk-21'
-if (!(Test-Path -LiteralPath "$jdk/bin/jshell.exe") -and $env:JAVA_HOME) { $jdk = $env:JAVA_HOME }
-$sdk = $env:ANDROID_HOME ?? $env:ANDROID_SDK_ROOT ?? (Join-Path $env:LOCALAPPDATA 'Android/Sdk')
-$tools = Join-Path $sdk 'build-tools/35.0.0'
-$jdk21 = (Test-Path -LiteralPath "$jdk/release" -PathType Leaf) -and
-    (Select-String -LiteralPath "$jdk/release" -Pattern '^JAVA_VERSION="21[."]' -Quiet)
+$local = if ($IsWindows) { Join-Path $env:LOCALAPPDATA 'HomeGym' }
+$exe = if ($IsWindows) { '.exe' } else { '' }
+$jdk = $env:JAVA_HOME
+if ($local) {
+    $preferredJdk = Join-Path $local 'jdk-21'
+    if (!$jdk -or (Test-Path -LiteralPath (Join-Path $preferredJdk 'bin/jshell.exe') -PathType Leaf)) {
+        $jdk = $preferredJdk
+    }
+}
+$sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_SDK_ROOT }
+if (!$sdk -and $IsWindows) { $sdk = Join-Path $env:LOCALAPPDATA 'Android/Sdk' }
+$tools = if ($sdk) { Join-Path $sdk 'build-tools/35.0.0' }
+$jshell = if ($jdk) { Join-Path $jdk "bin/jshell$exe" }
+$jdk21 = $jdk -and (Test-Path -LiteralPath (Join-Path $jdk 'release') -PathType Leaf) -and
+    (Select-String -LiteralPath (Join-Path $jdk 'release') -Pattern '^JAVA_VERSION="21[."]' -Quiet)
 
 function Get-HomeGymSetting([string]$Text, [string]$Pattern, [string]$Name) {
     $found = [regex]::Matches($Text, $Pattern, 'Multiline')
@@ -30,13 +38,13 @@ function Get-HomeGymSetting([string]$Text, [string]$Pattern, [string]$Name) {
 }
 
 function Get-HomeGymJar([string]$Group, [string]$Name, [string]$Version, [string]$Expected) {
-    $gradle = $env:GRADLE_USER_HOME ?? (Join-Path $HOME '.gradle')
+    $gradle = if ($env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME } else { Join-Path $HOME '.gradle' }
     $base = Join-Path $gradle "caches/modules-2/files-2.1/$Group/$Name/$Version"
     $file = "$Name-$Version.jar"
     $jar = Get-ChildItem -LiteralPath $base -Filter $file -Recurse -File -ErrorAction SilentlyContinue |
         Select-Object -First 1 -ExpandProperty FullName
-    if (!$jar) { $jar = Join-Path $local "apk-tools/$file" }
-    if (!(Test-Path -LiteralPath $jar -PathType Leaf)) { return }
+    if (!$jar -and $local) { $jar = Join-Path $local "apk-tools/$file" }
+    if (!$jar -or !(Test-Path -LiteralPath $jar -PathType Leaf)) { return }
     if ((Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash -ne $Expected) {
         throw "SHA-256 incorrecto en $file."
     }
@@ -66,20 +74,26 @@ if ($ReferenciaAnterior -and ($Variante -notin 'Debug','Release' -or !$Apk -or $
 $apksig = Get-HomeGymJar 'com.android.tools.build' 'apksig' '8.13.0' 'C070ED1394629D74641AA0906F60B2FFA1EE77E6366A1F93437F59717B1AEB89'
 if ($Variante -eq 'Entorno') {
     if ($Apk -or $CertificadoSHA256 -or $CompararWeb) { throw 'Selecciona la variante de la APK que quieres verificar.' }
+    $nodeTools = if ($IsWindows) { 'node.exe', 'npm.cmd' } else { 'node', 'npm' }
+    $sdkmanager = if ($IsWindows) { 'sdkmanager.bat' } else { 'sdkmanager' }
+    $projectTools = if ($IsWindows) {
+        'node_modules/.bin/cap.cmd', 'android/gradlew.bat', 'private/ci/app-debug.apk', 'private/ci/SHA256SUMS'
+    } else {
+        'node_modules/.bin/cap', 'android/gradlew'
+    }
     $missing = @(
         if (!$jdk21) { 'JDK/21' }
-        foreach ($name in @('node.exe','npm.cmd')) {
+        foreach ($name in $nodeTools) {
             if (!(Get-Command -Name $name -CommandType Application -ErrorAction SilentlyContinue)) { $name }
         }
-        foreach ($file in @('bin/java.exe','bin/javac.exe','bin/jshell.exe')) {
-            if (!(Test-Path -LiteralPath (Join-Path $jdk $file) -PathType Leaf)) { "JDK/$file" }
+        foreach ($file in @("bin/java$exe", "bin/javac$exe", "bin/jshell$exe")) {
+            if (!$jdk -or !(Test-Path -LiteralPath (Join-Path $jdk $file) -PathType Leaf)) { "JDK/$file" }
         }
-        foreach ($file in @('cmdline-tools/latest/bin/sdkmanager.bat','platforms/android-36/android.jar','build-tools/35.0.0/aapt2.exe',
-                'build-tools/35.0.0/zipalign.exe','build-tools/35.0.0/lib/apksigner.jar','platform-tools/adb.exe')) {
-            if (!(Test-Path -LiteralPath (Join-Path $sdk $file) -PathType Leaf)) { "SDK/$file" }
+        foreach ($file in @("cmdline-tools/latest/bin/$sdkmanager", 'platforms/android-36/android.jar', "build-tools/35.0.0/aapt2$exe",
+                "build-tools/35.0.0/zipalign$exe", 'build-tools/35.0.0/lib/apksigner.jar', "platform-tools/adb$exe")) {
+            if (!$sdk -or !(Test-Path -LiteralPath (Join-Path $sdk $file) -PathType Leaf)) { "SDK/$file" }
         }
-        foreach ($file in @('node_modules/.bin/cap.cmd','android/gradlew.bat','android/gradle/wrapper/gradle-wrapper.jar',
-                'private/ci/app-debug.apk','private/ci/SHA256SUMS','dist/index.html','dist/sw.js')) {
+        foreach ($file in $projectTools + @('android/gradle/wrapper/gradle-wrapper.jar', 'dist/index.html', 'dist/sw.js')) {
             if (!(Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { $file }
         }
         if (!$apksig) { 'apksig-8.13.0.jar' }
@@ -96,7 +110,7 @@ if ($Variante -eq 'Entorno') {
         Jdk = $jdk
         Sdk = $sdk
         BuildTools = $tools
-        ClaveDebugPresente = (Test-Path -LiteralPath "$local/apk-debug/homegym-debug.p12" -PathType Leaf) -and
+        ClaveDebugPresente = [bool]$local -and (Test-Path -LiteralPath "$local/apk-debug/homegym-debug.p12" -PathType Leaf) -and
             (Test-Path -LiteralPath "$local/apk-debug/clave.dpapi" -PathType Leaf)
         IndiceWebCoincide = (Test-Path -LiteralPath "$root/dist/index.html" -PathType Leaf) -and
             (Test-Path -LiteralPath "$root/android/app/src/main/assets/public/index.html" -PathType Leaf) -and
@@ -108,8 +122,9 @@ if ($Variante -eq 'Entorno') {
 }
 
 if (!$jdk21) { throw 'Falta JDK 21. Revisa JAVA_HOME.' }
+if (!(Test-Path -LiteralPath $jshell -PathType Leaf)) { throw 'Falta JShell en JDK 21. Revisa JAVA_HOME.' }
 if (!$apksig) { throw 'Falta apksig 8.13.0 en la caché local. Consulta docs/android-operacion.md.' }
-if ($Variante -eq 'Release' -and !$CertificadoSHA256) { throw 'Indica la huella SHA-256 del certificado privado esperado.' }
+if ($Variante -eq 'Release' -and !$CertificadoSHA256) { throw 'Indica la huella SHA-256 del certificado esperado.' }
 if ($Variante -eq 'ReleaseSinFirma' -and $CertificadoSHA256) { throw 'Un APK sin firma no tiene certificado.' }
 if (!$Apk) {
     $Apk = switch ($Variante) {
@@ -130,7 +145,7 @@ if ($Variante -eq 'BaseCI') {
 }
 
 # JShell ejecuta el verificador oficial en la misma JVM, sin servidor ni archivos de código temporales.
-# La ruta entra como datos en Base64. Nunca se interpola una ruta de Windows como código Java.
+# La ruta entra en Base64 para conservar espacios y caracteres especiales en Java.
 $source = @'
 import com.android.apksig.ApkVerifier;
 import com.android.apksig.apk.*;
@@ -175,7 +190,8 @@ import java.security.MessageDigest;
 $unsigned = $Variante -eq 'ReleaseSinFirma'
 $source = $source.Replace('APK_BASE64', [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($path)))
 $source = $source.Replace('UNSIGNED_INPUT', $unsigned.ToString().ToLowerInvariant())
-$lines = @($source | & "$jdk/bin/jshell.exe" "-J--class-path=$apksig" --execution local --class-path $apksig - 2>&1)
+# En la primera ejecución, Java puede registrar la creación de sus preferencias en stderr.
+$lines = @($source | & $jshell "-J--class-path=$apksig" --execution local --class-path $apksig - 2>$null)
 if ($LASTEXITCODE -ne 0 -or $lines.Count -ne 1 -or
     $lines[0] -cnotmatch '^HG\|([\w.]+)\|([\d.]+)\|(\d+)\|(true|false)\|(\d+)\|(\d+)\|(unsigned|[a-f0-9]{64}\|(?:true|false)\|(?:true|false))$') {
     throw 'No se pudo validar el manifiesto o la firma del APK con JDK 21 y apksig 8.13.0.'

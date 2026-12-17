@@ -29,6 +29,31 @@ jobs:
       - run: npm run test:accounts
       - run: node scripts/check-build-isolation.mjs
       - run: node --import tsx scripts/check-oauth.mjs
+  release-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            infra/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - run: npm --prefix infra ci
+      - run: npm run api:build
+      - run: VITE_ANDROID_UPDATE_URL='' npm run android:sync
+      - run: pwsh -NoProfile -File scripts/probar-publicacion-android.ps1
+      - name: Verificar dos APK de distribución con una clave efímera
+        run: |
+          umask 077
+          pwsh -NoProfile -File scripts/verificar-release-ci.ps1
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 25
