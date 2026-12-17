@@ -2,11 +2,11 @@
 
 Proyecto de app móvil en español para entrenar en casa. La idea es poder empezar una sesión sin equipo, ver cómo se hace cada ejercicio y ajustar la siguiente rutina con lo que ocurrió durante el entrenamiento.
 
-**Estado al 16 de diciembre de 2026** · Análisis de producto y primera [comparativa de personajes y mapas musculares](docs/demostraciones.md). Se prevé compatibilidad con Android y iPhone. El diseño completo y la arquitectura siguen abiertos. Este repositorio aún no contiene una app ejecutable.
+**Estado al 16 de diciembre de 2026** · Alcance funcional de la primera versión definido para iniciar el desarrollo. El [plan de desarrollo](docs/plan-desarrollo.md) ordena las entregas, distingue las propuestas de las decisiones confirmadas y define la primera demostración. Todavía no hay una aplicación ejecutable.
 
-La [primera maqueta con Sofía](docs/pantallas.md) muestra el cuestionario de motivación, la pantalla de hoy y la sesión guiada. El archivo estático se guarda en S3 privado. El siguiente paso es revisar estas vistas antes de programar.
+La [primera maqueta con Sofía](docs/pantallas.md) y la [comparativa de personajes](docs/demostraciones.md) se conservan en S3 privado. Para desarrollar se usa la navegación de cinco secciones aprobada después de esas maquetas.
 
-La prioridad actual es completar el [análisis funcional de una semana de uso](docs/alcance-funcional.md). La prueba en el teléfono y la programación se dejan para una etapa posterior.
+Usar los [casos de una semana de uso](docs/alcance-funcional.md) para verificar cada entrega.
 
 ## Qué se busca
 
@@ -32,7 +32,7 @@ La prioridad actual es completar el [análisis funcional de una semana de uso](d
 
 **Pérdida de acceso a Google.** Un familiar puede vincular su perfil e historial a otra cuenta de Google tras verificar su identidad y recibir la autorización del propietario de HomeGym. La recuperación conserva los permisos vigentes y no reactiva una membresía cancelada. Falta definir cómo comprobar la identidad.
 
-**Edad mínima confirmada.** La primera versión admite personas desde los 15 años cumplidos. Quedan fuera los perfiles para menores de 15 años. Se prevé el acceso habitual con Google e invitación. La edad de acceso no convierte a quienes tienen entre 15 y 17 años en adultos para las recomendaciones de salud. Falta definir las protecciones y el acompañamiento para ese grupo.
+**Edad mínima confirmada.** La primera versión admite personas desde los 15 años cumplidos con Google e invitación. Queda por validar el acompañamiento antes de habilitar cuentas reales de adolescentes.
 
 **Adolescentes de 15 a 17 años.** El coach adapta las actividades a su edad y prioriza hábitos y constancia sin fijar metas automáticas de adelgazamiento. El tablón familiar muestra su actividad y mantiene privados el peso y sus variaciones, también en clasificaciones y resúmenes familiares. Referencia para el diseño del coach, [guía de salud para adolescentes del NIDDK](https://www.niddk.nih.gov/health-information/informacion-de-la-salud/control-de-peso/hazte-cargo-salud).
 
@@ -207,16 +207,7 @@ El catálogo incluía marcha en el sitio, media sentadilla, flexión en la pared
 - El trabajo duraba de 15 a 30 segundos por ejercicio, en pasos de 5 segundos. Los descansos duraban 30 segundos. Dos sesiones fáciles consecutivas subían un nivel. Una difícil lo bajaba. «A mi ritmo» lo mantenía.
 - Una interrupción por molestia bajaba un nivel si era posible y repetía la misma rutina. El registro no identificaba el movimiento implicado.
 
-## Qué conviene resolver primero
-
-El ajuste más útil para discutir es **qué debe cambiar mañana según lo que pasó hoy**. Estas son propuestas para evaluar, todavía sin aprobar.
-
-| Situación de uso | Posible respuesta de HomeGym |
-| --- | --- |
-| Solo un ejercicio resulta difícil. | Permitir cambiar ese movimiento y recordar la preferencia sin bajar toda la rutina. |
-| Se interrumpe un ejercicio por molestia. | Registrar el movimiento, excluirlo de la siguiente propuesta y pedir una revisión antes de reintroducirlo. |
-| El teléfono está lejos durante la sesión. | Ofrecer avance automático y avisos de voz opcionales. El prototipo requería iniciar cada intervalo. |
-| Se vuelve a entrenar desde otro teléfono. | Poder recuperar el historial mediante un mecanismo privado aún por elegir. |
+## Distribución y sesión guiada de HomeGym
 
 **Distribución familiar.** Se acepta un enlace para acceder a HomeGym en Android y iPhone. Se propone una app web instalable con instrucciones para [Chrome en Android](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=es) y [Safari en iPhone](https://support.apple.com/es-es/guide/iphone/iphea86e5236/ios). El enlace no debe dar acceso a los datos familiares sin autenticación. Aún no hay una URL de instalación.
 
@@ -251,7 +242,7 @@ Se propone probar en ambos sistemas la instalación, el registro de comidas por 
 ## Cómo retomar el proyecto
 
 1. Clonar [rseguranot/HomeGym](https://github.com/rseguranot/HomeGym) y leer este archivo y `AGENTS.md`.
-2. Revisar las decisiones pendientes antes de elegir la tecnología o producir material visual.
+2. Empezar por la primera entrega del [plan de desarrollo](docs/plan-desarrollo.md). Consultar el historial reciente de Git antes de retomar.
 3. Cuando se necesite AWS, configurar el perfil personal en la nueva máquina y verificar la identidad con `aws sts get-caller-identity --profile personal`. Las credenciales se mantienen fuera del repositorio.
 4. Recuperar la primera lámina desde S3 privado siguiendo la [guía de recuperación](docs/demostraciones.md#recuperar-la-lámina-en-otra-pc). Registrar en GitHub las referencias y versiones de cada nuevo recurso visual. La preferencia es **A, personaje realista con el músculo resaltado sobre el cuerpo**. Queda por validar el esfuerzo de producción con una sola demostración antes de ampliar el catálogo.
 

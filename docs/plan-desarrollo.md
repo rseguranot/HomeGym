@@ -1,0 +1,61 @@
+# HomeGym · Cierre del análisis y plan de desarrollo
+
+16 de diciembre de 2026 · El alcance permite iniciar la primera entrega local. Las decisiones de producto están en el [README](../README.md). Los [casos de aceptación](alcance-funcional.md) se comprobarán al construir cada función. Ninguna prueba de la futura aplicación figura como superada.
+
+## Primera entrega para mostrar en el teléfono
+
+**Objetivo.** Una persona puede pasar de una invitación simulada a una semana personalizada, corregir dos detalles y ver su día en Inicio. Usar perfiles ficticios, contenido de ejemplo y almacenamiento local de prueba. Identificar la demostración como tal. No solicitar credenciales ni datos personales reales.
+
+1. Preparar una aplicación web adaptable para Android y iPhone. Separar el acceso, la generación de planes y el almacenamiento de la interfaz para sustituir las simulaciones por servicios reales. Aplicar la navegación de cinco secciones, el calendario superior y el acceso flotante al coach. Usar las [maquetas](pantallas.md) como referencia visual.
+2. Simular una invitación válida y otra con correo distinto. Comprobar la edad mínima y presentar a Leo o Sofía. La invitación incorrecta no se consume. Una persona menor de 15 años no avanza.
+3. Construir el cuestionario reanudable por pantalla. Empezar con meta, experiencia, días, horario, minutos, lugar, equipo, limitaciones, alimentación y motivación. Omitir las máquinas si se elige «Sin equipo». Proponer medidas opcionales y pedir solo los datos necesarios para las estimaciones solicitadas. No preguntar por dinero.
+4. Preparar una semana de ejemplo a partir de las respuestas, con descansos y cinco comidas por día. Mostrar el motivo de la selección. Ofrecer «Aceptar mi plan», «Hacer ajustes» y «Hablar con mi coach», con diálogo de ejemplo identificado como simulación.
+5. Guardar el borrador separado del plan activo. Al aceptar, abrir Inicio en el día correspondiente. Navegar por semana, fecha y mes sin regenerar el plan.
+
+**Prueba de salida.** Interrumpir el cuestionario y volver. Elegir tres días en casa sin equipo, cambiar una sesión y un desayuno por vías distintas. Comprobar que los demás días se conservan, que antes de aceptar no hay plan activo y que aceptar dos veces o recargar deja una sola semana guardada. Repetir con otro perfil ficticio y comprobar que sus respuestas y su plan permanecen separados.
+
+## Orden de construcción de la primera versión familiar
+
+| Entrega | Resultado verificable |
+| --- | --- |
+| 1. Primer ingreso e Inicio | Completar la demostración anterior sin depender de servicios de pago. |
+| 2. Cuentas y acceso real | Google e invitaciones verificadas, permisos por rol, hogares y cinco cupos incluido el administrador. Probar dos invitaciones simultáneas al último cupo, salida, regreso, cambio de teléfono y aislamiento de perfiles. Incluir exportación, recuperación y borrado. |
+| 3. Entrenamiento | Completar una serie con personaje realista y músculos resaltados, conteo sincronizado, música propia y controles táctiles y de voz. Validar una demostración en ambos sistemas antes de ampliar la biblioteca. Probar pausa, cierre, reanudación sin internet, corrección de repeticiones y sincronización sin duplicados. |
+| 4. Alimentación y compras | Conservar cinco comidas al día en menús semanales, quincenales de 14 días o de mes calendario. Probar exclusiones, porciones, cocina por hogar y compras. Revisar siempre antes de registrar. Separar consultas, planes y consumo real. |
+| 5. Coach y planificación | Integrar texto, fotos y voz detrás de los controles de costos. Aplicar reglas de la aplicación a las respuestas, comprobar restricciones y probar español latino. Completar la guía por voz del ingreso, memoria, ajustes del día, avisos y cierre del domingo. |
+| 6. Progreso y Familia | Validar gráficas, línea de tiempo, fotos privadas, tablón, reacciones, medallas y preferencias. Comprobar qué puede ver cada rol y que el peso adolescente nunca salga en vistas familiares. |
+| 7. Prueba familiar e instalación | Recorrer una semana completa y el inicio de la siguiente en Android y iPhone, con dos hogares y una familia independiente. Verificar instalación por enlace, permisos, cámara, audio, avisos, desconexiones y recuperación. |
+
+Las entregas son acumulativas. Los controles de acceso deben estar activos antes de usar datos reales. Los límites de gasto deben estar activos antes de habilitar llamadas de IA en la aplicación.
+
+## Decisiones revisadas que ya no requieren otra consulta
+
+| Tema | Acuerdo que se conserva |
+| --- | --- |
+| Recuperación | Misma cuenta de Google al cambiar de equipo. Para otra cuenta, verificar identidad y obtener autorización del propietario. Salir conserva el historial y exige nueva invitación. Borrar la cuenta lo elimina. |
+| Autonomía | Ajustar hoy por tiempo o equipo sin alterar la semana. Confirmar el primer plan, la reprogramación, el cambio de ejercicio, el cierre de sesión y el consumo de comidas. Ante molestias, pausar y esperar. |
+| Voz y conexión | El coach marca el ritmo sin cámara. La sesión descargada sigue sin conexión. El diálogo en vivo espera a que vuelva internet. |
+| Presupuesto | Límites general y por familia, aviso al 80 %, pausa de conversación al 100 % para el ámbito afectado. Planes guardados disponibles. |
+| Familia | El peso de adultos se muestra dentro del grupo. Los adolescentes tienen actividad visible y peso privado. La clasificación mensual usa el porcentaje de sesiones cumplidas. |
+| Postergado | Creación manual de rutinas, retos colectivos automáticos y registro de sueño, hidratación y energía. |
+
+## Criterios sugeridos para avanzar sin otra ronda de preguntas
+
+Estas son recomendaciones de implementación, reversibles y pendientes de validación en su entrega. No se atribuyen al usuario.
+
+| Área | Propuesta inicial |
+| --- | --- |
+| Gasto | Al agotar un límite, pausar también el análisis de fotos y la generación de planes con IA. Mantener el registro manual y ofrecer reutilizar un plan compatible. Distinguir este caso de una caída de internet. |
+| Coach | Mostrar una vista previa de los cambios permanentes y permitir deshacer el último ajuste del plan. Mantener los cambios puntuales solo durante el día solicitado. |
+| Rutina y viajes | Ofrecer variantes silenciosas sin saltos cuando se pidan. Al cambiar de zona horaria, conservar el horario habitual y ofrecer adaptar los avisos. |
+| Compras | Recalcular solo lo que falta, respetar lo comprado y mostrar sobrantes al cambiar de plato. |
+| Avisos | Ofrecer horas de silencio y ocultar datos personales en la pantalla bloqueada. Mostrar el detalle al abrir la aplicación. |
+| Medallas | Medir actividad por sesiones, constancia por días previstos cumplidos, superación por mejora personal y objetivos por metas de actividad alcanzadas. Compartir los empates y excluir del cálculo porcentual los períodos sin sesiones previstas. |
+
+## Validaciones antes de abrir el acceso familiar
+
+- **Datos y permisos.** Definir el método de verificación para recuperar una cuenta, confirmación del borrado, formato de exportación y conservación de recuerdos. Validar la privacidad del tablón, el tratamiento de fotos y el acompañamiento de adolescentes antes de habilitar los perfiles correspondientes.
+- **Calidad.** Revisar el catálogo de ejercicios y recetas. Repetir los casos de la [prueba del coach](prueba-coach.md), incluida una dieta vegetariana, y bloquear recomendaciones incompatibles aunque el modelo las proponga. Validar las estimaciones para adultos antes de mostrarlas.
+- **Operación.** Elegir arquitectura y región, verificar la identidad del perfil personal antes de modificar AWS y fijar montos concretos. Medir costos de voz y fotos. Verificar avisos y límites con solicitudes simultáneas. Mantener recursos visuales y musicales en S3 privado y datos personales fuera del repositorio.
+
+**Punto de reanudación.** Comenzar por la entrega 1. Las validaciones para publicar y los ajustes de entregas posteriores no impiden construir la demostración local.

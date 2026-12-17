@@ -1,8 +1,8 @@
-# Alcance funcional antes de programar
+# Alcance funcional y pruebas de aceptación
 
 **Fuera de la primera versión.** Se posponen la creación manual de rutinas y el seguimiento del sueño, la hidratación y el nivel de energía.
 
-Se prioriza definir el recorrido completo. La prueba de una serie en el teléfono y la construcción de una app instalable quedan para después del análisis. El [documento principal](../README.md) reúne las decisiones confirmadas. Las soluciones de esta tabla son propuestas abiertas.
+El [documento principal](../README.md) registra las decisiones. El [plan de desarrollo](plan-desarrollo.md) separa las propuestas de implementación de los acuerdos y ordena el trabajo. Los casos siguientes son pruebas por ejecutar.
 
 ## Una semana de uso
 
@@ -18,7 +18,7 @@ En Entrenamiento, abrir una demostración de la biblioteca sin iniciar ni regist
 
 En el primer ingreso, comprobar que Leo o Sofía da la bienvenida y guía el cuestionario. Verificar que la persona pueda completarlo en pantalla sin habilitar el micrófono o responder por voz.
 
-| Momento | Propuesta | Caso que hay que resolver |
+| Momento | Comportamiento previsto | Prueba o detalle por resolver |
 | --- | --- | --- |
 | Acceso | Solo el propietario habilita creadores de grupos. Cada administrador familiar invita directamente a miembros de su grupo sin aprobación adicional. Los miembros entran con Google y no pueden crear grupos ni extender invitaciones. | Comprobar que una invitación de miembro no otorga permisos de administrador ni acceso a otra familia. |
 | Recuperación con otra cuenta de Google | Verificar la identidad y obtener autorización del propietario de HomeGym antes de vincular el perfil al nuevo correo. | Definir el método de verificación. Comprobar que se conserva el historial sin duplicar el perfil ni ocupar otro cupo y que la cuenta anterior pierde acceso. |
