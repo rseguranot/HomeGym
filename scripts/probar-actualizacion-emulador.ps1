@@ -91,66 +91,187 @@ function Get-UiLabel($Node) {
     ($Node.GetAttribute('content-desc') -replace '\s+', ' ').Trim()
 }
 
-function Get-UiCheckbox($Node) {
-    if ($Node.GetAttribute('checkable') -eq 'true') { return $Node }
+function Get-NodeDay($Node) {
+    $text = $Node.GetAttribute('text') + ' ' + $Node.GetAttribute('content-desc')
+    foreach ($day in $weekdays) {
+        if ($text -match ('(?<![\p{L}])' + [regex]::Escape($day) + '(?![\p{L}])')) { $day }
+    }
+}
 
-    # WebView puede exponer el rótulo al lado de un checkbox sin texto.
-    # Solo asociarlo dentro de un contenedor local con una única casilla.
-    $parent = $Node.ParentNode
-    if ($parent -is [System.Xml.XmlElement]) {
-        $options = @($parent.SelectNodes('.//node[@checkable="true"]'))
-        if ($options.Count -eq 1) { return $options[0] }
+function Test-ReadableCheckbox($Node) {
+    $Node.GetAttribute('checkable') -eq 'true' -and $Node.GetAttribute('checked') -cin 'true', 'false'
+}
+
+function Get-UiCheckbox($Node, $Tree, [string]$Day) {
+    if (Test-ReadableCheckbox $Node) { return $Node }
+
+    # Dos WebViews pueden exponer el input y su texto en ramas distintas del mismo renglón.
+    $scope = $Node.ParentNode
+    for ($depth = 0; $depth -lt 2 -and $scope -is [System.Xml.XmlElement]; $depth++) {
+        $children = @($scope.SelectNodes('.//node') | Where-Object { $_.GetAttribute('package') -ceq $packageId })
+        $names = @($children | ForEach-Object { Get-NodeDay $_ } | Sort-Object -Unique)
+        $checkedNodes = @($children | Where-Object { Test-ReadableCheckbox $_ })
+        if ($names.Count -eq 1 -and $names[0] -ceq $Day -and $checkedNodes.Count -eq 1) {
+            return $checkedNodes[0]
+        }
+        $scope = $scope.ParentNode
+    }
+
+    # Sin ancestro local inequívoco, solo usar una casilla sin rótulo situada
+    # a la izquierda en el mismo renglón. Nunca elegir entre varias candidatas.
+    $label = Get-UiBounds $Node
+    if ($null -eq $label) { return }
+    $neighbors = @(
+        foreach ($candidate in $Tree.SelectNodes('//node[@checkable="true"]')) {
+            if ($candidate.GetAttribute('package') -cne $packageId -or !(Test-ReadableCheckbox $candidate) -or
+                (Get-UiLabel $candidate)) { continue }
+            $position = Get-UiBounds $candidate
+            if ($null -eq $position -or $position.CenterX -gt $label.Left -or
+                $position.CenterY -lt $label.Top -or $position.CenterY -ge $label.Bottom -or
+                $label.CenterY -lt $position.Top -or $label.CenterY -ge $position.Bottom) { continue }
+            $candidate
+        }
+    )
+    if ($neighbors.Count -eq 1) { return $neighbors[0] }
+}
+
+function Get-DayUiDiagnostic($Tree) {
+    $lines = @(
+        foreach ($node in $Tree.SelectNodes('//node')) {
+            if ($node.GetAttribute('package') -cne $packageId) { continue }
+            $days = @(Get-NodeDay $node)
+            $footerLabel = (Get-UiLabel $node)
+            if ($footerLabel -notin 'Atrás', 'Continuar') { $footerLabel = '' }
+            $class = $node.GetAttribute('class')
+            $checkable = $node.GetAttribute('checkable')
+            if (!$days.Count -and !$footerLabel -and $class -notmatch '(?i)checkbox' -and $checkable -ne 'true') { continue }
+            if ($class -notmatch '^[A-Za-z0-9_.$]+$') { $class = '?' }
+            $bounds = $node.GetAttribute('bounds')
+            if ($bounds -notmatch '^\[\d+,\d+\]\[\d+,\d+\]$') { $bounds = '?' }
+            $checked = $node.GetAttribute('checked')
+            if ($checked -cnotin 'true', 'false') { $checked = '?' }
+            if ($checkable -cnotin 'true', 'false') { $checkable = '?' }
+            "rótulo=$($days -join ',')$footerLabel bounds=$bounds clase=$class checkable=$checkable checked=$checked"
+        }
+    )
+    ($lines | Select-Object -Unique -First 28) -join ' | '
+}
+
+function Get-UiBounds($Node) {
+    if ($null -eq $Node) { return }
+    $match = [regex]::Match($Node.GetAttribute('bounds'), '^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$')
+    if (!$match.Success) { return }
+    $left, $top, $right, $bottom = 1..4 | ForEach-Object { [int]$match.Groups[$_].Value }
+    if ($left -ge $right -or $top -ge $bottom) { return }
+    [pscustomobject]@{
+        Left = $left; Top = $top; Right = $right; Bottom = $bottom
+        CenterX = [int](($left + $right) / 2); CenterY = [int](($top + $bottom) / 2)
+    }
+}
+
+function Get-QuestionnaireFooterTop($Tree, $Viewport) {
+    $tops = @{}
+    foreach ($node in $Tree.SelectNodes('//node')) {
+        if ($node.GetAttribute('package') -cne $packageId) { continue }
+        $label = Get-UiLabel $node
+        if ($label -notin 'Atrás', 'Continuar') {
+            $label = $node.GetAttribute('content-desc').Trim()
+        }
+        if ($label -notin 'Atrás', 'Continuar') { continue }
+        $bounds = Get-UiBounds $node
+        if ($null -ne $bounds) { $tops[$label] = $bounds.Top }
+    }
+    if ($tops.ContainsKey('Atrás') -and $tops.ContainsKey('Continuar')) {
+        # El CSS deja 12 dp por encima de los botones. Sumamos un margen de 2 dp.
+        return [Math]::Min($tops['Atrás'], $tops['Continuar']) - $questionnaireTopInset
+    }
+    if ($null -ne $Viewport) {
+        # Reservar espacio para dos filas del pie, sus espacios y el margen.
+        # Una sola etiqueta visible puede mover el límite aún más arriba.
+        $limit = $Viewport.Bottom - $questionnaireFallbackInset
+        foreach ($top in $tops.Values) { $limit = [Math]::Min($limit, $top - $questionnaireTopInset) }
+        return $limit
     }
 }
 
 function Find-UiNode([string]$Pattern, [string]$ResourcePattern = '', [switch]$Scroll, [switch]$ScrollBack,
-        [int]$Attempts = 7, [switch]$Checkbox) {
+        [int]$Attempts = 7, [string]$Day) {
     $visible = @()
+    $lastCheckboxBounds = ''
+    $dayDiagnostics = [Collections.Generic.List[string]]::new()
     for ($i = 0; $i -lt $Attempts; $i++) {
         try { $tree = Get-EmulatorScreen } catch {
             if ($i -eq $Attempts - 1) { throw }
             continue
         }
         $visible = @()
+        $viewport = Get-UiBounds ($tree.SelectSingleNode('/hierarchy/node'))
+        $footerTop = if ($Day) { Get-QuestionnaireFooterTop $tree $viewport }
+        $moveToUncover = $null
+        $fallback = $null
+        if ($Day) {
+            $diagnostic = Get-DayUiDiagnostic $tree
+            if ($diagnostic -and !$dayDiagnostics.Contains($diagnostic)) {
+                if ($dayDiagnostics.Count -eq 2) { $dayDiagnostics.RemoveAt(0) }
+                $dayDiagnostics.Add($diagnostic)
+            }
+        }
         foreach ($node in $tree.SelectNodes('//node')) {
             $label = Get-UiLabel $node
             $description = ($node.GetAttribute('content-desc') -replace '\s+', ' ').Trim()
             if ($label -and $node.GetAttribute('package') -ceq $packageId) { $visible += $label }
-            if (($Pattern -and ($label -match $Pattern -or $description -match $Pattern)) -or
-                ($ResourcePattern -and $node.GetAttribute('resource-id') -match $ResourcePattern)) {
-                if ($Checkbox) {
-                    if ($node.GetAttribute('package') -cne $packageId) { continue }
-                    $control = Get-UiCheckbox $node
-                    if ($null -eq $control -or $control.GetAttribute('enabled') -ne 'true') { continue }
-                    return $control
+            if ($Day) {
+                if ($node.GetAttribute('package') -cne $packageId) { continue }
+                $names = @(Get-NodeDay $node)
+                if ($names.Count -ne 1 -or $names[0] -cne $Day) { continue }
+                $control = Get-UiCheckbox $node $tree $Day
+                if ($null -ne $control -and $control.GetAttribute('enabled') -ne 'true') { continue }
+                # El fallback debe ser texto visible del día, no un nodo que
+                # solo lo menciona en una descripción compuesta.
+                if ($null -eq $control -and ($label -ne $Day -or $node.GetAttribute('enabled') -ne 'true')) { continue }
+                $target = $control ?? $node
+                $bounds = Get-UiBounds $target
+                if ($null -eq $bounds -or $null -eq $viewport) { continue }
+                $lastCheckboxBounds = " Centro del control: ($($bounds.CenterX), $($bounds.CenterY)); inicio estimado del pie: $footerTop."
+                if ($null -eq $footerTop) { continue }
+                if ($bounds.CenterY -lt $viewport.Top) { $moveToUncover = 'up'; continue }
+                if ($bounds.CenterY -ge $footerTop -or $bounds.CenterY -ge $viewport.Bottom) {
+                    $moveToUncover = 'down'
+                    continue
                 }
+                if ($bounds.CenterX -lt $viewport.Left -or $bounds.CenterX -ge $viewport.Right) { continue }
+                if ($null -ne $control) {
+                    return [pscustomobject]@{ Node = $control; Checked = ($control.GetAttribute('checked') -ceq 'true') }
+                }
+                if ($null -eq $fallback) { $fallback = [pscustomobject]@{ Node = $node; Checked = $null } }
+            } elseif (($Pattern -and ($label -match $Pattern -or $description -match $Pattern)) -or
+                ($ResourcePattern -and $node.GetAttribute('resource-id') -match $ResourcePattern)) {
                 return $node
             }
         }
-        if (($Scroll -or $ScrollBack) -and $i -ge 1) {
-            $surface = $tree.SelectSingleNode('/hierarchy/node')
-            $bounds = [regex]::Match($surface.GetAttribute('bounds'), '^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$')
-            if ($bounds.Success) {
-                $left, $top, $right, $bottom = 1..4 | ForEach-Object { [int]$bounds.Groups[$_].Value }
-                $x = [int](($left + $right) / 2)
-                $height = $bottom - $top
-                $from = $top + [int]($height * 0.77)
-                $to = $top + [int]($height * 0.38)
-                if ($ScrollBack) { $from, $to = $to, $from }
-                $null = Invoke-EmulatorAdb @('shell', 'input', 'swipe', "$x", "$from", "$x", "$to", '350')
-            }
+        if ($null -ne $fallback -and !$moveToUncover) { return $fallback }
+        if (($Scroll -or $ScrollBack) -and $null -ne $viewport -and ($i -ge 1 -or $moveToUncover)) {
+            $bottom = $viewport.Bottom
+            if ($Day -and $null -ne $footerTop) { $bottom = [Math]::Min($bottom, $footerTop) }
+            $height = $bottom - $viewport.Top
+            if ($height -le 20) { continue }
+            $from = $viewport.Top + [int]($height * 0.77)
+            $to = $viewport.Top + [int]($height * 0.38)
+            if ($moveToUncover -eq 'up' -or (!$moveToUncover -and $ScrollBack)) { $from, $to = $to, $from }
+            $null = Invoke-EmulatorAdb @('shell', 'input', 'swipe', "$($viewport.CenterX)", "$from", "$($viewport.CenterX)", "$to", '350')
         }
     }
+    if ($Day) {
+        throw "No se encontró un control alcanzable para $Day.$lastCheckboxBounds Capturas de días: $($dayDiagnostics -join ' → ')"
+    }
     $observed = ($visible | Where-Object { $_.Length -le 100 } | Select-Object -Unique -First 20) -join ' | '
-    throw "No se encontró el control esperado en Android ($Pattern $ResourcePattern). Controles del ensayo: $observed"
+    throw "No se encontró el control esperado en Android ($Pattern $ResourcePattern).$lastCheckboxBounds Controles del ensayo: $observed"
 }
 
 function Send-UiTap($Node) {
-    $bounds = [regex]::Match($Node.GetAttribute('bounds'), '^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$')
-    if (!$bounds.Success) { throw 'El control no tiene coordenadas visibles.' }
-    $left, $top, $right, $bottom = 1..4 | ForEach-Object { [int]$bounds.Groups[$_].Value }
-    if ($left -ge $right -or $top -ge $bottom) { throw 'El control no ocupa un área visible.' }
-    $null = Invoke-EmulatorAdb @('shell', 'input', 'tap', ([string][int](($left + $right) / 2)), ([string][int](($top + $bottom) / 2)))
+    $bounds = Get-UiBounds $Node
+    if ($null -eq $bounds) { throw 'El control no ocupa un área visible.' }
+    $null = Invoke-EmulatorAdb @('shell', 'input', 'tap', "$($bounds.CenterX)", "$($bounds.CenterY)")
 }
 
 function Select-UiLabel([string]$Label) {
@@ -161,35 +282,47 @@ $weekdays = @('Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', '
 $fixtureDays = @('Lunes', 'Miércoles', 'Viernes')
 
 function Get-DayCheckbox([string]$Day, [switch]$ScrollBack) {
-    $pattern = '^' + [regex]::Escape($Day) + '$'
-    try { Find-UiNode $pattern -Checkbox -Scroll:(!$ScrollBack) -ScrollBack:$ScrollBack -Attempts 5 }
-    catch { Find-UiNode $pattern -Checkbox -Scroll:$ScrollBack -ScrollBack:(!$ScrollBack) }
+    try { Find-UiNode -Day $Day -Scroll:(!$ScrollBack) -ScrollBack:$ScrollBack -Attempts 5 }
+    catch {
+        $first = $_.Exception.Message
+        try { Find-UiNode -Day $Day -Scroll:$ScrollBack -ScrollBack:(!$ScrollBack) }
+        catch { throw "$first Retorno: $($_.Exception.Message)" }
+    }
 }
 
 function Set-FixtureTrainingDays {
     $null = Find-UiNode '^¿Qué días quieres entrenar\?$'
     $initial = @()
+    $withoutState = @()
     foreach ($day in $weekdays) {
         $control = Get-DayCheckbox $day
-        $checked = $control.GetAttribute('checked') -eq 'true'
-        if ($checked) { $initial += $day }
         $wanted = $day -cin $fixtureDays
-        for ($attempt = 0; $attempt -lt 3 -and $checked -ne $wanted; $attempt++) {
-            Send-UiTap $control
-            $control = Get-DayCheckbox $day
-            $checked = $control.GetAttribute('checked') -eq 'true'
+        if ($null -eq $control.Checked) {
+            $withoutState += $day
+            # Perfil nuevo sin días guardados. Tocar el rótulo una sola vez
+            # cuando se quiere marcar el día y validar luego la propuesta.
+            if ($wanted) { Send-UiTap $control.Node }
+            continue
         }
-        if ($checked -ne $wanted) { throw "Android no cambió el estado de $day al tocar su casilla." }
+        if ($control.Checked) { $initial += $day }
+        for ($attempt = 0; $attempt -lt 3 -and $null -ne $control.Checked -and $control.Checked -ne $wanted; $attempt++) {
+            Send-UiTap $control.Node
+            $control = Get-DayCheckbox $day
+        }
+        if ($null -eq $control.Checked) { $withoutState += $day }
+        elseif ($control.Checked -ne $wanted) { throw "Android no cambió el estado de $day al tocar su casilla." }
     }
     $selected = @()
+    $unconfirmed = @()
     for ($index = $weekdays.Count - 1; $index -ge 0; $index--) {
         $day = $weekdays[$index]
-        if ((Get-DayCheckbox $day -ScrollBack).GetAttribute('checked') -eq 'true') { $selected = @($day) + $selected }
+        $checked = (Get-DayCheckbox $day -ScrollBack).Checked
+        if ($null -eq $checked) { $unconfirmed = @($day) + $unconfirmed; continue }
+        if ($checked) { $selected = @($day) + $selected }
+        if ($checked -ne ($day -cin $fixtureDays)) { throw "La casilla confirmada de $day no coincide con el ensayo." }
     }
-    Write-Host "Casillas marcadas antes de tocarlas: $($initial -join ', '). Selección confirmada: $($selected -join ', ')."
-    if (($selected -join '|') -cne ($fixtureDays -join '|')) {
-        throw 'Las casillas confirmadas no coinciden con los tres días del ensayo.'
-    }
+    Write-Host "Marcadas antes de tocarlas: $($initial -join ', '). Confirmadas: $($selected -join ', '). Sin estado final: $($unconfirmed -join ', ')."
+    if ($withoutState.Count) { Write-Host "WebView omitió el estado de alguna lectura para $($withoutState -join ', '). Se comprueba la propuesta." }
 }
 
 function Select-QuestionAnswer([string]$Label) {
@@ -243,6 +376,11 @@ if ((Invoke-EmulatorAdb @('shell', 'getprop', 'ro.kernel.qemu')) -ne '1' -or
 if ((Invoke-EmulatorAdb @('shell', 'pm', 'list', 'packages', $packageId)).Split([char]10).Trim() -ccontains "package:$packageId") {
     throw 'El emulador debe estar limpio. Usa un AVD desechable sin una instalación anterior al ensayo.'
 }
+$density = [regex]::Matches((Invoke-EmulatorAdb @('shell', 'wm', 'density')), '(?m)^(?:Physical|Override) density:\s*(\d+)\s*$')
+if (!$density.Count) { throw 'Android no informó la densidad de pantalla.' }
+$displayScale = [int]$density[$density.Count - 1].Groups[1].Value / 160
+$questionnaireTopInset = [int][Math]::Ceiling(14 * $displayScale)
+$questionnaireFallbackInset = [int][Math]::Ceiling(140 * $displayScale)
 
 try {
     Write-Host "Instalando la Release anterior $($old.Version)."
