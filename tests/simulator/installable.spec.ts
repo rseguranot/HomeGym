@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { devices, expect, test, type Page } from '@playwright/test'
 
 test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
 
@@ -97,7 +97,9 @@ test('el cuestionario conserva el borrado de una medida opcional al volver sin r
 })
 
 test('la entrada instalable recupera una serie sin red y conserva la corrección anterior al reiniciarla', async ({ context, page }) => {
+  test.setTimeout(90_000)
   const monday = new Date('2026-12-14T08:00:00-04:00')
+  await page.setViewportSize(devices['iPhone 14'].viewport)
   await context.addInitScript(() => {
     for (const key of ['AudioContext', 'webkitAudioContext', 'speechSynthesis', 'SpeechSynthesisUtterance']) {
       Object.defineProperty(window, key, { value: undefined })
@@ -105,18 +107,34 @@ test('la entrada instalable recupera una serie sin red y conserva la corrección
   })
   await page.clock.install({ time: monday })
   await page.clock.pauseAt(new Date(monday.getTime() + 1000))
-  // El pie del simulador oculta el ejemplo en pantallas estrechas.
-  const viewport = page.viewportSize()
-  if (viewport && viewport.width <= 540) await page.setViewportSize({ ...viewport, width: 640 })
-  await page.goto('/simulador/')
-  await page.getByRole('button', { name: 'Abrir ejemplo con Ana', exact: true }).click()
-  const app = page.frameLocator('iframe[title="HomeGym"]')
-  await app.getByRole('button', { name: 'Aceptar mi plan', exact: true }).click()
-  await expect(app.getByRole('button', { name: 'Entrenamiento', exact: true })).toBeVisible()
-
   await page.goto('/instalar/')
-  if (viewport && viewport.width <= 540) await page.setViewportSize(viewport)
   await waitForInstallableWorker(page)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const form = page.getByRole('form', { name: 'Cuestionario inicial' })
+  const label = (name: string) => form.getByLabel(name, { exact: true })
+  const next = button('Continuar')
+  const later = button('Responder después')
+  await button('Entrar como Ana').click()
+  await label('Edad ficticia en años').fill('28')
+  await next.click()
+  for (const name of ['Femenino', 'Ganar fuerza', 'Principiante', 'Lunes']) {
+    await label(name).check()
+    await next.click()
+    const skip = name === 'Ganar fuerza' ? 3 : name === 'Principiante' ? 2 : 0
+    for (let i = 0; i < skip; i++) await later.click()
+  }
+  await label('Hora de entrenamiento').fill('07:30')
+  await next.click()
+  for (const name of ['20 min', 'Casa', 'Sin equipo', 'Sin saltos', 'Variada', 'Ninguna']) {
+    await label(name).check()
+    await next.click()
+    if (name === 'Sin equipo' || name === 'Ninguna') await later.click()
+  }
+  await label('Dame ánimo').check()
+  await next.click()
+  await button('Ver mi plan').click()
+  await button('Aceptar mi plan').click()
+  await expect(button('Entrenamiento')).toBeVisible()
   await context.setOffline(true)
   try {
     await page.getByRole('button', { name: 'Entrenamiento', exact: true }).click()
@@ -141,10 +159,11 @@ test('la entrada instalable recupera una serie sin red y conserva la corrección
     await page.close()
 
     const reopened = await context.newPage()
+    await reopened.setViewportSize(devices['iPhone 14'].viewport)
     const later = new Date(monday.getTime() + 600_000)
     await reopened.clock.install({ time: later })
     await reopened.clock.pauseAt(new Date(later.getTime() + 1000))
-    await reopened.goto('/instalar/')
+    expect((await reopened.goto('/instalar/'))?.fromServiceWorker()).toBe(true)
     await reopened.getByRole('button', { name: 'Entrenamiento', exact: true }).click()
     await reopened.getByRole('button', { name: 'Abrir sesión', exact: true }).click()
     const restored = reopened.getByRole('dialog', { name: 'Entrenamiento guiado' })
