@@ -2,6 +2,48 @@ import { test, expect } from '@playwright/test'
 
 test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
 
+test('explica cómo las respuestas de Ana cambian la propuesta antes de activar la semana', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-14T08:00:00-04:00'))
+  await page.goto('/simulador/')
+  const app = page.frameLocator('iframe[title="HomeGym"]')
+  const button = (name: string) => app.getByRole('button', { name, exact: true })
+  const dialog = app.getByRole('dialog', { name: 'Próxima semana' })
+  const initial = /Para ganar fuerza, preparé 3 sesiones de 20 minutos en casa sin equipo\..*darte ánimo\./
+  const revised = /Para ganar fuerza, preparé 3 sesiones de 30 minutos en casa sin equipo\..*explicarte para qué sirve cada ejercicio\./
+
+  await page.getByRole('button', { name: 'Abrir ejemplo con Ana' }).click()
+  await expect(app.getByText(initial)).toBeVisible()
+  await button('Aceptar mi plan').click()
+  await button('Progreso').click()
+  await button('Preparar próxima semana').click()
+  await expect(dialog.getByText(initial)).toBeVisible()
+
+  async function revise() {
+    await button('Revisar mis respuestas').click()
+    for (let step = 0; step < 11; step++) await button('Continuar').click()
+    await expect(dialog.getByRole('heading', { name: '¿Cuánto tiempo tienes para cada sesión?' })).toBeVisible()
+    await dialog.getByRole('radio', { name: '30 min', exact: true }).check()
+    for (let step = 0; step < 8; step++) await button('Continuar').click()
+    await dialog.getByRole('radio', { name: 'Explícame por qué', exact: true }).check()
+    await button('Continuar').click()
+    await button('Ver mi plan').click()
+    await expect(dialog.getByText(revised)).toBeVisible()
+    await expect(dialog.locator('summary').filter({ hasText: '07:30 · 30 min' })).toHaveCount(3)
+  }
+
+  await revise()
+  await button('Cerrar').click()
+  await button('Preparar próxima semana').click()
+  await expect(dialog.getByText(initial)).toBeVisible()
+  await revise()
+  await button('Activar próxima semana').click()
+  await expect(dialog).toHaveCount(0)
+  await page.reload()
+  await button('Progreso').click()
+  await button('Preparar próxima semana').click()
+  await expect(dialog.getByText(revised)).toBeVisible()
+})
+
 test('la semana se revisa antes de activar y se conserva el historial', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-28T08:00:00-04:00'))
   await page.goto('/simulador/')
