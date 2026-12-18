@@ -118,6 +118,28 @@ describe('Tablón privado de cuentas', () => {
     expect((await send(member, { type: 'workoutHistory' })).workouts).toHaveLength(2)
   })
 
+  it('mantiene privado un peso anterior a la edad adulta acreditada por el servidor', async () => {
+    const { send, join, activate, family } = await setup()
+    await join(member, 18)
+    await activate(owner)
+    const adult = await activate(member, 18)
+    const day = { date: '2025-12-25', weight: { unit: 'lb', value: 167.5 }, measures: { waist: 81.25 } }
+    await send(member, { type: 'saveJournal', revision: 0, day })
+
+    const privateJournal = (await send(member, { type: 'readJournal' })).journal!
+    expect(privateJournal.records).toEqual([{ ...day, adult: true }])
+    expect((await send(owner, { type: 'readJournal' })).journal!.records).toEqual([])
+
+    for (const viewer of [owner, member]) {
+      const result = await family(viewer)
+      expect(result.members.some(row => row.id === adult.snapshot!.profile.id)).toBe(true)
+      const body = JSON.stringify(result)
+      expect(body).not.toContain(day.date)
+      expect(body).not.toContain('167.5')
+      expect(body).not.toContain('81.25')
+    }
+  })
+
   it('impide ver o reaccionar fuera del grupo, incluso con un destino real copiado o una vista adulterada', async () => {
     const { store, send, join, activate, family } = await setup()
     await expect(send(member, read)).rejects.toMatchObject({ status: 403 })
