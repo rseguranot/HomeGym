@@ -25,6 +25,31 @@ async function setup(global = 5000, family = 5000) {
 }
 
 describe('Nova 2 Lite en el servidor privado', () => {
+  it.each([
+    { global: 2408, family: 2408, admitted: true },
+    { global: 2407, family: 2408, admitted: false },
+    { global: 2408, family: 2407, admitted: false },
+  ])('aplica la reserva de referencia a ambos saldos ($global global, $family familiar)', async ({ global, family, admitted }) => {
+    const { options, converse, totals } = await setup(global, family)
+    // Referencia de AWS para Virginia del Norte. La respuesta y los saldos son ficticios.
+    const { ask } = createNovaLite({ ...options, microsPerMillion: { input: 330_000, output: 2_750_000 } })
+    converse.mockResolvedValueOnce({
+      ...answer, usage: { inputTokens: 4096, outputTokens: 384, totalTokens: 4480 },
+    })
+    if (admitted) {
+      await expect(ask(ana, question)).resolves.toMatchObject({ costMicros: 2408 })
+      await expect(ask(ana, { ...question, id: 'consulta_02' })).rejects.toMatchObject({ status: 429 })
+      expect(converse).toHaveBeenCalledTimes(1)
+    } else {
+      await expect(ask(ana, question)).rejects.toMatchObject({ status: 429 })
+      expect(converse).not.toHaveBeenCalled()
+    }
+    const spent = admitted ? 2408 : 0
+    const balances = await totals()
+    expect(balances.global).toMatchObject({ spent, held: 0 })
+    expect(balances.family).toMatchObject({ spent, held: 0 })
+  })
+
   it.each([false, true])('concilia la misma invocación una sola vez con registro previo a la respuesta: %s', async logFirst => {
     const { ask, budget, converse, totals } = await setup()
     const timestamp = '2027-01-01T00:00:00Z'
