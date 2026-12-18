@@ -284,6 +284,8 @@ El laboratorio requiere conexión para guardar. Los avisos aparecen con la app v
 
 El aviso de fotos mensuales se ofrece a adultos con galería disponible. Al activarlo, HomeGym verifica las fechas confirmadas del titular y puede avisar el primer domingo a las 09:30. Una foto del mes cancela el aviso. Los avisos de Android tienen texto genérico. El simulador prueba la preferencia con fotos ficticias. La conexión a la galería privada depende de su configuración de piloto. [Reglas de recordatorios](../src/reminders/README.md#reglas).
 
+El planificador admite un intervalo individual de silencio y retira los avisos que se programarían dentro de él. El inicio se incluye y la hora de fin vuelve a habilitar los avisos. Las pruebas cubren intervalos diurnos y nocturnos, cancelación de avisos pendientes y almacenamiento privado en el equipo o la cuenta de laboratorio. Quedan el control para editarlo en Mis recordatorios y el tratamiento de avisos de Android que el sistema retrase hasta el intervalo. [Reglas de recordatorios](../src/reminders/README.md#reglas).
+
 ### Avisos locales de cuentas en Android
 
 En una compilación Android configurada para cuentas, Inicio → Mis recordatorios permite activar los avisos con la app cerrada. La opción empieza apagada por perfil e instalación. Se pide permiso solo tras guardar correctamente los horarios con la casilla marcada. Al volver a abrir se comprueba el permiso sin pedirlo de nuevo. Desactivar cancela la programación local incluso si falla el guardado remoto. Salir o cambiar de perfil retira los avisos de HomeGym. Borrar la cuenta elimina la preferencia en el teléfono que ejecuta la baja.

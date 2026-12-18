@@ -1,5 +1,5 @@
 import type { ISODate, Meal, Plan, Snapshot } from '../contracts'
-import { beforeWorkout, civilDate, compareTime, sundayOf, validateTime, type LocalTime } from './local'
+import { beforeWorkout, civilDate, compareTime, quietHours, sundayOf, validateTime, type LocalTime, type QuietHours } from './local'
 
 export type { LocalTime } from './local'
 
@@ -24,6 +24,8 @@ export interface ReminderInput {
   /** Incluir solo si el titular activó el aviso y su lista de fechas está verificada. */
   readonly photos?: { profileId: string; age: number; dates: readonly string[] }
   readonly sundayTime?: string
+  /** Intervalo local diario. Omitir los avisos que caerían en él. */
+  readonly quietHours?: QuietHours
   /** Cada franja se activa al indicar su hora. Omitirla para desactivar su aviso. */
   readonly mealTimes?: Readonly<Partial<Record<Meal['slot'], string>>>
   /** Admite directamente las entradas confirmadas de FoodDiary.entries. */
@@ -59,6 +61,7 @@ export function planReminders(input: ReminderInput): Reminder[] {
   civilDate(input.now.date)
   validateTime(input.now.time)
   const sunday = sundayOf(active.monday)
+  const quiet = quietHours(input.quietHours)
   const delivered = new Set(input.deliveredKeys)
   const confirmed = new Set(input.confirmedMeals?.filter(entry => entry.profileId === profile.id)
     .map(entry => key(entry.date, entry.slot)))
@@ -67,6 +70,8 @@ export function planReminders(input: ReminderInput): Reminder[] {
   function add(kind: Reminder['kind'], source: string[], at: LocalTime, title: string, body: string) {
     const id = key(profile.id, kind, ...source)
     if (compareTime(at, input.now) < 0 || delivered.has(id)) return
+    if (quiet && (quiet.start < quiet.end ? at.time >= quiet.start && at.time < quiet.end
+      : at.time >= quiet.start || at.time < quiet.end)) return
     reminders.set(id, { key: id, profileId: profile.id, kind, ...at, title, body })
   }
 

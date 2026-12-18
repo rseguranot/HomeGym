@@ -33,6 +33,21 @@ function storage() {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('Preferencias locales de los avisos', () => {
+  it('conserva el silencio por titular y omite solo ese intervalo si el registro previo está dañado', () => {
+    const rows = storage()
+    const prefs = { ...allMeals, quietHours: { start: '22:00', end: '07:00' } }
+    savePreferences('ana', prefs)
+    expect(loadPreferences('ana')).toEqual(prefs)
+    expect(loadPreferences('juan')).toEqual(defaults)
+    expect(() => savePreferences('ana', { ...prefs, quietHours: { start: '07:00', end: '07:00' } })).toThrow(/silencio/)
+    expect(loadPreferences('ana')).toEqual(prefs)
+    const key = [...rows.keys()][0]
+    rows.set(key, JSON.stringify({ ...prefs, quietHours: { start: '25:00', end: '01:00' } }))
+    expect(loadPreferences('ana')).toEqual(allMeals)
+    savePreferences('ana', allMeals)
+    expect(loadPreferences('ana')).toEqual(allMeals)
+  })
+
   it('inicia con entrenamientos activos y comidas desactivadas sin escribir ni compartir objetos', () => {
     const rows = storage()
     const initial = loadPreferences('ana')

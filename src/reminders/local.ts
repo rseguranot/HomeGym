@@ -5,6 +5,19 @@ export interface LocalTime {
   readonly time: string
 }
 
+export type QuietHours = Readonly<{ start: string; end: string }>
+
+export const localTimePattern = /^([01]\d|2[0-3]):[0-5]\d$/
+
+export function quietHours(value: unknown): QuietHours | undefined {
+  if (typeof value !== 'object' || value === null || Object.keys(value).length !== 2 ||
+      !Object.hasOwn(value, 'start') || !Object.hasOwn(value, 'end')) return
+  const { start, end } = value as Partial<QuietHours>
+  if (typeof start !== 'string' || typeof end !== 'string' || start === end ||
+      !localTimePattern.test(start) || !localTimePattern.test(end)) return
+  return { start, end }
+}
+
 // Los valores representan el calendario del perfil. UTC sirve solo para operar
 // con fechas civiles, sin consultar la hora ni el huso horario del dispositivo.
 export function civilDate(date: ISODate) {
@@ -28,7 +41,7 @@ export function sundayOf(monday: ISODate) {
 }
 
 export function validateTime(time: string) {
-  if (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+  if (typeof time !== 'string' || !localTimePattern.test(time)) {
     throw new Error('Se necesita una hora local válida en formato HH:mm.')
   }
 }

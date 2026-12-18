@@ -16,6 +16,28 @@ function setup(changes: Partial<Answers> = {}, date = week) {
 }
 
 describe('Avisos locales del plan activo', () => {
+  it('omite los avisos dentro del silencio nocturno y cancela los que estaban programados', () => {
+    const input = { ...setup({ days: [0], time: '00:05' }), nextWeekReady: true,
+      mealTimes: { Desayuno: '07:00', Cena: '22:00' } }
+    const before = planReminders(input)
+    const muted = { ...input, quietHours: { start: '22:00', end: '07:00' } }
+    const remaining = before.filter(reminder => reminder.kind === 'weekly' || reminder.time === '07:00')
+    expect(remaining).toHaveLength(8)
+    expect(reconcileReminders(muted, before)).toEqual({
+      cancel: before.filter(reminder => !remaining.includes(reminder)).map(reminder => reminder.key).sort(),
+      schedule: [], next: remaining,
+    })
+    expect(reconcileReminders(input, remaining).schedule).toEqual(before.filter(reminder => !remaining.includes(reminder)))
+    expect(before[0]).toMatchObject({ kind: 'workout', date: '2023-12-31', time: '23:50' })
+  })
+
+  it('mantiene los avisos fuera de un intervalo diurno y aplica sus límites en hora local', () => {
+    const input = { ...setup(), nextWeekReady: true,
+      quietHours: { start: '12:00', end: '17:00' },
+      mealTimes: { Desayuno: '11:59', Almuerzo: '12:00', 'Merienda de la tarde': '16:59', Cena: '17:00' } }
+    expect([...new Set(planReminders(input).map(reminder => reminder.time))]).toEqual(['07:15', '11:59', '17:00'])
+  })
+
   it.each([
     ['00:00', '2023-12-31', '23:45'],
     ['00:05', '2023-12-31', '23:50'],

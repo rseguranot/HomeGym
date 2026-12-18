@@ -15,6 +15,7 @@ const input: ReminderInput = {
   enabled: true,
   nextWeekReady: true,
   sundayTime: '17:30',
+  quietHours: { start: '22:00', end: '07:00' },
   mealTimes: { Desayuno: '08:00', Cena: '19:45' },
   confirmedMeals: diary.entries,
   deliveredKeys,
@@ -39,6 +40,8 @@ Las comidas quedan desactivadas si se omite `mealTimes`. Las claves de esa opci�
 **Fotos mensuales** es una preferencia opcional y empieza apagada. El primer domingo del mes a las 09:30, HomeGym puede mostrar un aviso si el perfil adulto tiene un plan activo y la lista de sus fotos confirmadas se pudo verificar. Una foto propia del mismo mes cancela el aviso. La consulta usa fechas, y el aviso de Android solo muestra «HomeGym» y «Revisa tu progreso mensual.». El laboratorio de fotos puede comprobar el flujo con cuentas sintéticas. En la demo, las fechas corresponden a la galería ficticia. Las cuentas solo ofrecen el control si tienen disponible la galería privada.
 
 Las fechas usan `YYYY-MM-DD` y las horas `HH:mm` locales. Resolver la zona horaria del perfil y los cambios de horario de verano al convertir los avisos en instantes de entrega.
+
+`quietHours` guarda un solo intervalo local por perfil. El silencio empieza en `start` y termina justo antes de `end`. Puede cruzar medianoche y requiere horas distintas. El planificador omite los avisos dentro del intervalo, incluidos los avisos de entrenamiento que caen el día anterior. Al guardar otro intervalo, la conciliación retira los pendientes que queden dentro del silencio. Sin este campo se conservan los horarios habituales. Está pendiente el control de edición en Mis recordatorios y la protección contra entregas de Android retrasadas hasta entrar en el intervalo.
 
 Para probar desde la raíz del proyecto, ejecutar `npx.cmd vitest run tests/reminders`.
 

@@ -1,5 +1,5 @@
 import { slots } from '../food/catalog'
-import { validateTime } from './local'
+import { quietHours, validateTime, type QuietHours } from './local'
 
 export type Preferences = {
   background?: boolean
@@ -8,6 +8,7 @@ export type Preferences = {
   photos?: boolean
   workout: boolean
   weekly?: boolean
+  quietHours?: QuietHours
   mealTimes: Record<string, string>
 }
 
@@ -22,13 +23,18 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 function preferences(value: unknown, mode: 'read' | 'write'): Preferences {
-  const { workout, mealTimes, weekly, background } = record(value) ? value : {}
+  const { workout, mealTimes, weekly, background, quietHours: quiet } = record(value) ? value : {}
   const validMeals = record(mealTimes)
   if (mode === 'write' && (typeof workout !== 'boolean' || !validMeals)) {
     throw new Error('Revisa las preferencias de avisos.')
   }
   const result: Preferences = { workout: typeof workout === 'boolean' ? workout : true, mealTimes: {} }
   if (typeof weekly === 'boolean') result.weekly = weekly
+  if (quiet !== undefined) {
+    const hours = quietHours(quiet)
+    if (hours) result.quietHours = hours
+    else if (mode === 'write') throw new Error('Revisa las horas de silencio.')
+  }
   if (background === true) result.background = true
   if (record(value) && value.weight === true) result.weight = true
   if (record(value) && value.measures === true) result.measures = true

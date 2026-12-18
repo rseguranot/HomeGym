@@ -45,6 +45,25 @@ async function setup() {
 }
 
 describe('Recordatorios privados de la cuenta', () => {
+  it('guarda el silencio en la cuenta del titular y rechaza intervalos incoherentes', async () => {
+    const { send, read, download } = await setup()
+    const quietHours = { start: '22:00', end: '07:00' }
+    const preferences = { ...dinner, quietHours }
+    const board = await send(owner, { type: 'familyBoard' })
+    await send(teen, save(0, preferences))
+    expect(await read(teen)).toEqual({ revision: 1, preferences })
+    expect(await read(owner)).toEqual(initial)
+    expect(await download(teen)).toHaveProperty('reminders.preferences.quietHours', quietHours)
+    expect(await send(owner, { type: 'familyBoard' })).toEqual(board)
+    for (const invalid of [{ start: '23:59' }, { start: '24:00', end: '07:00' },
+      { start: '07:00', end: '07:00' }, { ...quietHours, profileId: 'otro' }]) {
+      await expect(send(teen, save(1, { ...dinner, quietHours: invalid }))).rejects.toMatchObject({ status: 400 })
+    }
+    expect(await read(teen)).toEqual({ revision: 1, preferences })
+    await send(teen, save(1, dinner))
+    expect(await read(teen)).toEqual({ revision: 2, preferences: dinner })
+  })
+
   it('guarda los cinco turnos por titular y solo exporta preferencias guardadas', async () => {
     const { send, read, download } = await setup()
     const board = await send(owner, { type: 'familyBoard' })

@@ -210,7 +210,7 @@ function Panel({ snapshot, food, home, account, readPhotoDates }: Props & { acco
   }, [snapshot, prefs.weekly])
 
   const upcoming = useMemo(() => {
-    const base: ReminderInput = { snapshot, enabled: true, now, mealTimes: {} }
+    const base: ReminderInput = { snapshot, enabled: true, now, mealTimes: {}, quietHours: prefs.quietHours }
     let input = base
     if (food?.status === 'ready') input = foodReminderInput({ ...base, mealTimes: prefs.mealTimes }, food)
     else if (food?.status === 'review' && food.plan.agenda.profileId === id) {

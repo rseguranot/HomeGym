@@ -5,6 +5,7 @@ import type { AccountCommand } from '../src/contracts/accounts'
 import { Denied } from './port'
 import { choices } from '../src/contracts'
 import { foodGroups } from '../src/domain/menu'
+import { localTimePattern } from '../src/reminders/local'
 const foods = new Set(Object.values(foodGroups()).flat())
 const label = z
   .string()
@@ -88,7 +89,9 @@ const commands = z.discriminatedUnion('type', [
     preferences: z.strictObject({
       workout: z.boolean(), weekly: z.boolean().optional(),
       weight: z.boolean().optional(), measures: z.boolean().optional(), photos: z.boolean().optional(),
-      mealTimes: z.record(z.string().refine(slot => slots.includes(slot)), z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/)),
+      quietHours: z.strictObject({ start: z.string().regex(localTimePattern), end: z.string().regex(localTimePattern) })
+        .refine(hours => hours.start !== hours.end).optional(),
+      mealTimes: z.record(z.string().refine(slot => slots.includes(slot)), z.string().regex(localTimePattern)),
     }),
   }),
   z.strictObject({ type: z.literal('readJournal') }),
