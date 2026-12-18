@@ -397,7 +397,7 @@ function Invoke-FixtureReminders([switch]$ProbarEntrega) {
                 $width -lt 80 -or $height -lt 100) {
                 Write-Host "UI Automator no encontró un punto para Guardar avisos. Diálogo=$dialog. Guardar=$targets. Gestos: $trace."
                 & node "$PSScriptRoot/fixtures/android-reminders/save-cdp.mjs" $Adb $Serial
-                if ($LASTEXITCODE -ne 0) { throw 'El fallback CDP no confirmó un toque en Guardar avisos.' }
+                if ($LASTEXITCODE -ne 0) { throw 'El fallback CDP no confirmó la activación de Guardar avisos.' }
                 return
             }
             # Variar la franja horizontal para evitar casillas o elementos que

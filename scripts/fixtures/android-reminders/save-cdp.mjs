@@ -7,7 +7,7 @@ const pageUrl = 'https://localhost/'
 
 // Se ejecuta dentro de la WebView del fixture. El resultado solo contiene
 // estados, geometría y medidas de desplazamiento del diálogo.
-export function inspectSaveButton(reveal) {
+export function inspectSaveButton(reveal, focus = false) {
   const dialogs = document.querySelectorAll('dialog[open][aria-label="Mis recordatorios"]')
   if (dialogs.length !== 1) return { state: 'dialog', count: dialogs.length }
   const dialog = dialogs[0]
@@ -34,7 +34,10 @@ export function inspectSaveButton(reveal) {
   const x = Math.floor((left + right) / 2)
   for (const fraction of [0.5, 0.3, 0.7]) {
     const y = Math.floor(top + (bottom - top) * fraction)
-    if (button.contains(document.elementFromPoint(x, y))) return { state: 'ready', x, y, ...geometry }
+    if (button.contains(document.elementFromPoint(x, y))) {
+      if (focus && document.activeElement !== button) button.focus({ preventScroll: true })
+      return { state: 'ready', x, y, focused: document.activeElement === button, ...geometry }
+    }
   }
   return { state: 'occluded', ...geometry }
 }
@@ -85,22 +88,25 @@ async function verifyBackground(command, field, expected) {
   console.log('Avisos nativos (CDP): ' + field + '=' + expected)
 }
 
-export async function touchSaveButton(command, report = console.log) {
-  const inspect = async reveal => {
+export async function activateSaveButton(command, report = console.log) {
+  const inspect = async (reveal, focus) => {
     const { result, exceptionDetails } = await command('Runtime.evaluate', {
-      expression: '(' + inspectSaveButton.toString() + ')(' + reveal + ')',
+      expression: '(' + inspectSaveButton.toString() + ')(' + reveal + ',' + focus + ')',
       returnByValue: true,
     })
     assert(!exceptionDetails && result?.type === 'object' && result.value, 'Falló la sonda del diálogo de avisos.')
     return result.value
   }
-  const before = await inspect(false)
-  const current = ['occluded', 'out-of-view'].includes(before.state) ? await inspect(true) : before
+  const before = await inspect(false, false)
+  const reveal = ['occluded', 'out-of-view'].includes(before.state)
+  const current = await inspect(reveal, true)
   report('Geometría de Guardar avisos (CDP): ' + JSON.stringify({ before, current }))
   assert(current.state === 'ready' && Number.isSafeInteger(current.x) && Number.isSafeInteger(current.y),
     'CDP no encontró un punto visible y único para Guardar avisos.')
-  await command('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: current.x, y: current.y }] })
-  await command('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  assert(current.focused === true, 'CDP no confirmó el foco de Guardar avisos.')
+  const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 }
+  await command('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...enter })
+  await command('Input.dispatchKeyEvent', { type: 'keyUp', ...enter })
 }
 
 function waitForSocket(socket) {
@@ -189,7 +195,7 @@ async function run(adb, serial, action = 'save', expectation) {
     (['checkbox', 'saved'].includes(action) && ['on', 'off'].includes(expectation)),
   'Se requiere una acción CDP de ensayo válida.')
   await withFixtureWebView(adb, serial, command => action === 'save'
-    ? touchSaveButton(command)
+    ? activateSaveButton(command)
     : verifyBackground(command, action, expectation === 'on'))
 }
 

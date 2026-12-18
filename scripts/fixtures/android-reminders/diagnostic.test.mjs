@@ -3,12 +3,28 @@ import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { JSDOM } from 'jsdom'
-import { checkBackgroundPreference, inspectBackgroundPreference } from './save-cdp.mjs'
+import { activateSaveButton, checkBackgroundPreference, inspectBackgroundPreference } from './save-cdp.mjs'
 import { quietHoursFixture } from './schedule-quiet-hours.mjs'
 
 const page = markup => new JSDOM(markup, { url: 'https://localhost/', runScripts: 'outside-only' }).window
 const inspect = (window, field) =>
   window.eval('(' + inspectBackgroundPreference.toString() + ')(' + JSON.stringify(field) + ')')
+
+test('el fallback activa con Enter únicamente el botón de guardado enfocado', async () => {
+  const states = [{ state: 'out-of-view' }, { state: 'ready', x: 206, y: 615, focused: true }]
+  const events = []
+  const command = async (method, parameters) => {
+    if (method === 'Runtime.evaluate') return { result: { type: 'object', value: states.shift() } }
+    assert.equal(method, 'Input.dispatchKeyEvent')
+    events.push([parameters.type, parameters.key, parameters.windowsVirtualKeyCode])
+  }
+  await activateSaveButton(command, () => {})
+  assert.deepEqual(events, [['rawKeyDown', 'Enter', 13], ['keyUp', 'Enter', 13]])
+
+  states.push({ state: 'ready', x: 206, y: 615 }, { state: 'ready', x: 206, y: 615, focused: false })
+  await assert.rejects(activateSaveButton(command, () => {}), /no confirmó el foco/)
+  assert.equal(events.length, 2)
+})
 
 test('programa simultáneamente el control y el aviso que será tardío durante el silencio', () => {
   for (const hour of [9, 22]) {
