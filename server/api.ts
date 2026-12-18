@@ -48,7 +48,7 @@ export function authenticated({ origin, ownerSub, authenticate, allowTeens }: Au
       const data = await run({ identity, ownerSub, now: Date.now(), allowTeens }, r.body)
       return result(200, data)
     } catch (e) {
-      if (e instanceof Denied) return result(e.status, { error: e.message })
+      if (e instanceof Denied) return result(e.status, { error: e.message, ...(e.code && { code: e.code }) })
       if (e instanceof PlannerError) return result(400, { error: e.message })
       return result(503, {
         error: 'No pudimos completar la operación. Actualiza antes de volver a intentar.',

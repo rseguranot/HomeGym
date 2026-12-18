@@ -19,7 +19,6 @@ const workout = prepareWorkout(
   plan.monday,
 )
 const now = Date.UTC(2026, 11, 16)
-const identity = [profileId, workout.workoutId] as const
 const success: AccountTransport = async (cmd) => {
   if (cmd.type !== 'recordWorkout') throw new Error('Se esperaba un cierre')
   return {
@@ -32,11 +31,11 @@ const success: AccountTransport = async (cmd) => {
   }
 }
 
-async function complete() {
-  await store.start(profileId, workout, now)
-  await store.step(...identity, {
+async function complete(sessionPlan = workout) {
+  await store.start(profileId, sessionPlan, now)
+  await store.step(profileId, sessionPlan.workoutId, {
     type: 'command',
-    atMs: now + workout.durationMs,
+    atMs: now + sessionPlan.durationMs,
     id: 'fin',
     source: 'touch',
     command: { type: 'feedback', feedback: { difficulty: 'Fácil', feeling: 'Bien' } },
@@ -70,7 +69,7 @@ it('un recibo ausente, de otro titular o de otra revisión no vacía la cola', a
   expect(await flushWorkouts(profileId, success)).toEqual({ sent: 1, failed: 0 })
   expect(await flushWorkouts(profileId, success)).toEqual({ sent: 0, failed: 0 })
 })
-it('un conflicto conserva el cierre y evita reenviar el mismo contenido en cada reconexión', async () => {
+it('un 409 sin código conserva el cierre para un intento posterior', async () => {
   await complete()
   const target = new EventTarget()
   vi.stubGlobal('window', target)
@@ -92,6 +91,45 @@ it('un conflicto conserva el cierre y evita reenviar el mismo contenido en cada 
     stop()
   }
   expect(await flushWorkouts(profileId, success)).toEqual({ sent: 1, failed: 0 })
+})
+
+it('conserva un rechazo definitivo al reabrir y sincroniza otro cierre del mismo perfil', async () => {
+  await complete()
+  const anotherDay = plan.days.find(day => day.date !== plan.monday && day.workout)!
+  const anotherWorkout = prepareWorkout({ ...view.snapshot!, answers: example, active: plan }, profileId, anotherDay.date)
+  await complete(anotherWorkout)
+  const target = new EventTarget()
+  vi.stubGlobal('window', target)
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }))
+  vi.stubGlobal('navigator', { onLine: true })
+  const notices = vi.fn()
+  const send = vi.fn<AccountTransport>(async command => {
+    if (command.type === 'recordWorkout' && command.report.workoutId === workout.workoutId)
+      throw new AccountRejection(409, 'Otro cierre', 'workout-closure-conflict')
+    return success(command)
+  })
+  const stop = watchTrainingSync(profileId, send, notices)
+  try {
+    await vi.waitFor(() => expect(notices).toHaveBeenCalledWith(expect.stringContaining('no pudo aceptar')))
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(await store.hasWorkoutConflict(profileId)).toBe(true)
+  } finally {
+    stop()
+  }
+
+  const reopened = vi.fn<AccountTransport>(success)
+  const nextNotice = vi.fn()
+  const close = watchTrainingSync(profileId, reopened, nextNotice)
+  try {
+    await vi.waitFor(() => expect(nextNotice).toHaveBeenCalledWith(expect.stringContaining('no pudo aceptar')))
+    target.dispatchEvent(new Event('online'))
+    await vi.waitFor(() => expect(nextNotice).toHaveBeenCalledTimes(2))
+    expect(reopened).not.toHaveBeenCalled()
+    expect(await store.finished(profileId)).toHaveLength(2)
+    expect(await store.hasWorkoutConflict('otro-perfil')).toBe(false)
+  } finally {
+    close()
+  }
 })
 it('un cambio de perfil durante una solicitud cancela la confirmación sin perder el cierre', async () => {
   await complete()

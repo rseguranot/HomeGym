@@ -126,14 +126,14 @@ export async function recordWorkout(
   const record = validate(await acceptedWeek(tx, view, report), report)
   const pk = storageKey(record.profileId)
   const entries = (await tx.get<Entry[]>(pk)) ?? []
-  const previous = entries.find(
-    (item) => item.record.workoutId === record.workoutId || item.key === idempotencyKey,
-  )
+  const previous = entries.find(item => item.record.workoutId === record.workoutId)
   if (previous) {
     if (previous.key !== idempotencyKey || !isDeepStrictEqual(previous.record, record)) {
-      throw new Denied('La sesión ya tiene otro cierre guardado. Revisa el historial.', 409)
+      throw new Denied('La sesión ya tiene otro cierre guardado. Revisa el historial.', 409, 'workout-closure-conflict')
     }
   } else {
+    if (entries.some(item => item.key === idempotencyKey))
+      throw new Denied('La clave del cierre ya corresponde a otra rutina. Revisa el historial.', 409)
     tx.put(pk, [...entries, { key: idempotencyKey, record }])
   }
   return { workoutId: record.workoutId, revision: record.revision, idempotencyKey }

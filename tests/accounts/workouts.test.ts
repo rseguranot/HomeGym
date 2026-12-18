@@ -235,7 +235,7 @@ describe('Reintentos y escrituras concurrentes', () => {
     const reports = [reportFor(first), reportFor(first, wednesday)]
     const results = await Promise.allSettled(reports.map(report => post(ana, record(report))))
     expect(results.filter(item => item.status === 'fulfilled')).toHaveLength(1)
-    expect(results.find(item => item.status === 'rejected')).toMatchObject({ reason: { status: 409 } })
+    expect(results.find(item => item.status === 'rejected')).toMatchObject({ reason: { status: 409, code: undefined } })
     const winner = results.findIndex(item => item.status === 'fulfilled')
     expect(await history(ana)).toEqual([expect.objectContaining(reports[winner]!)])
   })
@@ -249,10 +249,11 @@ describe('Reintentos y escrituras concurrentes', () => {
       record({ ...original, revision: original.revision + 1 }),
       record({ ...original, sets: [{ coached: 10, corrected: 8 }] }),
       record({ ...original, feedback: { ...original.feedback, feeling: 'Otro comentario' } }),
-      record(reportFor(first, wednesday)), record(original, 'clave-nueva'),
+      record(original, 'clave-nueva'),
     ]) {
-      await expect(post(ana, cmd)).rejects.toMatchObject({ status: 409 })
+      await expect(post(ana, cmd)).rejects.toMatchObject({ status: 409, code: 'workout-closure-conflict' })
     }
+    await expect(post(ana, record(reportFor(first, wednesday)))).rejects.toMatchObject({ status: 409, code: undefined })
     expect(await history(ana)).toEqual(stored)
   })
 })

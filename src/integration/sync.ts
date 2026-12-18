@@ -35,10 +35,14 @@ export function flushWorkouts(profileId: string, send: AccountTransport) {
   return trainingStore.syncFinished(profileId, async (item, signal) => {
     signal.throwIfAborted()
     const report = workoutReport(profileId, item)
-    const response = await send(
-      { type: 'recordWorkout', idempotencyKey: item.idempotencyKey, report },
-      signal,
-    )
+    let response: AccountResult
+    try {
+      response = await send({ type: 'recordWorkout', idempotencyKey: item.idempotencyKey, report }, signal)
+    } catch (error) {
+      if (error instanceof AccountRejection && error.status === 409 && error.code === 'workout-closure-conflict')
+        return 'conflict'
+      throw error
+    }
     const { view, receipt } = response
     if (
       view.status !== 'active' ||
@@ -76,7 +80,8 @@ export function watchTrainingSync(
     try {
       return await send(cmd, signal)
     } catch (error) {
-      if (error instanceof AccountRejection && [400, 403, 409, 413].includes(error.status)) {
+      if (error instanceof AccountRejection && [400, 403, 409, 413].includes(error.status) &&
+          error.code !== 'workout-closure-conflict') {
         rejected.add(cmd.idempotencyKey)
         conflicts++
       }
@@ -93,15 +98,17 @@ export function watchTrainingSync(
     conflicts = 0
     clearTimeout(delayed)
     let pending = true
+    let storedConflict = false
     try {
       pending = (await flushWorkouts(profileId, transport)).failed > conflicts
+      storedConflict = await trainingStore.hasWorkoutConflict(profileId)
     } catch {
       /* IndexedDB puede no estar disponible. Se reintenta sin perder la sesión. */
     }
     sending = false
     if (stopped) return
     onPending(
-      conflicts
+      storedConflict || conflicts
         ? 'Quedó un entrenamiento en este dispositivo que el servidor no pudo aceptar.'
         : pending
           ? 'Sincronización de entrenamientos pendiente. Volveremos a intentarlo.'

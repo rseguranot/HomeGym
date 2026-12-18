@@ -15,7 +15,7 @@
 | E2 · 01 | Panel de familia y perfil en `src/ui/accounts`. | Probar invitación con dos dispositivos. |
 | E2 · 02 | Reglas en `server/accounts` y pruebas en `tests/accounts`. Último cupo comprobado con [DynamoDB Local](cuentas.md). | Repetir la contención con el rol de la aplicación en un entorno aislado de AWS. |
 | E2 · 03 | [Infraestructura](infra-e2.md) en `infra/`. | Configurar Google y validar el retorno web y móvil. |
-| E3 · 00–04 | [Reproductor A](entrenamiento-e3.md) conectado a la semana, guardado local, audio, valoración y sincronización de cierres en cuentas. | Validar teléfonos físicos y demostraciones en movimiento. Resolver conflictos entre cierres distintos. |
+| E3 · 00–04 | [Reproductor A](entrenamiento-e3.md) conectado a la semana, guardado local, audio, valoración y sincronización de cierres en cuentas. Un segundo cierre rechazado se conserva para revisión al recargar. | Validar teléfonos físicos y demostraciones en movimiento. Completar la revisión de cierres en conflicto desde el historial. |
 | E1 y E3 · 00, 01, 02 y 04 | Cuestionario ampliado, descansos por intervalo, rutinas según prioridades y [siete movimientos de piso](ejercicios-proximos.md). | Validar apoyos domésticos, demostraciones y controles físicos. |
 | E4 · 00, 01, 03 y 05 | [Integración del menú](alimentacion-e4.md) y [37 opciones dominicanas](menu-rd-y-descansos.md). Opción A con medios privados. | Comprobar cantidades personalizadas y accesibilidad en dispositivos físicos. |
 | E4 · 00, 02, 03, 05 y 06 | [Cocina del hogar](alimentacion-e4.md) con autorizaciones por cuenta, semana, quincena o mes, ausencias y lista agregada en el laboratorio. | Panel conectado al laboratorio. Validar entre teléfonos físicos. |

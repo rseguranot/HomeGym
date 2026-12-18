@@ -4,8 +4,9 @@ import type { TimelineItem } from '../progress/timeline'
 import type { Action, Answers, Snapshot } from './index'
 import type { KitchenCommand, KitchenResult } from './kitchen'
 import type { StoredWorkout, WeeklyResult, WorkoutReceipt, WorkoutReport } from './workout'
+export type AccountErrorCode = 'workout-closure-conflict'
 export class AccountRejection extends Error {
-  constructor(readonly status: number, message: string) { super(message) }
+  constructor(readonly status: number, message: string, readonly code?: AccountErrorCode) { super(message) }
 }
 export type Role = 'owner' | 'admin' | 'member'
 export interface Identity {

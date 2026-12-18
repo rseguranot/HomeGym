@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { build } from 'esbuild'
 declare const labSync: typeof import('../integration/sync-lab')
-test('sin conexión, respuesta perdida y reintento desde la aplicación real', async ({
+test('recupera la respuesta perdida y conserva un cierre rechazado al recargar', async ({
   browser,
   page,
   context,
@@ -82,6 +82,26 @@ test('sin conexión, respuesta perdida y reintento desde la aplicación real', a
       activeMs: workout.ms,
     })
     expect(history![0].recordedReps).toBe(history![0].coachedReps - 2)
+
+    const profile = await second.evaluate(() => labSync.saveConflictingClosure())
+    const attempts: string[] = []
+    second.on('request', request => {
+      if (!request.url().endsWith('/account') || request.method() !== 'POST') return
+      const command = request.postDataJSON()
+      if (command.type === 'recordWorkout') attempts.push(command.idempotencyKey)
+    })
+    const rejection = second.waitForResponse(response => response.url().endsWith('/account') &&
+      response.request().method() === 'POST' && response.request().postDataJSON().type === 'recordWorkout')
+    await second.evaluate(id => labSync.flush(id), profile)
+    const response = await rejection
+    expect(response.status()).toBe(409)
+    expect(await response.json()).toMatchObject({ code: 'workout-closure-conflict' })
+    await second.reload()
+    await expect(second.getByText('Quedó un entrenamiento en este dispositivo que el servidor no pudo aceptar.')).toBeVisible()
+    expect(attempts).toHaveLength(1)
+    await second.addScriptTag({ content })
+    expect(await second.evaluate(id => labSync.localClosures(id), profile)).toHaveLength(1)
+    expect(await second.evaluate(() => labSync.history())).toEqual(history)
   } finally {
     await second.close()
   }

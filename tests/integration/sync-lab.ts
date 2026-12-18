@@ -2,6 +2,7 @@ import { login, sendCommand } from '../../src/data/accountClient'
 import { prepareAccountWorkout } from '../../src/integration/prepare'
 import { flushWorkouts } from '../../src/integration/sync'
 import { beginDeviceWorkout } from '../../src/integration/device-workout'
+import { trainingStore } from '../../src/training/storage'
 import { example } from '../domain/example'
 
 let running: Awaited<ReturnType<typeof beginDeviceWorkout>>
@@ -58,3 +59,19 @@ export async function anotherDevice() {
   await login('lab-alex')
   return history()
 }
+
+export async function saveConflictingClosure() {
+  const { view } = await sendCommand({ type: 'view' })
+  const profile = view.snapshot!.profile.id
+  const date = view.snapshot!.active!.days[0].date
+  const plan = prepareAccountWorkout(view, date, { minutes: 2 })
+  const now = Date.now()
+  await trainingStore.start(profile, plan, now - plan.durationMs)
+  await trainingStore.step(profile, plan.workoutId, {
+    type: 'command', id: 'otro-cierre', atMs: now, source: 'touch',
+    command: { type: 'feedback', feedback: { difficulty: 'Adecuada', feeling: 'Otro cierre local' } },
+  })
+  return profile
+}
+
+export const localClosures = (id: string) => trainingStore.finished(id)

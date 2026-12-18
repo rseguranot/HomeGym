@@ -13,13 +13,13 @@ export interface PendingSession {
   readonly session: Session
 }
 
-export type SendSession = (item: PendingSession, signal: AbortSignal) => Promise<void>
+export type SendSession = (item: PendingSession, signal: AbortSignal) => Promise<void | 'conflict'>
 
 type Key = [string, string]
 interface TrainingDB extends DBSchema {
   sessions: {
     key: Key
-    value: { session: Session; pending?: { profileId: string; id: string } }
+    value: { session: Session; pending?: { profileId: string; id: string; conflict?: true } }
     indexes: { pendingProfile: string }
   }
   volumes: { key: Key; value: Volumes }
@@ -98,24 +98,30 @@ async function syncPending(profileId: string, scope: SyncScope, send: SendSessio
     const row = await transact('readonly', tx => tx.objectStore('sessions').get(sessionKey))
     if (signal.aborted) break
     if (row?.pending?.profileId !== profileId || row.session.profileId !== profileId) continue
+    if (row.pending.conflict === true) continue
     if (scope === 'finished' && row.session.mode.type !== 'finished') continue
     const idempotencyKey = row.pending.id
+    let outcome: Awaited<ReturnType<SendSession>>
     try {
-      await send({ idempotencyKey, session: row.session }, signal)
+      outcome = await send({ idempotencyKey, session: row.session }, signal)
     } catch {
       if (signal.aborted) break
       failed++
       continue
     }
     if (signal.aborted) break
-    // El cierre de perfil también puede llegar entre la respuesta y la confirmación local.
+    // Aplicar el recibo o el conflicto solo a la revisión enviada, incluso tras cerrar el perfil.
     try {
       await transact('readwrite', async tx => {
         if (signal.aborted) return
         const store = tx.objectStore('sessions')
         const current = await store.get(sessionKey)
         if (!signal.aborted && current?.pending?.id === idempotencyKey) {
-          await store.put({ session: current.session }, sessionKey)
+          if (outcome === 'conflict') {
+            await store.put({ ...current, pending: { ...current.pending, conflict: true } }, sessionKey)
+          } else {
+            await store.put({ session: current.session }, sessionKey)
+          }
         }
       }, signal)
     } catch (error) {
@@ -123,7 +129,7 @@ async function syncPending(profileId: string, scope: SyncScope, send: SendSessio
       throw error
     }
     if (signal.aborted) break
-    sent++
+    if (outcome !== 'conflict') sent++
   }
   return { sent, failed }
 }
@@ -224,6 +230,18 @@ export const trainingStore = {
   /** Envía solo cierres con retroalimentación. Las demás sesiones siguen pendientes. */
   syncFinished(profileId: string, send: SendSession) {
     return enqueueSync(profileId, 'finished', send)
+  },
+
+  hasWorkoutConflict(profileId: string) {
+    return transact('readonly', async tx => {
+      let cursor = await tx.objectStore('sessions').index('pendingProfile').openCursor(profileId)
+      while (cursor) {
+        const { session, pending } = cursor.value
+        if (session.profileId === profileId && session.mode.type === 'finished' && pending?.conflict === true) return true
+        cursor = await cursor.continue()
+      }
+      return false
+    })
   },
 
   /** Cancela los dos tipos de envío del perfil sin borrar la cola local. */

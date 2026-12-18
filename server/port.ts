@@ -1,4 +1,4 @@
-import type { Identity } from '../src/contracts/accounts'
+import type { AccountErrorCode, Identity } from '../src/contracts/accounts'
 export interface Tx {
   get<T>(key: string): Promise<T | undefined>
   put(key: string, value: unknown): void
@@ -18,6 +18,7 @@ export class Denied extends Error {
   constructor(
     message: string,
     readonly status = 403,
+    readonly code?: AccountErrorCode,
   ) {
     super(message)
   }

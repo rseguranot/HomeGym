@@ -167,7 +167,10 @@ async function responseData(
     return null
   })
   if (response.status === 403) await handleAccessRejection(token, signal, 403, notify)
-  if (!response.ok) throw new AccountRejection(response.status, data?.error || fallback)
+  if (!response.ok) {
+    const code = response.status === 409 && data?.code === 'workout-closure-conflict' ? data.code : undefined
+    throw new AccountRejection(response.status, data?.error || fallback, code)
+  }
   return data
 }
 // Los tokens viven en la pestaña. Al volver del segundo plano el reloj puede haber avanzado.
