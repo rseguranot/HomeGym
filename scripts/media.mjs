@@ -77,7 +77,9 @@ for (const [name, rows, offset, count, columns = 4] of [
   ['platos', 6, 11, 24],
   ['rd-platos', 4, 35, 16],
   ['rd-meriendas', 3, 51, 9, 3],
-    ['rd-avena', 1, 60, 1, 1],
+  ['rd-avena', 1, 60, 1, 1],
+  ['rd-pina', 1, 61, 1, 1],
+  ['rd-sandia', 1, 62, 1, 1],
 ]) {
   const file = 'design/pantallas/' + name + '-v1.png'
   const image = await access(file).then(

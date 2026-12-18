@@ -62,8 +62,8 @@ export const dishPhotos = new Map<string, number>([
   ['Naranja', 57],
   ['Guineítos verdes con habichuelas', 58],
   ['Batata con guandules', 59],
-  ['Piña', 11],
-  ['Sandía', 19],
+  ['Piña', 61],
+  ['Sandía', 62],
   ['Avena con manzana', 60],
   ['Pan con nueces', 4],
 ])

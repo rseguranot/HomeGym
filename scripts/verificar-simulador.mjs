@@ -15,7 +15,8 @@ assert.match(domain, /^[a-z0-9]+\.cloudfront\.net$/)
 const origin = 'https://' + domain
 const url = origin + '/simulador/'
 const status = async path => (await fetch(path, { method:'HEAD', redirect:'manual' })).status
-for (const path of ['/', '/simulador/', '/media/plato-60.webp', '/media/q-zonas-8.webp',
+for (const path of ['/', '/simulador/', '/media/plato-60.webp', '/media/plato-61.webp',
+  '/media/plato-62.webp', '/media/q-zonas-8.webp',
   '/media/q-objetos-5.webp', '/media/q-frutas-0.webp', '/media/q-viveres-6.webp', '/media/q-otros-16.webp',
   '/media/progreso-ejemplo.webp']) {
   assert.equal(await status(origin + path), 200)
