@@ -16,10 +16,10 @@ test('el fallback activa con Enter únicamente el botón de guardado enfocado', 
   const command = async (method, parameters) => {
     if (method === 'Runtime.evaluate') return { result: { type: 'object', value: states.shift() } }
     assert.equal(method, 'Input.dispatchKeyEvent')
-    events.push([parameters.type, parameters.key, parameters.windowsVirtualKeyCode])
+    events.push([parameters.type, parameters.key, parameters.windowsVirtualKeyCode, parameters.text])
   }
   await activateSaveButton(command, () => {})
-  assert.deepEqual(events, [['rawKeyDown', 'Enter', 13], ['keyUp', 'Enter', 13]])
+  assert.deepEqual(events, [['keyDown', 'Enter', 13, '\r'], ['keyUp', 'Enter', 13, undefined]])
 
   states.push({ state: 'ready', x: 206, y: 615 }, { state: 'ready', x: 206, y: 615, focused: false })
   await assert.rejects(activateSaveButton(command, () => {}), /no confirmó el foco/)

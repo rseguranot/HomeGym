@@ -105,7 +105,7 @@ export async function activateSaveButton(command, report = console.log) {
     'CDP no encontró un punto visible y único para Guardar avisos.')
   assert(current.focused === true, 'CDP no confirmó el foco de Guardar avisos.')
   const enter = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 }
-  await command('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...enter })
+  await command('Input.dispatchKeyEvent', { type: 'keyDown', ...enter, text: '\r', unmodifiedText: '\r' })
   await command('Input.dispatchKeyEvent', { type: 'keyUp', ...enter })
 }
 
