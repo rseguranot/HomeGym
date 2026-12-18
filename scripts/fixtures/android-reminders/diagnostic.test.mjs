@@ -140,21 +140,21 @@ test('solo prueba la entrega con el aviso activo, propio y de contenido genéric
     . ([scriptblock]::Create($reader.Extent.Text))
     $pkg = 'com.rseguranot.homegym'
     $record = @'
- NotificationRecord(0x00000101: pkg=com.rseguranot.homegym user=UserHandle{0} id=41072 tag=null importance=3 key=ignored: Notification(channel=default))
-   uid=10142 userId=0
-   opPkg=com.rseguranot.homegym
-   notification=
-      vis=0
-      extras={
-          android.title=String (Nueva semana disponible)
-          android.text=String (Abre HomeGym para revisar el plan semanal.)
-      }
-   publicNotification=
-      null
+    NotificationRecord(0x00000101: pkg=com.rseguranot.homegym user=UserHandle{0} id=41072 tag=null importance=3 key=ignored: Notification(channel=default))
+      uid=10142 userId=0
+      opPkg=com.rseguranot.homegym
+      notification=
+            vis=0
+            extras={
+                android.title=String (Nueva semana disponible)
+                android.text=String (Abre HomeGym para revisar el plan semanal.)
+            }
+      publicNotification=
+            None
 '@
     $header = 'Current Notification Manager state (filtered to com.rseguranot.homegym):'
-    $archive = ' mArchive=Archive (1 notification)'
-    $report = "$header" + [Environment]::NewLine + ' Notification List:' + [Environment]::NewLine + $record + [Environment]::NewLine + $archive
+    $archive = '  mArchive=Archive (1 notification)'
+    $report = "$header" + [Environment]::NewLine + '  Notification List:' + [Environment]::NewLine + $record + [Environment]::NewLine + $archive
     if (!(Read-PostedReminder $report $pkg 10142 41072)) { throw 'No reconoció un aviso genérico activo.' }
     if (Read-PostedReminder ($report -replace 'Notification List:', 'Enqueued Notification List:') $pkg 10142 41072) {
         throw 'Una notificación encolada se confundió con una activa.'

@@ -76,15 +76,16 @@ function Invoke-FixtureReminders([switch]$ProbarEntrega) {
         if ($Report -notmatch '(?m)^Current Notification Manager state.*:\r?$' -or
             $Report -notmatch '(?m)^[ \t]+mArchive=') { throw 'NotificationManager no presentó el formato esperado.' }
         $active = [regex]::Match($Report, '(?ms)^[ \t]+Notification List:[ \t]*\r?\n(.*?)(?=^[ \t]*mArchive=)')
-        $records = [regex]::Matches($active.Groups[1].Value, '(?ms)^ NotificationRecord\(([^\r\n]+)\r?\n(.*?)(?=^ NotificationRecord\(|\z)')
+        # AOSP imprime los registros con cuatro espacios y sus campos con seis.
+        $records = [regex]::Matches($active.Groups[1].Value, '(?ms)^ {4}NotificationRecord\(([^\r\n]+)\r?\n(.*?)(?=^ {4}NotificationRecord\(|\z)')
         $pkg = [regex]::Escape($Package)
         $owned = @($records | Where-Object { $_.Groups[1].Value -cmatch "\bpkg=$pkg user=UserHandle\{0\} id=$Id\b" })
         if ($owned.Count -eq 0) { return $false }
         if ($owned.Count -ne 1) { throw 'La notificación de prueba no es única.' }
         $entry = $owned[0].Groups[2].Value
-        $private = [regex]::Match($entry, '(?ms)^   notification=\r?\n(.*?)(?=^   publicNotification=)')
+        $private = [regex]::Match($entry, '(?ms)^ {6}notification=\r?\n(.*?)(?=^ {6}publicNotification=)')
         $payload = $private.Groups[1].Value
-        if ($entry -cnotmatch "(?m)^   uid=$AppUid userId=0\r?$" -or
+        if ($entry -cnotmatch "(?m)^ {6}uid=$AppUid userId=0\r?$" -or
             !$private.Success -or $payload -cnotmatch '(?m)^\s+vis=0\r?$' -or
             $payload -cnotmatch '(?m)^[ \t]+android\.title=String \(Nueva semana disponible\)\r?$' -or
             $payload -cnotmatch '(?m)^[ \t]+android\.text=String \(Abre HomeGym para revisar el plan semanal\.\)\r?$') {
@@ -525,6 +526,12 @@ function Invoke-FixtureReminders([switch]$ProbarEntrega) {
                 }
                 Start-Sleep -Milliseconds 500
             } while ($wait.Elapsed.TotalSeconds -lt 30)
+            $lastAlarms = Get-ReminderAlarmState
+            $stillPending = @($lastAlarms.Reminders | Where-Object { $_ -ceq $Reminder }).Count
+            $keys = Invoke-EmulatorAdb @('shell','cmd','notification','list') 5
+            $keyPattern = '(?m)^0\|' + [regex]::Escape($packageId) + "\|$id\|[^|\r\n]*\|$appUid(?:\|[^\r\n]*)?\r?$"
+            $activeKeys = [regex]::Matches($keys, $keyPattern).Count
+            Write-Host "Sonda de entrega: muestra completa=$($lastAlarms.Complete), alarma original pendiente=$stillPending, claves activas coincidentes=$activeKeys."
             throw 'Android no confirmó la entrega de la alarma del ensayo.'
         } finally {
             try {
