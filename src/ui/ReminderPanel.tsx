@@ -5,6 +5,7 @@ import { demoPhotoDates, photoDatesChanged } from '../progress/reminder-photos'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { clearAndroid, isAndroid, syncAndroid } from '../reminders/android'
 import { backgroundEnabled, setBackground } from '../reminders/account-device'
+import { hasNativeDemoPreferences, restoreNativeDemoPreferences, saveNativeDemoPreferences } from '../reminders/demo-native'
 import { Bell, ChevronRight } from 'lucide-react'
 import type { Snapshot } from '../contracts'
 import { slots } from '../food/catalog'
@@ -76,6 +77,7 @@ type Account = { settings: Settings; remote: Remote; save: (revision: number, pr
 function Panel({ snapshot, food, home, account, readPhotoDates }: Props & { account?: Account }) {
   const remote = account?.remote
   const native = isAndroid()
+  const durable = native && !remote && hasNativeDemoPreferences()
   const [saving, busy] = useState(false)
   const revision = useRef(0)
   const id = snapshot.profile.id
@@ -96,6 +98,24 @@ function Panel({ snapshot, food, home, account, readPhotoDates }: Props & { acco
   const [now, tick] = useState(clock)
   const [error, fail] = useState('')
   const [warning, warn] = useState('')
+  const [nativeLoaded, setNativeLoaded] = useState(!durable)
+  const [nativeReadError, setNativeReadError] = useState(false)
+  const [nativeReadAttempt, retryNativeRead] = useState(0)
+  useEffect(() => {
+    if (!durable) return
+    let active = true
+    setNativeReadError(false)
+    void restoreNativeDemoPreferences(id).then(value => {
+      if (!active) return
+      select(value)
+      setNativeLoaded(true)
+    }, () => {
+      if (!active) return
+      void clearAndroid().catch(() => {})
+      setNativeReadError(true)
+    })
+    return () => { active = false }
+  }, [durable, id, nativeReadAttempt])
   const ask = useRef(false)
   const [resume, refreshNative] = useState(0)
   useEffect(() => {
@@ -174,7 +194,7 @@ function Panel({ snapshot, food, home, account, readPhotoDates }: Props & { acco
       tick(previous => previous.date === current.date && previous.time === current.time ? previous : current)
     }
     const timer = setInterval(refresh, 5000)
-    const reload = () => { if (!remote) select(loadPreferences(id)) }
+    const reload = () => { if (!remote && !durable) select(loadPreferences(id)) }
     document.addEventListener('visibilitychange', refresh)
     window.addEventListener('storage', reload)
     return () => {
@@ -182,7 +202,7 @@ function Panel({ snapshot, food, home, account, readPhotoDates }: Props & { acco
       document.removeEventListener('visibilitychange', refresh)
       window.removeEventListener('storage', reload)
     }
-  }, [id, remote])
+  }, [id, remote, durable])
 
   const next = useMemo(() => {
     if (!snapshot.active || prefs.weekly === false) return
@@ -207,7 +227,7 @@ function Panel({ snapshot, food, home, account, readPhotoDates }: Props & { acco
   }, [snapshot, food, prefs, now, id, next, track, history, age, trackPhotos, verifiedPhotos, readPhotoDates])
 
   useEffect(() => {
-    if (!native) return
+    if (!native || !nativeLoaded) return
     let active = true
     const request = ask.current
     ask.current = false
@@ -219,9 +239,10 @@ function Panel({ snapshot, food, home, account, readPhotoDates }: Props & { acco
         status === 'error' ? 'No se pudieron programar los avisos de Android. Revisa los permisos y guarda de nuevo.' : '')
     })
     return () => { active = false }
-  }, [id, prefs, prefs.background ? upcoming : null, resume])
+  }, [id, prefs, prefs.background ? upcoming : null, resume, nativeLoaded])
 
   useEffect(() => {
+    if (!nativeLoaded) return
     function deliver() {
       if (document.hidden) return
       const current = clock()
@@ -241,7 +262,7 @@ function Panel({ snapshot, food, home, account, readPhotoDates }: Props & { acco
     deliver()
     document.addEventListener('visibilitychange', deliver)
     return () => document.removeEventListener('visibilitychange', deliver)
-  }, [upcoming])
+  }, [upcoming, nativeLoaded])
 
   function toggle(slot: string, value?: string) {
     if (!draft) return
@@ -255,7 +276,11 @@ function Panel({ snapshot, food, home, account, readPhotoDates }: Props & { acco
     {warning && !draft && <p role="alert">{warning}</p>}
     {upcoming.filter(item => shown.includes(item.key)).map(item =>
       <p className="panel" role="status" key={item.key}>{item.title} · {item.body}</p>)}
-    {home && <button className="row" onClick={() => { fail(''); revision.current = account?.settings.revision ?? 0; edit(prefs) }}>
+    {home && nativeReadError && <button className="row" onClick={() => retryNativeRead(value => value + 1)}>
+      Volver a leer los avisos guardados en Android
+    </button>}
+    {home && <button className="row" disabled={!nativeLoaded}
+      onClick={() => { fail(''); revision.current = account?.settings.revision ?? 0; edit(prefs) }}>
       <Bell size={17} /> Mis recordatorios <ChevronRight size={18} />
     </button>}
     {draft && <Modal title="Mis recordatorios" close={() => { if (!saving) edit(undefined) }}>
@@ -296,12 +321,17 @@ function Panel({ snapshot, food, home, account, readPhotoDates }: Props & { acco
           return
         }
         try {
-          savePreferences(id, draft)
+          if (durable) {
+            busy(true)
+            await saveNativeDemoPreferences(id, draft)
+            if (!mounted.current) return
+          } else savePreferences(id, draft)
           ask.current = draft.background === true
           select({ ...draft })
           edit(undefined)
           fail('')
         } catch { fail('No se pudieron guardar los avisos. Revisa las horas y el almacenamiento.') }
+        finally { if (durable) busy(false) }
       }}>
         <fieldset disabled={saving} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
         {native && <>

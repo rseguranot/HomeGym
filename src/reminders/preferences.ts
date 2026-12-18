@@ -61,15 +61,23 @@ function write(key: string, value: string) {
 export function loadPreferences(profileId: string): Preferences {
   try {
     const raw = validId(profileId) ? localStorage.getItem(preferencesKey(profileId)) : null
-    return preferences(raw === null ? undefined : JSON.parse(raw), 'read')
+    return raw === null ? preferences(undefined, 'read') : decodePreferences(raw)
   } catch {
     return { workout: true, mealTimes: {} }
   }
 }
 
+export function decodePreferences(raw: string): Preferences {
+  return preferences(JSON.parse(raw), 'read')
+}
+
+export function encodePreferences(value: Preferences): string {
+  return JSON.stringify(preferences(value, 'write'))
+}
+
 export function savePreferences(profileId: string, prefs: Preferences): void {
   if (!validId(profileId)) throw new Error('Falta el perfil para guardar los avisos.')
-  write(preferencesKey(profileId), JSON.stringify(preferences(prefs, 'write')))
+  write(preferencesKey(profileId), encodePreferences(prefs))
 }
 
 // La clave de planReminders ya identifica el perfil y la fecha. Solo se guarda la marca.

@@ -2,18 +2,23 @@
 import '@testing-library/jest-dom/vitest'
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Snapshot } from '../../src/contracts'
 import { changeBreak } from '../../src/domain/breaks'
 import { generatePlan } from '../../src/domain/plan'
 import { loadFood } from '../../src/integration/food'
 import { clearAndroid, isAndroid, syncAndroid } from '../../src/reminders/android'
+import { hasNativeDemoPreferences, restoreNativeDemoPreferences, saveNativeDemoPreferences } from '../../src/reminders/demo-native'
+import { savePreferences } from '../../src/reminders/preferences'
 import { ReminderPanel } from '../../src/ui/ReminderPanel'
 import { example } from '../domain/example'
 
 vi.mock('../../src/reminders/android', () => ({
   isAndroid: vi.fn(), syncAndroid: vi.fn(), clearAndroid: vi.fn(),
+}))
+vi.mock('../../src/reminders/demo-native', () => ({
+  hasNativeDemoPreferences: vi.fn(), restoreNativeDemoPreferences: vi.fn(), saveNativeDemoPreferences: vi.fn(),
 }))
 
 const dialog = HTMLDialogElement.prototype
@@ -94,6 +99,59 @@ async function pendingActivation() {
   expect(sync).not.toHaveBeenCalled()
   return { app, panel, remote, saved, approve, reject }
 }
+
+describe('Preferencias duraderas de la demo de Android', () => {
+  it('espera el guardado antes de cerrar y conserva apagado aunque localStorage aún diga encendido', async () => {
+    const snapshot = week()
+    const legacy = { workout: true, weekly: true, mealTimes: {}, background: true }
+    savePreferences('ana', legacy)
+    vi.mocked(hasNativeDemoPreferences).mockReturnValue(true)
+    vi.mocked(restoreNativeDemoPreferences).mockResolvedValueOnce(legacy)
+    let persist!: () => void
+    vi.mocked(saveNativeDemoPreferences).mockImplementationOnce((_profileId, preferences) => new Promise(resolve => {
+      persist = () => {
+        vi.mocked(restoreNativeDemoPreferences).mockResolvedValueOnce(preferences)
+        resolve()
+      }
+    }))
+    const app = render(<ReminderPanel snapshot={snapshot} home />)
+    await waitFor(() => expect(sync).toHaveBeenCalled())
+    open()
+    expect(checkbox(background)).toBeChecked()
+    fireEvent.click(checkbox(background))
+    await save()
+    expect(screen.getByRole('button', { name: 'Guardar avisos' })).toBeDisabled()
+    expect(clearAndroid).not.toHaveBeenCalled()
+    await act(async () => { persist() })
+    expect(screen.queryByRole('dialog', { name: 'Mis recordatorios' })).toBeNull()
+    expect(clearAndroid).toHaveBeenCalled()
+    app.unmount()
+
+    sync.mockClear()
+    render(<ReminderPanel snapshot={snapshot} home />)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Mis recordatorios' })).toBeEnabled())
+    open()
+    expect(checkbox(background)).not.toBeChecked()
+    expect(sync).not.toHaveBeenCalled()
+  })
+
+  it('retira avisos si la restauración falla y permite consultar de nuevo sin programar con el dato anterior', async () => {
+    vi.mocked(hasNativeDemoPreferences).mockReturnValue(true)
+    vi.mocked(restoreNativeDemoPreferences).mockRejectedValueOnce(new Error('Lectura interrumpida'))
+      .mockResolvedValueOnce({ workout: true, mealTimes: {} })
+    savePreferences('ana', { workout: true, mealTimes: {}, background: true })
+    render(<ReminderPanel snapshot={week()} home />)
+    await screen.findByRole('button', { name: 'Volver a leer los avisos guardados en Android' })
+    expect(screen.getByRole('button', { name: 'Mis recordatorios' })).toBeDisabled()
+    expect(clearAndroid).toHaveBeenCalled()
+    expect(sync).not.toHaveBeenCalled()
+    click('Volver a leer los avisos guardados en Android')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Mis recordatorios' })).toBeEnabled())
+    open()
+    expect(checkbox(background)).not.toBeChecked()
+    expect(sync).not.toHaveBeenCalled()
+  })
+})
 
 describe('Avisos con la app cerrada en Mis recordatorios', () => {
   it('conserva la revisión del borrador al volver de otro equipo y separa permisos de horarios', async () => {

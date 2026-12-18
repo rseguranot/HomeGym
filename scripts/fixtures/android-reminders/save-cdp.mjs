@@ -39,19 +39,25 @@ export function inspectSaveButton(reveal) {
   return { state: 'occluded', ...geometry }
 }
 
-export function inspectBackgroundPreference() {
+export async function inspectBackgroundPreference(field) {
   const dialogs = [...document.querySelectorAll('dialog[open][aria-label="Mis recordatorios"]')]
   const boxes = dialogs.length === 1 ? [...dialogs[0].querySelectorAll('input[type="checkbox"]')].filter(input =>
     [...input.labels].some(label => label.textContent.replace(/\s+/g, ' ').trim() === 'Avisos con la app cerrada')) : []
   let stored = null
-  try {
-    const raw = localStorage.getItem('hg-demo-reminders:preferences:ana')
-    const preference = raw === null ? null : JSON.parse(raw)
-    if (preference && typeof preference === 'object' && !Array.isArray(preference) &&
-        (preference.background === undefined || typeof preference.background === 'boolean')) {
-      stored = preference.background === true
-    }
-  } catch { /* La sonda solo devuelve estados seguros. */ }
+  if (field === 'saved' && dialogs.length === 0) {
+    try {
+      const bridge = window.Capacitor
+      if (typeof bridge?.nativePromise === 'function') {
+        // Omitir initial mantiene la lectura sin migraciones ni escrituras.
+        const result = await bridge.nativePromise('AndroidReminderPreferences', 'get', { profileId: 'ana' })
+        const preference = typeof result?.value === 'string' ? JSON.parse(result.value) : null
+        if (preference && typeof preference === 'object' && !Array.isArray(preference) &&
+            (preference.background === undefined || typeof preference.background === 'boolean')) {
+          stored = preference.background === true
+        }
+      }
+    } catch { /* La sonda solo devuelve estados seguros. */ }
+  }
   return { dialogs: dialogs.length, checked: boxes.length === 1 ? boxes[0].checked : null, stored }
 }
 
@@ -62,14 +68,15 @@ export function checkBackgroundPreference(probe, field, expected) {
     assert(probe.checked === expected, 'La casilla HTML no está en el estado esperado.')
   } else {
     assert(probe.dialogs === 0, 'Mis recordatorios sigue abierto después de guardar.')
-    assert(typeof probe.stored === 'boolean', 'La preferencia guardada del fixture está ausente o es ilegible.')
+    assert(typeof probe.stored === 'boolean', 'El puente nativo no devolvió una preferencia guardada legible.')
     assert(probe.stored === expected, 'La preferencia guardada difiere del estado esperado.')
   }
 }
 
 async function verifyBackground(command, field, expected) {
   const { result, exceptionDetails } = await command('Runtime.evaluate', {
-    expression: '(' + inspectBackgroundPreference.toString() + ')()',
+    expression: '(' + inspectBackgroundPreference.toString() + ')(' + JSON.stringify(field) + ')',
+    awaitPromise: true,
     returnByValue: true,
   })
   assert(!exceptionDetails && result?.type === 'object' && result.value,

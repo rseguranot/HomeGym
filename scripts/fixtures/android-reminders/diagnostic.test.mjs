@@ -5,33 +5,72 @@ import { fileURLToPath } from 'node:url'
 import { JSDOM } from 'jsdom'
 import { checkBackgroundPreference, inspectBackgroundPreference } from './save-cdp.mjs'
 
-test('distingue el toque, el guardado y la lectura posterior de la preferencia', () => {
-  const page = markup => new JSDOM(markup, { url: 'https://localhost/', runScripts: 'outside-only' }).window
+const page = markup => new JSDOM(markup, { url: 'https://localhost/', runScripts: 'outside-only' }).window
+const inspect = (window, field) =>
+  window.eval('(' + inspectBackgroundPreference.toString() + ')(' + JSON.stringify(field) + ')')
+
+test('distingue el toque, el guardado nativo y el estado tras reabrir', async () => {
   const dialog = '<dialog open aria-label="Mis recordatorios"><label><input type="checkbox" checked> Avisos con la app cerrada</label></dialog>'
   const before = page(dialog)
   const reopened = page('')
-  const key = 'hg-demo-reminders:preferences:ana'
-  const inspect = window => window.eval('(' + inspectBackgroundPreference.toString() + ')()')
+  const reads = []
+  let nativeValue = '{"background":true}'
+  let webStorageReads = 0
   try {
-    before.localStorage.setItem(key, '{"background":true}')
-    checkBackgroundPreference(inspect(before), 'checkbox', true)
-    assert.throws(() => checkBackgroundPreference(inspect(before), 'checkbox', false), /casilla HTML/)
+    for (const window of [before, reopened]) {
+      window.Capacitor = { async nativePromise(plugin, method, options) {
+        reads.push([plugin, method, { ...options }])
+        return { value: nativeValue }
+      } }
+      Object.defineProperty(window, 'localStorage', { get() { webStorageReads++; throw new Error('Sin Web Storage') } })
+    }
+    const checked = await inspect(before, 'checkbox')
+    checkBackgroundPreference(checked, 'checkbox', true)
+    assert.throws(() => checkBackgroundPreference(checked, 'checkbox', false), /casilla HTML/)
 
     before.document.querySelector('input').click()
-    checkBackgroundPreference(inspect(before), 'checkbox', false)
-    assert.throws(() => checkBackgroundPreference(inspect(before), 'saved', false), /sigue abierto/)
+    checkBackgroundPreference(await inspect(before, 'checkbox'), 'checkbox', false)
+    const open = await inspect(before, 'saved')
+    assert.throws(() => checkBackgroundPreference(open, 'saved', false), /sigue abierto/)
+    assert.equal(reads.length, 0)
     before.document.querySelector('dialog').remove()
-    assert.throws(() => checkBackgroundPreference(inspect(before), 'saved', false), /difiere/)
-    before.localStorage.setItem(key, '{}')
-    checkBackgroundPreference(inspect(before), 'saved', false)
 
-    assert.throws(() => checkBackgroundPreference(inspect(reopened), 'saved', false), /ilegible/)
-    reopened.localStorage.setItem(key, before.localStorage.getItem(key))
-    checkBackgroundPreference(inspect(reopened), 'saved', false)
-    assert.deepEqual(Object.keys(inspect(reopened)).sort(), ['checked', 'dialogs', 'stored'])
+    const previous = await inspect(before, 'saved')
+    checkBackgroundPreference(previous, 'saved', true)
+    assert.throws(() => checkBackgroundPreference(previous, 'saved', false), /difiere/)
+    nativeValue = '{"workout":true,"mealTimes":{}}'
+    checkBackgroundPreference(await inspect(before, 'saved'), 'saved', false)
+    const afterRestart = await inspect(reopened, 'saved')
+    checkBackgroundPreference(afterRestart, 'saved', false)
+    assert.deepEqual({ ...afterRestart }, { dialogs: 0, checked: null, stored: false })
+    assert.deepEqual(reads, Array.from({ length: 3 }, () =>
+      ['AndroidReminderPreferences', 'get', { profileId: 'ana' }]))
+    assert.equal(webStorageReads, 0)
   } finally {
     before.close()
     reopened.close()
+  }
+})
+
+test('rechaza el puente ausente, una lectura fallida y respuestas nativas ilegibles', async () => {
+  const window = page('')
+  try {
+    const invalidReads = [
+      undefined,
+      async () => { throw new Error('Detalle privado del puente') },
+      async () => ({ value: null }),
+      async () => ({ value: 'Contenido inválido' }),
+      async () => ({ value: '{"background":"false"}' }),
+      async () => ({ value: '[]' }),
+    ]
+    for (const nativePromise of invalidReads) {
+      window.Capacitor = nativePromise ? { nativePromise } : undefined
+      const result = await inspect(window, 'saved')
+      assert.deepEqual({ ...result }, { dialogs: 0, checked: null, stored: null })
+      assert.throws(() => checkBackgroundPreference(result, 'saved', false), /preferencia guardada legible/)
+    }
+  } finally {
+    window.close()
   }
 })
 

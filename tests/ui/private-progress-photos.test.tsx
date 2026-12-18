@@ -132,7 +132,7 @@ it('valida el día y el archivo y reintenta la confirmación con la misma reserv
   expect(calls('reserve')).toHaveLength(1)
   expect(calls('confirm')).toHaveLength(2)
   expect(calls('confirm')[0][0]).toEqual(calls('confirm')[1][0])
-  expect(calls('list')).toHaveLength(2)
+  await waitFor(() => expect(calls('list')).toHaveLength(2))
 })
 
 it('requiere confirmación de borrado, anula la vista previa y actualiza la lista aunque la limpieza siga pendiente', async () => {
@@ -147,7 +147,7 @@ it('requiere confirmación de borrado, anula la vista previa y actualiza la list
   click('Confirmar eliminación')
   await screen.findByText(/borrado sigue pendiente/)
   expect(calls('remove')).toHaveLength(1)
-  expect(calls('list')).toHaveLength(2)
+  await waitFor(() => expect(calls('list')).toHaveLength(2))
   expect(screen.queryByRole('img')).toBeNull()
   expect(revoke).toHaveBeenCalledWith('blob:ficticio-1')
 })

@@ -287,6 +287,10 @@ Con el toque de respaldo, el emulador concedió `POST_NOTIFICATIONS` por el diá
 
 El ensayo comprueba ahora la casilla de la WebView y el estado guardado antes y después de relanzar. Para confirmar que una alarma pertenece a los avisos, cruza la cola activa con el UID, el `PendingIntent`, el código de solicitud y el receptor. Un registro de otro receptor identificado se cuenta por separado. Si falta evidencia para atribuir una alarma, el ensayo queda inconcluso. [Formato de AlarmManager en Android 16](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-16.0.0_r1/apex/jobscheduler/service/java/com/android/server/alarm/Alarm.java#L231).
 
+La comprobación posterior reprodujo un problema de persistencia. La casilla cambió a apagada, la WebView confirmó el valor guardado como apagado y AlarmManager mostró cero avisos. Tras reiniciar el proceso, la preferencia volvió a aparecer encendida. El caso se detuvo en esa comprobación. La verificación debe conservar el reinicio y exigir que el valor apagado se mantenga. [Evidencia de persistencia](https://github.com/rseguranot/HomeGym/actions/runs/50193425989/job/154796271232).
+
+En la compilación de prueba con el puente nuevo, Android guarda las preferencias de avisos de cada perfil de demo en `SharedPreferences` privadas. La primera lectura importa la preferencia anterior únicamente si el perfil aún no tiene un registro nativo. HomeGym espera la confirmación del guardado antes de cerrar el panel y programar o retirar avisos. El ensayo conserva el reinicio inmediato y consulta el valor nativo al relanzar. Esa comprobación queda pendiente en el emulador.
+
 ```powershell
 git push origin HEAD:refs/heads/codex/verificacion-android-api34
 git push origin HEAD:refs/heads/codex/verificacion-android-api24
