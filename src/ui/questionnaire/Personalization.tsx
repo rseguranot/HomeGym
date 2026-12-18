@@ -26,8 +26,9 @@ function Measurements({ field, answers, update, invalid, errorId, unit, setUnit 
   const factor = unit === 'lb' ? kgPerLb : 1
   const weight = answers.weightKg
 
-  function change(field: 'weightKg' | 'heightCm', value: number) {
-    update({ ...answers, [field]: Number.isNaN(value) ? undefined : value })
+  function change(field: 'weightKg' | 'heightCm', input: HTMLInputElement, factor = 1) {
+    const value = input.value === '' && !input.validity.badInput ? undefined : input.valueAsNumber * factor
+    update({ ...answers, [field]: value })
   }
 
   return (
@@ -43,14 +44,14 @@ function Measurements({ field, answers, update, invalid, errorId, unit, setUnit 
           defaultValue={weight === undefined ? '' : Number((weight / factor).toFixed(2))}
           aria-invalid={invalid === 'weightKg'}
           aria-describedby={invalid === 'weightKg' ? errorId : undefined}
-          onChange={event => change('weightKg', event.currentTarget.valueAsNumber * factor)} />
+          onChange={event => change('weightKg', event.currentTarget, factor)} />
       </label></> : <label className="questionnaire-input">
         Estatura (cm)
         <input type="number" name="heightCm" inputMode="decimal" step="any"
           defaultValue={answers.heightCm ?? ''}
           aria-invalid={invalid === 'heightCm'}
           aria-describedby={invalid === 'heightCm' ? errorId : undefined}
-          onChange={event => change('heightCm', event.currentTarget.valueAsNumber)} />
+          onChange={event => change('heightCm', event.currentTarget)} />
       </label>}
     </>
   )

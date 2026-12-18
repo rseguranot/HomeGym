@@ -120,10 +120,20 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, l
   function advance(next: Partial<Answers>) {
     narration.stop()
     if (!last) {
-      void send({ type: 'save', step: steps.indexOf(path[current + 1]!), answers: next })
+      saveDraft(next, current + 1, false)
     } else if (isComplete(next)) {
       void send({ type: 'generate', answers: next })
     }
+  }
+
+  function saveDraft(next: Partial<Answers>, position: number, exit: boolean) {
+    const action: Extract<Action, { type: 'save' }> = {
+      type: 'save', step: steps.indexOf(path[position]!), answers: next,
+    }
+    if ((field === 'weightKg' || field === 'heightCm') && initial[field] !== undefined && next[field] === undefined) {
+      action.clearMeasurement = field
+    }
+    void send(action, exit)
   }
 
   function leave(exit: boolean) {
@@ -133,11 +143,7 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, l
     const next = draftAnswers(initial, answers, field)
     const changed = (Object.keys(next) as (keyof Answers)[]).some(name => next[name] !== initial[name])
     if (exit && !changed) return onExit()
-    void send({
-      type: 'save',
-      step: steps.indexOf(path[exit ? current : current - 1]!),
-      answers: changed ? next : initial,
-    }, exit)
+    saveDraft(changed ? next : initial, exit ? current : current - 1, exit)
   }
 
   const inputProps = {

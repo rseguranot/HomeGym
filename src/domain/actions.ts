@@ -54,7 +54,7 @@ export function transition(state: Snapshot, expected: number, action: Action, to
   if (action.type === 'save' || action.type === 'generate') {
     if (draft) throw new PlannerError('Ya tienes un borrador. Revisa los cambios antes de aceptarlo.')
     if (action.type === 'save') {
-      const answers = saveAnswers(state.answers, action.answers, action.step)
+      const answers = saveAnswers(state.answers, action.answers, action.step, action.clearMeasurement)
       return { ...state, answers, step: action.step, revision }
     }
     const plan = generatePlan(state.profile.id, action.answers, revision, today)

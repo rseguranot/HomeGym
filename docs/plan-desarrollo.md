@@ -219,6 +219,8 @@ Se conservaron los identificadores 0 a 12 de los borradores anteriores. La ruta 
 
 Las imágenes se regeneran desde los originales privados documentados en pantallas.md. Los controles siguen disponibles cuando falta el material en un entorno de pruebas. Probar desde el simulador entrando como un perfil ficticio sin plan o desde Progreso, Preparar próxima semana, Revisar mis respuestas.
 
+En el cuestionario inicial, vaciar una medida y guardar retira ese dato del borrador. La otra medida se conserva. La API distingue ese borrado explícito de una petición que omite el campo y conserva la revisión del borrador para rechazar cambios obsoletos. [Prueba de la API](../tests/accounts/api.test.ts) · [Prueba de reapertura sin red](../tests/simulator/installable.spec.ts).
+
 ### Android 0.8.0 y medallas del simulador
 
 La compilación de depuración 8 parte de 928ba54. Se comprobó la continuidad del certificado de prueba desde 0.7.0 y el contenido de los 159 archivos web, incluidas 71 imágenes del cuestionario. Con las dos carpetas assets/public extraídas por separado, ejecutar node scripts/probar-actualizacion.mjs private/web07 private/web08. Chromium y WebKit mantuvieron en el mismo origen el borrador de Juan (6/13 → 11/21, días y hora) y el plan de Ana con su ajuste puntual, 3 sesiones y 35 comidas. Falta instalar sobre la versión anterior en Android físico. La prueba web no cubre el instalador ni la caché del sistema.

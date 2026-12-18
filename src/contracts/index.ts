@@ -47,7 +47,7 @@ export interface Snapshot {
   active?: Plan
 }
 export type Action =
-  | { type: 'save'; answers: Partial<Answers>; step: number }
+  | { type: 'save'; answers: Partial<Answers>; step: number; clearMeasurement?: 'weightKg' | 'heightCm' }
   | { type: 'generate'; answers: Answers }
   | { type: 'reschedule'; workoutId: string; time: string }
   | { type: 'replace'; mealId: string; title: string }

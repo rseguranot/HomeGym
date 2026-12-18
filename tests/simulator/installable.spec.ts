@@ -55,6 +55,47 @@ test('la entrada instalable recupera el borrador sin red y deja el marco fuera d
   expect(await phone.locator('body').evaluate(() => navigator.serviceWorker.controller)).toBeNull()
 })
 
+test('el cuestionario conserva el borrado de una medida opcional al volver sin red', async ({ page, context }) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const weight = page.getByRole('spinbutton', { name: /^Peso \(/ })
+  const height = page.getByRole('spinbutton', { name: 'Estatura (cm)', exact: true })
+  await page.goto('/instalar/')
+  await waitForInstallableWorker(page)
+  await button('Entrar como Ana').click()
+  await page.getByRole('spinbutton', { name: 'Edad ficticia en años' }).fill('28')
+  await button('Continuar').click()
+  for (const name of ['Femenino', 'Ganar fuerza']) {
+    await page.getByRole('radio', { name, exact: true }).check()
+    await button('Continuar').click()
+  }
+  for (const name of ['¿Qué zonas quieres trabajar?', '¿Qué capacidades quieres mejorar?', '¿Cuál será tu próxima meta?']) {
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+    await button('Responder después').click()
+  }
+  await page.getByRole('radio', { name: 'Principiante', exact: true }).check()
+  await button('Continuar').click()
+  await button('Kilogramos (kg)').click()
+  await weight.fill('73')
+  await button('Continuar').click()
+  await height.fill('172')
+  await button('Atrás').click()
+  await expect(weight).toHaveValue('73')
+
+  await context.setOffline(true)
+  try {
+    await weight.fill('')
+    await button('Salir').click()
+    await expect(button('Entrar como Ana')).toBeVisible()
+    await page.reload()
+    await button('Entrar como Ana').click()
+    await expect(weight).toHaveValue('')
+    await button('Continuar').click()
+    await expect(height).toHaveValue('172')
+  } finally {
+    await context.setOffline(false)
+  }
+})
+
 test('la entrada instalable recupera una serie sin red y conserva la corrección anterior al reiniciarla', async ({ context, page }) => {
   const monday = new Date('2026-12-14T08:00:00-04:00')
   await context.addInitScript(() => {

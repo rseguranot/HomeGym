@@ -52,6 +52,7 @@ const action = z.discriminatedUnion('type', [
     type: z.literal('save'),
     step: z.number().int().min(0).max(20),
     answers: answers.partial(),
+    clearMeasurement: z.enum(['weightKg', 'heightCm']).optional(),
   }),
   z.strictObject({ type: z.literal('generate'), answers }),
   z.strictObject({ type: z.literal('reschedule'), workoutId: id, time: answers.shape.time }),

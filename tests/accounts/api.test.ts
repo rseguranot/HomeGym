@@ -48,6 +48,26 @@ function setup(store = memoryStore(), allowCrossAccountRecovery?: boolean, cogni
   return post
 }
 describe('API familiar', () => {
+  it('guarda el borrado explícito de una medida opcional del cuestionario', async () => {
+    const post = setup()
+    const { data } = await post(0, { type: 'createFamily', name: 'Los Robles', household: 'Centro' })
+    const save = (revision: number, action: object) => post(0, {
+      type: 'planner', revision, action: { type: 'save', step: 16, ...action },
+    })
+    const first = await save(data.view.snapshot!.revision, { answers: { age: 28, weightKg: 73, heightCm: 172 } })
+    expect(first.status).toBe(200)
+    const revision = first.data.view.snapshot!.revision
+    expect((await save(revision, { answers: { weightKg: 75 }, clearMeasurement: 'weightKg' })).status).toBe(400)
+    expect((await save(revision, { answers: {}, clearMeasurement: 'age' })).status).toBe(400)
+
+    const cleared = await save(revision, { answers: {}, clearMeasurement: 'weightKg' })
+    expect(cleared.status).toBe(200)
+    expect((await save(revision, { answers: {}, clearMeasurement: 'heightCm' })).status).toBe(409)
+    const record = (await post(0, { type: 'view' })).data.view.snapshot!
+    expect(record.answers).toMatchObject({ age: 28, heightCm: 172 })
+    expect(record.answers).not.toHaveProperty('weightKg')
+  })
+
   it('encola la baja de Cognito junto con el borrado del perfil y bloquea el token y la reinscripción', async () => {
     const store = memoryStore()
     const post = setup(store, false, erasurePool)

@@ -1,4 +1,4 @@
-import { choices, durations, type Answers } from '../contracts'
+import { choices, durations, type Action, type Answers } from '../contracts'
 
 export class PlannerError extends Error {}
 
@@ -139,9 +139,14 @@ function validate(answers: Partial<Answers>, complete: boolean) {
   validateOptional(answers)
 }
 
-export function saveAnswers(current: Partial<Answers>, changes: Partial<Answers>, step: number) {
+export function saveAnswers(current: Partial<Answers>, changes: Partial<Answers>, step: number,
+  clearMeasurement?: Extract<Action, { type: 'save' }>['clearMeasurement']) {
   if (!Number.isSafeInteger(step) || step < 0) throw new PlannerError('El paso del cuestionario no es válido.')
   const answers = { ...current, ...changes }
+  if (clearMeasurement) {
+    if (changes[clearMeasurement] !== undefined) throw new PlannerError('Una medida no se puede guardar y borrar a la vez.')
+    delete answers[clearMeasurement]
+  }
   if (changes.age !== undefined && changes.age < 18) {
     if (changes.goal === undefined && current.goal === 'Bajar de peso') delete answers.goal
     if (changes.nextGoal === undefined && current.nextGoal === 'Definición muscular') delete answers.nextGoal
