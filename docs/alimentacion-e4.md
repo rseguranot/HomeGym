@@ -12,6 +12,10 @@ La rama `codex/e4-alimentacion` parte de la [demo E3](https://github.com/rsegura
 
 Las imágenes son ilustrativas. El catálogo y los ingredientes escritos determinan las restricciones de la simulación. Sin las láminas privadas la compilación conserva títulos e íconos. Para repetir las pruebas de interfaz, compila con `npm.cmd run build` y ejecuta `npm.cmd run test:e2e -- meal-ui.spec.ts --workers=2`.
 
+La revisión de la demo comprobó las cantidades de las 37 recetas vigentes para media porción, una y media y dos porciones. También decodificó sus 37 imágenes WebP en CloudFront. Las referencias de piña y sandía reutilizan láminas históricas decoradas con hierbas. Ambas meriendas vigentes contienen solo la fruta indicada en la receta. [Correspondencia de imágenes](../src/ui/DishPhoto.tsx).
+
+Los planes guardados pueden tener una versión anterior de un plato con el mismo título. La preparación de chía con mango usa bebida de arroz cuando figura entre los ingredientes del plan guardado. La receta vigente usa chía y mango. Se verificaron el panel del plato, las cantidades y la respuesta del coach local. [Prueba del plan aceptado](../tests/food/accepted.test.ts) · [Prueba de la interfaz](../tests/food/preferences.test.tsx).
+
 ## Contratos de integración
 
 - `loadFood` en [src/integration/food.ts](../src/integration/food.ts) recibe la instantánea de demo o la vista de la cuenta activa. El ámbito se deriva de la semana aceptada y la pertenencia al hogar. La semana tiene 35 turnos. No reconstruirla a partir del cuestionario después de cambiar un desayuno.

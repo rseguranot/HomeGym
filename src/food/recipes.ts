@@ -272,8 +272,16 @@ const guides = new Map<string, Guide | ((portions: number) => Guide)>([
   )],
 ])
 
+const chiaWithRiceDrink = guide(5, 'Fácil',
+  'Remueve la chía ya hidratada con la bebida de arroz.',
+  'Pela el mango y corta la pulpa en cubos.',
+  'Sirve la mezcla en un vaso y cubre con el mango.',
+)
+
 /** Solo para títulos exactos del catálogo de la demo. Las restricciones se revisan en el menú. */
-export function recipeGuide(title: string, portions = 1): Guide | undefined {
+export function recipeGuide(title: string, portions = 1, ingredients?: readonly string[]): Guide | undefined {
+  // Los planes anteriores conservan el mismo título y añaden bebida de arroz.
+  if (title === 'Chía con mango' && ingredients?.includes('bebida de arroz')) return chiaWithRiceDrink
   const recipe = guides.get(title)
   return typeof recipe === 'function' ? recipe(portions) : recipe
 }

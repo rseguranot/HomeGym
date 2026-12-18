@@ -124,6 +124,19 @@ describe('Transporte inyectado en Alimentación', () => {
 })
 
 describe('Preferencias de comidas de la demo', () => {
+  it('muestra los pasos de la chía con mango de un plan anterior junto a sus ingredientes', async () => {
+    const saved = source()
+    const [day] = saved.snapshot.active!.days
+    Object.assign(day.meals[0], { title: 'Chía con mango', ingredients: ['chía', 'bebida de arroz', 'mango'] })
+    const food = await start(saved)
+    show(food, monday)
+    fireEvent.click(within(screen.getByRole('list', { name: 'Comidas del día' }))
+      .getByRole('button', { name: /Chía con mango/ }))
+    const recipe = within(screen.getByRole('dialog', { name: 'Chía con mango' }))
+    expect(recipe.getByText('bebida de arroz', { exact: true })).toBeVisible()
+    expect(recipe.getByRole('list')).toHaveTextContent('Remueve la chía ya hidratada con la bebida de arroz.')
+  })
+
   it('distingue las fechas de inicio y fin y deja de pausar el lunes, incluso al cambiar de año', () => {
     const rules = [pause, permanent]
     expect(exclusionsOn(rules, monday)).toEqual({ active: [permanent], scheduled: [pause], expired: [] })

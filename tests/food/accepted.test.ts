@@ -4,6 +4,9 @@ import type { AccountView } from '../../src/contracts/accounts'
 import { transition } from '../../src/domain/actions'
 import { generatePlan } from '../../src/domain/plan'
 import { acceptedFoodAgenda, plannedDraft, profileMenu, shoppingList } from '../../src/food'
+import { recipeGuide } from '../../src/food/recipes'
+import { menuAnswer } from '../../src/coach/menu-answer'
+import { buildFoodPlan } from '../../src/integration/food-plan'
 import { first, other, second } from './fixtures'
 
 const owner = { id: first.id, householdId: first.householdId }
@@ -32,6 +35,39 @@ function account() {
 }
 
 describe('Plan semanal aceptado de E1 en la cuenta de E2', () => {
+  it('respeta los ingredientes de cada versión guardada de la chía con mango al explicar la receta', () => {
+    const { view, plan, breakfast } = account()
+    const [monday, ...rest] = plan.days
+    const [firstMeal, ...laterMeals] = monday.meals
+    const question = '¿Cómo preparo el desayuno del lunes?'
+
+    for (const ingredients of [['chía', 'bebida de arroz', 'mango'], ['chía', 'mango']]) {
+      const saved = { ...firstMeal, title: 'Chía con mango', ingredients }
+      const current = {
+        ...view, snapshot: { ...view.snapshot!, active: {
+          ...plan, days: [{ ...monday, meals: [saved, ...laterMeals] }, ...rest],
+        } },
+      }
+      const food = buildFoodPlan({ mode: 'account', view: current }, {
+        changes: {}, portions: 1.5, period: { start: monday.date, days: 7 },
+      }, [])
+      if (food.status !== 'ready') throw new Error('Se esperaba un menú completo.')
+      const draft = plannedDraft(food.menu, first.id, breakfast)
+      const actual = draft.ingredients.map(item => item.ingredient)
+      expect(actual).toEqual(ingredients)
+      const steps = recipeGuide(draft.title, draft.portions, actual)!.steps
+      const answer = menuAnswer(question, monday.date, food)
+      for (const step of steps) expect(answer).toContain(step)
+      if (ingredients.includes('bebida de arroz')) {
+        expect(steps[0]).toContain('con la bebida de arroz')
+        expect(answer).toContain('bebida de arroz · 225 ml')
+      } else {
+        expect(steps[0]).toBe('Remueve la chía ya hidratada.')
+        expect(answer).not.toContain('bebida de arroz')
+      }
+    }
+  })
+
   it('mantiene las 35 comidas, el desayuno corregido y los días de descanso sin modificar E1', () => {
     const { view, plan, breakfast } = account()
     const original = structuredClone(view)

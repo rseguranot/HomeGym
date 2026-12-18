@@ -38,7 +38,7 @@ export function menuAnswer(text: string, date: string, plan: FoodPlan, diary?: F
     const title = dish.slot + ' del ' + when + ' · ' + dish.title + '. '
     if (plan.status !== 'ready' || !dish.portions)
       return title + 'Confirma las porciones en Alimentación para consultar la receta con tus cantidades.'
-    const guide = recipeGuide(dish.title, dish.portions)
+    const guide = recipeGuide(dish.title, dish.portions, dish.ingredients)
     if (!guide) return title + 'Todavía no tengo los pasos de este plato.'
     const time = guide.minutes + ' min · ' + guide.difficulty + ', sin contar la cocción previa.'
     const amount = dish.portions + (dish.portions === 1 ? ' porción' : ' porciones')
