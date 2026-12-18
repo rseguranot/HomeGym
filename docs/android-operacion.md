@@ -261,6 +261,8 @@ El ensayo de 0.15.0 encontró la APK exacta dentro de `Download`; Documentos sig
 
 Android 7 devolvió la selección a HomeGym y validó la APK 0.15.0 mientras seguía instalada la 0.14.0. El ensayo se detuvo antes del reemplazo porque Progreso mostró cuatro sesiones previstas y el cuestionario de prueba debía dejar tres. El selector queda verificado en el emulador. Sigue pendiente completar la migración con el plan de tres sesiones. [Resultado de selección y validación](https://github.com/rseguranot/HomeGym/actions/runs/50194671274/job/154800510096).
 
+En la pregunta de días de Android 7, el ensayo avanza usando Tab y un único Enter con el foco confirmado en «Continuar». Antes de aceptar, exige que el selector «Día» de «Hacer ajustes» muestre exactamente lunes, miércoles y viernes, y cierra sin guardar. Se conserva la comprobación del total de Progreso antes y después de actualizar. El paso nuevo se verificó con capturas sintéticas y queda pendiente en el emulador.
+
 El trabajo web de CI comprueba el arranque y el cuestionario a partir de `dist` generado por `android:sync`. Antes de cargar la app, la prueba retira las API que faltan en Chrome 69. Comprueba la clonación de datos, las operaciones de listas y la generación de UUID. El recorrido nativo sigue en el emulador. [Prueba de compatibilidad](../scripts/check-android-compat.mjs).
 
 Para compilar los recursos de una APK Release, `npm run android:sync:release` usa el modo `android-release`. El canal de actualizaciones queda apagado cuando falta `VITE_ANDROID_UPDATE_URL`. El ensayo verifica que una URL de prueba explícita llegue a la APK y que el canal de depuración quede fuera de los recursos Release. [Validación de compilaciones](../scripts/check-build-isolation.mjs).

@@ -406,7 +406,6 @@ function Wait-FixtureTrainingTime([switch]$LegacyKeyboard) {
     $tabs = 0
     $enterSent = $false
     $focusResult = 'sin foco verificado'
-    $tapLimit = if ($LegacyKeyboard) { 1 } else { 3 }
     $captureLimit = if ($LegacyKeyboard) { 27 } else { 23 }
     $last = 'sin captura válida'
     for ($capture = 0; $capture -lt $captureLimit; $capture++) {
@@ -427,7 +426,7 @@ function Wait-FixtureTrainingTime([switch]$LegacyKeyboard) {
         # cuenta como transición en curso, no como razón para tocar Continuar.
         if ($confirmations -gt 0) {
             $confirmations--
-        } elseif ($LegacyKeyboard -and $taps -eq 1 -and $screen.Step -eq 'días') {
+        } elseif ($LegacyKeyboard -and $screen.Step -eq 'días') {
             if (!$enterSent -and $screen.DaysConfirmed -and $screen.FocusedContinue) {
                 $focusResult = 'Continuar enfocado en la pregunta de días'
                 $null = Invoke-EmulatorAdb @('shell', 'input', 'keyevent', 'KEYCODE_ENTER')
@@ -438,7 +437,7 @@ function Wait-FixtureTrainingTime([switch]$LegacyKeyboard) {
             } elseif (!$enterSent -and $screen.FocusedContinue) {
                 $focusResult = 'Continuar enfocado sin confirmar la pregunta de días'
             }
-        } elseif ($screen.Step -eq 'días' -and !$needsScroll -and $null -ne $screen.Continue -and $taps -lt $tapLimit) {
+        } elseif (!$LegacyKeyboard -and $screen.Step -eq 'días' -and !$needsScroll -and $null -ne $screen.Continue -and $taps -lt 3) {
             Send-UiTap $screen.Continue
             $taps++
             $confirmations = 4
@@ -626,6 +625,119 @@ function Get-FixtureAppLabels($Tree) {
         if ($node.GetAttribute('package') -cne $packageId) { continue }
         $labels = @((Get-UiLabel $node), ($node.GetAttribute('content-desc') -replace '\s+', ' ').Trim())
         $labels | Where-Object { $_ } | Select-Object -Unique
+    }
+}
+
+function Get-FixtureAdjustDialog($Tree) {
+    $dialogs = @($Tree.SelectNodes('//node[@class="android.app.Dialog"]') | Where-Object {
+        $_.GetAttribute('package') -ceq $packageId -and $null -ne (Get-UiBounds $_) -and
+        ((Get-UiLabel $_) -eq 'Ajustar horario' -or
+            @($_.SelectNodes('.//node[@class="android.widget.TextView"]') |
+                Where-Object { $_.GetAttribute('package') -ceq $packageId -and (Get-UiLabel $_) -eq 'Ajustar horario' }).Count)
+    })
+    if ($dialogs.Count -gt 1) { throw 'Más de un diálogo Ajustar horario está visible.' }
+    if ($dialogs.Count -eq 1) { $dialogs[0] }
+}
+
+function Get-FixtureProposedDayControl($Tree) {
+    $dialog = Get-FixtureAdjustDialog $Tree
+    if ($null -eq $dialog) { return }
+    $area = Get-UiBounds $dialog
+    $dayLabel = '^(?:Día\b|(?:' + ($weekdays -join '|') + '),\s*\d{1,2}\s+\p{L}+\.?$)'
+    $candidates = @(
+        foreach ($node in $dialog.SelectNodes('.//node')) {
+            if ($node.GetAttribute('package') -cne $packageId) { continue }
+            $class = $node.GetAttribute('class')
+            $name = Get-UiLabel $node
+            $description = ($node.GetAttribute('content-desc') -replace '\s+', ' ').Trim()
+            if ($class -ceq 'android.widget.Spinner' -or ($class -ceq 'android.widget.Button' -and
+                ($name -match $dayLabel -or $description -match $dayLabel))) {
+                Get-ReachableQuestionnaireControl $node $area
+            }
+        }
+    )
+    $positions = @($candidates | Group-Object { $_.GetAttribute('bounds') })
+    if ($positions.Count -gt 1) { throw 'Más de un selector Día está visible en Ajustar horario.' }
+    if ($positions.Count -eq 1) { $positions[0].Group[0] }
+}
+
+function Get-FixtureNativeOptionLists($Tree) {
+    $Tree.SelectNodes('//node[@class="android.widget.ListView"]') | Where-Object {
+        $_.GetAttribute('package') -ceq $packageId -and $null -ne (Get-UiBounds $_) -and
+        $null -eq $_.SelectSingleNode('ancestor::node[@class="android.webkit.WebView"]')
+    }
+}
+
+function Read-FixtureProposedDays($Tree) {
+    # El <select> de WebView crea una lista Android separada de la WebView.
+    # Si puede desplazarse, los nodos visibles no prueban el conjunto completo.
+    $lists = @(Get-FixtureNativeOptionLists $Tree)
+    if (!$lists.Count) { return }
+    if ($lists.Count -ne 1) { throw 'Más de una lista nativa de opciones está visible.' }
+    $list = $lists[0]
+    if ($list.GetAttribute('scrollable') -cne 'false') { throw 'La lista nativa de Día no confirma que estén visibles todas las opciones.' }
+    $area = Get-UiBounds $list
+    $pattern = '^(?<day>' + ($weekdays -join '|') + '),\s*\d{1,2}\s+\p{L}+\.?$'
+    $options = [Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant'
+    $rows = @($list.SelectNodes('./node'))
+    if (!$rows.Count) { throw 'La lista nativa de Día está vacía.' }
+    foreach ($row in $rows) {
+        $bounds = Get-UiBounds $row
+        $class = $row.GetAttribute('class')
+        if ($row.GetAttribute('package') -cne $packageId -or $row.GetAttribute('enabled') -cne 'true' -or
+            ($class -cne 'android.widget.CheckedTextView' -and $row.GetAttribute('resource-id') -cne 'android:id/text1') -or
+            $null -eq $bounds -or $bounds.Top -lt $area.Top -or $bounds.Bottom -gt $area.Bottom -or
+            $bounds.Left -lt $area.Left -or $bounds.Right -gt $area.Right) {
+            throw 'La lista nativa de Día contiene una fila incompleta o ajena.'
+        }
+        $match = [regex]::Match((Get-UiLabel $row).Normalize(), $pattern, $options)
+        if (!$match.Success) { throw 'La lista nativa de Día contiene una opción que no identifica una fecha.' }
+        $name = $match.Groups['day'].Value
+        $weekdays | Where-Object { [string]::Equals($_, $name, [StringComparison]::OrdinalIgnoreCase) }
+    }
+}
+
+function Assert-FixtureProposedDays {
+    try {
+        $null = Find-UiNode '^Tu primera semana$' -ScrollBack
+        Select-UiLabel 'Hacer ajustes'
+        $control = $null
+        for ($attempt = 0; $attempt -lt 6 -and $null -eq $control; $attempt++) {
+            $control = Get-FixtureProposedDayControl (Get-EmulatorScreen)
+            if ($null -eq $control) { Start-Sleep -Milliseconds 350 }
+        }
+        if ($null -eq $control) { throw 'No apareció el selector Día en Ajustar horario.' }
+        Send-UiTap $control
+        $actual = @()
+        for ($attempt = 0; $attempt -lt 6 -and !$actual.Count; $attempt++) {
+            $actual = @(Read-FixtureProposedDays (Get-EmulatorScreen))
+            if (!$actual.Count) { Start-Sleep -Milliseconds 350 }
+        }
+        if (!$actual.Count) { throw 'WebView no expuso las opciones nativas completas de Día. La propuesta no se aceptó.' }
+        $extra = @($actual | Where-Object { $_ -cnotin $fixtureDays })
+        $missing = @($fixtureDays | Where-Object { $_ -cnotin $actual })
+        if ($actual.Count -ne $fixtureDays.Count -or $extra.Count -or $missing.Count) {
+            throw "Días esperados: $($fixtureDays -join ', '). Días visibles: $($actual -join ', ')."
+        }
+        # Cerrar la lista sin elegir una opción y confirmar que seguimos dentro
+        # de Ajustar horario antes de cerrar el diálogo sin guardar.
+        $null = Invoke-EmulatorAdb @('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+        $dialog = $null
+        for ($attempt = 0; $attempt -lt 6 -and $null -eq $dialog; $attempt++) {
+            $tree = Get-EmulatorScreen
+            if (!@(Get-FixtureNativeOptionLists $tree).Count) { $dialog = Get-FixtureAdjustDialog $tree }
+            if ($null -eq $dialog) { Start-Sleep -Milliseconds 350 }
+        }
+        if ($null -eq $dialog) { throw 'No se pudo confirmar el regreso a Ajustar horario después de cerrar Día.' }
+        $close = @($dialog.SelectNodes('.//node[@class="android.widget.Button"]') | Where-Object {
+            $_.GetAttribute('package') -ceq $packageId -and (Get-UiLabel $_) -eq 'Cerrar'
+        } | ForEach-Object { Get-ReachableQuestionnaireControl $_ (Get-UiBounds $dialog) })
+        if ($close.Count -ne 1) { throw 'No apareció un botón inequívoco para cerrar Ajustar horario.' }
+        Send-UiTap $close[0]
+        $null = Find-UiNode '^Tu primera semana$' -ScrollBack
+        Write-Host "Días de la propuesta confirmados en el selector Día: $($actual -join ', ')."
+    } catch {
+        throw "Verificación de días en la propuesta antes de aceptar. $($_.Exception.Message)"
     }
 }
 
@@ -819,7 +931,7 @@ try {
     Skip-Question '¿Qué alimentos prefieres evitar?'
     Select-QuestionAnswer 'Dame ánimo'
     Skip-Question '¿Cómo más puedo motivarte?' 'Ver mi plan'
-    if ($legacyTrainingKeyboard) { $null = Find-UiNode '^Tu primera semana$' -ScrollBack }
+    if ($legacyTrainingKeyboard) { Assert-FixtureProposedDays }
     else { $null = Find-UiNode '\bpreparé 3 sesiones de 20 minutos\b' -Scroll }
     Select-UiLabel 'Aceptar mi plan'
     if ($legacyTrainingKeyboard) { Assert-FixtureHomeWeek }
