@@ -1,4 +1,12 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
+
+async function waitForInstallableWorker(page: Page) {
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? ''), {
+    timeout: 25_000,
+  }).toMatch(/\/instalar\/sw\.js$/)
+}
 
 test('la entrada instalable recupera el borrador sin red y deja el marco fuera de su caché', async ({ page, context }) => {
   // Simula que el HTML público ya cambió y el worker todavía es de la publicación anterior.
@@ -15,9 +23,7 @@ test('la entrada instalable recupera el borrador sin red y deja el marco fuera d
   expect(await (await context.request.get(manifest!)).json()).toMatchObject({
     id: '/instalar/', start_url: '/instalar/', scope: '/instalar/', display: 'standalone',
   })
-  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? ''), {
-    timeout: 25_000,
-  }).toMatch(/\/instalar\/sw\.js$/)
+  await waitForInstallableWorker(page)
   const cachedPages = await page.evaluate(async () => {
     const name = (await caches.keys()).find(key => key.startsWith('homegym-instalar-'))!
     return (await (await caches.open(name)).keys()).map(request => new URL(request.url).pathname)
@@ -47,4 +53,48 @@ test('la entrada instalable recupera el borrador sin red y deja el marco fuera d
   const phone = reopened.frameLocator('iframe[title="HomeGym"]')
   await expect(phone.getByRole('radio', { name: 'Femenino', exact: true }).or(phone.getByRole('spinbutton'))).toBeVisible()
   expect(await phone.locator('body').evaluate(() => navigator.serviceWorker.controller)).toBeNull()
+})
+
+test('la entrada instalable permite guardar y reanudar un entrenamiento sin red', async ({ context, page }) => {
+  const monday = new Date('2026-12-14T08:00:00-04:00')
+  await context.addInitScript(() => {
+    for (const key of ['AudioContext', 'webkitAudioContext', 'speechSynthesis', 'SpeechSynthesisUtterance']) {
+      Object.defineProperty(window, key, { value: undefined })
+    }
+  })
+  await page.clock.install({ time: monday })
+  await page.goto('/simulador/')
+  await page.getByRole('button', { name: 'Abrir ejemplo con Ana', exact: true }).click()
+  const app = page.frameLocator('iframe[title="HomeGym"]')
+  await app.getByRole('button', { name: 'Aceptar mi plan', exact: true }).click()
+  await expect(app.getByRole('button', { name: 'Entrenamiento', exact: true })).toBeVisible()
+
+  await page.goto('/instalar/')
+  await waitForInstallableWorker(page)
+  await context.setOffline(true)
+  try {
+    await page.getByRole('button', { name: 'Entrenamiento', exact: true }).click()
+    await expect(page.getByRole('button', { name: /^lunes\D+14\b/i, exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: 'Empezar entrenamiento', exact: true }).click()
+    const player = page.getByRole('dialog', { name: 'Entrenamiento guiado' })
+    await player.getByRole('button', { name: 'Pausar', exact: true }).click()
+    await expect(player.getByRole('button', { name: 'Reanudar', exact: true })).toBeEnabled()
+    await player.getByRole('button', { name: 'Guardar y salir', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Abrir sesión', exact: true })).toBeEnabled()
+    await page.close()
+
+    const reopened = await context.newPage()
+    await reopened.clock.install({ time: monday })
+    await reopened.goto('/instalar/')
+    await reopened.getByRole('button', { name: 'Entrenamiento', exact: true }).click()
+    await reopened.getByRole('button', { name: 'Abrir sesión', exact: true }).click()
+    const restored = reopened.getByRole('dialog', { name: 'Entrenamiento guiado' })
+    await expect(restored.getByText(/en pausa/i)).toBeVisible()
+    await restored.getByRole('button', { name: 'Reanudar', exact: true }).click()
+    await expect(restored.getByRole('button', { name: 'Pausar', exact: true })).toBeVisible()
+    await restored.getByRole('button', { name: 'Guardar y salir', exact: true }).click()
+    await expect(reopened.getByRole('button', { name: 'Abrir sesión', exact: true })).toBeEnabled()
+  } finally {
+    await context.setOffline(false)
+  }
 })
