@@ -1,10 +1,11 @@
 import { readFile } from 'node:fs/promises'
 import { loadEnv } from 'vite'
-import { verifyPilotOutputs } from './pilot-outputs.mjs'
+import { verifyPilotLive, verifyPilotOutputs } from './pilot-outputs.mjs'
 
 const [file, pilotOrigin, demoOrigin, ...extra] = process.argv.slice(2)
-if (!file || !pilotOrigin || !demoOrigin || extra.length) {
-  console.error('Uso: npm run pilot:check -- <salidas.json> <origen-piloto> <origen-demo>')
+const live = extra.length === 1 && extra[0] === '--en-vivo'
+if (!file || !pilotOrigin || !demoOrigin || (extra.length && !live)) {
+  console.error('Uso: npm run pilot:check -- <salidas.json> <origen-piloto> <origen-demo> [--en-vivo]')
   process.exit(1)
 }
 
@@ -24,8 +25,14 @@ try {
 }
 
 try {
-  verifyPilotOutputs({ rows, environment, pilotOrigin, demoOrigin })
-  console.log('Variables del piloto, región, pool, origen y retornos verificados con las salidas locales.')
+  const settings = { rows, environment, pilotOrigin, demoOrigin }
+  if (live) {
+    await verifyPilotLive(settings)
+    console.log('Configuración local, metadatos de Cognito, CORS y rechazo de acceso sin sesión verificados.')
+  } else {
+    verifyPilotOutputs(settings)
+    console.log('Variables del piloto, región, pool, origen y retornos verificados con las salidas locales.')
+  }
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'No se pudo verificar el piloto.')
   process.exitCode = 1

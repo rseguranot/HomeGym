@@ -1,6 +1,9 @@
-export function verifyPilotOutputs(settings: {
+type PilotSettings = {
   rows: unknown
   environment: Readonly<Record<string, string | undefined>>
   pilotOrigin: string
   demoOrigin: string
-}): void
+}
+
+export function verifyPilotOutputs(settings: PilotSettings): Record<string, string>
+export function verifyPilotLive(settings: PilotSettings, request?: typeof fetch): Promise<void>

@@ -65,4 +65,86 @@ export function verifyPilotOutputs({ rows, environment, pilotOrigin, demoOrigin 
   if (gateway.exec(selected.VITE_ACCOUNT_API)?.[1] !== region) {
     throw new Error('AccountEndpoint debe usar API Gateway en la misma región que Cognito.')
   }
+  return selected
+}
+
+/** @param {Response} response @param {string} name */
+function headerTokens(response, name) {
+  return new Set((response.headers.get(name) ?? '').toLowerCase().split(',').map(value => value.trim()).filter(Boolean))
+}
+
+/**
+ * Inspección previa sin sesión. Solo consulta los dos destinos que ya cotejó la configuración local.
+ * @param {Parameters<typeof verifyPilotOutputs>[0]} settings
+ * @param {typeof fetch} [request]
+ */
+export async function verifyPilotLive(settings, request = fetch) {
+  const selected = verifyPilotOutputs(settings)
+  const { pilotOrigin, demoOrigin } = settings
+  const endpoint = selected.VITE_ACCOUNT_API
+  const issuer = selected.VITE_COGNITO_ISSUER
+  const domain = selected.VITE_COGNITO_DOMAIN
+  const discovery = issuer + '/.well-known/openid-configuration'
+
+  /** @param {string} url @param {RequestInit} init @param {string} label */
+  async function send(url, init, label) {
+    const response = await request(url, {
+      ...init, credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(8_000),
+    }).catch(() => { throw new Error(label + ' no respondió directamente dentro del plazo.') })
+    if (response.redirected || (response.status >= 300 && response.status < 400)) {
+      throw new Error(label + ' devolvió una redirección inesperada.')
+    }
+    return response
+  }
+
+  /** @param {string} source */
+  async function preflight(source) {
+    const response = await send(endpoint, { method: 'OPTIONS', headers: {
+      origin: source, 'access-control-request-method': 'POST',
+      'access-control-request-headers': 'authorization, content-type',
+    } }, 'La consulta CORS previa')
+    await response.body?.cancel().catch(() => {})
+    const allowedOrigin = response.headers.get('access-control-allow-origin')
+    if (source === demoOrigin) {
+      if (allowedOrigin !== null || (!response.ok && ![403, 404].includes(response.status))) {
+        throw new Error('La consulta CORS desde la demo devolvió un origen o un estado inesperado.')
+      }
+      return
+    }
+    const methods = headerTokens(response, 'access-control-allow-methods')
+    const headers = headerTokens(response, 'access-control-allow-headers')
+    if (!response.ok || allowedOrigin !== pilotOrigin || methods.size !== 1 || !methods.has('post') ||
+        headers.size !== 2 || !headers.has('authorization') || !headers.has('content-type') ||
+        ![null, 'false'].includes(response.headers.get('access-control-allow-credentials'))) {
+      throw new Error('La consulta CORS del piloto difiere del contrato de acceso.')
+    }
+  }
+
+  /** @param {string} source */
+  async function guestView(source) {
+    const response = await send(endpoint, { method: 'POST', headers: {
+      origin: source, 'content-type': 'application/json',
+    }, body: JSON.stringify({ type: 'view' }) }, 'La consulta de cuenta sin sesión')
+    await response.body?.cancel().catch(() => {})
+    const allowed = source === pilotOrigin
+    const origin = allowed ? pilotOrigin : null
+    if (response.status !== (allowed ? 401 : 403) || response.headers.get('access-control-allow-origin') !== origin ||
+        ![null, 'false'].includes(response.headers.get('access-control-allow-credentials')) ||
+        !headerTokens(response, 'cache-control').has('no-store') ||
+        response.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
+      throw new Error(allowed ? 'La API no rechazó la consulta sin sesión según el contrato.'
+        : 'La API no rechazó la consulta desde la demo según el contrato.')
+    }
+  }
+
+  async function cognito() {
+    const response = await send(discovery, { method: 'GET', headers: { accept: 'application/json' } }, 'Cognito')
+    const metadata = response.ok ? await response.json().catch(() => null) : null
+    if (metadata?.issuer !== issuer || metadata?.jwks_uri !== issuer + '/.well-known/jwks.json' ||
+        metadata?.authorization_endpoint !== domain + '/oauth2/authorize' || metadata?.token_endpoint !== domain + '/oauth2/token') {
+      throw new Error('Los metadatos públicos de Cognito difieren del emisor o del dominio previsto.')
+    }
+  }
+
+  await Promise.all([cognito(), preflight(pilotOrigin), preflight(demoOrigin), guestView(pilotOrigin), guestView(demoOrigin)])
 }

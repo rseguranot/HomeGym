@@ -84,6 +84,18 @@ La comprobación usa las mismas variables que `pilot:build`. Contrasta las cuatr
 
 El [ensayo de aislamiento](../scripts/check-build-isolation.mjs) contrasta la configuración resuelta por Vite con salidas ficticias y verifica que el JavaScript privado contenga los cuatro valores completos. También comprueba que la demo, Android y el laboratorio queden libres de esos valores. Se ejecuta en CI. La compilación local hecha con `pilot:check` seguido de `pilot:build` produjo una sola entrada web y conservó los cuatro valores cotejados.
 
+### Comprobar el entorno desplegado antes de iniciar sesión
+
+Una vez desplegada la pila aislada, ejecuta la misma comprobación con `--en-vivo` y las salidas del entorno de ensayo.
+
+```powershell
+npm.cmd run pilot:check -- private/pilot-outputs.json https://piloto.example.test https://d21tf1ky39nnuh.cloudfront.net --en-vivo
+```
+
+Primero coteja todas las salidas locales. Luego verifica los metadatos públicos del emisor Cognito, que la solicitud previa de CORS admita el origen del piloto y que la demo quede excluida. Envía una consulta `view` sin sesión desde cada origen y exige `401` desde el piloto y `403` desde la demo. Las solicitudes se limitan al emisor y a la API cotejados, sin seguir redirecciones ni enviar tokens o cookies. [CORS en API Gateway](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-cors.html) · [Metadatos OIDC de Cognito](https://docs.aws.amazon.com/cognito/latest/developerguide/federation-endpoints.html).
+
+La comprobación se probó con respuestas sintéticas. Al consultar `HomeGymAccounts` con el perfil `personal` en `us-east-1`, la pila todavía no existía. Quedan la ejecución contra la pila aislada y las pruebas autenticadas de Google, del propietario y de invitaciones.
+
 ## Pruebas pendientes en el entorno activado
 
 - Verificar el retorno HTTPS, el desafío S256 y el canje con el verificador correspondiente. Comprobar que fallan un verificador incorrecto, un origen ajeno y un token ausente, vencido o emitido para otro cliente. Confirmar que un token de acceso no se admite en lugar del token de identidad.
