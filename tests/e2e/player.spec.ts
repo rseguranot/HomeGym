@@ -174,15 +174,32 @@ test('el reproductor conserva ocho repeticiones, el resumen y la duración origi
   await expect(page.getByRole('button', { name: /Ver rutina/ })).toContainText('20 min')
 })
 
-test('el control por voz local pausa, reanuda y corrige una serie desde el reproductor', async ({ page }) => {
+test('el control por voz local demuestra, pausa, reanuda y corrige una serie desde el reproductor', async ({ page }) => {
   await page.addInitScript(() => {
-    for (const key of ['AudioContext', 'webkitAudioContext', 'speechSynthesis', 'SpeechSynthesisUtterance']) {
+    for (const key of ['AudioContext', 'webkitAudioContext']) {
       Object.defineProperty(window, key, { value: undefined })
     }
+    class Utterance {
+      onstart?: () => void
+      constructor(readonly text: string) {}
+    }
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: Utterance })
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      getVoices: () => [{ localService: true, lang: 'es-MX' }],
+      speak(message: Utterance) {
+        if (/^\d+$/.test(message.text)) {
+          document.body.dataset.lastSpokenRep = message.text
+          document.body.dataset.speakingRep = message.text
+        }
+        message.onstart?.()
+      },
+      cancel() { delete document.body.dataset.speakingRep },
+    } })
     class Recognition {
       static async available(options: { langs: string[]; processLocally: boolean }) {
         document.body.dataset.voiceAvailability = JSON.stringify(options)
-        return options.processLocally ? 'available' : 'unavailable'
+        return options.processLocally && document.body.dataset.voicePackage !== 'missing'
+          ? 'available' : 'unavailable'
       }
       lang = ''
       processLocally = false
@@ -216,6 +233,7 @@ test('el control por voz local pausa, reanuda y corrige una serie desde el repro
     window.dispatchEvent(new CustomEvent('homegym-test-transcript', { detail }))
   }, { text, final })
   await page.clock.install({ time: new Date('2026-12-16T12:00:00Z') })
+  await page.clock.pauseAt(new Date('2026-12-16T12:00:01Z'))
   await page.goto('/')
   await acceptPlan(page)
   await selectFirstWorkout(page)
@@ -227,20 +245,40 @@ test('el control por voz local pausa, reanuda y corrige una serie desde el repro
   await expect(body).toHaveAttribute('data-voice-availability', JSON.stringify({ langs: ['es-MX'], processLocally: true }))
   await expect(body).toHaveAttribute('data-voice-engine', 'es-MX')
 
-  await page.clock.fastForward(35_000)
+  await page.clock.fastForward(39_250)
   const reps = page.getByRole('progressbar', { name: 'Repeticiones guiadas' })
-  await expect(reps).toBeVisible()
+  await expect(reps).toHaveAttribute('aria-valuenow', '3')
+  await expect(body).toHaveAttribute('data-speaking-rep', '3')
   await speak('pausa', false)
   await expect(button(page, 'Pausar')).toBeVisible()
+  await speak('repetir demostración')
+  await expect(page.getByText('Demostración · Conteo en pausa', { exact: true })).toBeVisible()
+  await expect(body).not.toHaveAttribute('data-speaking-rep')
+  await page.clock.fastForward(10_000)
+  await expect(reps).toHaveAttribute('aria-valuenow', '3')
+  await expect(body).toHaveAttribute('data-last-spoken-rep', '3')
+  await speak('continuar')
+  await expect(button(page, 'Pausar')).toBeEnabled()
+  await speak('terminar entrenamiento')
+  const close = page.getByRole('dialog', { name: '¿Terminar el entrenamiento?' })
+  await expect(close).toBeVisible()
+  await speak('cancelar')
+  await expect(close).toBeHidden()
+  await expect(button(page, 'Reanudar')).toBeEnabled()
+  await page.clock.fastForward(10_000)
+  await expect(reps).toHaveAttribute('aria-valuenow', '3')
+  await speak('continuar')
+  await expect(button(page, 'Pausar')).toBeEnabled()
   await speak('pausa')
   await expect(button(page, 'Reanudar')).toBeVisible()
-  const pausedCount = await reps.getAttribute('aria-valuenow')
-  expect(pausedCount).toMatch(/^\d+$/)
   await page.clock.fastForward(20_000)
-  await expect(reps).toHaveAttribute('aria-valuenow', pausedCount!)
+  await expect(reps).toHaveAttribute('aria-valuenow', '3')
   await speak('continuar')
   await expect(button(page, 'Pausar')).toBeVisible()
-  await page.clock.fastForward(29_000)
+  await page.clock.fastForward(3250)
+  await expect(reps).toHaveAttribute('aria-valuenow', '4')
+  await expect(body).toHaveAttribute('data-last-spoken-rep', '4')
+  await page.clock.fastForward(25_750)
   const count = page.getByLabel('Repeticiones realizadas')
   await expect(count).toHaveValue('10')
   await speak('hice ocho repeticiones')
@@ -258,5 +296,13 @@ test('el control por voz local pausa, reanuda y corrige una serie desde el repro
   await expect(body).not.toHaveAttribute('data-voice-engine')
   await button(page, 'Abrir sesión').tap()
   await expect(count).toHaveValue('8')
-  await expect(button(page, 'Activar control por voz')).toHaveAttribute('aria-pressed', 'false')
+  const activate = button(page, 'Activar control por voz')
+  await expect(activate).toHaveAttribute('aria-pressed', 'false')
+  await body.evaluate(element => { element.dataset.voicePackage = 'missing' })
+  await activate.tap()
+  await expect(page.getByText('Este dispositivo no ofrece reconocimiento local en el idioma seleccionado.')).toBeVisible()
+  await expect(activate).toHaveAttribute('aria-pressed', 'false')
+  await expect(body).not.toHaveAttribute('data-voice-engine')
+  await button(page, 'Reanudar').tap()
+  await expect(button(page, 'Pausar')).toBeEnabled()
 })
