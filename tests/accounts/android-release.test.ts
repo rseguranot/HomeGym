@@ -3,6 +3,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { execute } from '../../server/accounts'
 import { createAndroidRelease } from '../../server/android-release'
+import { createApi } from '../../server/api'
 import type { Store } from '../../server/port'
 import { memoryStore } from '../../server/store'
 import type { AccountCommand } from '../../src/contracts/accounts'
@@ -36,6 +37,41 @@ async function setup() {
 describe('Emisión de descarga de Android', () => {
   it('mantiene la descarga apagada cuando las siete variables están ausentes', () => {
     expect(createAndroidRelease({ AWS_REGION: 'us-east-1' })).toBeUndefined()
+  })
+
+  it('anuncia la descarga solo a un titular habilitado sin firmar durante las consultas de cuenta', async () => {
+    const { store, env, send } = await setup()
+    const identity = { sub: 'mar', name: 'Mar', email: 'mar@example.test' }
+    const access = { ...operator, identity }
+    const invite = await send({ type: 'invite', role: 'member', email: identity.email })
+    const sign = vi.fn(async () => https)
+    const origin = 'https://app.example.test'
+    const settings = { store, origin, ownerSub: owner.sub, allowTeens: false, execute, authenticate: async () => identity }
+    const release = createAndroidRelease(env, sign)!
+    const excluded = createAndroidRelease(config, sign)!
+    function read(available?: typeof release.available) {
+      return createApi({ ...settings, androidDownloadAvailable: available })({
+        method: 'POST', headers: { origin, 'content-type': 'application/json', authorization: 'Bearer ficticio' },
+        body: JSON.stringify({ type: 'view' }),
+      })
+    }
+    const view = async (available?: typeof release.available) => {
+      const response = await read(available)
+      expect(response.statusCode).toBe(200)
+      return JSON.parse(response.body).view
+    }
+
+    const pending = await view(release.available)
+    expect(pending).toMatchObject({ status: 'invitedOnly' })
+    expect(pending).not.toHaveProperty('androidDownloadAvailable')
+    await send({ type: 'acceptInvite', age: 31, token: invite.invitationToken! }, access)
+    const withoutRelease = await view()
+    expect(withoutRelease).not.toHaveProperty('androidDownloadAvailable')
+    expect(await view(excluded.available)).not.toHaveProperty('androidDownloadAvailable')
+    expect(await view(release.available)).toEqual({ ...withoutRelease, androidDownloadAvailable: true })
+    await send({ type: 'leave', confirm: true }, access)
+    expect(await view(release.available)).not.toHaveProperty('androidDownloadAvailable')
+    expect(sign).not.toHaveBeenCalled()
   })
 
   it.each(Object.keys(config))('rechaza la configuración parcial sin %s', name => {

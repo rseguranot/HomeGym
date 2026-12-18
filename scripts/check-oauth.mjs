@@ -254,6 +254,12 @@ async function verifySeparateFamilyPhotos(browser, fixture, ana, anaPhoto) {
     assert.equal(group.role, 'admin')
     assert.notEqual(group.family.id, anaPhoto.familyId)
     await admin.page.reload()
+    await admin.page.getByRole('button', { name: 'Mi perfil', exact: true }).click()
+    const profile = admin.page.getByRole('dialog', { name: 'Mi perfil', exact: true })
+    await expect(profile.getByText('Mi cuenta', { exact: true })).toBeVisible()
+    await expect(profile.getByRole('button', { name: 'Preparar APK de Android', exact: true })).toHaveCount(0)
+    assert.equal(admin.requests.filter(({ type }) => type === 'view').at(-1)?.result.view.androidDownloadAvailable, undefined)
+    await profile.getByRole('button', { name: 'Cerrar', exact: true }).click()
     await admin.page.getByRole('button', { name: 'Progreso', exact: true }).click()
     await admin.page.getByRole('button', { name: 'Fotos de Progreso', exact: true }).click()
     const dialog = admin.page.getByRole('dialog', { name: 'Fotos de Progreso', exact: true })
@@ -653,6 +659,7 @@ async function run(name, engine) {
     await expect(wrong.page.getByRole('heading', { name: 'Invitación a HomeGym' })).toBeVisible()
     assert.equal(wrong.requests[0].result.view.status, 'invitedOnly')
     assert(!Object.hasOwn(wrong.requests[0].result.view, 'recoveryAvailable'))
+    assert(!Object.hasOwn(wrong.requests[0].result.view, 'androidDownloadAvailable'))
     assert.equal(wrong.requests[0].result.view.family, undefined)
     assert.equal(wrong.requests[0].result.view.snapshot, undefined)
     await expect(wrong.page.getByRole('button', { name: 'Recuperar mi cuenta', exact: true })).toHaveCount(0)
@@ -677,6 +684,7 @@ async function run(name, engine) {
     await expect(form).toBeVisible()
     const accepted = correct.requests.find(record => record.type === 'acceptInvite')
     assert.equal(accepted?.status, 200)
+    assert.equal(accepted.result.view.androidDownloadAvailable, true)
     const profileId = verifyMembership(accepted.result.view, fixture)
     // Ana ya tiene una cuenta recuperable y Juan sigue siendo una identidad nueva.
     const recoveryStatus = await wrong.page.evaluate(async ({ endpoint, token, previousEmail }) => {

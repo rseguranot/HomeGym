@@ -45,7 +45,7 @@ export async function createOAuthFixture({ origin, userPoolId, clientId }: {
     // verifySync solo usa las claves precargadas, incluso si el kid es desconocido.
     authenticate: async (token: string) => googleIdentity(verifier.verifySync(token)),
   }
-  const api = createApi({ ...settings, execute })
+  const seedApi = createApi({ ...settings, execute })
 
   function issueIdToken(account: keyof typeof identities) {
     const iat = Math.floor(Date.now() / 1000)
@@ -65,7 +65,7 @@ export async function createOAuthFixture({ origin, userPoolId, clientId }: {
   }
 
   async function seed(command: AccountCommand, account: keyof typeof identities = 'owner'): Promise<AccountResult> {
-    const response = await api({
+    const response = await seedApi({
       method: 'POST',
       headers: { origin, 'content-type': 'application/json', authorization: 'Bearer ' + issueIdToken(account) },
       body: JSON.stringify(command),
@@ -165,6 +165,7 @@ export async function createOAuthFixture({ origin, userPoolId, clientId }: {
     }
   })
   const downloadApi = createAndroidDownloadApi(settings, issueDownload)
+  const api = createApi({ ...settings, execute, androidDownloadAvailable: issueDownload?.available })
 
   return {
     api, issueIdToken, tokenExpiresInSeconds, identities, invitationToken, familyId, householdId,

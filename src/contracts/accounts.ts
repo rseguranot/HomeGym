@@ -88,6 +88,7 @@ export interface AccountView {
   }
   invitations?: { id: string; email: string; expiresAt: number; role: 'admin' | 'member' }[]
   recoveryAvailable?: true
+  androidDownloadAvailable?: true
   recoveries?: { id: string; previousEmail: string; newEmail: string }[]
 }
 export type ReminderSettings = {

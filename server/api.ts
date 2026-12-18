@@ -21,6 +21,7 @@ export interface ApiSettings extends AuthenticatedSettings {
   execute: Execute
   allowCrossAccountRecovery?: boolean
   cognitoErasurePoolId?: string
+  androidDownloadAvailable?: (tx: Tx, access: Access) => Promise<boolean>
 }
 export type RequestData = { method: string; headers: Record<string, string | undefined>; body: string }
 export const headers = {
@@ -82,6 +83,9 @@ export function createApi(settings: ApiSettings) {
       }, command)
       if (cognito && command.type === 'delete' && response.deletedProfileId) {
         await stageCognitoErasure(tx, cognito, access.now)
+      }
+      if (response.view.status === 'active' && await settings.androidDownloadAvailable?.(tx, access)) {
+        return { ...response, view: { ...response.view, androidDownloadAvailable: true } }
       }
       return response
     })

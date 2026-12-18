@@ -278,7 +278,7 @@ function Panel({ view, send, logout, token, photoExport }: Props) {
 
         <section className="panel">
           <h3>Mi cuenta</h3>
-          {import.meta.env.MODE === 'pilot' && status === 'active' &&
+          {import.meta.env.MODE === 'pilot' && status === 'active' && view.androidDownloadAvailable === true &&
             <AndroidDownloadPanel key={JSON.stringify([view.snapshot?.profile.id, view.family?.id, view.role,
               view.family?.members.find(member => member.id === view.snapshot?.profile.id)?.householdId])} />}
           <button type="button" className="row" onClick={() => void submit({ type: 'view' })}>

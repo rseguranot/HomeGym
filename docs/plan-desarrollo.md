@@ -479,6 +479,8 @@ El piloto ofrece preparar la descarga desde Mi perfil. La ruta comprueba la iden
 
 El preparador permite verificar la versión de S3 contra la APK firmada antes de escribir el manifiesto y la configuración del piloto. El ensayo ficticio confirma que se rechazan otra cuenta, otra versión, longitud o bytes distintos y una descarga parcial. La operación queda pendiente con un objeto de distribución del piloto. [Preparación y comparación del objeto](actualizaciones-android.md#preparar-los-metadatos-de-una-entrega).
 
+Mi perfil ofrece la descarga solo cuando la vista privada devuelve disponibilidad para la cuenta y la familia vigentes. La misma autorización protege la emisión y se comprueba otra vez después de firmar. Consultar la disponibilidad no firma el objeto ni entrega su clave, versión o URL. [Prueba de cuentas y descarga](../tests/accounts/android-release.test.ts).
+
 La autorización se comprueba de nuevo antes de devolver el enlace. DynamoDB Local reprodujo una salida durante la firma con dos instancias de almacenamiento. La API rechazó esa solicitud y la siguiente con 403 sin enlace. Una invitación nueva permitió emitir un enlace tras el reingreso. El ensayo del navegador usa el mismo emisor que el portal, con firma local SigV4 y credenciales ficticias. Verifica la versión de objeto y los encabezados solicitados para el adjunto. Queda probar la descarga con Google, Cognito y S3 en el piloto aislado. [Ensayo de la salida concurrente](cuentas.md#verificación-con-dynamodb-local) · [Ensayo del navegador](../scripts/check-oauth.mjs).
 
 ### Generación del anuncio desde la APK de distribución

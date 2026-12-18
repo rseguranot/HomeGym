@@ -15,10 +15,12 @@ const settings = {
   store: dynamoStore(TABLE_NAME),
   authenticate: async (token: string) => googleIdentity(await verifier.verify(token)),
 }
+const release = createAndroidRelease(process.env)
 const api = createApi({
   ...settings, execute, allowCrossAccountRecovery: ALLOW_CROSS_ACCOUNT_RECOVERY === 'true',
+  androidDownloadAvailable: release?.available,
 })
-const androidDownload = createAndroidDownloadApi(settings, createAndroidRelease(process.env))
+const androidDownload = createAndroidDownloadApi(settings, release)
 interface Event {
   rawPath?: string
   requestContext: { http: { method: string } }

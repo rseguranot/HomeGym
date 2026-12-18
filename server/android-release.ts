@@ -3,7 +3,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { readAndroidDownload, type AndroidDownload } from '../src/contracts/android-download'
 import { authorizeAndroidDownload } from './accounts/android-download'
 import { accountKey, validateAge, type Account } from './accounts/model'
-import { Denied, type Access, type Store } from './port'
+import { Denied, type Access, type Store, type Tx } from './port'
 
 export type { AndroidDownload } from '../src/contracts/android-download'
 
@@ -11,6 +11,9 @@ type SignDownload = (command: GetObjectCommand, options: {
   expiresIn: number
   signingDate: Date
 }) => Promise<string>
+type AndroidReleaseIssuer = ((store: Store, access: Access) => Promise<AndroidDownload>) & {
+  available: (tx: Tx, access: Access) => Promise<boolean>
+}
 
 const durationSeconds = 120
 const familyId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -40,7 +43,7 @@ function s3Signer(): SignDownload {
 export function createAndroidRelease(
   env: Readonly<Record<string, string | undefined>>,
   sign?: SignDownload,
-): ((store: Store, access: Access) => Promise<AndroidDownload>) | undefined {
+): AndroidReleaseIssuer | undefined {
   const {
     ANDROID_APK_BUCKET: bucket, ANDROID_APK_KEY: key, ANDROID_APK_VERSION_ID: versionId,
     ANDROID_APK_VERSION: version, ANDROID_APK_VERSION_CODE: code, ANDROID_APK_SHA256: checksum,
@@ -67,16 +70,28 @@ export function createAndroidRelease(
   const allowedFamilyIds = families(allowed ?? '')
   const signDownload = sign ?? s3Signer()
 
-  return async (store, access) => {
-    const checkAccess = () => store.run(async tx => {
-      const grant = await authorizeAndroidDownload(tx, access, allowedFamilyIds)
-      const actor = await tx.get<Account>(accountKey(grant.profileId))
-      if (!actor) throw unavailable()
-      const age = actor.snapshot.answers.age
-      // El propietario designado por el servidor puede tener una familia activa antes del cuestionario.
-      if (actor.role !== 'owner' || age !== undefined) validateAge(age ?? 0, actor.role, access.allowTeens)
-      return grant
-    })
+  async function authorize(tx: Tx, access: Access) {
+    const grant = await authorizeAndroidDownload(tx, access, allowedFamilyIds)
+    const actor = await tx.get<Account>(accountKey(grant.profileId))
+    if (!actor) throw unavailable()
+    const age = actor.snapshot.answers.age
+    // El propietario designado por el servidor puede tener una familia activa antes del cuestionario.
+    if (actor.role !== 'owner' || age !== undefined) validateAge(age ?? 0, actor.role, access.allowTeens)
+    return grant
+  }
+
+  async function available(tx: Tx, access: Access) {
+    try {
+      await authorize(tx, access)
+      return true
+    } catch (error) {
+      if (error instanceof Denied) return false
+      throw error
+    }
+  }
+
+  async function issue(store: Store, access: Access) {
+    const checkAccess = () => store.run(tx => authorize(tx, access))
     const grant = await checkAccess()
 
     // SigV4 usa segundos enteros. Medir la vigencia después de confirmar la autorización.
@@ -101,4 +116,5 @@ export function createAndroidRelease(
     if (release.expiresAt <= Date.now()) throw signingFailed()
     return release
   }
+  return Object.assign(issue, { available })
 }
