@@ -7,6 +7,7 @@ test('recupera la respuesta perdida y conserva un cierre rechazado al recargar',
   context,
   browserName,
 }) => {
+  test.setTimeout(120_000)
   const origin = 'http://127.0.0.1:' + (browserName === 'webkit' ? 4194 : 4193)
   const script = await build({
     entryPoints: ['tests/integration/sync-lab.ts'],
@@ -110,6 +111,47 @@ test('recupera la respuesta perdida y conserva un cierre rechazado al recargar',
     await expect(comparison).toContainText('Aceptado en tu cuenta: Sesión completada, 10 min')
     await expect(timeline).not.toContainText(/Prueba local|Otro cierre local/)
     expect(attempts).toHaveLength(1)
+
+    await test.step('Un cierre sin red aparece en el historial abierto después de avanzar desde otro equipo', async () => {
+      await page.addScriptTag({ content })
+      const later = await page.evaluate(() => labSync.nextWorkout())
+      await context.setOffline(true)
+      try {
+        await page.evaluate(session => labSync.finish(session), later)
+        const nextWeek = second.getByRole('dialog', { name: 'Próxima semana', exact: true })
+        await second.getByRole('button', { name: 'Preparar próxima semana', exact: true }).click()
+        await nextWeek.getByRole('button', { name: 'Activar próxima semana', exact: true }).click()
+        await expect(nextWeek).toHaveCount(0)
+        await second.getByRole('button', { name: 'Progreso', exact: true }).click()
+        const current = second.getByText('0 de 3 sesiones completadas', { exact: true })
+        await expect(current).toBeVisible()
+        const index = second.locator('details').filter({ has: second.getByText('Semanas anteriores', { exact: true }) })
+        await index.getByText('Semanas anteriores', { exact: true }).click()
+        const archived = index.locator(':scope > details')
+        await expect(archived).toHaveCount(1)
+        await archived.locator('summary').click()
+        const completed = archived.getByText(/· Completado$/)
+        await expect(completed).toHaveCount(1)
+        const delivered = page.waitForResponse(response =>
+          response.url() === origin + '/account' && response.request().method() === 'POST' &&
+          response.request().postDataJSON().report?.workoutId === later.workoutId)
+        await context.setOffline(false)
+        await page.evaluate(id => labSync.flush(id), later.profile)
+        expect((await delivered).status()).toBe(200)
+        await expect(completed).toHaveCount(1)
+        await second.evaluate(() => window.dispatchEvent(new Event('focus')))
+        await expect(completed).toHaveCount(2)
+        await expect(archived).toHaveAttribute('open', '')
+        await expect(current).toBeVisible()
+        const updated = await second.evaluate(() => labSync.history())
+        expect(updated).toHaveLength(2)
+        expect(updated!.find(row => row.workoutId === later.workoutId)).toMatchObject({
+          scheduledDate: later.date, complete: true,
+        })
+      } finally {
+        await context.setOffline(false)
+      }
+    })
   } finally {
     await second.close()
   }

@@ -1,4 +1,5 @@
 import { login, sendCommand } from '../../src/data/accountClient'
+import type { AccountView } from '../../src/contracts/accounts'
 import { prepareAccountWorkout } from '../../src/integration/prepare'
 import { flushWorkouts } from '../../src/integration/sync'
 import { beginDeviceWorkout } from '../../src/integration/device-workout'
@@ -21,7 +22,10 @@ export async function setup() {
     revision: draft.view.snapshot!.revision,
     action: { type: 'accept' },
   })
-  const day = view.snapshot!.active!.days[0]
+  return startWorkout(view, 0)
+}
+async function startWorkout(view: AccountView, index: number) {
+  const day = view.snapshot!.active!.days.filter(day => day.workout)[index]
   const plan = prepareAccountWorkout(view, day.date, { minutes: 10 })
   const profile = view.snapshot!.profile.id
   const start = Date.now() - plan.durationMs
@@ -41,7 +45,11 @@ export async function setup() {
     onVoiceNotice: () => {},
   })
   await running.setVolumes({ voice: 0, music: 0 })
-  return { profile, start, ms: plan.durationMs }
+  return { profile, start, ms: plan.durationMs, date: day.date, workoutId: plan.workoutId }
+}
+export async function nextWorkout() {
+  const { view } = await sendCommand({ type: 'view' })
+  return startWorkout(view, 1)
 }
 export async function finish({ start, ms }: Awaited<ReturnType<typeof setup>>) {
   time = start + 60000

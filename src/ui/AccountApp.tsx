@@ -36,20 +36,48 @@ const PrivatePhotos = import.meta.env.MODE === 'pilot' && import.meta.env.VITE_P
   ? lazy(() => import('./PrivateProgressPhotos').then(({ PrivateProgressPhotos }) => ({ default: PrivateProgressPhotos })))
   : null
 
-function PastWeeks({ load }: { load: () => Promise<AccountResult> }) {
+function PastWeeks({ remote }: { remote: (command: AccountCommand, signal: AbortSignal) => Promise<AccountResult> }) {
   const [weeks, show] = useState<AccountResult['weeks']>()
   const [error, fail] = useState(false)
-  const request = useRef(0)
+  const panel = useRef<HTMLDetailsElement>(null)
+  const request = useRef<AbortController>(null)
+  const refresh = useCallback(() => {
+    if (!panel.current?.open || document.hidden || request.current) return
+    const controller = new AbortController()
+    request.current = controller
+    fail(false)
+    void remote({ type: 'weekHistory' }, controller.signal).then(({ weeks: rows }) => {
+      if (controller.signal.aborted) return
+      if (!rows) throw new Error('No se pudo consultar el historial.')
+      show(rows)
+    }).catch(() => {
+      if (!controller.signal.aborted) fail(true)
+    }).finally(() => {
+      if (request.current === controller) request.current = null
+    })
+  }, [remote])
+  useEffect(() => {
+    window.addEventListener('focus', refresh)
+    window.addEventListener('online', refresh)
+    window.addEventListener('pageshow', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      request.current?.abort()
+      request.current = null
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('online', refresh)
+      window.removeEventListener('pageshow', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [refresh])
   return <details onToggle={event => {
     if (event.target !== event.currentTarget) return
-    const turn = ++request.current
+    if (event.currentTarget.open) return refresh()
+    request.current?.abort()
+    request.current = null
     show(undefined)
     fail(false)
-    if (!event.currentTarget.open) return
-    void load().then(result => {
-      if (turn === request.current) show(result.weeks)
-    }).catch(() => { if (turn === request.current) fail(true) })
-  }}>
+  }} ref={panel}>
     <summary className="row">Semanas anteriores</summary>
     {error ? <p role="alert">Cierra y vuelve a abrir el historial para reintentar.</p>
       : !weeks ? <p>Consultando semanas…</p>
@@ -523,11 +551,7 @@ export default function AccountApp() {
           busy={busy}
           coach={coach}
           family={panel}
-          archive={<PastWeeks load={async () => {
-            const result = await send({ type: 'weekHistory' })
-            if (result.view.snapshot?.profile.id !== snapshot.profile.id || !result.weeks) throw new Error('Revisa tu sesión.')
-            return result
-          }} />}
+          archive={<PastWeeks remote={journalRemote} />}
           account={view}
         />
       ) : snapshot.draft ? (
