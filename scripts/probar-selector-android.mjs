@@ -235,10 +235,14 @@ const pickerPopupLabels = {
   storageSettings: /^(Storage settings|Ajustes de almacenamiento)$/i,
 }
 const rootsList = node => isPicker(node) && /:id\/roots_list$/.test(node.resource)
-const validBounds = node => {
+function visibleBox(node) {
   const match = /^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/.exec(node.bounds ?? '')
-  return !!match && Number(match[1]) < Number(match[3]) && Number(match[2]) < Number(match[4])
+  if (!match) return null
+  const [left, top, right, bottom] = match.slice(1).map(Number)
+  return left < right && top < bottom ? { left, top, right, bottom } : null
 }
+const validBounds = node => !!visibleBox(node)
+const visibleRootsList = node => rootsList(node) && validBounds(node)
 const visiblePopup = node => isPicker(node) && validBounds(node) && !rootsList(node) && (
   /(?:PopupDecorView|ListMenuItemView|DropDownListView|\.ListView)$/.test(node.className ?? '') ||
   /:id\/menu_(?:advanced|file_size|settings)$/.test(node.resource) ||
@@ -306,8 +310,42 @@ function storageMenuOption(nodes) {
   return hide && validBounds(hide) ? { alreadyShown: true } : null
 }
 
+const storageLabel = (node, storageNames) => isPicker(node) &&
+  node.labels.some(label => pickerControls.storage.test(label) || storageNames.has(label))
+
+function storageRow(node, nodes) {
+  const title = visibleBox(node)
+  if (!node.enabled || !title) return null
+  let row = node
+  for (let parent = nodes[row.parent]; parent; parent = nodes[row.parent]) {
+    if (parent.pkg !== node.pkg || !parent.enabled) return null
+    if (!rootsList(parent)) {
+      row = parent
+      continue
+    }
+    // En Nougat el título vive dentro de un contenedor de la fila y el
+    // ListView despacha el toque de la fila, aun sin clickable en el XML.
+    const list = visibleBox(parent)
+    const item = visibleBox(row)
+    if (!list || !item || row.bounds === parent.bounds ||
+        (node !== row && !row.clickable && node.resource !== 'android:id/title')) return null
+    if (title.left < item.left || title.top < item.top || title.right > item.right || title.bottom > item.bottom ||
+        item.left < list.left || item.top < list.top || item.right > list.right || item.bottom > list.bottom) return null
+    return row
+  }
+  return null
+}
+
+function legacyStorageRoot(nodes, storageNames) {
+  const matches = nodes.filter(node => storageLabel(node, storageNames))
+    .map(node => storageRow(node, nodes)).filter(Boolean)
+  const rows = new Map(matches.map(row => [row.pkg + ' ' + row.bounds, row]))
+  if (rows.size > 1) throw new Error('Documentos mostró varias filas visibles con el nombre exacto del almacenamiento interno.')
+  return rows.values().next().value
+}
+
 function legacyStorageMenuProbe(before, menu) {
-  const hadRoots = before.some(node => rootsList(node) && validBounds(node))
+  const hadRoots = before.some(visibleRootsList)
   let confirmedClosed = false
   return nodes => {
     const option = storageMenuOption(nodes)
@@ -332,7 +370,8 @@ function describePicker(nodes, storageNames) {
   const picker = nodes.filter(isPicker)
   const controls = Object.entries(pickerControls).filter(([, pattern]) =>
     picker.some(node => labelMatches(node, pattern))).map(([name]) => name)
-  if (picker.some(node => node.labels.some(label => storageNames.has(label)))) controls.push('deviceStorage')
+  const storage = picker.filter(node => storageLabel(node, storageNames))
+  if (storage.length) controls.push('deviceStorage')
   if (picker.some(rootsList)) controls.push('rootsList')
   if (picker.some(visiblePopup)) controls.push('overflowPopup')
   const labels = { drawerOpen: pickerControls.drawerOpen, drawerClose: pickerControls.drawerClose,
@@ -342,11 +381,18 @@ function describePicker(nodes, storageNames) {
   return {
     packages: [...new Set(nodes.map(node => node.pkg).filter(pkg => /^[a-zA-Z0-9_.]+$/.test(pkg ?? '')))].slice(0, 4),
     controls,
-    candidates: Object.entries(labels).flatMap(([label, pattern]) => picker.filter(node => labelMatches(node, pattern))
-      .map(node => {
-        const target = pickerTarget(node, nodes)
-        return { label, enabled: node.enabled, clickable: target?.clickable === true, visible: !!target && validBounds(target) }
-      })).slice(0, 12),
+    candidates: [
+      ...storage.slice(0, 4).map(node => {
+        const row = storageRow(node, nodes)
+        return { label: 'deviceStorage', enabled: node.enabled, visible: validBounds(node),
+          rowVisible: !!row, rowClickable: row?.clickable === true }
+      }),
+      ...Object.entries(labels).flatMap(([label, pattern]) => picker.filter(node => labelMatches(node, pattern))
+        .map(node => {
+          const target = pickerTarget(node, nodes)
+          return { label, enabled: node.enabled, clickable: target?.clickable === true, visible: !!target && validBounds(target) }
+        })),
+    ].slice(0, 12),
     fixture: names.slice(0, 4).map(node => ({
       name: node.labels.includes(filename) ? 'complete' : 'stem',
       enabled: node.enabled,
@@ -385,11 +431,7 @@ async function selectFixtureDocument(legacy) {
     throw new Error('Android no mostró ' + stage + '.')
   }
 
-  const root = nodes => {
-    const node = nodes.find(node => isPicker(node) && node.enabled && (node.clickable || nodes[node.parent]?.clickable) &&
-      node.labels.some(label => pickerControls.storage.test(label) || storageNames.has(label)))
-    return node ? pickerTarget(node, nodes) : null
-  }
+  const root = nodes => legacyStorageRoot(nodes, storageNames)
   const control = (nodes, key) => pickerControl(nodes, key)
   try {
     if (legacy) {
@@ -401,7 +443,8 @@ async function selectFixtureDocument(legacy) {
       })
       if (initial.file) { tap(initial.file); return }
       let nodes = initial.nodes
-      if (!root(nodes) && !control(nodes, 'drawerClose') && !control(nodes, 'menu') && control(nodes, 'drawerOpen')) {
+      if (!root(nodes) && !nodes.some(visibleRootsList) && !control(nodes, 'drawerClose') &&
+          !control(nodes, 'menu') && control(nodes, 'drawerOpen')) {
         tap(control(nodes, 'drawerOpen'))
         nodes = await read('las raíces de Documentos', nodes =>
           root(nodes) || control(nodes, 'drawerClose') ? nodes : null)
@@ -429,7 +472,7 @@ async function selectFixtureDocument(legacy) {
         // vuelve al contenido. Identificar de nuevo el control antes de tocarlo.
         const location = await read('el almacenamiento interno o el botón de raíces', nodes => {
           const storage = root(nodes)
-          const drawer = control(nodes, 'drawerOpen')
+          const drawer = nodes.some(visibleRootsList) ? null : control(nodes, 'drawerOpen')
           return storage ? { storage } : drawer ? { drawer } : null
         })
         if (location.drawer) tap(location.drawer)

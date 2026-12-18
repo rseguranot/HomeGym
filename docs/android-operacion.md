@@ -231,6 +231,10 @@ La captura de Android 7 mostró «Más opciones» junto al árbol de ubicaciones
 
 La siguiente captura muestra que después del primer toque de «Más opciones» desapareció el árbol de ubicaciones y Documentos siguió abierto. El guion permite un segundo toque cuando dos capturas confirman el mismo botón y la ausencia del árbol y del menú emergente. El ensayo sigue usando la APK de prueba identificada por nombre y suma SHA-256. [Captura del selector en Android 7](https://github.com/rseguranot/HomeGym/actions/runs/50185577694/job/154769330954).
 
+El ensayo siguiente abrió el menú, activó «Mostrar almacenamiento interno» y observó la raíz en el árbol de Documentos. El guion no llegó a seleccionarla y se detuvo antes de verificar el archivo en HomeGym. [Resultado del selector en Android 7](https://github.com/rseguranot/HomeGym/actions/runs/50187247703/job/154775082276).
+
+El guion identifica ahora la fila visible de la raíz dentro del árbol por el nombre exacto. Admite que Android 7 delegue el toque a la lista, aunque el título y su fila no aparezcan como pulsables en el XML. La secuencia se comprobó con capturas sintéticas y se vuelve a ensayar en el emulador. [Diseño de la fila en Android 7](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-7.0.0_r1/packages/DocumentsUI/res/layout/item_root.xml).
+
 El trabajo web de CI comprueba el arranque y el cuestionario a partir de `dist` generado por `android:sync`. Antes de cargar la app, la prueba retira las API que faltan en Chrome 69. Comprueba la clonación de datos, las operaciones de listas y la generación de UUID. El recorrido nativo sigue en el emulador. [Prueba de compatibilidad](../scripts/check-android-compat.mjs).
 
 Para compilar los recursos de una APK Release, `npm run android:sync:release` usa el modo `android-release`. El canal de actualizaciones queda apagado cuando falta `VITE_ANDROID_UPDATE_URL`. El ensayo verifica que una URL de prueba explícita llegue a la APK y que el canal de depuración quede fuera de los recursos Release. [Validación de compilaciones](../scripts/check-build-isolation.mjs).
