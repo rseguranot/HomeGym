@@ -14,7 +14,7 @@ permissions:
   contents: read
 jobs:
   accounts:
-    if: ${{ github.ref != 'refs/heads/codex/verificacion-android-api34' && github.ref != 'refs/heads/codex/verificacion-android-api24' && github.ref != 'refs/heads/codex/verificacion-android-entrega-aviso' }}
+    if: ${{ github.ref != 'refs/heads/codex/verificacion-android-api34' && github.ref != 'refs/heads/codex/verificacion-android-api24' && github.ref != 'refs/heads/codex/verificacion-android-entrega-aviso' && github.ref != 'refs/heads/codex/verificacion-android-entrenamiento' }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -91,7 +91,7 @@ jobs:
       - run: node scripts/check-build-isolation.mjs
       - run: node --import tsx scripts/check-oauth.mjs
   photo-package:
-    if: ${{ github.ref != 'refs/heads/codex/verificacion-android-api34' && github.ref != 'refs/heads/codex/verificacion-android-api24' && github.ref != 'refs/heads/codex/verificacion-android-entrega-aviso' }}
+    if: ${{ github.ref != 'refs/heads/codex/verificacion-android-api34' && github.ref != 'refs/heads/codex/verificacion-android-api24' && github.ref != 'refs/heads/codex/verificacion-android-entrega-aviso' && github.ref != 'refs/heads/codex/verificacion-android-entrenamiento' }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
@@ -228,11 +228,15 @@ jobs:
             "$adb" -s "$serial" shell wm dismiss-keyguard
             "$adb" -s "$serial" shell cmd connectivity airplane-mode enable
           fi
-          if [ "$sdk_version" = 36 ]; then flags+=(-ProbarInstalador -ProbarAvisos); fi
+          if [ "$sdk_version" = 36 ]; then
+            flags+=(-ProbarInstalador)
+            if [ "$GITHUB_REF" != refs/heads/codex/verificacion-android-entrenamiento ]; then flags+=(-ProbarAvisos); fi
+          fi
           if [ "$GITHUB_REF" = refs/heads/codex/verificacion-android-entrega-aviso ]; then flags+=(-ProbarEntregaAviso); fi
+          if [ "$GITHUB_REF" = refs/heads/codex/verificacion-android-entrenamiento ]; then flags+=(-ProbarEntrenamientoSinRed); fi
           pwsh -NoProfile -File scripts/verificar-release-ci.ps1 "${flags[@]}"
   verify:
-    if: ${{ github.ref != 'refs/heads/codex/verificacion-android-api34' && github.ref != 'refs/heads/codex/verificacion-android-api24' && github.ref != 'refs/heads/codex/verificacion-android-entrega-aviso' }}
+    if: ${{ github.ref != 'refs/heads/codex/verificacion-android-api34' && github.ref != 'refs/heads/codex/verificacion-android-api24' && github.ref != 'refs/heads/codex/verificacion-android-entrega-aviso' && github.ref != 'refs/heads/codex/verificacion-android-entrenamiento' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

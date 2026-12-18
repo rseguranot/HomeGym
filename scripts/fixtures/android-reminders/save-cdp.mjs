@@ -149,11 +149,8 @@ function cdpCommand(socket) {
   })
 }
 
-async function run(adb, serial, action = 'save', expectation) {
+export async function withFixtureWebView(adb, serial, use) {
   assert(adb && /^emulator-\d+$/.test(serial ?? ''), 'Se requiere un AVD de ensayo.')
-  assert((action === 'save' && expectation === undefined) ||
-    (['checkbox', 'saved'].includes(action) && ['on', 'off'].includes(expectation)),
-  'Se requiere una acción CDP de ensayo válida.')
   const device = args => execFileSync(adb, ['-s', serial, ...args], {
     encoding: 'utf8', timeout: 7000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
   }).trim()
@@ -181,12 +178,19 @@ async function run(adb, serial, action = 'save', expectation) {
     assert(/^\/devtools\/page\/[\w.-]+$/.test(endpoint.pathname), 'CDP devolvió un destino inesperado.')
     socket = new WebSocket('ws://' + origin + endpoint.pathname)
     await waitForSocket(socket)
-    const command = cdpCommand(socket)
-    if (action === 'save') await touchSaveButton(command)
-    else await verifyBackground(command, action, expectation === 'on')
+    return await use(cdpCommand(socket))
   } finally {
     try { socket?.close() } finally { device(['forward', '--remove', 'tcp:' + port]) }
   }
+}
+
+async function run(adb, serial, action = 'save', expectation) {
+  assert((action === 'save' && expectation === undefined) ||
+    (['checkbox', 'saved'].includes(action) && ['on', 'off'].includes(expectation)),
+  'Se requiere una acción CDP de ensayo válida.')
+  await withFixtureWebView(adb, serial, command => action === 'save'
+    ? touchSaveButton(command)
+    : verifyBackground(command, action, expectation === 'on'))
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

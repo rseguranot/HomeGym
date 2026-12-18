@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { pathToFileURL } from 'node:url'
+import { withFixtureWebView } from './android-reminders/save-cdp.mjs'
+
+// La sonda de ensayo interactúa con la interfaz y solo devuelve estados y coordenadas.
+function workoutProbe(action, selector, label) {
+  const player = document.querySelector('dialog[open][aria-label="Entrenamiento guiado"]')
+  const normalize = value => (value || '').replace(/\s+/g, ' ').trim()
+  const text = node => normalize(node.getAttribute('aria-label') || node.textContent)
+  const count = player?.querySelector('[role="progressbar"][aria-label="Repeticiones guiadas"]')
+  const correction = player?.querySelector('#session-reps')
+  if (action === 'state') {
+    return {
+      reps: count ? Number(count.getAttribute('aria-valuenow')) : null,
+      correction: !!correction && correction.value === '10',
+      corrected: [...(player?.querySelectorAll('[role="status"]') ?? [])].some(node => text(node).includes('Registradas 8')),
+      second: /^Serie 2 de \d+$/.test(normalize(player?.querySelector('.session-phase')?.textContent)),
+    }
+  }
+  const root = action === 'player' ? player : document
+  const matches = [...(root?.querySelectorAll(selector) ?? [])].filter(node =>
+    (label === 'lunes' ? /^lunes\b/i.test(text(node)) : text(node) === label) &&
+    node.getClientRects().length && !node.matches(':disabled,[aria-disabled="true"]'))
+  if (matches.length !== 1) return null
+  const element = matches[0]
+  element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+  const box = element.getBoundingClientRect()
+  const x = Math.round((Math.max(0, box.left) + Math.min(innerWidth, box.right)) / 2)
+  const y = Math.round((Math.max(0, box.top) + Math.min(innerHeight, box.bottom)) / 2)
+  return element.contains(document.elementFromPoint(x, y)) ? { x, y } : null
+}
+
+export async function runWorkoutFixture(command, phase) {
+  const inspect = async (...args) => {
+    const { result, exceptionDetails } = await command('Runtime.evaluate', {
+      expression: '(' + workoutProbe.toString() + ')(...' + JSON.stringify(args) + ')', returnByValue: true,
+    })
+    assert(!exceptionDetails, 'No se pudo leer la interfaz del entrenamiento.')
+    return result.value
+  }
+  async function waitFor(read, failure, ms = 10_000) {
+    const end = performance.now() + ms
+    do {
+      const result = await read()
+      if (result) return result
+      await sleep(120)
+    } while (performance.now() < end)
+    throw new assert.AssertionError({ message: failure })
+  }
+  const state = () => inspect('state')
+  const control = (label, scope = 'page', selector = 'button') =>
+    waitFor(() => inspect(scope, selector, label), 'No se encontró el control «' + label + '».')
+  async function tap(label, scope, selector) {
+    const { x, y } = await control(label, scope, selector)
+    await command('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await command('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+  const secondAt = count => state().then(s => s.second && s.reps === count)
+
+  await tap('Entrenamiento')
+  await tap('lunes')
+  if (phase === 'guardar') {
+    await tap('Ajustar solo esta sesión', 'page', 'summary')
+    await tap('Piernas')
+    await tap('Empezar entrenamiento')
+    await waitFor(async () => (await state()).correction, 'No terminó la primera serie de diez repeticiones.', 75_000)
+    // El valor previo ocupa el campo numérico. CDP ingresa la corrección mediante el teclado.
+    await command('Runtime.evaluate', { expression: `(() => {
+      const reps = document.querySelector('#session-reps')
+      reps?.focus()
+      reps?.select()
+    })()` })
+    await command('Input.insertText', { text: '8' })
+    await tap('Corregir', 'player')
+    await waitFor(async () => (await state()).corrected, 'El descanso no mostró la corrección a ocho repeticiones.')
+    await waitFor(() => secondAt(3), 'No se alcanzó la tercera repetición de la segunda serie.', 45_000)
+    await tap('Pausar', 'player')
+    await control('Reanudar', 'player')
+    assert(await secondAt(3), 'La segunda serie no quedó en tres repeticiones al pausar.')
+    await tap('Guardar y salir', 'player')
+    await control('Abrir sesión')
+    console.log('Android sin red: segunda serie pausada en tres repeticiones y guardada.')
+    return
+  }
+  await tap('Abrir sesión')
+  await control('Reanudar', 'player')
+  await control('Reiniciar serie', 'player')
+  assert(await secondAt(3), 'Android no recuperó la tercera repetición de la segunda serie.')
+  await tap('Terminar entrenamiento', 'player')
+  await tap('Cancelar')
+  await control('Reanudar', 'player')
+  assert(await secondAt(3), 'Cancelar el cierre cambió la serie en pausa.')
+  await tap('Reanudar', 'player')
+  await waitFor(() => secondAt(4), 'La sesión recuperada no reanudó el conteo.', 7000)
+  await tap('Pausar', 'player')
+  await tap('Reiniciar serie', 'player')
+  await waitFor(() => secondAt(0), 'La segunda serie no se reinició desde cero.', 2500)
+  await waitFor(() => secondAt(1), 'La segunda serie reiniciada no contó la primera repetición.', 6000)
+  await tap('Pausar', 'player')
+  await tap('Terminar entrenamiento', 'player')
+  await tap('Confirmar')
+  const rows = await waitFor(async () => {
+    const { result } = await command('Runtime.evaluate', {
+      expression: `Array.from(document.querySelectorAll('.session-results .row'), row => [
+        row.firstChild?.textContent?.trim(), row.querySelector('b')?.textContent?.trim()
+      ]).filter(([label]) => ['Repeticiones guiadas', 'Repeticiones registradas'].includes(label))`, returnByValue: true,
+    })
+    return result.value?.length === 2 && result.value
+  }, 'No apareció el resumen después de confirmar el cierre.')
+  assert.deepEqual(rows, [['Repeticiones guiadas', '11'], ['Repeticiones registradas', '9']],
+    'El cierre no conservó la corrección de la primera serie.')
+  console.log('Android sin red: reanudación, reinicio de la segunda serie y total corregido verificados.')
+}
+
+async function main() {
+  const [adb, serial, phase] = process.argv.slice(2)
+  assert(adb && /^emulator-\d+$/.test(serial ?? '') && ['guardar', 'reabrir'].includes(phase),
+    'Selecciona el emulador y una fase de entrenamiento de ensayo.')
+  const network = execFileSync(adb, ['-s', serial, 'shell', 'dumpsys', 'connectivity'], {
+    encoding: 'utf8', timeout: 7000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  assert(/^[ \t]*Active default network: none\r?$/m.test(network), 'El emulador debe tener la red predeterminada apagada.')
+  await withFixtureWebView(adb, serial, command => runWorkoutFixture(command, phase))
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    await main()
+  } catch (error) {
+    console.error(error instanceof assert.AssertionError ? error.message : 'Falló el acceso de ensayo a la WebView local.')
+    process.exitCode = 1
+  }
+}

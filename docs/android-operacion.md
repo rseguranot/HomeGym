@@ -277,6 +277,12 @@ El trabajo web de CI comprueba el arranque y el cuestionario a partir de `dist` 
 
 Para compilar los recursos de una APK Release, `npm run android:sync:release` usa el modo `android-release`. El canal de actualizaciones queda apagado cuando falta `VITE_ANDROID_UPDATE_URL`. El ensayo verifica que una URL de prueba explícita llegue a la APK y que el canal de depuración quede fuera de los recursos Release. [Validación de compilaciones](../scripts/check-build-isolation.mjs).
 
+### Recuperar un entrenamiento sin red en Android 16
+
+La rama `codex/verificacion-android-entrenamiento` ejecuta `-ProbarEntrenamientoSinRed` después de instalar la APK de ensayo y confirmar la conservación del perfil ficticio. El AVD debe estar sin red predeterminada. El recorrido corrige a ocho repeticiones la primera serie, guarda la segunda en la tercera repetición y detiene el proceso de HomeGym. Tras reabrir la app, comprueba la pausa, cancela un intento de cierre, reanuda y vuelve a iniciar solo la segunda serie. El resumen debe mostrar 11 repeticiones guiadas y nueve registradas. Usa pulsaciones en la WebView de la APK efímera y el reloj del emulador. La depuración de la WebView queda limitada al paquete de ensayo firmado en CI.
+
+La secuencia de pulsaciones y lectura se comprobó en Chromium local con la demo instalable, red desactivada y reloj controlado. La comprobación de la APK en el AVD se ejecuta por separado.
+
 ### Programar y retirar avisos en Android 16
 
 El ensayo opcional `-ProbarAvisos` usa el mismo emulador desechable y empieza después de comprobar que la actualización conservó el plan ficticio. HomeGym solicita el permiso al guardar los avisos con la app cerrada. Para aprobar, el ensayo debe conceder el permiso mediante el diálogo del sistema, observar las alarmas pendientes de HomeGym y comprobar que desaparecen al desactivar la opción. CI arranca el emulador en una zona horaria que deja el cierre semanal pendiente. La entrega y el contenido de una notificación en la pantalla bloqueada se comprueban por separado. [Permiso de notificaciones de Android](https://developer.android.com/develop/ui/compose/notifications/notification-permission). [Alarmas inexactas](https://developer.android.com/develop/background-work/services/alarms).

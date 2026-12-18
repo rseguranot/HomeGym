@@ -5,7 +5,8 @@ param(
     [switch]$ProbarSelector,
     [switch]$ProbarInstalador,
     [switch]$ProbarAvisos,
-    [switch]$ProbarEntregaAviso
+    [switch]$ProbarEntregaAviso,
+    [switch]$ProbarEntrenamientoSinRed
 )
 
 $ErrorActionPreference = 'Stop'
@@ -14,6 +15,7 @@ if ($ProbarSelector -and !$SerialEmulador) { throw 'El selector requiere un emul
 if ($ProbarInstalador -and !$ProbarSelector) { throw 'El instalador requiere el ensayo del selector.' }
 if ($ProbarAvisos -and !$SerialEmulador) { throw 'Los avisos requieren un emulador desechable.' }
 if ($ProbarEntregaAviso -and !$ProbarAvisos) { throw 'La entrega requiere el ensayo de avisos.' }
+if ($ProbarEntrenamientoSinRed -and !$SerialEmulador) { throw 'El entrenamiento requiere un emulador desechable.' }
 $root = Split-Path -Parent $PSScriptRoot
 $sdk = $env:ANDROID_HOME ?? $env:ANDROID_SDK_ROOT
 if (!$sdk -or !$env:JAVA_HOME) { throw 'Configura el SDK Android y JAVA_HOME.' }
@@ -105,7 +107,7 @@ try {
         $env:VITE_ANDROID_UPDATE_URL = ''
         Invoke-HomeGymFixtureTool $npm @('run', 'android:sync:release')
     }
-    if ($ProbarAvisos) {
+    if ($ProbarAvisos -or $ProbarEntrenamientoSinRed) {
         # Solo el APK posterior con la firma efímera puede exponer la WebView.
         # Cap sync ya generó este asset y volverá a regenerarlo para la APK previa.
         $fixtureCapacitor = Join-Path $root 'android/app/src/main/assets/capacitor.config.json'
@@ -148,7 +150,7 @@ try {
         [IO.File]::WriteAllText($gradle, $original)
         if ($SerialEmulador) { [IO.File]::WriteAllText($manifest, $originalManifest) }
     }
-    if ($ProbarAvisos) {
+    if ($ProbarAvisos -or $ProbarEntrenamientoSinRed) {
         Assert-FixtureWebViewDebugging $currentApk $true
         Assert-FixtureWebViewDebugging $priorApk $false
     }
@@ -194,7 +196,7 @@ try {
     if ($SerialEmulador) {
         & "$PSScriptRoot/probar-actualizacion-emulador.ps1" -Anterior $priorApk -Actual $currentApk -Serial $SerialEmulador `
             -ProbarSelector:$ProbarSelector -ProbarInstalador:$ProbarInstalador -ProbarAvisos:$ProbarAvisos `
-            -ProbarEntregaAviso:$ProbarEntregaAviso
+            -ProbarEntregaAviso:$ProbarEntregaAviso -ProbarEntrenamientoSinRed:$ProbarEntrenamientoSinRed
     }
 } finally {
     $env:HG_FIXTURE_SIGNING_PASSWORD = $oldPassword

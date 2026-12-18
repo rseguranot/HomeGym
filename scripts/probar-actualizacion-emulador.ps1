@@ -10,7 +10,8 @@ param(
     [switch]$ProbarSelector,
     [switch]$ProbarInstalador,
     [switch]$ProbarAvisos,
-    [switch]$ProbarEntregaAviso
+    [switch]$ProbarEntregaAviso,
+    [switch]$ProbarEntrenamientoSinRed
 )
 
 $ErrorActionPreference = 'Stop'
@@ -1024,6 +1025,15 @@ try {
     if ($ProbarAvisos) {
         . "$PSScriptRoot/probar-avisos-android.ps1"
         Invoke-FixtureReminders -ProbarEntrega:$ProbarEntregaAviso
+    }
+    if ($ProbarEntrenamientoSinRed) {
+        $probe = "$PSScriptRoot/fixtures/android-workout.mjs"
+        & node $probe $Adb $Serial guardar
+        if ($LASTEXITCODE -ne 0) { throw 'Falló el guardado del entrenamiento de ensayo sin red.' }
+        Start-FixtureApp -Restart
+        $null = Find-UiNode '^Entrenamiento$'
+        & node $probe $Adb $Serial reabrir
+        if ($LASTEXITCODE -ne 0) { throw 'Falló la recuperación del entrenamiento de ensayo sin red.' }
     }
 } finally {
     try { $null = Invoke-EmulatorAdb @('shell', 'rm', '-f', $dumpPath) 10 } catch {
