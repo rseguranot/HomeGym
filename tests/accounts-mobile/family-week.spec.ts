@@ -520,6 +520,38 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
         expect((await actor.send({ type: 'view' })).view.snapshot).toEqual(previous)
         expect((await actor.send({ type: 'workoutHistory' })).workouts).toEqual([])
       }
+
+      await test.step('El cierre del domingo acredita las medallas sin sumar sesiones a la semana nueva', async () => {
+        await eva.clock.setSystemTime(time(nextMonday))
+        await button(eva, 'Familia').click()
+        await button(eva, 'Ver actividad familiar').click()
+        const board = activity(eva)
+        const winner = board.getByRole('region', { name: 'Mar', exact: true })
+        await expect(winner.getByText('Sin sesiones esta semana.', { exact: true })).toBeVisible()
+        for (const title of ['Mayor actividad', 'Constancia', 'Metas cumplidas']) {
+          await expect(winner.getByText(new RegExp(`^Medalla · ${title} · domingo\\D+20\\b`, 'i'))).toBeVisible()
+        }
+        await expect(board.getByText(/^Medalla ·/)).toHaveCount(3)
+        await expect(board).not.toContainText(/Valoración personal|Último entrenamiento|585 kcal/)
+        await winner.getByText(/^Medalla · Mayor actividad ·/).click()
+        const reaction = eva.waitForRequest(req => req.url() === origin + '/account' &&
+          req.method() === 'POST' && req.postDataJSON().type === 'support')
+        await button(winner, 'Aplausos').click()
+        await expect(winner.getByText('Eva · Aplausos', { exact: true })).toBeVisible()
+        const { targetId } = (await reaction).postDataJSON()
+
+        const outside = (await accounts.luis.send({ type: 'familyBoard' })).board!
+        expect(outside.members.flatMap(member => member.medals)).toEqual([])
+        expect((await accounts.luis.post({ type: 'support', targetId, support: '👏' })).status()).toBe(403)
+        await button(board, 'Cerrar').click()
+
+        await button(fresh, 'Familia').click()
+        await button(fresh, 'Ver actividad familiar').click()
+        const ownMedal = activity(fresh).getByRole('region', { name: 'Mar', exact: true })
+        await ownMedal.getByText(/^Medalla · Mayor actividad · domingo\D+20\b.*Reacciones \(1\)$/i).click()
+        await expect(ownMedal.getByText('Eva · Aplausos', { exact: true })).toBeVisible()
+        await button(activity(fresh), 'Cerrar').click()
+      })
     })
 
     await test.step('Lunes siguiente: conservar la despensa y pedir dos permisos nuevos en Norte', async () => {
