@@ -219,7 +219,7 @@ Se conservaron los identificadores 0 a 12 de los borradores anteriores. La ruta 
 
 Las imágenes se regeneran desde los originales privados documentados en pantallas.md. Los controles siguen disponibles cuando falta el material en un entorno de pruebas. Probar desde el simulador entrando como un perfil ficticio sin plan o desde Progreso, Preparar próxima semana, Revisar mis respuestas.
 
-En el cuestionario inicial, vaciar una medida y guardar retira ese dato del borrador. La otra medida se conserva. La API distingue ese borrado explícito de una petición que omite el campo y conserva la revisión del borrador para rechazar cambios obsoletos. [Prueba de la API](../tests/accounts/api.test.ts) · [Prueba de reapertura sin red](../tests/simulator/installable.spec.ts).
+En el cuestionario inicial, vaciar una medida y guardar retira ese dato del borrador. La otra medida se conserva. La API distingue ese borrado explícito de una petición que omite el campo y conserva la revisión del borrador para rechazar cambios obsoletos. La compilación pública `8417129` conservó el peso eliminado y la estatura guardada al reabrir sin red en Chromium y WebKit con perfiles móviles. Se cotejaron las tres entradas, el worker y los 171 recursos instalables. [Prueba de la API](../tests/accounts/api.test.ts) · [Prueba de reapertura sin red](../tests/simulator/installable.spec.ts) · [Revisión publicada](https://github.com/rseguranot/HomeGym/commit/8417129).
 
 ### Android 0.8.0 y medallas del simulador
 
@@ -578,3 +578,5 @@ CI terminó correctamente en `e25d92a`. El emulador Android 16 completó el ensa
 La compilación `826870e` conserva el acceso a las fichas, al registro y a compras al terminar de guardar porciones. Las pruebas comprobaron la espera con guardado demorado y la reactivación si el guardado termina o falla. Chromium y WebKit abrieron las fichas de las dos meriendas y decodificaron sus fotos en CloudFront. La demo instalable pasó el cotejo de 171 recursos. El recorrido local de pantalla compacta en WebKit agotó los 45 segundos al cerrar la última ficha en la primera ejecución y pasó al repetirlo por separado. [Revisión publicada](https://github.com/rseguranot/HomeGym/commit/826870e) · [Pruebas de porciones](../tests/food/preferences.test.tsx).
 
 La copia Android de `826870e` se preparó para el ensayo desde 0.14.0 con la firma local de depuración. Sus 166 recursos coinciden con `dist`. Chromium y WebKit conservaron el borrador de Juan y la semana de Ana al migrar los recursos de ambas APK. La instalación física sigue pendiente. [Copia privada y huella](android-operacion.md#copia-de-depuración-con-el-guardado-de-porciones-corregido).
+
+CI de `826870e` también terminó correctamente, incluido el ensayo de instalación y recuperación sin conexión en el emulador Android 16. [Ejecución de CI](https://github.com/rseguranot/HomeGym/actions/runs/50316788224).
