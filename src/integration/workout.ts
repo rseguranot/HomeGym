@@ -32,6 +32,7 @@ type Options = {
   voiceURI?: AudioOptions['voiceURI']
   render: (session: Session) => void
   onError: (error: unknown) => void
+  onFailure?: () => void
   // El reloj de ensayo permite avanzar sin esperas ni sonidos durante las pruebas.
   clock?: () => number
   manual?: boolean
@@ -145,9 +146,11 @@ async function createController(options: Runtime, plan: SessionPlan, release: ()
     queue = operation.then(
       () => {},
       () => {
+        if (failed) return
         failed = true
         blocked = true
         silence()
+        if (!closed) options.onFailure?.()
       },
     )
     return operation

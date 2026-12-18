@@ -4,8 +4,8 @@ import { openDeviceMusic } from './audio-device'
 import { openLocalCommands } from './local-commands'
 import type { Command, Session } from '../training'
 
-type DemoOptions = Omit<Parameters<typeof openWorkout>[0], 'music'>
-type PrivateOptions = Omit<Parameters<typeof openAccountWorkout>[1], 'music'>
+type DemoOptions = Omit<Parameters<typeof openWorkout>[0], 'music' | 'onFailure'>
+type PrivateOptions = Omit<Parameters<typeof openAccountWorkout>[1], 'music' | 'onFailure'>
 export type DeviceWorkout = (
   ({ mode: 'demo' } & DemoOptions) | ({ mode: 'account'; view: AccountView } & PrivateOptions)
 ) & {
@@ -25,11 +25,15 @@ export async function beginDeviceWorkout(options: DeviceWorkout) {
     if (session.mode.type === 'closing' || session.mode.type === 'finished') input?.stop()
     options.render(session)
   }
+  function onFailure() {
+    if (input?.stop()) options.onVoiceNotice('Terminó la escucha local. Vuelve a abrir el entrenamiento.')
+  }
   try {
+    const playback = { music, render, onFailure }
     controller =
       options.mode === 'account'
-        ? await openAccountWorkout(options.view, { ...options, music, render })
-        : await openWorkout({ ...options, music, render })
+        ? await openAccountWorkout(options.view, { ...options, ...playback })
+        : await openWorkout({ ...options, ...playback })
     const running = controller
     const microphone = openLocalCommands({
       transcript: running.transcript,

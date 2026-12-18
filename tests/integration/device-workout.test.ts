@@ -11,7 +11,7 @@ const { music, microphone, audio, openInput } = vi.hoisted(() => ({
     volume: 0.5, play: vi.fn(), stop: vi.fn(), resume: vi.fn(async () => {}),
     release: vi.fn(async () => {}),
   },
-  microphone: { start: vi.fn(async () => true), stop: vi.fn(), release: vi.fn() },
+  microphone: { start: vi.fn(async () => true), stop: vi.fn(() => true), release: vi.fn() },
   audio: { guide: vi.fn(), stop: vi.fn(), setVolumes: vi.fn(), volumes: { voice: 1, music: 0.5 } },
   openInput: vi.fn(),
 }))
@@ -129,6 +129,26 @@ describe('Ciclo de vida del entrenamiento en el dispositivo', () => {
     await current.close()
     expect(microphone.release).toHaveBeenCalled()
     expect(music.release).toHaveBeenCalled()
+  })
+
+  it.each(['botón', 'reloj'])('retira el micrófono si falla el guardado desde %s', async source => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const error = new Error('Guardado interrumpido')
+    const current = await begin({ ...demo, manual: source === 'botón' })
+    await current.listen()
+    vi.spyOn(trainingStore, 'step').mockRejectedValueOnce(error)
+
+    if (source === 'botón') {
+      await expect(current.command({ type: 'pause' })).rejects.toBe(error)
+    } else {
+      await vi.advanceTimersByTimeAsync(250)
+      expect(demo.onError).toHaveBeenCalledWith(error)
+    }
+
+    expect(microphone.stop).toHaveBeenCalledOnce()
+    expect(demo.onVoiceNotice).toHaveBeenLastCalledWith(expect.stringContaining('Terminó la escucha local'))
+    expect(await current.listen()).toBe(false)
+    expect(microphone.start).toHaveBeenCalledOnce()
   })
 
   it('libera la música si falla la apertura antes de crear el micrófono', async () => {

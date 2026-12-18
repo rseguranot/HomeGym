@@ -395,4 +395,21 @@ test('el control por voz local demuestra, pausa, reanuda y corrige una serie des
   await expect(body).not.toHaveAttribute('data-voice-engine')
   await button(page, 'Reanudar').tap()
   await expect(button(page, 'Pausar')).toBeEnabled()
+  await body.evaluate(element => { delete element.dataset.voicePackage })
+  await activate.tap()
+  await expect(body).toHaveAttribute('data-voice-engine', 'es-MX')
+  await page.evaluate(() => {
+    const transaction = IDBDatabase.prototype.transaction
+    IDBDatabase.prototype.transaction = function (...args) {
+      if (this.name === 'homegym-training' && args[1] === 'readwrite') {
+        IDBDatabase.prototype.transaction = transaction
+        throw new DOMException('Fallo de guardado de prueba', 'QuotaExceededError')
+      }
+      return transaction.apply(this, args)
+    }
+  })
+  await button(page, 'Pausar').tap()
+  await expect(body).not.toHaveAttribute('data-voice-engine')
+  await expect(activate).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByText('Terminó la escucha local. Vuelve a abrir el entrenamiento.')).toBeVisible()
 })

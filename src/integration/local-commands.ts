@@ -64,7 +64,9 @@ export function openLocalCommands({ transcript, onUnavailable, lang = 'es-MX' }:
   }
 
   function stop() {
+    if (!current) return false
     finish(true)
+    return true
   }
 
   async function start(): Promise<boolean> {
