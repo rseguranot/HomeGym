@@ -551,6 +551,67 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       for (const actor of [accounts.eva, accounts.luis]) {
         expect((await actor.send({ type: 'kitchen' })).kitchen?.combined).toBeUndefined()
       }
+
+      await test.step('El acuerdo de compra requiere dos confirmaciones al pasar a quincena y mes', async () => {
+        let marPanel = northMar
+        let anaPanel = northAna
+        async function changePeriod(page: Page, panel: Locator, value: string) {
+          await button(panel, 'Cerrar').click()
+          const period = page.getByLabel('Período del menú')
+          await period.selectOption(value)
+          await expect(period).toHaveValue(value)
+          await button(page, 'Compras').click()
+          await button(page, 'Compra conjunta').click()
+          const kitchen = page.getByRole('dialog', { name: 'Compras del hogar', exact: true })
+          await expect(kitchen.getByRole('form', { name: 'Permiso de compras' })).toBeVisible()
+          await expect(joint(kitchen)).toHaveCount(0)
+          return kitchen
+        }
+        async function authorize(panel: Locator, partner: string, days: number) {
+          const person = panel.getByRole('checkbox', { name: partner, exact: true })
+          await expect(person).not.toBeChecked()
+          await person.check()
+          await expect(button(panel, 'Confirmar permiso')).toBeDisabled()
+          await panel.locator('summary').filter({ hasText: /^Turnos compartidos/ }).click()
+          const dates = panel.getByLabel('Fecha de cocina')
+          await expect(dates.getByRole('option')).toHaveCount(days)
+          await dates.selectOption(nextMonday)
+          const dinner = panel.locator('label').filter({ hasText: /^Cena/ }).locator('select')
+          await expect(dinner).toHaveValue('individual')
+          await dinner.selectOption('shared')
+          await panel.getByRole('checkbox', { name: /Autorizo la compra conjunta/ }).check()
+          await button(panel, 'Confirmar permiso').click()
+          await expect(panel.getByText('Compras con ' + partner + '.', { exact: true })).toBeVisible()
+        }
+
+        const periods = [
+          { value: '14', selection: { start: nextMonday, days: 14 }, days: 14 },
+          { value: '2026-12', selection: { month: '2026-12' }, days: 31 },
+        ]
+        for (const { value, selection, days } of periods) {
+          marPanel = await changePeriod(mar, marPanel, value)
+          expect((await accounts.ana.send({ type: 'kitchen' })).kitchen?.share).toBeNull()
+          anaPanel = await changePeriod(nextAna, anaPanel, value)
+          await authorize(marPanel, 'Ana', days)
+          await expect(marPanel.getByText(/La lista aparecerá cuando todos confirmen/)).toBeVisible()
+          await expect(joint(marPanel)).toHaveCount(0)
+          expect((await accounts.mar.send({ type: 'kitchen' })).kitchen?.combined).toBeUndefined()
+          await authorize(anaPanel, 'Mar', days)
+          await button(marPanel, 'Actualizar lista').click()
+          for (const panel of [marPanel, anaPanel]) {
+            const list = joint(panel)
+            await list.getByText(/Preparaciones de tus turnos/).click()
+            await expect(list).toContainText(/2[.,]5 porciones/)
+            const fresh = list.getByLabel('Vista de compras')
+            await fresh.selectOption('2026-12-28')
+            await expect(fresh).toHaveValue('2026-12-28')
+          }
+          const { kitchen } = await accounts.mar.send({ type: 'kitchen' })
+          expect(kitchen?.combined?.period).toEqual(selection)
+          expect(kitchen?.combined?.personal).toHaveLength(days)
+          expect((await accounts.mar.send({ type: 'readFood' })).food?.stock.pantry).toEqual(northPantry)
+        }
+      })
     })
   } finally {
     try {
