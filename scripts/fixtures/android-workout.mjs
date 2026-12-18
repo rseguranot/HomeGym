@@ -18,6 +18,7 @@ function workoutProbe(action, selector, label) {
       corrected: [...(player?.querySelectorAll('[role="status"]') ?? [])].some(node => text(node).includes('Registradas 8')),
       second: /^Serie 2 de \d+$/.test(normalize(player?.querySelector('.session-phase')?.textContent)),
       monday: [...document.querySelectorAll('.calendar button[aria-pressed="true"]')].some(node => /^lunes\b/i.test(text(node))),
+      training: !!document.querySelector('nav button[aria-label="Entrenamiento"][aria-current="page"]'),
     }
   }
   const root = action === 'player' ? player : document
@@ -43,6 +44,8 @@ async function workoutRecoveryProbe() {
   const calendar = [...document.querySelectorAll('.calendar button[aria-pressed="true"]')].map(node => ({
     monday: /^lunes\b/i.test(node.getAttribute('aria-label') || ''), workout: node.classList.contains('has'),
   }))
+  const navigation = ['Inicio', 'Entrenamiento', 'Alimentación', 'Progreso', 'Familia']
+  const active = document.querySelector('nav button[aria-current="page"]')?.getAttribute('aria-label')
   const storage = await new Promise(resolve => {
     const request = indexedDB.open('homegym-training')
     request.onupgradeneeded = () => request.transaction.abort()
@@ -58,13 +61,13 @@ async function workoutRecoveryProbe() {
       rows.onerror = () => { db.close(); resolve({ readable: false }) }
       rows.onsuccess = () => {
         db.close()
-        const legSessions = rows.result.map(row => row.session).filter(session => session?.plan?.focus === 'piernas')
-        resolve({ readable: true, rows: rows.result.length, legSessions: legSessions.length,
-          pausedAtThree: legSessions.filter(session => session.mode?.type === 'paused' && session.sets?.[1]?.coached === 3).length })
+        const sessions = rows.result.map(row => row.session)
+        resolve({ readable: true, rows: sessions.length,
+          pausedAtThree: sessions.filter(session => session?.mode?.type === 'paused' && session.sets?.[1]?.coached === 3).length })
       }
     }
   })
-  return { calendar, buttons, storage }
+  return { tab: navigation.includes(active) ? active : null, calendar, buttons, storage }
 }
 
 export async function runWorkoutFixture(command, phase) {
@@ -100,10 +103,21 @@ export async function runWorkoutFixture(command, phase) {
     console.log('Sonda de sesión Android: ' + JSON.stringify(exceptionDetails ? { unavailable: true } : result.value))
   }
 
-  await tap('Entrenamiento')
-  await tap('lunes')
   try {
+    if (!(await state()).training) {
+      await tap('Entrenamiento', 'page', 'nav button')
+      try {
+        await waitFor(async () => (await state()).training, 'La pestaña Entrenamiento no se activó.', 2500)
+      } catch (error) {
+        // Repetir únicamente cuando la primera pulsación no activó la pestaña.
+        if (!(error instanceof assert.AssertionError)) throw error
+        if (!(await state()).training) await tap('Entrenamiento', 'page', 'nav button')
+        await waitFor(async () => (await state()).training, 'La pestaña Entrenamiento no se activó tras volver a pulsarla.')
+      }
+    }
+    if (!(await state()).monday) await tap('lunes')
     await waitFor(async () => (await state()).monday, 'El lunes no quedó seleccionado en el calendario de Entrenamiento.')
+    assert((await state()).training, 'La app salió de Entrenamiento al seleccionar el lunes.')
   } catch (error) {
     await reportRecovery()
     throw error

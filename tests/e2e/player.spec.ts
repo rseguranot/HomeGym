@@ -174,6 +174,94 @@ test('el reproductor conserva ocho repeticiones, el resumen y la duración origi
   await expect(page.getByRole('button', { name: /Ver rutina/ })).toContainText('20 min')
 })
 
+test('la música de entrenamiento sigue sin red, baja durante el conteo y se detiene al pausar', async ({ page, context }) => {
+  await page.addInitScript(() => {
+    const Audio = window.AudioContext as typeof AudioContext | undefined
+    if (!Audio) return
+    class ProbedAudio extends Audio {
+      private silent = this.createMediaStreamDestination()
+      private output?: GainNode
+      override get destination(): AudioDestinationNode {
+        // Mantener el grafo real sin conectarlo a los altavoces del equipo de CI.
+        return this.silent as unknown as AudioDestinationNode
+      }
+      override createGain() {
+        const gain = super.createGain()
+        if (!this.output) {
+          this.output = gain
+          const target = gain.gain.setTargetAtTime.bind(gain.gain)
+          gain.gain.setTargetAtTime = (value, at, smoothing) => {
+            document.body.dataset.musicTarget = String(value)
+            return target(value, at, smoothing)
+          }
+        }
+        return gain
+      }
+      override createBufferSource() {
+        const source = super.createBufferSource()
+        const start = source.start.bind(source)
+        const stop = source.stop.bind(source)
+        source.start = (when, offset, duration) => {
+          start(when, offset, duration)
+          const wave = source.buffer?.getChannelData(0)
+          document.body.dataset.musicSignal = String(wave?.some(sample => Math.abs(sample) > 0.005) ?? false)
+          document.body.dataset.musicStarts = String(Number(document.body.dataset.musicStarts ?? 0) + 1)
+        }
+        source.stop = when => {
+          stop(when)
+          document.body.dataset.musicStops = String(Number(document.body.dataset.musicStops ?? 0) + 1)
+        }
+        return source
+      }
+    }
+    class Utterance {
+      onstart?: () => void
+      constructor(readonly text: string) {}
+    }
+    Object.defineProperty(window, 'AudioContext', { value: ProbedAudio })
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: Utterance })
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      getVoices: () => [{ localService: true, lang: 'es-MX' }],
+      speak(message: Utterance) { message.onstart?.() },
+      cancel() {},
+    } })
+  })
+  await page.clock.install({ time: new Date('2026-12-16T12:00:00Z') })
+  await page.clock.pauseAt(new Date('2026-12-16T12:00:01Z'))
+  await page.goto('/')
+  test.skip(!await page.evaluate(() => typeof AudioContext === 'function'), 'El motor carece de Web Audio.')
+  await acceptPlan(page)
+  await selectFirstWorkout(page)
+  await context.setOffline(true)
+  try {
+    const body = page.locator('body')
+    await button(page, 'Empezar entrenamiento').tap()
+    await expect(body).toHaveAttribute('data-music-starts', '1')
+    await expect(body).toHaveAttribute('data-music-signal', 'true')
+    await expect(body).toHaveAttribute('data-music-target', '0.5')
+    await page.clock.fastForward(39_250)
+    const reps = page.getByRole('progressbar', { name: 'Repeticiones guiadas' })
+    await expect(reps).toHaveAttribute('aria-valuenow', '3')
+    await expect(body).toHaveAttribute('data-music-target', '0.125')
+    await button(page, 'Pausar').tap()
+    await expect(body).toHaveAttribute('data-music-target', '0.5')
+    await expect(body).toHaveAttribute('data-music-stops', '1')
+    await page.clock.fastForward(15_000)
+    await expect(reps).toHaveAttribute('aria-valuenow', '3')
+    await expect(body).toHaveAttribute('data-music-starts', '1')
+    await button(page, 'Reanudar').tap()
+    await expect(body).toHaveAttribute('data-music-starts', '2')
+    await page.clock.fastForward(3250)
+    await expect(reps).toHaveAttribute('aria-valuenow', '4')
+    await expect(body).toHaveAttribute('data-music-target', '0.125')
+    await button(page, 'Guardar y salir').tap()
+    await expect(body).toHaveAttribute('data-music-stops', '2')
+    await expect(button(page, 'Abrir sesión')).toBeEnabled()
+  } finally {
+    await context.setOffline(false)
+  }
+})
+
 test('el control por voz local demuestra, pausa, reanuda y corrige una serie desde el reproductor', async ({ page }) => {
   await page.addInitScript(() => {
     for (const key of ['AudioContext', 'webkitAudioContext']) {
