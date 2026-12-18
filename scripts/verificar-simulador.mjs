@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { chromium, webkit, expect } from '@playwright/test'
+import { verifyInstallable } from './verificar-instalable.mjs'
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 const outputs = JSON.parse(execFileSync('aws', ['cloudformation','describe-stacks','--profile','personal',
@@ -30,6 +31,7 @@ assert.equal(await status(origin + '/account/progress-photos'), 404)
 assert.equal(await status(origin + '/media/sentadilla-secuencia-sofia-3.webp'), 404)
 assert.equal(await status(origin + '/diseno/ejercicios/media-sentadilla/secuencia-b-v1.png'), 404)
 console.log('Demo sin contraseña, rutas ajenas bloqueadas y S3 privado')
+await verifyInstallable(domain)
 for (const engine of [chromium, webkit]) {
   const browser = await engine.launch()
   try {
