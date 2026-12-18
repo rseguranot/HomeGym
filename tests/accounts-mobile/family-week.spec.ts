@@ -173,13 +173,23 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
   try {
     await ready
     const accounts = await prepare(request, origin)
-    async function open(name: keyof typeof accounts, date = monday, hour = '08:00') {
+    async function open(name: keyof typeof accounts, date = monday, hour = '08:00', captureNarration = false) {
       const context = await browser.newContext({
         ...devices[browserName === 'webkit' ? 'iPhone 14' : 'Pixel 7'], locale: 'es-DO', timezoneId: zone,
       })
       context.setDefaultTimeout(10_000)
       contexts.push(context)
       const page = await context.newPage()
+      if (captureNarration) await page.addInitScript(() => {
+        Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class {
+          constructor(public text: string) {}
+        } })
+        Object.defineProperty(window, 'speechSynthesis', { value: {
+          getVoices: () => [{ localService: true, lang: 'es-DO' }],
+          speak: (message: SpeechSynthesisUtterance) => { document.body.dataset.speech = message.text },
+          cancel: () => { delete document.body.dataset.speech },
+        } })
+      })
       await page.clock.install({ time: time(date, hour) })
       await page.goto(origin)
       await page.getByLabel('Cuenta simulada').selectOption('lab-' + name)
@@ -311,10 +321,32 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
     await test.step('Domingo: cerrar la semana y revisar el lunes sin activar', async () => {
       await serverTime(sunday, '17:50')
       await mar.clock.setSystemTime(time(sunday, '17:00'))
+      const review = await open('mar', sunday, '17:00', true)
+      const speech = review.locator('body')
+      async function checkNarration(completed: number) {
+        await button(review, 'Progreso').click()
+        const sessions = completed + ' de 3 sesiones completadas'
+        const meals = '2 de 35 comidas registradas'
+        await expect(review.getByText(sessions, { exact: true })).toBeVisible()
+        await expect(review.getByText(meals, { exact: true })).toBeVisible()
+        await button(review, 'Escuchar resumen').click()
+        await expect(speech).toHaveAttribute('data-speech', new RegExp(sessions + '.*' + meals))
+        await expect(speech).not.toHaveAttribute('data-speech', /Valoración personal|Último entrenamiento|585 kcal/)
+      }
+      await checkNarration(2)
+      await button(review, 'Detener lectura').click()
+      await expect(speech).not.toHaveAttribute('data-speech')
       await button(mar, 'Inicio').click()
       await mar.locator('.calendar').getByRole('button', { name: /^domingo\D+20\b/i }).click()
       await closeWorkout(mar, 'Último entrenamiento de la semana')
       await expect.poll(async () => (await accounts.mar.send({ type: 'workoutHistory' })).workouts?.length).toBe(3)
+      await review.bringToFront()
+      await review.reload()
+      await checkNarration(3)
+      await button(review, 'Inicio').click()
+      await expect(speech).not.toHaveAttribute('data-speech')
+      await review.context().close()
+      await mar.bringToFront()
       await button(mar, 'Progreso').click()
       await expect(mar.getByText('3 de 3 sesiones completadas', { exact: true })).toBeVisible()
       await button(mar, 'Preparar próxima semana').click()

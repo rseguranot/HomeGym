@@ -26,7 +26,7 @@
 | E5 · 00, 02 y 03 | [Coach simulado](../src/coach/README.md) en el laboratorio con cuenta activa, gasto limitado, memoria privada y solicitudes validadas. | Probar persistencia y control de gasto fuera del laboratorio antes de usar un proveedor real. |
 | E5 · 02 y 03 | [Presupuestos y memoria](../src/coach/README.md) en `src/coach`. Lógica de programación de avisos en `src/reminders`. | Persistencia, envío real de avisos y pruebas controladas de fotos y voz con límites efectivos. |
 | E6 · 06 | Cálculos y vistas de datos de progreso en `src/progress`. | Integrar gráficas, privacidad y reconocimientos con datos de sesiones reales de prueba. |
-| E7 · 00 | Pendiente de integración de E2–E6. | Semana completa con cuentas de prueba en Android y iPhone. |
+| E7 · 00 | [Semana integrada](alcance-funcional.md#ensayo-familiar-de-una-semana-y-la-siguiente) con cuatro perfiles ficticios en Chromium y WebKit, cierre sin red, compras, diario, resumen dominical narrado y relevo de la semana. | Semana completa con cuentas de prueba en Android y iPhone físicos. |
 
 La interfaz de E4 enlaza el menú con el diario y las compras. Continuar con los avisos de E5 y el progreso de E6. Conservar E3 como referencia. El integrador conserva la configuración, dependencias y publicación. Cada responsable mantiene las pruebas de su módulo en la carpeta homónima de `tests/`.
 

@@ -66,6 +66,8 @@ Usar cuatro perfiles ficticios. El titular y un invitado comparten hogar, otro i
 
 En el laboratorio, `npm.cmd run test:accounts` cubre estos tramos con datos ficticios. El [recorrido integrado](../tests/accounts-mobile/family-week.spec.ts) pasó en Chromium y WebKit con cuatro perfiles y avance simulado del lunes al jueves, domingo y lunes siguiente. Comprueba el cierre sin red y posterior sincronización, la reacción del grupo, las compras con doble consentimiento, la recuperación de una rutina y la conservación del historial al activar otra semana. También confirma y corrige comidas privadas, contrasta el total con el coach local, comprueba el aislamiento entre titulares y conserva los dos registros anteriores en la exportación. Quedan siete días de uso real y las comprobaciones en dispositivos. El [laboratorio de cuentas](cuentas.md) y el [simulador público](simulador.md) tienen orígenes y datos independientes.
 
+El domingo, un segundo navegador del titular lee el resumen antes y después del último cierre sincronizado. El texto visible y el enviado a la síntesis local pasan de 2 a 3 sesiones completadas y conservan 2 comidas registradas. El ensayo comprueba que la lectura se detiene al cambiar de sección, y que el resumen narrado omite notas y calorías del diario. El sonido y la voz instalada siguen pendientes de escucha en dispositivos.
+
 ### Comprobaciones en los dispositivos
 
 | Prueba | Evidencia de aprobación |

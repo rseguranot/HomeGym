@@ -255,6 +255,8 @@ El guion acotado llegó a «Guardar avisos» y no encontró un área alcanzable 
 
 La búsqueda por teclado tampoco confirmó el foco en «Guardar avisos». El ensayo ahora compara la posición de controles conocidos antes y después de desplazamientos breves en tres franjas del diálogo. Cuando aparece un botón único y habilitado, usa el área que se puede pulsar dentro del panel. [Captura de foco en Android 16](https://github.com/rseguranot/HomeGym/actions/runs/50184032414/job/154764031737).
 
+El ensayo de Android 16 del 18 de diciembre UTC volvió a validar el selector, el permiso de instalación por origen, el instalador y la conservación del plan al pasar de 0.13.0 a 0.14.0. Los gestos movieron el formulario de avisos hasta «Próximos avisos», pero el árbol de UI Automator siguió sin exponer «Guardar avisos» al final del desplazamiento. El ensayo se detuvo antes de solicitar el permiso de notificaciones. [Migración y diagnóstico de avisos](https://github.com/rseguranot/HomeGym/actions/runs/50187227786/job/154775015430).
+
 ```powershell
 git push origin HEAD:refs/heads/codex/verificacion-android-api34
 git push origin HEAD:refs/heads/codex/verificacion-android-api24
