@@ -27,6 +27,7 @@ function App() {
     }
   })
   const active = useRef(false)
+  const sessionVersion = useRef(0)
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     try {
@@ -36,22 +37,27 @@ function App() {
     }
   }, [theme])
   useEffect(() => {
-    planner
-      .restore()
-      .then(set)
-      .catch((e) => {
-        report(e.message)
-        set(null)
-      })
+    const version = sessionVersion.current
     function changed(event: StorageEvent) {
       if (event.key === 'hg-session-change') {
+        sessionVersion.current++
         show(false)
         set(null)
         report('La sesión cambió en otra pestaña. Elige de nuevo tu perfil.')
       }
     }
     window.addEventListener('storage', changed)
-    return () => window.removeEventListener('storage', changed)
+    void planner.restore().then(snapshot => {
+      if (version === sessionVersion.current) set(snapshot)
+    }).catch((e) => {
+      if (version !== sessionVersion.current) return
+      report(e.message)
+      set(null)
+    })
+    return () => {
+      sessionVersion.current++
+      window.removeEventListener('storage', changed)
+    }
   }, [])
   function notifySession() {
     try {
@@ -73,11 +79,14 @@ function App() {
   async function run(job: () => Promise<Snapshot | null>) {
     if (active.current) return
     active.current = true
+    const version = sessionVersion.current
     lock(true)
     report('')
     try {
-      set(await job())
+      const snapshot = await job()
+      if (version === sessionVersion.current) set(snapshot)
     } catch (e) {
+      if (version !== sessionVersion.current) return
       report(e instanceof Error ? e.message : 'No se pudo guardar. Intenta otra vez.')
       throw e
     } finally {

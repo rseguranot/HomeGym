@@ -2,9 +2,65 @@ import { expect, test } from '@playwright/test'
 
 test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
 
+test('un cambio de perfil retira la semana anterior aunque termine tarde su lectura', async ({ page, context }) => {
+  test.setTimeout(90_000)
+  const monday = new Date('2026-12-14T08:00:00-04:00')
+  await page.clock.setFixedTime(monday)
+  await page.goto('/simulador/', { waitUntil: 'domcontentloaded' })
+  const app = page.frameLocator('iframe[title="HomeGym"]')
+  const button = (name: string) => app.getByRole('button', { name, exact: true })
+  await page.getByRole('button', { name: 'Abrir ejemplo con Ana', exact: true }).click()
+  await button('Aceptar mi plan').click()
+  await button('Entrenamiento').click()
+  await button('Empezar entrenamiento').click()
+  await button('Pausar').click()
+  await button('Guardar y salir').click()
+  await expect(button('Abrir sesión')).toBeVisible()
+
+  const other = await context.newPage()
+  await other.clock.setFixedTime(monday)
+  await other.addInitScript(() => {
+    // Retiene únicamente la entrega de la primera lectura ya consumada del plan.
+    // Así la otra ventana puede cambiar el perfil en la base compartida.
+    const add = IDBTransaction.prototype.addEventListener
+    IDBTransaction.prototype.addEventListener = function (
+      this: IDBTransaction, name: string, listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) {
+      if (name === 'complete' && typeof listener === 'function' && this.db.name === 'homegym-demo' && this.mode === 'readonly') {
+        IDBTransaction.prototype.addEventListener = add
+        return add.call(this, name, event => {
+          Reflect.set(window, 'deliverSavedProfile', () => listener.call(this, event))
+          document.documentElement.dataset.profileRead = 'pending'
+        }, options)
+      }
+      return add.call(this, name, listener, options)
+    }
+  })
+  await other.goto('/', { waitUntil: 'domcontentloaded' })
+  await expect(other.locator('html')).toHaveAttribute('data-profile-read', 'pending')
+  await button('Mi perfil').click()
+  await button('Cerrar sesión').click()
+  await button('Entrar como Juan').click()
+  await expect(app.getByLabel('Edad ficticia en años')).toBeVisible()
+  await expect(other.getByRole('alert')).toContainText('La sesión cambió en otra pestaña. Elige de nuevo tu perfil.')
+  await other.bringToFront()
+  await other.evaluate(async () => {
+    Reflect.get(window, 'deliverSavedProfile')()
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+  })
+  await expect(other.getByRole('heading', { name: 'Elige un perfil', exact: true })).toBeVisible()
+  await expect(other.getByRole('button', { name: 'Entrenamiento', exact: true })).toHaveCount(0)
+  await other.getByRole('button', { name: 'Entrar como Ana', exact: true }).click()
+  await other.getByRole('button', { name: 'Entrenamiento', exact: true }).click()
+  await other.getByRole('button', { name: 'Abrir sesión', exact: true }).click()
+  await expect(other.getByRole('button', { name: 'Reanudar', exact: true })).toBeVisible()
+  await expect(app.getByRole('heading', { name: 'Elige un perfil', exact: true })).toBeVisible()
+})
+
 test('Ana conserva su descanso y su reacción al recargar y al cambiar de perfil', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-14T08:00:00-04:00'))
-  await page.goto('/simulador/')
+  await page.goto('/simulador/', { waitUntil: 'domcontentloaded' })
   const app = page.frameLocator('iframe[title="HomeGym"]')
   const button = (name: string) => app.getByRole('button', { name, exact: true })
   const self = app.getByRole('region', { name: 'Tú', exact: true })
