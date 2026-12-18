@@ -2,6 +2,79 @@ import { expect, test } from '@playwright/test'
 
 test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
 
+test('cada medida conserva su serie y el historial completo al cambiar de período', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-14T08:00:00-04:00'))
+  await page.goto('/simulador/')
+  const app = page.frameLocator('iframe[title="HomeGym"]')
+  const button = (name: string) => app.getByRole('button', { name, exact: true })
+  const journal = app.getByRole('region', { name: 'Peso y medidas', exact: true })
+  const chart = journal.getByRole('img')
+  const metric = journal.getByLabel('Medida de la gráfica')
+  const period = journal.getByLabel('Período de la gráfica')
+
+  await page.getByRole('button', { name: 'Abrir ejemplo con Ana' }).click()
+  await button('Aceptar mi plan').click()
+  await button('Progreso').click()
+
+  async function record(date: string, measures: Record<string, number>) {
+    await button('Registrar peso y medidas').click()
+    const form = app.getByRole('dialog', { name: 'Registrar peso y medidas', exact: true })
+    await form.getByLabel('Fecha', { exact: true }).fill(date)
+    for (const [label, value] of Object.entries(measures)) {
+      await form.getByLabel(label, { exact: true }).fill(String(value))
+    }
+    await form.getByRole('button', { name: 'Guardar registro', exact: true }).click()
+    await expect(form).toHaveCount(0)
+  }
+
+  const names = [
+    ['waist', 'Cintura', 82], ['abdomen', 'Abdomen', 88], ['chest', 'Pecho', 96],
+    ['arms', 'Brazos', 32], ['legs', 'Piernas', 54],
+  ] as const
+  await record('2025-12-04', { 'Peso (lb)': 168, 'Cintura (cm)': 85 })
+  await record('2026-11-23', {
+    'Peso (lb)': 164, ...Object.fromEntries(names.map(([, name, value]) => [name + ' (cm)', value + 2])),
+  })
+  await record('2026-12-03', Object.fromEntries(names.map(([, name, value]) => [name + ' (cm)', value + 1])))
+  await record('2026-12-07', { 'Peso (lb)': 161 })
+  await record('2026-12-14', Object.fromEntries(names.map(([, name, value]) => [name + ' (cm)', value])))
+
+  await period.selectOption('week')
+  await expect(journal.getByText('Sin registros de peso en este período.')).toBeVisible()
+  await expect(chart).toHaveCount(0)
+  await period.selectOption('month')
+  await expect(chart).toHaveAccessibleName(/Peso · Este mes .*161 lb/)
+  await expect(chart.locator('circle')).toHaveCount(1)
+  await period.selectOption('year')
+  await expect(chart.locator('circle')).toHaveCount(2)
+  await expect(chart).toHaveAccessibleName(/164 lb.*161 lb/)
+  await expect(chart).not.toHaveAccessibleName(/168 lb/)
+
+  for (const [id, name, value] of names) {
+    await metric.selectOption(id)
+    await period.selectOption('week')
+    await expect(chart).toHaveAccessibleName(new RegExp('^' + name + ' · Esta semana .*' + value + ' cm$'))
+    await expect(chart.locator('circle')).toHaveCount(1)
+    await period.selectOption('month')
+    await expect(chart).toHaveAccessibleName(new RegExp('^' + name + ' · Este mes .*' + (value + 1) + ' cm.*' + value + ' cm$'))
+    await expect(chart.locator('circle')).toHaveCount(2)
+    await period.selectOption('year')
+    await expect(chart).toHaveAccessibleName(new RegExp('^' + name + ' · Este año .*' + (value + 2) +
+      ' cm.*' + (value + 1) + ' cm.*' + value + ' cm$'))
+    await expect(chart.locator('circle')).toHaveCount(3)
+  }
+
+  await page.reload()
+  await button('Progreso').click()
+  await journal.getByText('Línea de tiempo', { exact: true }).click()
+  const timeline = journal.getByRole('list', { name: 'Historial de progreso' })
+  const items = timeline.getByRole('listitem').filter({ hasText: 'Peso y medidas' })
+  await expect(items).toHaveCount(5)
+  await expect(items.first()).toContainText('Piernas 54 cm')
+  await expect(items.last()).toContainText('Peso 168 lb')
+  await expect(items.last().locator('time')).toHaveAttribute('datetime', '2025-12-04')
+})
+
 test('Ana registra peso y cintura, cambia la unidad en Mi perfil, edita y elimina el registro', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-14T08:00:00-04:00'))
   await page.goto('/simulador/')

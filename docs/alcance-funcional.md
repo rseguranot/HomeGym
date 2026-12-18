@@ -12,6 +12,8 @@ En la demo, Chromium y WebKit verificaron que guardar y quitar la foto de perfil
 
 En Progreso, comprobar que la línea de tiempo permita consultar desde el primer registro hasta el más reciente y que cambiar el período de las gráficas conserve el historial.
 
+Chromium y WebKit verificaron en la demo pública cinco registros ficticios entre 2025 y 2026. Para peso, cintura, abdomen, pecho, brazos y piernas se comprobó qué puntos aparecen en los períodos de semana, mes y año. Los campos omitidos quedaron fuera de cada serie. La línea de tiempo conservó los cinco registros tras cambiar de período y recargar. [Recorrido de bitácora y gráficas](../tests/simulator/bitacora.spec.ts).
+
 **Propuesta para Alimentación.** Mostrar las cinco comidas con imagen y accesos para cambiar el plato, registrar el consumo y consultar las compras. Al abrir una receta, mostrar ingredientes, cantidades, calorías estimadas y pasos. El tiempo de preparación y la dificultad están confirmados como datos opcionales dentro de cada receta.
 
 En Familia, comprobar que se pueda reaccionar a una medalla y dejar un mensaje de ánimo. Verificar que las interacciones solo sean visibles dentro del grupo y respeten la privacidad del logro original.
