@@ -6,11 +6,11 @@ test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
 
 async function login(request: APIRequestContext, origin: string, sub: string) {
   const session = await request.post(origin + '/session', { headers: { origin }, data: { sub } })
-  await expect(session).toBeOK()
+  expect(session.ok(), 'Sesión del laboratorio').toBe(true)
   const headers = { origin, authorization: 'Bearer ' + (await session.json()).key }
   return async (data: AccountCommand): Promise<AccountResult> => {
     const response = await request.post(origin + '/account', { headers, data })
-    await expect(response).toBeOK()
+    expect(response.ok(), data.type).toBe(true)
     return response.json()
   }
 }
@@ -40,7 +40,7 @@ async function authorizeDinner(page: Page, partner: string) {
   await expect(kitchen.getByText('Compras con ' + partner + '.', { exact: true })).toBeVisible()
 }
 
-test('el cambio de hogar retira compras y el reingreso con la misma cuenta recupera el historial', async ({
+test('cambiar de hogar retira compras, salir conserva el historial y eliminar la cuenta lo borra', async ({
   browser, browserName, page,
 }) => {
   // Estos servidores también prueban recuperación. Pablo y Sol están libres allí.
@@ -190,6 +190,55 @@ test('el cambio de hogar retira compras y el reingreso con la misma cuenta recup
     expect((await sol({ type: 'readDiary' })).diary).toEqual(savedDiary)
     await button(other, 'Alimentación').click()
     await expect(other.getByRole('region', { name: 'Diario de comidas', exact: true })).toContainText(meal)
+
+    await test.step('Eliminar la cuenta exige confirmar y una invitación posterior crea otro perfil', async () => {
+      await button(other, 'Mi perfil').click()
+      await button(other, 'Eliminar mi cuenta').click()
+      const deletion = other.getByRole('dialog', { name: 'Eliminar mi cuenta', exact: true })
+      const erase = button(deletion, 'Eliminar definitivamente')
+      await expect(erase).toBeDisabled()
+      await deletion.getByRole('checkbox', { name: 'Entiendo que perderé mi historial de forma permanente.' }).check()
+      const confirmed = other.waitForResponse(result => result.url() === origin + '/account' &&
+        result.request().method() === 'POST' && result.request().postDataJSON()?.type === 'delete')
+      await erase.click()
+      const receipt = await confirmed
+      expect(receipt.status()).toBe(200)
+      expect(receipt.request().postDataJSON()).toEqual({ type: 'delete', confirm: true })
+      expect(await receipt.json()).toMatchObject({ deletedProfileId: memberId, view: { status: 'invitedOnly' } })
+      await expect(other.getByLabel('Cuenta simulada')).toBeVisible()
+      const afterDeletion = (await sol({ type: 'view' })).view
+      expect(afterDeletion.status).toBe('invitedOnly')
+      expect(afterDeletion).not.toHaveProperty('snapshot')
+      expect(afterDeletion).not.toHaveProperty('family')
+      expect((await admin({ type: 'view' })).view.family?.members).toEqual(reusable.members)
+
+      const fresh = await admin({
+        type: 'invite', role: 'member', email: 'sol@example.test', householdId: destination.id,
+      })
+      await other.goto(origin + '/#invite=' + fresh.invitationToken)
+      await other.getByLabel('Cuenta simulada').selectOption('lab-sol')
+      await button(other, 'Entrar al laboratorio').click()
+      await expect(age).toHaveValue('')
+      await age.fill(String(example.age))
+      await button(other, 'Aceptar invitación').click()
+      await expect(other.getByRole('radio', { name: 'Femenino', exact: true })).toBeVisible()
+      const { view: created, exported } = await sol({ type: 'export' })
+      const newId = created.snapshot?.profile.id
+      expect(newId).toBeTruthy()
+      expect(newId).not.toBe(memberId)
+      expect(created.snapshot?.active).toBeUndefined()
+      expect(created.family?.members).toHaveLength(reusable.members.length + 1)
+      expect(created.family?.members.find(({ id }) => id === newId)?.householdId).toBe(destination.id)
+      expect(exported).not.toHaveProperty('diary')
+      expect(exported).not.toHaveProperty('weeks')
+      expect(exported).not.toHaveProperty('workouts')
+      const draft = await sol({
+        type: 'planner', revision: created.snapshot!.revision, timeZone: 'America/Santo_Domingo',
+        action: { type: 'generate', answers: example },
+      })
+      await sol({ type: 'planner', revision: draft.view.snapshot!.revision, action: { type: 'accept' } })
+      expect((await sol({ type: 'readDiary' })).diary?.entries).toEqual([])
+    })
   } finally {
     await Promise.all([remote.close(), reentry.close()])
   }
