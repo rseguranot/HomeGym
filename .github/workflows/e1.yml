@@ -230,10 +230,15 @@ jobs:
           fi
           if [ "$sdk_version" = 36 ]; then
             flags+=(-ProbarInstalador)
-            if [ "$GITHUB_REF" != refs/heads/codex/verificacion-android-entrenamiento ]; then flags+=(-ProbarAvisos); fi
+            case "$GITHUB_REF" in
+              refs/heads/codex/verificacion-android-entrega-aviso)
+                flags+=(-ProbarAvisos -ProbarEntregaAviso) ;;
+              refs/heads/codex/verificacion-android-entrenamiento)
+                flags+=(-ProbarEntrenamientoSinRed) ;;
+              *)
+                flags+=(-ProbarAvisos -ProbarEntrenamientoSinRed) ;;
+            esac
           fi
-          if [ "$GITHUB_REF" = refs/heads/codex/verificacion-android-entrega-aviso ]; then flags+=(-ProbarEntregaAviso); fi
-          if [ "$GITHUB_REF" = refs/heads/codex/verificacion-android-entrenamiento ]; then flags+=(-ProbarEntrenamientoSinRed); fi
           pwsh -NoProfile -File scripts/verificar-release-ci.ps1 "${flags[@]}"
   verify:
     if: ${{ github.ref != 'refs/heads/codex/verificacion-android-api34' && github.ref != 'refs/heads/codex/verificacion-android-api24' && github.ref != 'refs/heads/codex/verificacion-android-entrega-aviso' && github.ref != 'refs/heads/codex/verificacion-android-entrenamiento' }}
