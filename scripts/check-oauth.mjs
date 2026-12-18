@@ -216,6 +216,13 @@ async function photoRequest(session, command, expectedStatus = 200) {
   return response.body
 }
 
+async function expectPrivatePhotoDenied(session, photoId) {
+  for (const type of ['read', 'remove', 'exportFile']) {
+    const error = await photoRequest(session, { type, photoId }, 404)
+    assert.deepEqual(Object.keys(error), ['error'])
+  }
+}
+
 async function verifyOwnerCannotAccessPhoto(browser, fixture, photoId) {
   await fixture.acceptPlan('owner')
   const owner = await authenticate(browser, fixture, 'owner')
@@ -229,13 +236,45 @@ async function verifyOwnerCannotAccessPhoto(browser, fixture, photoId) {
     const dialog = owner.page.getByRole('dialog', { name: 'Fotos de Progreso', exact: true })
     await expect(dialog.getByText('Aún no tienes fotos de progreso.', { exact: true })).toBeVisible()
     await expect(dialog.getByRole('img')).toHaveCount(0)
-    for (const type of ['read', 'remove', 'exportFile']) {
-      const error = await photoRequest(owner, { type, photoId }, 404)
-      assert.deepEqual(Object.keys(error), ['error'])
-    }
+    await expectPrivatePhotoDenied(owner, photoId)
     verifyTransport(owner)
   } finally {
     await owner.page.close()
+  }
+}
+
+async function verifySeparateFamilyPhotos(browser, fixture, ana, anaPhoto) {
+  const baseline = fixture.photoObjectCount()
+  const admin = await authenticate(browser, fixture, 'otherAdmin', { invite: await fixture.inviteOtherAdmin() })
+  try {
+    await acceptInvitation(admin.page)
+    await expect(admin.page.getByRole('button', { name: 'Crear familia', exact: true })).toBeVisible()
+    const group = await fixture.createOtherFamily()
+    assert.equal(group.role, 'admin')
+    assert.notEqual(group.family.id, anaPhoto.familyId)
+    await admin.page.reload()
+    await admin.page.getByRole('button', { name: 'Progreso', exact: true }).click()
+    await admin.page.getByRole('button', { name: 'Fotos de Progreso', exact: true }).click()
+    const dialog = admin.page.getByRole('dialog', { name: 'Fotos de Progreso', exact: true })
+    await expect(dialog.getByText('Aún no tienes fotos de progreso.', { exact: true })).toBeVisible()
+
+    const own = await photoRequest(admin, { type: 'reserve', date: anaPhoto.date })
+    assert.equal(own.familyId, group.family.id)
+    assert.notEqual(own.photoId, anaPhoto.photoId)
+    assert.deepEqual(await photoRequest(admin, { type: 'confirm', photoId: own.photoId, format: 'png', base64: peerPhoto }), own)
+    assert.deepEqual(await photoRequest(admin, { type: 'list' }), [own])
+    assert.deepEqual(await photoRequest(ana, { type: 'list' }), [anaPhoto])
+    await expectPrivatePhotoDenied(admin, anaPhoto.photoId)
+    await expectPrivatePhotoDenied(ana, own.photoId)
+
+    assert.deepEqual(await photoRequest(admin, { type: 'remove', photoId: own.photoId }), { pending: true })
+    assert.deepEqual(await photoRequest(admin, { type: 'list' }), [])
+    assert.deepEqual(await fixture.retryPhotoCleanup(), { pendingProfiles: 0 })
+    assert.equal(fixture.photoObjectCount(), baseline)
+    assert.deepEqual((await photoRequest(ana, { type: 'read', photoId: anaPhoto.photoId })).entry, anaPhoto)
+    verifyTransport(admin)
+  } finally {
+    await admin.page.close()
   }
 }
 
@@ -272,6 +311,7 @@ async function verifyProgressPhotos(browser, fixture, ana, anaProfileId) {
     assert.deepEqual(dimensions, [1, 1])
     assert.equal(fixture.photoObjectCount(), 1)
     await verifyOwnerCannotAccessPhoto(browser, fixture, own.photoId)
+    await verifySeparateFamilyPhotos(browser, fixture, ana, own)
     assert.equal(fixture.photoObjectCount(), 1)
     assert.deepEqual(await list(ana), [own])
 
@@ -654,7 +694,7 @@ async function run(name, engine) {
     await expect(correct.page.getByRole('dialog', { name: 'Fotos de Progreso' })).toHaveCount(0)
     await expectReleasedPhoto(correct.page, lastPhotoUrl)
     verifyTransport(correct)
-    console.log(name + ' · PKCE, recuperación desactivada, invitación, membresía, borrador, descarga, fotos privadas, exportación y vencimiento verificados sin red externa.')
+    console.log(name + ' · PKCE, recuperación desactivada, invitación, membresía, borrador, descarga, fotos privadas entre familias, exportación y vencimiento verificados sin red externa.')
   } finally {
     await browser.close()
   }

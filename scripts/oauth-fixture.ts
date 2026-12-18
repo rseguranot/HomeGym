@@ -29,6 +29,7 @@ export async function createOAuthFixture({ origin, userPoolId, clientId }: {
     owner: { sub: randomUUID(), name: 'Alex', email: 'alex@example.test' },
     invitee: { sub: randomUUID(), name: 'Ana', email: 'ana@example.test' },
     outsider: { sub: randomUUID(), name: 'Juan', email: 'juan@example.test' },
+    otherAdmin: { sub: randomUUID(), name: 'Mar', email: 'mar@example.test' },
   } as const satisfies Record<string, Identity>
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const { kty, n, e } = publicKey.export({ format: 'jwk' })
@@ -92,6 +93,22 @@ export async function createOAuthFixture({ origin, userPoolId, clientId }: {
     return token
   }
 
+  async function inviteOtherAdmin() {
+    const { invitationToken: token } = await seed({
+      type: 'invite', role: 'admin', email: identities.otherAdmin.email,
+    })
+    if (!token) throw new Error('Falta la invitación del otro grupo de prueba.')
+    return token
+  }
+
+  async function createOtherFamily() {
+    const { view } = await seed({
+      type: 'createFamily', name: 'Palmas de prueba', household: 'Casa de Palmas',
+    }, 'otherAdmin')
+    await acceptPlan('otherAdmin')
+    return view
+  }
+
   async function acceptPlan(account: keyof typeof identities) {
     const current = (await seed({ type: 'view' }, account)).view.snapshot
     if (!current || (account !== 'owner' && !current.answers.age)) {
@@ -147,7 +164,8 @@ export async function createOAuthFixture({ origin, userPoolId, clientId }: {
 
   return {
     api, issueIdToken, tokenExpiresInSeconds, identities, invitationToken, familyId, householdId,
-    downloadApi, androidArtifact, invitePeer, acceptPlan, photoApi, photoObjectCount: () => photoObjects.size,
+    downloadApi, androidArtifact, invitePeer, inviteOtherAdmin, createOtherFamily,
+    acceptPlan, photoApi, photoObjectCount: () => photoObjects.size,
     retryPhotoCleanup: () => photos.retryPending(),
   }
 }
