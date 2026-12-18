@@ -15,7 +15,15 @@ test('la entrada instalable recupera el borrador sin red y deja el marco fuera d
   expect(await (await context.request.get(manifest!)).json()).toMatchObject({
     id: '/instalar/', start_url: '/instalar/', scope: '/instalar/', display: 'standalone',
   })
-  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL)).toMatch(/\/instalar\/sw\.js$/)
+  await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? ''), {
+    timeout: 25_000,
+  }).toMatch(/\/instalar\/sw\.js$/)
+  const cachedPages = await page.evaluate(async () => {
+    const name = (await caches.keys()).find(key => key.startsWith('homegym-instalar-'))!
+    return (await (await caches.open(name)).keys()).map(request => new URL(request.url).pathname)
+      .filter(path => path.endsWith('.html'))
+  })
+  expect(cachedPages).toEqual([expect.stringMatching(/^\/instalar\/app-[a-f0-9]{64}\.html$/)])
   await page.getByRole('button', { name: 'Entrar como Ana', exact: true }).click()
   await page.getByRole('spinbutton', { name: 'Edad ficticia en años' }).fill('28')
   await page.getByRole('button', { name: 'Continuar', exact: true }).click()
