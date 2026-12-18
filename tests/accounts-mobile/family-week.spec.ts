@@ -37,12 +37,15 @@ async function account(request: APIRequestContext, origin: string, name: string)
 async function prepare(request: APIRequestContext, origin: string) {
   type Account = Awaited<ReturnType<typeof account>>
   const owner = await account(request, origin, 'alex')
-  async function invite(inviter: Account, name: string, role: 'admin' | 'member', householdId?: string) {
-    const invited = await account(request, origin, name)
+  async function invitation(inviter: Account, name: string, role: 'admin' | 'member', householdId?: string) {
     const { invitationToken } = await inviter.send({
       type: 'invite', role, email: name + '@example.test', householdId,
     })
-    await invited.send({ type: 'acceptInvite', token: invitationToken!, age: example.age })
+    return invitationToken!
+  }
+  async function invite(inviter: Account, name: string, role: 'admin' | 'member', householdId?: string) {
+    const invited = await account(request, origin, name)
+    await invited.send({ type: 'acceptInvite', token: await invitation(inviter, name, role, householdId), age: example.age })
     return invited
   }
   const mar = await invite(owner, 'mar', 'admin')
@@ -51,9 +54,10 @@ async function prepare(request: APIRequestContext, origin: string) {
   const { view } = await mar.send({ type: 'addHousehold', name: 'Sur' })
   const householdId = (name: string) => view.family!.households.find(home => home.name === name)!.id
   const ana = await invite(mar, 'ana', 'member', householdId('Norte'))
-  const eva = await invite(mar, 'eva', 'member', householdId('Sur'))
+  const eva = await account(request, origin, 'eva')
+  const evaToken = await invitation(mar, 'eva', 'member', householdId('Sur'))
   await luis.send({ type: 'createFamily', name: 'Palmas', household: 'Centro' })
-  for (const actor of [mar, ana, eva, luis]) {
+  for (const actor of [mar, ana, luis]) {
     const { view: before } = await actor.send({ type: 'view' })
     const { view: draft } = await actor.send({
       type: 'planner', revision: before.snapshot!.revision, timeZone: zone,
@@ -64,7 +68,40 @@ async function prepare(request: APIRequestContext, origin: string) {
     })
     expect(accepted.snapshot!.active!.monday).toBe(monday)
   }
-  return { mar, ana, eva, luis }
+  return { accounts: { mar, ana, eva, luis }, evaToken }
+}
+
+async function finishQuestionnaire(page: Page) {
+  const form = page.getByRole('form', { name: 'Cuestionario inicial' })
+  const next = button(form, 'Continuar')
+  const later = button(form, 'Responder después')
+  async function choose(role: 'radio' | 'checkbox', ...options: string[]) {
+    for (const name of options) await form.getByRole(role, { name, exact: true }).check()
+    await next.click()
+  }
+
+  await expect(form.getByRole('checkbox', { name: 'Abdomen', exact: true })).toBeVisible()
+  for (let step = 0; step < 3; step++) await later.click()
+  await choose('radio', 'Principiante')
+  await later.click()
+  await later.click()
+  await choose('checkbox', 'Lunes', 'Miércoles', 'Domingo')
+  await form.getByLabel('Hora de entrenamiento', { exact: true }).fill('07:30')
+  await next.click()
+  await choose('radio', '10 min')
+  await choose('radio', 'Casa')
+  await choose('checkbox', 'Sin equipo')
+  await later.click()
+  await choose('checkbox', 'Sin restricciones')
+  await choose('radio', 'Variada')
+  await choose('checkbox', 'Ninguna')
+  await later.click()
+  await choose('radio', 'Dame ánimo')
+  await button(form, 'Ver mi plan').click()
+  await expect(page.getByTestId('day')).toHaveCount(7)
+  await expect(button(page, 'Inicio')).toHaveCount(0)
+  await button(page, 'Aceptar mi plan').click()
+  await expect(button(page, 'Inicio')).toBeVisible()
 }
 
 async function openKitchen(page: Page, portions: number) {
@@ -172,8 +209,8 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
   const contexts: Awaited<ReturnType<typeof browser.newContext>>[] = []
   try {
     await ready
-    const accounts = await prepare(request, origin)
-    async function open(name: keyof typeof accounts, date = monday, hour = '08:00', captureNarration = false) {
+    const { accounts, evaToken } = await prepare(request, origin)
+    async function signIn(name: keyof typeof accounts, date = monday, hour = '08:00', captureNarration = false, path = '/') {
       const context = await browser.newContext({
         ...devices[browserName === 'webkit' ? 'iPhone 14' : 'Pixel 7'], locale: 'es-DO', timezoneId: zone,
       })
@@ -191,15 +228,41 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
         } })
       })
       await page.clock.install({ time: time(date, hour) })
-      await page.goto(origin)
+      await page.goto(origin + path)
       await page.getByLabel('Cuenta simulada').selectOption('lab-' + name)
       await button(page, 'Entrar al laboratorio').click()
+      return page
+    }
+    async function open(name: keyof typeof accounts, date = monday, hour = '08:00', captureNarration = false) {
+      const page = await signIn(name, date, hour, captureNarration)
       await expect(button(page, 'Inicio')).toBeVisible()
       return page
     }
     const mar = await open('mar')
     const ana = await open('ana')
-    const eva = await open('eva')
+    const eva = await test.step('Eva acepta la invitación y retoma su cuestionario en otro navegador', async () => {
+      const first = await signIn('eva', monday, '08:00', false, '/#invite=' + evaToken)
+      await first.getByLabel('Edad en años cumplidos').fill(String(example.age))
+      await button(first, 'Aceptar invitación').click()
+      await first.getByRole('radio', { name: 'Femenino', exact: true }).check()
+      await button(first, 'Continuar').click()
+      await first.getByRole('radio', { name: 'Ganar fuerza', exact: true }).check()
+      await button(first, 'Continuar').click()
+      await expect(first.getByRole('checkbox', { name: 'Abdomen', exact: true })).toBeVisible()
+      await first.context().close()
+
+      const other = await signIn('eva')
+      const { view } = await accounts.eva.send({ type: 'view' })
+      expect(view.snapshot?.answers.goal).toBe('Ganar fuerza')
+      expect(view.snapshot?.active).toBeUndefined()
+      await finishQuestionnaire(other)
+      const { view: accepted } = await accounts.eva.send({ type: 'view' })
+      expect(accepted.snapshot?.active?.monday).toBe(monday)
+      expect(accepted.snapshot?.active?.days.flatMap(day => day.workout ? [day.date] : [])).toEqual([monday, '2026-12-16', sunday])
+      const member = accepted.family?.members.find(member => member.id === accepted.snapshot?.profile.id)
+      expect(accepted.family?.households.find(home => home.id === member?.householdId)?.name).toBe('Sur')
+      return other
+    })
     const luis = await open('luis')
     const initialAna = (await accounts.ana.send({ type: 'view' })).view.snapshot
     const initialEva = (await accounts.eva.send({ type: 'view' })).view.snapshot
