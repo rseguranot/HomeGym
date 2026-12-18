@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createNovaLite, type ConverseTransport, type NovaQuestion } from '../../server/providers/nova-lite'
+import { reconcileNovaUsageLog } from '../../server/providers/nova-usage-evidence'
 import { memoryStore } from '../../server/store'
 import { coachBudget } from '../../src/coach'
 import { account, ana, juan, owner } from '../coach/fixtures'
@@ -24,6 +25,38 @@ async function setup(global = 5000, family = 5000) {
 }
 
 describe('Nova 2 Lite en el servidor privado', () => {
+  it.each([false, true])('concilia la misma invocación una sola vez con registro previo a la respuesta: %s', async logFirst => {
+    const { ask, budget, converse, totals } = await setup()
+    const timestamp = '2027-01-01T00:00:00Z'
+    const principal = {
+      accountId: '123456789012', region: 'us-east-1',
+      sessionArn: 'arn:aws:sts::123456789012:assumed-role/CoachFixture/SessionOne',
+      windowStartMs: Date.parse(timestamp), windowEndMs: Date.parse(timestamp),
+    }
+    const requestId = 'fixture-request'
+    const reconcileLog = (input: Parameters<ConverseTransport>[0], changes: Record<string, unknown> = {}) =>
+      reconcileNovaUsageLog(budget, { ...principal, attemptId: input.requestMetadata.hgAttempt }, {
+        schemaType: 'ModelInvocationLog', schemaVersion: '1.0', operation: 'Converse', timestamp,
+        accountId: principal.accountId, region: principal.region, identity: { arn: principal.sessionArn },
+        requestMetadata: input.requestMetadata, modelId: input.modelId, requestId,
+        input: { inputTokenCount: usage.inputTokens }, output: { outputTokenCount: usage.outputTokens },
+        ...changes,
+      })
+    converse.mockImplementationOnce(async input => {
+      if (logFirst) await expect(reconcileLog(input)).resolves.toEqual({ changed: true })
+      return { ...answer, $metadata: { requestId } }
+    })
+    await expect(ask(ana, question)).resolves.toMatchObject({ costMicros: 30 })
+    const [input] = converse.mock.calls[0]
+    await expect(reconcileLog(input)).resolves.toEqual({ changed: false })
+    await expect(reconcileLog(input, { requestId: 'otro-request' })).rejects.toThrow('otro resultado')
+    await expect(reconcileLog(input, { input: { inputTokenCount: 100 } })).rejects.toThrow('otro resultado')
+    const { global, family } = await totals()
+    expect(global).toMatchObject({ spent: 30, held: 0 })
+    expect(family).toEqual(global)
+    expect(converse).toHaveBeenCalledTimes(1)
+  })
+
   it('requiere activación explícita y una configuración válida antes de reservar', async () => {
     const { options, converse, budget } = await setup()
     const reserve = vi.spyOn(budget, 'reserve')

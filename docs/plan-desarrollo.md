@@ -478,6 +478,8 @@ Converse recibe el identificador opaco de intento que se guardó en la reserva. 
 
 Las reservas nuevas de Nova guardan la tarifa y los topes de tokens en la misma transacción que los saldos retenidos. Las pruebas ficticias calculan el coste estimado de un registro tardío con la tarifa y el período originales después de reiniciar y cambiar de mes. El cálculo conserva los saldos. La IA de pago sigue apagada hasta verificar el origen y la conciliación de los registros reales y confirmar los límites. [Tarifa y comprobantes](../server/providers/README.md#conciliación-tras-perder-la-respuesta).
 
+Con datos ficticios, recibir el registro de uso antes o después de la respuesta directa produce una sola liquidación cuando coinciden la invocación y los contadores. Un identificador distinto o contadores diferentes, aunque redondeen al mismo importe, conservan el comprobante original y requieren revisión. El flujo aún carece de un origen de registros autenticado en AWS. [Pruebas del proveedor](../tests/providers/nova-lite.test.ts).
+
 El servidor del laboratorio permite que el propietario consulte y ajuste el límite de otra familia. Una prueba con consultas concurrentes confirmó que una familia agotada conserva su plan y que la segunda puede seguir hasta consumir el límite general. Los demás roles reciben su disponibilidad y no pueden consultar el listado ni ajustar los límites. Queda conectar la selección de familia al panel del propietario. No se habilitó IA de pago. [Contrato y pruebas del presupuesto](../src/coach/README.md#probar-el-presupuesto-del-propietario).
 
 ### Recuperación entre cuentas de Google

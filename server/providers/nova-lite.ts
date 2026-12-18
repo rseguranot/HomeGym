@@ -6,6 +6,7 @@ import type { CoachCommand } from '../../src/contracts/coach'
 import { hash } from '../accounts/model'
 import { Denied } from '../port'
 import { mealImage, type MealPhoto } from './meal-photo'
+import { novaUsageReceipt } from './nova-usage-evidence'
 
 const modelId = 'us.amazon.nova-2-lite-v1:0'
 const maxInputTokens = 4096
@@ -170,12 +171,8 @@ export function createNovaLite(options?: NovaOptions) {
     const response = await invoke(converse, { ...request, requestMetadata: { hgAttempt: attemptId } }, timeoutMs)
     const usage = readUsage(response)
     const costMicros = providerCost(rate, usage.inputTokens, usage.outputTokens)
-    const source = 'nova-converse-response'
-    const evidenceId = hash(JSON.stringify([
-      source, attemptId, rateVersion, transportRequestId(response) ?? null,
-      usage.inputTokens, usage.outputTokens, usage.totalTokens,
-    ]))
-    await budget.reconcile(id, { ...provider, source, evidenceId, kind: 'usage', actual: costMicros })
+    await budget.reconcile(id, novaUsageReceipt({ ...provider, ...usage,
+      requestId: transportRequestId(response), actual: costMicros }))
     if (!usage.outputTokens) throw new Denied('El coach no devolvió una respuesta.', 502)
     return { reply: readReply(response), usage, costMicros }
   }
