@@ -1,5 +1,5 @@
 # Cargar desde probar-actualizacion-emulador.ps1 tras verificar la migración y el plan ficticio.
-function Invoke-FixtureReminders {
+function Invoke-FixtureReminders([switch]$ProbarEntrega) {
     function Get-NotificationGrant([string]$Report) {
         $user = [regex]::Match($Report, '(?ms)^[ \t]*User 0:[^\r\n]*\r?\n(.*?)(?=^[ \t]*User \d+:|\z)')
         $grant = [regex]::Match($user.Groups[1].Value, '(?m)^[ \t]*android\.permission\.POST_NOTIFICATIONS:[ \t]+granted=(true|false)\b')
@@ -68,6 +68,29 @@ function Invoke-FixtureReminders {
             ($matched.Count + $other) -eq $State.UidCount
         [pscustomobject]@{ Complete = $complete; Reminders = $matched; Other = $other
             Candidates = $State.Records.Count; UidCount = $State.UidCount }
+    }
+
+    function Read-PostedReminder([string]$Report, [string]$Package, [int]$AppUid, [int]$Id) {
+        # Solo la lista de notificaciones activas de AOSP. El archivo de
+        # notificaciones retiradas y la cola de encoladas no prueban entrega.
+        if ($Report -notmatch '(?m)^Current Notification Manager state.*:\r?$' -or
+            $Report -notmatch '(?m)^[ \t]+mArchive=') { throw 'NotificationManager no presentó el formato esperado.' }
+        $active = [regex]::Match($Report, '(?ms)^[ \t]+Notification List:[ \t]*\r?\n(.*?)(?=^[ \t]*mArchive=)')
+        $records = [regex]::Matches($active.Groups[1].Value, '(?ms)^ NotificationRecord\(([^\r\n]+)\r?\n(.*?)(?=^ NotificationRecord\(|\z)')
+        $pkg = [regex]::Escape($Package)
+        $owned = @($records | Where-Object { $_.Groups[1].Value -cmatch "\bpkg=$pkg user=UserHandle\{0\} id=$Id\b" })
+        if ($owned.Count -eq 0) { return $false }
+        if ($owned.Count -ne 1) { throw 'La notificación de prueba no es única.' }
+        $entry = $owned[0].Groups[2].Value
+        $private = [regex]::Match($entry, '(?ms)^   notification=\r?\n(.*?)(?=^   publicNotification=)')
+        $payload = $private.Groups[1].Value
+        if ($entry -cnotmatch "(?m)^   uid=$AppUid userId=0\r?$" -or
+            !$private.Success -or $payload -cnotmatch '(?m)^\s+vis=0\r?$' -or
+            $payload -cnotmatch '(?m)^[ \t]+android\.title=String \(Nueva semana disponible\)\r?$' -or
+            $payload -cnotmatch '(?m)^[ \t]+android\.text=String \(Abre HomeGym para revisar el plan semanal\.\)\r?$') {
+            throw 'La notificación publicada difiere del contenido genérico y privado esperado.'
+        }
+        return $true
     }
 
     function Resolve-ReminderCheckbox($Tree, [string]$Label) {
@@ -452,6 +475,67 @@ function Invoke-FixtureReminders {
         Send-UiTap (Find-ReminderControl @('Permitir','Allow') -Packages $controllers -ResourcePattern ':id/permission_allow_button$')
     }
 
+    function Test-PostedReminder([int]$Id) {
+        Read-PostedReminder (Invoke-EmulatorAdb @('shell','dumpsys','notification','--noredact','--package',$packageId) 10) $packageId $appUid $Id
+    }
+
+    function Assert-FixtureReminderDelivery([string]$Reminder) {
+        if ($Reminder -notmatch '^(41\d{3}):(\d{13})$') { throw 'El aviso de entrega no tiene ID y fecha confirmados.' }
+        $id = [int]$Matches[1]
+        $when = [long]$Matches[2]
+        $epoch = Invoke-EmulatorAdb @('shell','date','+%s') 4
+        if ($epoch -notmatch '^\d{10}$') { throw 'Android no informó la hora de referencia.' }
+        $before = [long]$epoch * 1000
+        if ($when -le $before -or $when - $before -gt [TimeSpan]::FromDays(8).TotalMilliseconds) {
+            throw 'El horario de entrega está fuera de la semana del ensayo.'
+        }
+        $autoTime = Invoke-EmulatorAdb @('shell','settings','get','global','auto_time') 4
+        if ($autoTime -cnotin '0','1') { throw 'No se pudo comprobar la configuración de hora del AVD.' }
+        $network = Invoke-EmulatorAdb @('shell','dumpsys','connectivity') 8
+        if ($network -notmatch '(?m)^[ \t]*Active default network: none\r?$') { throw 'La entrega de ensayo requiere un AVD sin red predeterminada.' }
+        if (Test-PostedReminder $id) { throw 'El aviso ya estaba publicado antes de su hora.' }
+        $null = Invoke-EmulatorAdb @('shell','input','keyevent','KEYCODE_HOME') 5
+        $backgroundDeadline = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            $foreground = Get-FixtureForeground
+            $inBackground = $foreground.State -ceq 'resumed' -and $foreground.Package -cne $packageId
+            if (!$inBackground) { Start-Sleep -Milliseconds 250 }
+        } while (!$inBackground -and $backgroundDeadline.Elapsed.TotalSeconds -lt 6)
+        if (!$inBackground) {
+            throw 'No se pudo confirmar que HomeGym quedó en segundo plano.'
+        }
+
+        $elapsed = [Diagnostics.Stopwatch]::StartNew()
+        try {
+            $null = Invoke-EmulatorAdb @('shell','settings','put','global','auto_time','0') 4
+            # Avanzar el reloj del AVD más allá de la ventana de una alarma
+            # inexacta. El publicador debe ejecutarse por la alarma de Android.
+            $target = $when + 65 * 60 * 1000
+            $null = Invoke-EmulatorAdb @('shell','cmd','alarm','set-time',[string]$target) 5
+            $observed = Invoke-EmulatorAdb @('shell','date','+%s') 4
+            if ($observed -notmatch '^\d{10}$' -or [Math]::Abs([long]$observed * 1000 - $target) -gt 10000) {
+                throw 'El AVD no adelantó el reloj del ensayo.'
+            }
+            $wait = [Diagnostics.Stopwatch]::StartNew()
+            do {
+                if (Test-PostedReminder $id) {
+                    $null = Wait-ReminderAlarmState $false -Original @($Reminder)
+                    Write-Host 'Android entregó el aviso dominical en segundo plano con contenido genérico.'
+                    return
+                }
+                Start-Sleep -Milliseconds 500
+            } while ($wait.Elapsed.TotalSeconds -lt 30)
+            throw 'Android no confirmó la entrega de la alarma del ensayo.'
+        } finally {
+            try {
+                $restored = $before + $elapsed.ElapsedMilliseconds
+                $null = Invoke-EmulatorAdb @('shell','cmd','alarm','set-time',[string]$restored) 5
+            } finally {
+                $null = Invoke-EmulatorAdb @('shell','settings','put','global','auto_time',$autoTime) 4
+            }
+        }
+    }
+
     $phase = 'verificar AVD, permiso inicial y cola vacía'
     try {
         if ((Invoke-EmulatorAdb @('shell','getprop','ro.kernel.qemu') 4) -cne '1' -or
@@ -501,6 +585,16 @@ function Invoke-FixtureReminders {
         $scheduled = Wait-ReminderAlarmState $true
         Write-Host "Avisos nativos: POST_NOTIFICATIONS concedido. Alarmas correlacionadas con TimedNotificationPublisher: $($scheduled.Reminders.Count)."
 
+        $deliveredId = $null
+        if ($ProbarEntrega) {
+            $phase = 'comprobar entrega de la alarma dominical'
+            if ($scheduled.Reminders.Count -ne 1) { throw 'La entrega de prueba exige un solo aviso programado.' }
+            Assert-FixtureReminderDelivery $scheduled.Reminders[0]
+            $deliveredId = [int]($scheduled.Reminders[0].Split(':')[0])
+            Start-FixtureApp
+            Send-UiTap (Find-ReminderControl 'Inicio')
+        }
+
         $phase = 'reabrir Mis recordatorios y desactivar la casilla'
         Send-UiTap (Find-ReminderControl 'Mis recordatorios' -Scroll Down)
         $checkbox = Get-ReminderCheckbox $background
@@ -514,6 +608,9 @@ function Invoke-FixtureReminders {
         Assert-ReminderPreference saved $false
         $phase = 'comprobar la retirada en AlarmManager'
         $null = Wait-ReminderAlarmState $false -Original $scheduled.Reminders
+        if ($null -ne $deliveredId -and (Test-PostedReminder $deliveredId)) {
+            throw 'Android mantuvo la notificación publicada después de desactivar los avisos.'
+        }
         if (!(Test-NotificationGrant)) { throw 'Al desactivar los avisos también se perdió el permiso de Android.' }
         # La cancelación ya se comprobó con la app en ejecución. Relanzar obliga a
         # leer la preferencia guardada y permite detectar una nueva programación.

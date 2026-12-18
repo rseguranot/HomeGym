@@ -4,7 +4,8 @@ param(
     [ValidatePattern('\Aemulator-[0-9]+\z')][string]$SerialEmulador,
     [switch]$ProbarSelector,
     [switch]$ProbarInstalador,
-    [switch]$ProbarAvisos
+    [switch]$ProbarAvisos,
+    [switch]$ProbarEntregaAviso
 )
 
 $ErrorActionPreference = 'Stop'
@@ -12,6 +13,7 @@ Set-StrictMode -Version Latest
 if ($ProbarSelector -and !$SerialEmulador) { throw 'El selector requiere un emulador desechable.' }
 if ($ProbarInstalador -and !$ProbarSelector) { throw 'El instalador requiere el ensayo del selector.' }
 if ($ProbarAvisos -and !$SerialEmulador) { throw 'Los avisos requieren un emulador desechable.' }
+if ($ProbarEntregaAviso -and !$ProbarAvisos) { throw 'La entrega requiere el ensayo de avisos.' }
 $root = Split-Path -Parent $PSScriptRoot
 $sdk = $env:ANDROID_HOME ?? $env:ANDROID_SDK_ROOT
 if (!$sdk -or !$env:JAVA_HOME) { throw 'Configura el SDK Android y JAVA_HOME.' }
@@ -191,7 +193,8 @@ try {
     Write-Output 'Dos APK firmadas con una identidad efímera y la configuración de CDK se verificaron.'
     if ($SerialEmulador) {
         & "$PSScriptRoot/probar-actualizacion-emulador.ps1" -Anterior $priorApk -Actual $currentApk -Serial $SerialEmulador `
-            -ProbarSelector:$ProbarSelector -ProbarInstalador:$ProbarInstalador -ProbarAvisos:$ProbarAvisos
+            -ProbarSelector:$ProbarSelector -ProbarInstalador:$ProbarInstalador -ProbarAvisos:$ProbarAvisos `
+            -ProbarEntregaAviso:$ProbarEntregaAviso
     }
 } finally {
     $env:HG_FIXTURE_SIGNING_PASSWORD = $oldPassword

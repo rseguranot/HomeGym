@@ -127,3 +127,56 @@ test('distingue una alarma ajena, un aviso y una muestra incompleta', () => {
   execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-EncodedCommand',
     Buffer.from(simulation, 'utf16le').toString('base64')], { cwd: scripts, stdio: 'pipe' })
 })
+
+test('solo prueba la entrega con el aviso activo, propio y de contenido genérico', () => {
+  const scripts = fileURLToPath(new URL('../../', import.meta.url))
+  const simulation = String.raw`
+    $ErrorActionPreference = 'Stop'
+    $tree = [System.Management.Automation.Language.Parser]::ParseFile(
+        (Join-Path $PWD 'probar-avisos-android.ps1'), [ref]$null, [ref]$null)
+    $reader = $tree.Find({ param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Read-PostedReminder'
+    }, $true)
+    . ([scriptblock]::Create($reader.Extent.Text))
+    $pkg = 'com.rseguranot.homegym'
+    $record = @'
+ NotificationRecord(0x00000101: pkg=com.rseguranot.homegym user=UserHandle{0} id=41072 tag=null importance=3 key=ignored: Notification(channel=default))
+   uid=10142 userId=0
+   opPkg=com.rseguranot.homegym
+   notification=
+      vis=0
+      extras={
+          android.title=String (Nueva semana disponible)
+          android.text=String (Abre HomeGym para revisar el plan semanal.)
+      }
+   publicNotification=
+      null
+'@
+    $header = 'Current Notification Manager state (filtered to com.rseguranot.homegym):'
+    $archive = ' mArchive=Archive (1 notification)'
+    $report = "$header" + [Environment]::NewLine + ' Notification List:' + [Environment]::NewLine + $record + [Environment]::NewLine + $archive
+    if (!(Read-PostedReminder $report $pkg 10142 41072)) { throw 'No reconoció un aviso genérico activo.' }
+    if (Read-PostedReminder ($report -replace 'Notification List:', 'Enqueued Notification List:') $pkg 10142 41072) {
+        throw 'Una notificación encolada se confundió con una activa.'
+    }
+    function Assert-Unknown([string]$InputReport) {
+        try { $null = Read-PostedReminder $InputReport $pkg 10142 41072 }
+        catch { return }
+        throw 'Se aceptó una muestra inválida.'
+    }
+    Assert-Unknown $header
+    Assert-Unknown ($report -replace 'uid=10142', 'uid=10143')
+    Assert-Unknown ($report -replace 'vis=0', 'vis=1')
+    Assert-Unknown ($report -replace 'Nueva semana disponible', 'Texto no permitido')
+    Assert-Unknown ($report -replace 'Abre HomeGym para revisar el plan semanal\.', 'Contenido no permitido')
+    if (Read-PostedReminder $report $pkg 10142 41073) { throw 'Se aceptó otro identificador.' }
+    if (Read-PostedReminder ($report -replace 'UserHandle\{0\}', 'UserHandle{10}') $pkg 10142 41072) { throw 'Se aceptó otro usuario.' }
+    if (Read-PostedReminder ($report -replace 'pkg=com\.rseguranot\.homegym', 'pkg=com.rseguranot.homegym.extra') $pkg 10142 41072) {
+        throw 'Se aceptó otro paquete.'
+    }
+    $onlyArchive = "$header" + [Environment]::NewLine + "$archive" + [Environment]::NewLine + $record
+    if (Read-PostedReminder $onlyArchive $pkg 10142 41072) { throw 'El historial se confundió con una entrega activa.' }
+  `
+  execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-EncodedCommand',
+    Buffer.from(simulation, 'utf16le').toString('base64')], { cwd: scripts, stdio: 'pipe' })
+})

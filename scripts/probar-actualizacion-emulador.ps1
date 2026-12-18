@@ -9,12 +9,14 @@ param(
     [string]$Aapt,
     [switch]$ProbarSelector,
     [switch]$ProbarInstalador,
-    [switch]$ProbarAvisos
+    [switch]$ProbarAvisos,
+    [switch]$ProbarEntregaAviso
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if ($ProbarInstalador -and !$ProbarSelector) { throw 'El instalador requiere el ensayo del selector.' }
+if ($ProbarEntregaAviso -and !$ProbarAvisos) { throw 'La entrega requiere el ensayo de avisos.' }
 $packageId = 'com.rseguranot.homegym'
 $sdk = $env:ANDROID_HOME ?? $env:ANDROID_SDK_ROOT
 $extension = if ($IsWindows) { '.exe' } else { '' }
@@ -1021,7 +1023,7 @@ try {
     Write-Output "Release $($old.Version) → $($new.Version). Mi perfil muestra ambas versiones en su momento y se conservaron Ana, su semana y sus conteos de Progreso."
     if ($ProbarAvisos) {
         . "$PSScriptRoot/probar-avisos-android.ps1"
-        Invoke-FixtureReminders
+        Invoke-FixtureReminders -ProbarEntrega:$ProbarEntregaAviso
     }
 } finally {
     try { $null = Invoke-EmulatorAdb @('shell', 'rm', '-f', $dumpPath) 10 } catch {

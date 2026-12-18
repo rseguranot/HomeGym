@@ -307,6 +307,8 @@ En la compilación de prueba con el puente nuevo, Android guarda las preferencia
 
 Android 16 completó el reemplazo de 0.14.0 a 0.15.0 y conservó el plan de Ana. El emulador concedió `POST_NOTIFICATIONS` y registró una alarma de HomeGym. Tras desactivar, se comprobó la retirada de la alarma. Al reiniciar, la preferencia nativa y la casilla seguían apagadas, el permiso seguía concedido y las lecturas de AlarmManager confirmaron cero avisos del publicador durante la ventana de observación. Siguen pendientes la entrega y la pantalla bloqueada en un teléfono físico. [Migración y persistencia de avisos en Android 16](https://github.com/rseguranot/HomeGym/actions/runs/50195944379/job/154804876011).
 
+La rama `codex/verificacion-android-entrega-aviso` realiza un ensayo adicional en un AVD Android 16 desechable, sin red predeterminada. Tras comprobar que el aviso dominical está pendiente, va a Inicio de Android, adelanta el reloj del emulador y espera que NotificationManager muestre el aviso activo con el mismo identificador. Comprueba el título y el mensaje genéricos y que Android retire la notificación al desactivar los avisos. Restaura el reloj y la configuración de hora automática. El ensayo verifica la entrega tras un salto de reloj. La cadencia normal, el sonido y la presentación en pantalla bloqueada siguen pendientes en un teléfono físico. [Alarmas inexactas en Android](https://developer.android.com/develop/background-work/services/alarms).
+
 ```powershell
 git push origin HEAD:refs/heads/codex/verificacion-android-api34
 git push origin HEAD:refs/heads/codex/verificacion-android-api24
