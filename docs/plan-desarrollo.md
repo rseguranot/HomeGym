@@ -466,6 +466,8 @@ En el simulador, abrir un perfil adulto ficticio y entrar a Progreso → Fotos d
 
 La entrada de CDK `HomeGymPhotoIamLab` prepara una tabla y un bucket propios, una función para las fotos y un limpiador. La prueba está prevista para invocaciones manuales por IAM con cuentas e imágenes ficticias. La síntesis deja el horario apagado y conserva la configuración de cuentas existente. CI sintetizó la pila con los paquetes Linux reales. Falta ejecutar el ensayo en AWS con un pool de Cognito de laboratorio. [Verificación de CI](https://github.com/rseguranot/HomeGym/actions/runs/50155553874/job/154664366019). [Preparación y comprobaciones](piloto-fotos.md#laboratorio-de-permisos-de-fotos).
 
+El recorrido de OAuth simulado pasó en Chromium y WebKit en CI. Dos familias ficticias guardaron fotos de la misma fecha. Las lecturas, exportaciones y borrados cruzados recibieron 404 y el limpiador retiró solo la foto que borró su titular. El ensayo usa memoria y transporte de objetos simulado. [Comprobación de aislamiento en CI](https://github.com/rseguranot/HomeGym/actions/runs/50203176370/job/154829206264).
+
 ### Reservas de IA al cambiar el mes
 
 Las reservas inciertas mantienen su efecto sobre el saldo global y familiar al cambiar el mes UTC. La liquidación conserva el mes original y libera los contadores en la misma transacción. Las pruebas usan importes ficticios y cubren concurrencia, reinicio y cierre repetido. La respuesta válida del transporte genera un comprobante interno e idempotente. Si se pierde la respuesta del proveedor, el piloto todavía necesita una fuente independiente para conciliar la solicitud. El proveedor de pago sigue apagado. [Reglas de presupuesto](../src/coach/README.md).

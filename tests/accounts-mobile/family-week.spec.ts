@@ -269,9 +269,47 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
     const initialLuis = (await accounts.luis.send({ type: 'view' })).view.snapshot
 
     const northPantry = await test.step('Lunes: entrenamiento sin red, reacción y compras por hogar', async () => {
-      await closeWorkout(mar, privateNote, true)
-      await expect.poll(async () => (await accounts.mar.send({ type: 'workoutHistory' })).workouts)
-        .toMatchObject([{ scheduledDate: monday, complete: true }])
+      await test.step('Dos reconexiones conservan un solo cierre cuando se pierde el acuse', async () => {
+        const accountUrl = origin + '/account'
+        const keys: string[] = []
+        await mar.route(accountUrl, async route => {
+          const request = route.request()
+          if (request.method() === 'POST') {
+            const command: AccountCommand = request.postDataJSON()
+            if (command.type === 'recordWorkout') {
+              keys.push(command.idempotencyKey)
+              if (keys.length === 1) {
+                const committed = await route.fetch()
+                expect(committed.status()).toBe(200)
+                await route.abort('failed')
+                return
+              }
+            }
+          }
+          await route.continue()
+        })
+        const context = mar.context()
+        try {
+          await closeWorkout(mar, privateNote, true)
+          const pending = mar.getByText('Sincronización de entrenamientos pendiente. Volveremos a intentarlo.', { exact: true })
+          await expect(pending).toBeVisible()
+          const { workouts: committed } = await accounts.mar.send({ type: 'workoutHistory' })
+          expect(committed).toMatchObject([{ scheduledDate: monday, complete: true }])
+          expect(keys).toHaveLength(1)
+
+          await context.setOffline(true)
+          const acknowledged = mar.waitForResponse(response => response.url() === accountUrl &&
+            response.request().method() === 'POST' && response.request().postDataJSON().type === 'recordWorkout')
+          await context.setOffline(false)
+          expect((await acknowledged).status()).toBe(200)
+          await expect(pending).toHaveCount(0)
+          expect(keys).toEqual([keys[0], keys[0]])
+          expect((await accounts.mar.send({ type: 'workoutHistory' })).workouts).toEqual(committed)
+        } finally {
+          await context.setOffline(false)
+          await mar.unroute(accountUrl)
+        }
+      })
 
       await button(eva, 'Familia').click()
       await button(eva, 'Ver actividad familiar').click()
