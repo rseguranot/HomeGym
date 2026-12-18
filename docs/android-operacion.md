@@ -283,6 +283,8 @@ La rama `codex/verificacion-android-entrenamiento` ejecuta `-ProbarEntrenamiento
 
 La secuencia de pulsaciones y lectura se comprobó en Chromium local con la demo instalable, red desactivada y reloj controlado. La comprobación de la APK en el AVD se ejecuta por separado.
 
+La primera ejecución en Android 16 actualizó la APK y guardó la segunda serie en la tercera repetición. Tras relanzar HomeGym, la prueba agotó la espera de «Abrir sesión». La sonda ampliada comprueba que el lunes quede seleccionado y registra, por separado, los controles visibles y el estado de la sesión en IndexedDB, sin imprimir identificadores. [Primera ejecución del entrenamiento sin red](https://github.com/rseguranot/HomeGym/actions/runs/50205416711/job/154836595160).
+
 ### Programar y retirar avisos en Android 16
 
 El ensayo opcional `-ProbarAvisos` usa el mismo emulador desechable y empieza después de comprobar que la actualización conservó el plan ficticio. HomeGym solicita el permiso al guardar los avisos con la app cerrada. Para aprobar, el ensayo debe conceder el permiso mediante el diálogo del sistema, observar las alarmas pendientes de HomeGym y comprobar que desaparecen al desactivar la opción. CI arranca el emulador en una zona horaria que deja el cierre semanal pendiente. La entrega y el contenido de una notificación en la pantalla bloqueada se comprueban por separado. [Permiso de notificaciones de Android](https://developer.android.com/develop/ui/compose/notifications/notification-permission). [Alarmas inexactas](https://developer.android.com/develop/background-work/services/alarms).

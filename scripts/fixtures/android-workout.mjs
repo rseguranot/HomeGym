@@ -17,6 +17,7 @@ function workoutProbe(action, selector, label) {
       correction: !!correction && correction.value === '10',
       corrected: [...(player?.querySelectorAll('[role="status"]') ?? [])].some(node => text(node).includes('Registradas 8')),
       second: /^Serie 2 de \d+$/.test(normalize(player?.querySelector('.session-phase')?.textContent)),
+      monday: [...document.querySelectorAll('.calendar button[aria-pressed="true"]')].some(node => /^lunes\b/i.test(text(node))),
     }
   }
   const root = action === 'player' ? player : document
@@ -30,6 +31,40 @@ function workoutProbe(action, selector, label) {
   const x = Math.round((Math.max(0, box.left) + Math.min(innerWidth, box.right)) / 2)
   const y = Math.round((Math.max(0, box.top) + Math.min(innerHeight, box.bottom)) / 2)
   return element.contains(document.elementFromPoint(x, y)) ? { x, y } : null
+}
+
+async function workoutRecoveryProbe() {
+  const controls = [...document.querySelectorAll('button')].filter(node => node.getClientRects().length)
+  const labels = ['Abrir sesión', 'Empezar entrenamiento', 'Ver resultado']
+  const buttons = labels.map(label => ({ label,
+    visible: controls.filter(node => node.textContent.trim() === label).length,
+    enabled: controls.filter(node => node.textContent.trim() === label && !node.disabled).length,
+  }))
+  const calendar = [...document.querySelectorAll('.calendar button[aria-pressed="true"]')].map(node => ({
+    monday: /^lunes\b/i.test(node.getAttribute('aria-label') || ''), workout: node.classList.contains('has'),
+  }))
+  const storage = await new Promise(resolve => {
+    const request = indexedDB.open('homegym-training')
+    request.onupgradeneeded = () => request.transaction.abort()
+    request.onerror = () => resolve({ readable: false })
+    request.onsuccess = () => {
+      const db = request.result
+      if (!db.objectStoreNames.contains('sessions')) {
+        db.close()
+        resolve({ readable: false })
+        return
+      }
+      const rows = db.transaction('sessions', 'readonly').objectStore('sessions').getAll(undefined, 8)
+      rows.onerror = () => { db.close(); resolve({ readable: false }) }
+      rows.onsuccess = () => {
+        db.close()
+        const legSessions = rows.result.map(row => row.session).filter(session => session?.plan?.focus === 'piernas')
+        resolve({ readable: true, rows: rows.result.length, legSessions: legSessions.length,
+          pausedAtThree: legSessions.filter(session => session.mode?.type === 'paused' && session.sets?.[1]?.coached === 3).length })
+      }
+    }
+  })
+  return { calendar, buttons, storage }
 }
 
 export async function runWorkoutFixture(command, phase) {
@@ -58,9 +93,21 @@ export async function runWorkoutFixture(command, phase) {
     await command('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   }
   const secondAt = count => state().then(s => s.second && s.reps === count)
+  async function reportRecovery() {
+    const { result, exceptionDetails } = await command('Runtime.evaluate', {
+      expression: '(' + workoutRecoveryProbe.toString() + ')()', awaitPromise: true, returnByValue: true,
+    })
+    console.log('Sonda de sesión Android: ' + JSON.stringify(exceptionDetails ? { unavailable: true } : result.value))
+  }
 
   await tap('Entrenamiento')
   await tap('lunes')
+  try {
+    await waitFor(async () => (await state()).monday, 'El lunes no quedó seleccionado en el calendario de Entrenamiento.')
+  } catch (error) {
+    await reportRecovery()
+    throw error
+  }
   if (phase === 'guardar') {
     await tap('Ajustar solo esta sesión', 'page', 'summary')
     await tap('Piernas')
@@ -81,10 +128,16 @@ export async function runWorkoutFixture(command, phase) {
     assert(await secondAt(3), 'La segunda serie no quedó en tres repeticiones al pausar.')
     await tap('Guardar y salir', 'player')
     await control('Abrir sesión')
+    await reportRecovery()
     console.log('Android sin red: segunda serie pausada en tres repeticiones y guardada.')
     return
   }
-  await tap('Abrir sesión')
+  try {
+    await tap('Abrir sesión')
+  } catch (error) {
+    await reportRecovery()
+    throw error
+  }
   await control('Reanudar', 'player')
   await control('Reiniciar serie', 'player')
   assert(await secondAt(3), 'Android no recuperó la tercera repetición de la segunda serie.')
