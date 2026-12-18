@@ -2,7 +2,7 @@ import { preferBrief } from '../src/coach/style'
 import { coachBudget, coachMemory } from '../src/coach'
 import { activeProfile } from '../src/coach/profile'
 import { localIntent } from '../src/coach/local-intent'
-import { discomfortReply, journalAnswer, privateMeasurements } from '../src/coach/journal-answer'
+import { discomfortReply, journalAnswer, privateMeasurements, projectionAnswer } from '../src/coach/journal-answer'
 import { diaryAnswer } from '../src/coach/diary-answer'
 import { requestedDate } from '../src/coach/plan-date'
 import { dailyProgress, restAnswer, workoutAnswer } from '../src/coach/workout-answer'
@@ -146,6 +146,7 @@ export async function demoCoach(
       if (ticket.start) {
         const intent = command.type === 'ask' && localIntent(command.text)
         if (intent === 'pain') personalReply = discomfortReply
+        else if (intent === 'projection') personalReply = projectionAnswer(answers.age ?? 0)
         else if (intent === 'rest') personalReply = restAnswer(active, account.snapshot.trainingBreaks)
         else if (intent === 'workout' && command.type === 'ask' && !/\bsemana\b/i.test(command.text)) {
           const id = profile.profileId

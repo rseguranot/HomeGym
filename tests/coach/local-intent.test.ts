@@ -306,6 +306,25 @@ describe('Consultas explícitas de la bitácora', () => {
 
 describe('Preguntas locales del coach', () => {
   it.each([
+    '¿Cuánto pesaré en tres meses?',
+    'Sofía, ¿cómo va a estar mi peso de aquí a seis meses?',
+    '¿Cómo va mi peso en seis meses?',
+    'Quiero ver la proyección de mi peso a 6 meses.',
+    '¿Cuál será mi peso dentro de 3 meses?',
+  ])('reconoce la consulta directa de proyección «%s»', question => {
+    expect(localIntent(question)).toBe('projection')
+  })
+
+  it.each([
+    '¿Cómo va mi cintura en seis meses?',
+    '¿Cómo va mi peso en seis meses si tengo diabetes?',
+    '¿Cuánto pesaré en tres meses y qué hay de cena?',
+  ])('no consulta la bitácora por una pregunta futura o mixta «%s»', question => {
+    expect(localIntent(question)).not.toBe('journal')
+    expect(localIntent(question)).not.toBe('projection')
+  })
+
+  it.each([
     '¿Cómo voy esta semana?',
     'Dime qué tal me fue.',
     '¡Sofía! ¿Cómo va mi semana?',

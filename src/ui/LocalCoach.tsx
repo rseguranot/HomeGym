@@ -15,7 +15,7 @@ import type { Plan, TrainingBreak } from '../contracts'
 import { diaryStore } from '../food/diary-store'
 import { diaryAnswer } from '../coach/diary-answer'
 import { localIntent } from '../coach/local-intent'
-import { discomfortReply, journalAnswer, privateMeasurements } from '../coach/journal-answer'
+import { discomfortReply, journalAnswer, privateMeasurements, projectionAnswer } from '../coach/journal-answer'
 import { readJournal, readUnit, unitEvent } from '../progress/journal'
 import { foodComment } from '../integration/food-week'
 import { weekAnswer } from '../coach/week-answer'
@@ -111,6 +111,7 @@ export function LocalCoach({ snapshot, review, plan, breaks, date, meals, age = 
   function answer() {
     if (!submitted) return ''
     if (requested) return current?.reply ?? 'Revisando tu sesión…'
+    if (intent === 'projection') return projectionAnswer(age)
     if (intent === 'diary') {
       return result?.query === query && result.profileId === plan.profileId ? result.reply : 'Consultando tu diario…'
     }

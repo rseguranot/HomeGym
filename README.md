@@ -196,6 +196,8 @@ Ambas opciones se aplican a los menús individuales y a las comidas compartidas 
 
 **Proyecciones.** Se busca mostrar una meta sugerida, avances estimados a tres y seis meses y una fecha orientativa. Proponer rangos revisables según los registros reales y explicar cuándo faltan datos. El [IMC no distingue entre grasa y músculo](https://www.cdc.gov/bmi/faq/). Antes de implementar estimaciones, revisar la población y las limitaciones del [planificador del NIDDK](https://www.niddk.nih.gov/bwp).
 
+El [plan de desarrollo](docs/plan-desarrollo.md#revisión-del-modelo-para-las-proyecciones-de-peso) recoge esa revisión y las condiciones que faltan para validar una proyección. La demo informa que aún no hay una estimación y dirige a la bitácora personal.
+
 **Selección de comidas compartidas.** El hogar podrá elegir qué comidas comparte y en qué días, por ejemplo solo las cenas de lunes a viernes. El resto del menú seguirá siendo individual.
 
 ## Progreso físico personal

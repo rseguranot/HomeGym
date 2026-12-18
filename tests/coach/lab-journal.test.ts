@@ -325,3 +325,14 @@ it('el coach consulta la receta y las cantidades vigentes del titular', async ()
   expect(replacement).not.toContain(dish.title)
   expect(replacement).toContain(recipeGuide(title)!.steps[0])
 })
+
+it('responde al preguntar por una proyección sin convertir registros pasados en predicciones', async () => {
+  const { ask } = await setup(16)
+  const question = '¿Cuánto pesaré en seis meses?'
+  const adult = (await ask(owner, 'horizonte_01', question)).reply
+  expect(adult).toContain('Todavía no hay una estimación de peso a tres o seis meses')
+  expect(adult).not.toMatch(/160 lb|\d+ kg/)
+  const teen = (await ask(member, 'horizonte_01', question)).reply
+  expect(teen).toContain('Puedes consultar tu actividad y tu constancia')
+  expect(teen).not.toMatch(/160 lb|\d+ kg|seis meses/)
+})

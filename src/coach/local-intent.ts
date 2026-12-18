@@ -1,7 +1,7 @@
 import { foodGroups } from '../domain/menu'
 import type { BodyPart } from '../progress'
 
-type Intent = 'progress' | 'journal' | 'workout' | 'food' | 'diary' | 'shopping' | 'rest' | 'pain' | 'help'
+type Intent = 'progress' | 'journal' | 'projection' | 'workout' | 'food' | 'diary' | 'shopping' | 'rest' | 'pain' | 'help'
 
 const normalize = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const words = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
@@ -70,7 +70,7 @@ function journalQuery(text: string) {
 const outsideJournal = [
   /\b(no|nunca|tampoco|sin|olvida|borra\w*|elimina\w*|corrige|corregir|edita\w*|modifica\w*|actualiza\w*|registrar?|guardar?)\b/,
   /\b(salud\w*|ideal\w*|normal\w*|debo|deberia\w*|recomiend\w*|objetivos?|metas?|predec\w*|predic\w*|proye\w*|estima\w*|pronostic\w*|para mi edad|para mi estatura)\b/,
-  /\b(manana|proxim[oa]s?|futur[oa]s?|voy a|va a|van a|sera|seran|pesare|pesaria|cambiara\w*|si sigo|de aqui a|en (?:\d+|un|una|dos|tres) (?:dias?|semanas?|meses|mes|anos?))\b/,
+  /\b(manana|proxim[oa]s?|futur[oa]s?|voy a|va a|van a|sera|seran|pesare|pesaria|cambiara\w*|si sigo|de aqui a|en (?:\d+|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce) (?:dias?|semanas?|meses|mes|anos?))\b/,
   /\b(peso muerto|pesas?|mancuernas?|barra|press|levant\w*|carg\w*|repeticiones|series)\b/,
 ]
 
@@ -209,6 +209,9 @@ export function localIntent(question: string): Intent {
   const text = words(normalized)
   if (matches(discomfort, text)) return 'pain'
   if (matches(unsupported, text)) return 'help'
+  const request = requestText(text).replace(/ (?:por favor|leo|sofia|coach)$/, '')
+  if (/^(?:cuanto (?:pesare|voy a pesar)|cual sera mi peso|como (?:estara|va a estar|va) mi peso|(?:cual es )?(?:la )?proyeccion de mi peso) (?:en|de aqui a|dentro de|a) (?:3|6|tres|seis) meses$/.test(request))
+    return 'projection'
   // Revisar la petición completa para que «dame la receta y cámbiala» no abra el menú.
   if (matches(foodEdits, text) && (meal.test(text) || matches(food, text))) return 'help'
   const shopping = shoppingIntent(text, question)

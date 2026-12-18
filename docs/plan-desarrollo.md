@@ -90,6 +90,14 @@ Registro del 18 de diciembre de 2026. La demo pública usa perfiles ficticios. E
 
 Para retomar desde otro equipo, usar `codex/version-familiar`, los [pasos de compilación](compilacion-pruebas.md) y el [procedimiento de aceptación en dispositivos](alcance-funcional.md#comprobaciones-en-los-dispositivos). El [simulador público](https://d21tf1ky39nnuh.cloudfront.net/simulador/) y la [demo instalable](https://d21tf1ky39nnuh.cloudfront.net/instalar/) siguen siendo las entradas de demostración. Los diseños se recuperan mediante el [inventario de medios privados](medios-e1.sha256). El piloto y la confirmación de los límites de IA conservan sus propias condiciones de apertura.
 
+## Revisión del modelo para las proyecciones de peso
+
+El Body Weight Planner del NIDDK se dirige a personas adultas y excluye el embarazo y la lactancia. Parte del peso, sexo, edad, estatura y actividad física, y simula un escenario de cambios en ingesta y actividad. Los intervalos del modelo dependen de los supuestos iniciales. La estimación de un escenario y la evolución observada en la bitácora responden a preguntas distintas. [Planificador del NIDDK](https://www.niddk.nih.gov/bwp) · [Modelo de Hall y colaboradores](https://pubmed.ncbi.nlm.nih.gov/21872751/).
+
+HomeGym dispone de registros voluntarios, un horario de entrenamiento y preferencias del perfil. El horario mide actividad prevista, y las comidas anotadas pueden cubrir solo parte del día. Estos datos no permiten reconstruir la actividad habitual, la ingesta completa ni los cambios futuros que necesita ese escenario. El coach local y el laboratorio explican que todavía no hay una proyección y permiten volver a consultar la bitácora. En perfiles adolescentes, la respuesta remite a actividad y constancia.
+
+Para avanzar con la estimación prevista a tres y seis meses, queda elegir y revisar un método con su población, entradas y límites, comprobar que los rangos correspondan a escenarios de prueba y definir cómo solicitar solo los datos necesarios. Los casos de aceptación deben incluir datos insuficientes, cambios de actividad e ingesta, exclusión de perfiles fuera del alcance y acceso únicamente del titular. La comparación semanal conservará las fechas y valores observados y distinguirá el escenario estimado cuando esté disponible. [Investigación del NIDDK](https://www.niddk.nih.gov/research-funding/at-niddk/labs-branches/laboratory-biological-modeling/integrative-physiology-section/research/body-weight-planner).
+
 ## Decisiones revisadas que ya no requieren otra consulta
 
 | Tema | Acuerdo que se conserva |

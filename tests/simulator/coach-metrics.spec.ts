@@ -35,4 +35,12 @@ test('Sofía responde solo con las medidas de brazos y piernas que pidió Ana', 
   const values = (await reply.innerText()).matchAll(/\b(\d+(?:[.,]\d+)?)\s*(?:cm|cent[íi]metros?)\b/gi)
   const centimeters = Array.from(values, match => Number(match[1].replace(',', '.')))
   expect(centimeters.sort((a, b) => a - b)).toEqual([32, 54])
+
+  await dialog.getByRole('textbox').fill('¿Cuánto pesaré en seis meses?')
+  await button('Consultar').click()
+  await expect(reply).toContainText('Todavía no hay una estimación de peso a tres o seis meses')
+  await expect(reply).not.toContainText('160 lb')
+  await dialog.getByRole('textbox').fill('¿Cómo va mi peso?')
+  await button('Consultar').click()
+  await expect(reply).toContainText('160 lb')
 })
