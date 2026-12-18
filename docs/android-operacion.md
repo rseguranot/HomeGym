@@ -91,6 +91,21 @@ La vista previa no abre el almacén ni comprueba la contraseña. La ejecución e
 - `-CompararWeb` compara cada archivo de `dist/` por SHA-256 y rechaza archivos adicionales en `assets/public/` salvo los dos archivos vacíos de Cordova que añade Capacitor. Repetirlo antes de reutilizar `dist/` para otra variante. El verificador sin ese parámetro sirve para revisar una copia de la versión actual independientemente del contenido de `dist/`.
 - En un teléfono autorizado, probar la instalación y la actualización sobre la variante anterior con la misma identidad, abrir sin conexión y verificar que persiste el perfil ficticio. Registrar la versión, el código, las dos huellas y los resultados en el registro privado de entregas. La verificación estática no sustituye esta prueba.
 
+### Comprobar qué APK quedó instalada en el teléfono
+
+En el teléfono de prueba, autoriza la depuración USB y anota localmente el identificador que muestra `adb devices`. Usa el perfil principal de Android y una instalación en almacenamiento interno. Ejecuta el comando antes de actualizar con el archivo anterior y `-ReferenciaAnterior`. Después de instalar y confirmar la actualización por la interfaz del teléfono, ejecútalo con la APK nueva y sin ese parámetro. Usa la misma variante y la huella de su certificado, comprobada por una vía de confianza. [Conexión de un dispositivo físico con ADB](https://developer.android.com/tools/adb#Enabling).
+
+```powershell
+$serial = Read-Host 'Identificador del teléfono de prueba'
+$certificado = Read-Host 'SHA-256 del certificado del canal'
+$apk = Read-Host 'Ruta de la APK firmada de referencia'
+.\scripts\comprobar-apk-instalada.ps1 -Variante Release -Serial $serial -Apk $apk -CertificadoSHA256 $certificado
+```
+
+El script verifica la firma y la versión del archivo de referencia. Para esa variante, lee la ruta del paquete con ADB, copia solo su APK base a un directorio temporal del equipo y compara el SHA-256 exacto antes de retirar esa copia. La comprobación se detiene si hay varias APK, si cambia la ruta durante la lectura o si los bytes difieren. El resultado registra versión, código, API de Android y ambas huellas, sin incluir el identificador del teléfono. Luego abre HomeGym sin red, comprueba el perfil y la semana ficticios y recupera la sesión en pausa. Guarda también el resultado de esos pasos en el registro privado. [Verificador del paquete instalado](../scripts/comprobar-apk-instalada.ps1).
+
+La comprobación local usó las APK de depuración firmadas 0.14.0 y 0.15.0 con respuestas sintéticas de ADB. Incluyó una APK de la misma firma con bytes distintos, una copia incompleta y un cambio de ruta durante la lectura. La ejecución separada de Android 16 en CI completó la actualización con el instalador del sistema y las APK de distribución de ensayo. Queda ejecutar el cotejo y la recuperación en un teléfono físico. [Ensayo en Android 16](https://github.com/rseguranot/HomeGym/actions/runs/50335583436/job/155274398733).
+
 ## Verificar la migración a 0.9.0
 
 Conserva la APK de depuración de la instalación anterior. Compila los recursos de la versión 0.9.0, sincroniza Android y empaqueta con la misma clave local de pruebas. Ejecuta desde la raíz del proyecto lo siguiente.
