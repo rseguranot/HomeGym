@@ -50,12 +50,29 @@ describe('Variables públicas por destino de compilación', () => {
     ['VITE_ACCOUNT_API', 'http://api.example.test/account'],
     ['VITE_ACCOUNT_API', '/account'],
     ['VITE_ACCOUNT_API', 'https://'],
+    ['VITE_ACCOUNT_API', 'https://api.example.test'],
+    ['VITE_ACCOUNT_API', 'https://api.example.test/account/'],
+    ['VITE_ACCOUNT_API', 'https://api.example.test/account?debug=1'],
+    ['VITE_ACCOUNT_API', 'https://api.example.test/account#debug'],
+    ['VITE_ACCOUNT_API', 'https://user:password@api.example.test/account'],
+    ['VITE_ACCOUNT_API', 'https://api.example.test/other/../account'],
     ['VITE_COGNITO_DOMAIN', 'https://homegym-fixture.auth.us-east-1.amazoncognito.com/'],
     ['VITE_COGNITO_DOMAIN', 'https://auth.example.test'],
     ['VITE_COGNITO_ISSUER', 'http://cognito-idp.us-east-1.amazonaws.com/us-east-1_Test'],
     ['VITE_COGNITO_ISSUER', 'https://cognito-idp.us-east-1.amazonaws.com/us-east-1_Test?extra=1'],
+    ['VITE_COGNITO_ISSUER', 'https://cognito-idp.us-east-1.amazonaws.com/us-west-2_Test'],
+    ['VITE_COGNITO_CLIENT_ID', 'test public client'],
+    ['VITE_COGNITO_CLIENT_ID', 'a'.repeat(129)],
   ])('rechaza un valor inválido para %s', (name, value) => {
     expect(() => buildEnvironment('pilot', { ...fixtures, [name]: value })).toThrow('Valor inválido para ' + name)
+  })
+
+  it('impide combinar un dominio y un emisor de regiones distintas', () => {
+    const VITE_COGNITO_DOMAIN = 'https://homegym-fixture.auth.us-west-2.amazoncognito.com'
+    expect(() => buildEnvironment('pilot', { ...fixtures, VITE_COGNITO_DOMAIN })).toThrow('misma región')
+    const VITE_COGNITO_ISSUER = 'https://cognito-idp.us-west-2.amazonaws.com/us-west-2_Test'
+    const sameRegion = { ...fixtures, VITE_COGNITO_DOMAIN, VITE_COGNITO_ISSUER }
+    expect(buildEnvironment('pilot', sameRegion)).toEqual(sameRegion)
   })
 
   it('identifica la variable inválida sin revelar el dato recibido', () => {

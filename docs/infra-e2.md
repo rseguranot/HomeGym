@@ -70,6 +70,8 @@ Configura estas salidas públicas en el ambiente de compilación o en `.env.pilo
 
 Las demás salidas permiten comprobar el origen, el pool y los retornos. `RedirectUri` es `AppOrigin` seguido de una única barra y se usa tanto para volver desde Cognito como para salir. `GoogleCallback` es el retorno de Google a Cognito. Ninguna variable pública debe contener el secreto de Google, el identificador del propietario o credenciales de AWS.
 
+La compilación del piloto comprueba que el endpoint HTTPS termine en la ruta exacta `/account` y que el dominio, el emisor y el identificador del pool correspondan a la misma región de Cognito. También valida el formato del identificador público del cliente. Una configuración incoherente detiene la compilación e identifica las variables por nombre. Las compilaciones de la demo, Android y el laboratorio excluyen esas variables. [Identificador del cliente de Cognito](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_UserPoolClientType.html) · [Dominio y emisor del pool](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-assign-domain.html).
+
 ## Pruebas pendientes en el entorno activado
 
 - Verificar el retorno HTTPS, el desafío S256 y el canje con el verificador correspondiente. Comprobar que fallan un verificador incorrecto, un origen ajeno y un token ausente, vencido o emitido para otro cliente. Confirmar que un token de acceso no se admite en lugar del token de identidad.

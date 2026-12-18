@@ -1,14 +1,18 @@
+const cognitoDomain = /^https:\/\/[a-z0-9-]+\.auth\.([a-z0-9-]+)\.amazoncognito\.com$/
+const cognitoIssuer = /^https:\/\/cognito-idp\.([a-z0-9-]+)\.amazonaws\.com\/\1_[a-zA-Z0-9]+$/
+
 const pilotRules = {
-  VITE_ACCOUNT_API: isHttps,
-  VITE_COGNITO_DOMAIN: (value) => /^https:\/\/[a-z0-9-]+\.auth\.[a-z0-9-]+\.amazoncognito\.com$/.test(value),
-  VITE_COGNITO_ISSUER: (value) => /^https:\/\/cognito-idp\.[a-z0-9-]+\.amazonaws\.com\/[a-z0-9-]+_\w+$/.test(value),
-  VITE_COGNITO_CLIENT_ID: () => true,
+  VITE_ACCOUNT_API: isAccountEndpoint,
+  VITE_COGNITO_DOMAIN: (value) => cognitoDomain.test(value),
+  VITE_COGNITO_ISSUER: (value) => cognitoIssuer.test(value),
+  VITE_COGNITO_CLIENT_ID: (value) => /^[\w+]{1,128}$/.test(value),
 }
 
 /** @param {string} value */
-function isHttps(value) {
+function isAccountEndpoint(value) {
   try {
-    return new URL(value).protocol === 'https:'
+    const url = new URL(value)
+    return url.protocol === 'https:' && value === url.origin + '/account'
   } catch {
     return false
   }
@@ -36,9 +40,11 @@ export function buildEnvironment(target, environment = {}) {
     if (typeof value !== 'string' || !value.trim()) {
       throw new Error('Falta la variable requerida ' + name + '.')
     }
-    if (!valid(value)) throw new Error('Valor inválido para ' + name + '.')
+    if (value !== value.trim() || !valid(value)) throw new Error('Valor inválido para ' + name + '.')
     selected[name] = value
   }
+  if (cognitoDomain.exec(selected.VITE_COGNITO_DOMAIN)?.[1] !== cognitoIssuer.exec(selected.VITE_COGNITO_ISSUER)?.[1])
+    throw new Error('VITE_COGNITO_DOMAIN y VITE_COGNITO_ISSUER deben usar la misma región.')
   const photos = environment.VITE_PROGRESS_PHOTOS
   if (photos === 'enabled') selected.VITE_PROGRESS_PHOTOS = photos
   else if (photos && photos !== 'disabled') throw new Error('Valor inválido para VITE_PROGRESS_PHOTOS.')
