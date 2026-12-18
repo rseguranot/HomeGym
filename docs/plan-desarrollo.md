@@ -480,6 +480,8 @@ La API del piloto rechaza solicitudes y aprobaciones de transferencia a otro cor
 
 La consulta del 17 de diciembre de 2026 al perfil `personal` en `us-east-1` encontró activa la pila `HomeGym-Simulador`. La lista de pilas de HomeGym no mostró `HomeGymAccounts` ni `HomeGymPhotoIamLab`, y la consulta de Cognito no devolvió pools con nombre HomeGym en esa región. El simulador público se verificó por separado. Las pruebas reales de autenticación y fotos quedan pendientes de un entorno de ensayo con un pool y un cliente de Google dedicados.
 
+El 18 de diciembre de 2026 UTC, en `us-east-1`, `HomeGym-Simulador` seguía siendo la única pila activa con nombre HomeGym. Sus recursos desplegados son de CloudFront y S3. Las listas regionales devolvieron cero API HTTP y funciones con nombre HomeGym. Una consulta externa confirmó acceso a la demo y respuesta 404 en las rutas de fotos privadas, descarga Android y coach. La verificación de compilaciones desde el repositorio volvió a confirmar el aislamiento entre demo, Android, laboratorio, simulador y piloto.
+
 ### Baja de identidad en Cognito
 
 En las pruebas de cuentas, la baja puede encolar el retiro de la identidad junto con el de los datos y las fotos. La cola bloquea reinscripciones con el mismo nombre mientras el retiro esté pendiente y revoca el identificador anterior. El ejecutor comprueba que el nombre aún corresponda al mismo usuario antes de intentar el borrado. Si se pierde la respuesta de Cognito, el trabajo queda pendiente de revisión sin repetir el borrado.

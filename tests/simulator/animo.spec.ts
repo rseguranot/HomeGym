@@ -1,7 +1,5 @@
 import { expect, test } from '@playwright/test'
 
-test.use({ trace: 'retain-on-failure' })
-
 test('un ánimo por familiar se puede cambiar y quitar sin alterar los demás', async ({ page }) => {
   const startup: string[] = []
   page.on('response', response => {

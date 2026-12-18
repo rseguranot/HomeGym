@@ -6,7 +6,7 @@ export default defineConfig({
   outputDir: 'test-results/phone-test',
   timeout: 40000,
   workers: 2,
-  use: { baseURL },
+  use: { baseURL, trace: 'retain-on-failure' },
   webServer: {
     command:
       'vite preview --host 127.0.0.1 --port 4198 --strictPort --bypass-lock --outDir private/sim-tests',

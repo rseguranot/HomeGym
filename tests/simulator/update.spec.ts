@@ -2,6 +2,33 @@ import { expect, test } from '@playwright/test'
 
 test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
 
+test('el simulador arranca aunque el documento del teléfono aún no tenga raíz', async ({ page }) => {
+  const errors: Error[] = []
+  page.on('pageerror', error => errors.push(error))
+  await page.addInitScript(() => {
+    if (window.top !== window) return
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentDocument')!
+    let first = true
+    Object.defineProperty(HTMLIFrameElement.prototype, 'contentDocument', {
+      ...descriptor,
+      get(this: HTMLIFrameElement) {
+        if (first && this.title === 'HomeGym') {
+          first = false
+          this.dataset.initialDocument = 'empty'
+          return document.implementation.createDocument(null, '', null)
+        }
+        return descriptor.get!.call(this)
+      },
+    })
+  })
+  await page.goto('/simulador/')
+  const phone = page.getByTitle('HomeGym', { exact: true })
+  await expect(phone).toHaveAttribute('data-initial-document', 'empty')
+  await page.getByRole('button', { name: 'Abrir ejemplo con Ana', exact: true }).click()
+  await expect(phone.contentFrame().getByRole('button', { name: 'Aceptar mi plan', exact: true })).toBeVisible()
+  expect(errors).toEqual([])
+})
+
 test('Ana puede actualizar después de guardar el entrenamiento y recuperar la sesión en pausa', async ({ page }) => {
   await page.addInitScript(() => {
     for (const key of ['AudioContext', 'webkitAudioContext', 'speechSynthesis', 'SpeechSynthesisUtterance']) {

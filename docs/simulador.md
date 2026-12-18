@@ -2,6 +2,8 @@
 
 ## CloudFront
 
+El simulador tolera que el documento interno del teléfono aún no tenga raíz al iniciar. En ese caso espera la carga del marco para observar las sesiones. Una prueba reproduce el documento vacío en el primer acceso y verifica que abrir el ejemplo siga funcionando. Esto corrige un fallo de arranque reproducible. Las ejecuciones anteriores de CI que agotaron la espera del botón quedaron sin una traza que identifique su causa.
+
 La pila `HomeGym-Simulador` en us-east-1 publica una demo estática sin contraseña. Cualquiera con el enlace puede abrir el [simulador](https://d21tf1ky39nnuh.cloudfront.net/simulador/) o la [vista directa](https://d21tf1ky39nnuh.cloudfront.net/). Usa datos ficticios. Ambas vistas comparten los datos en el mismo navegador y origen. El acceso familiar con Google sigue separado. La clave de prueba anterior dejó de utilizarse.
 
 Desde la raíz del proyecto en PowerShell 7 con Node.js 26, dependencias instaladas y AWS CLI configurado con el perfil personal, consultar la URL con el primer comando. Para una actualización ejecutar los tres siguientes después de verificar la rama y las pruebas.
