@@ -22,7 +22,7 @@
     "predev": "node scripts/media.mjs",
     "postbuild": "node scripts/service-worker.mjs",
     "simulator": "npm run predev && vite --host 127.0.0.1 --port 4188 --strictPort --open /simulador/",
-    "test:simulator": "vite build --config vite.simulator.config.ts --mode simulator --outDir private/sim-tests && playwright test -c playwright.simulator.config.ts"
+    "test:simulator": "vite build --config vite.simulator.config.ts --mode simulator --outDir private/sim-tests && node scripts/service-worker.mjs --installable private/sim-tests && playwright test -c playwright.simulator.config.ts"
   },
   "dependencies": {
     "@aws-sdk/client-cognito-identity-provider": "3.1192.0",

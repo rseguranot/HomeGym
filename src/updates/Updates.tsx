@@ -101,7 +101,8 @@ export function Updates({ busy }: { busy: boolean }) {
       }
     }
     if (!import.meta.env.PROD || import.meta.env.MODE === 'lab' || import.meta.env.MODE === 'pilot') return
-    if (import.meta.env.MODE === 'simulator') return watchSimulator(setRefresh)
+    const installable = import.meta.env.MODE === 'simulator' && location.pathname.startsWith('/instalar/')
+    if (import.meta.env.MODE === 'simulator' && !installable) return watchSimulator(setRefresh)
     if (!('serviceWorker' in navigator)) return
     let disposed = false
     let unsubscribe: (() => void) | undefined
@@ -112,7 +113,7 @@ export function Updates({ busy }: { busy: boolean }) {
     const timer = setInterval(check, 60 * 60 * 1000)
     window.addEventListener('focus', check)
     void navigator.serviceWorker
-      .register('/sw.js', { updateViaCache: 'none' })
+      .register(installable ? '/instalar/sw.js' : '/sw.js', { updateViaCache: 'none' })
       .then((r) => {
         if (disposed) return
         reg = r

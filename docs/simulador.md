@@ -2,6 +2,10 @@
 
 ## CloudFront
 
+La entrada [demo instalable](https://d21tf1ky39nnuh.cloudfront.net/instalar/) usa los mismos perfiles ficticios que la demo directa. Su manifiesto y su service worker solo controlan `/instalar/`. Tras completar la primera carga, permite reabrir la app sin conexión y retomar el borrador local. En Safari de iPhone, abre ese enlace, elige «Añadir a la pantalla de inicio» y activa «Abrir como app web» si aparece. Abre el icono una vez con conexión antes de repetir en modo avión. La prueba en iPhone físico sigue pendiente. [Instrucciones de Apple](https://support.apple.com/en-gb/guide/iphone/iphea86e5236/27/ios/27).
+
+Al incorporar esta ruta en una pila existente, el script de CloudFront necesita aplicar una vez la modificación de infraestructura y publicar la compilación. El worker guarda el HTML identificado por SHA-256 de su propia compilación. El manifiesto, los recursos y esa copia se publican antes del HTML de entrada y del worker. Para verificar localmente la reapertura sin red y que el marco siga fuera de su ámbito, ejecutar `npm.cmd run test:simulator -- installable.spec.ts update.spec.ts`.
+
 El simulador tolera que el documento interno del teléfono aún no tenga raíz al iniciar. En ese caso espera la carga del marco para observar las sesiones. Una prueba reproduce el documento vacío en el primer acceso y verifica que abrir el ejemplo siga funcionando. Esto corrige un fallo de arranque reproducible. Las ejecuciones anteriores de CI que agotaron la espera del botón quedaron sin una traza que identifique su causa.
 
 La pila `HomeGym-Simulador` en us-east-1 publica una demo estática sin contraseña. Cualquiera con el enlace puede abrir el [simulador](https://d21tf1ky39nnuh.cloudfront.net/simulador/) o la [vista directa](https://d21tf1ky39nnuh.cloudfront.net/). Usa datos ficticios. Ambas vistas comparten los datos en el mismo navegador y origen. El acceso familiar con Google sigue separado. La clave de prueba anterior dejó de utilizarse.

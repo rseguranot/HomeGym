@@ -497,3 +497,7 @@ El ensayo con DynamoDB Local 3.3.2 verificó la baja transaccional con datos fic
 La regresión de arranque del simulador forma parte de los 86 casos que pasaron en Chromium y WebKit en CI. La corrección está publicada en CloudFront y pasó la prueba de arranque en Chromium contra esa URL. [Comprobación web](https://github.com/rseguranot/HomeGym/actions/runs/50196902539/job/154808147847). [Demo pública](https://d21tf1ky39nnuh.cloudfront.net/simulador/).
 
 Android 16 instaló la actualización de prueba 0.14.0 a 0.15.0 y mantuvo la semana de Ana. El emulador verificó permiso, programación, retirada y persistencia de la desactivación tras reiniciar. Android 7 ya pasó la selección del archivo, pero el recorrido actualizado del plan se detuvo antes de la instalación. La prueba física permanece pendiente. [Evidencia de Android](android-operacion.md#ensayo-de-actualización-en-el-emulador-de-ci).
+
+### Demo instalable sin conexión
+
+La entrada `/instalar/` usa un worker limitado a esa ruta. La prueba en Chromium retoma un borrador desde una pestaña nueva sin red, comprueba que el worker conserva el HTML de su propia compilación durante una publicación y confirma que el marco del simulador queda fuera de su ámbito. Las compilaciones de cuentas y piloto conservan su separación. Falta verificar el icono de Inicio y la reapertura en un iPhone físico. [Procedimiento web e instalación](simulador.md#cloudfront).
