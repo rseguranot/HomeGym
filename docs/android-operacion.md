@@ -31,7 +31,7 @@ Obtener la base de la ejecución de confianza para la versión actual y conserva
 
 ```powershell
 .\scripts\android-verificar.ps1 -Variante BaseCI
-npm.cmd run build
+npm.cmd run build -- --mode android
 if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación web.' }
 .\scripts\android-empaquetar.ps1 -Variante Debug -WhatIf
 .\scripts\android-empaquetar.ps1 -Variante Debug
@@ -39,6 +39,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación web.' }
 ```
 
 `-WhatIf` comprueba los requisitos y la base antes de delegar la combinación en [apk-local.ps1](../scripts/apk-local.ps1). El paso efectivo necesita las fotos, el almacén y la contraseña protegida ya existentes en `%LOCALAPPDATA%\HomeGym\apk-debug`. Si falta alguno de los dos archivos de identidad, detenerse y recuperar el respaldo. El script nuevo no inicia el flujo de creación de claves. La salida de depuración se reemplaza al completarse la comprobación del empaquetador existente. Si hay un error, puede seguir allí la copia anterior.
+
+El modo `android` compila para Chrome 69 e inserta el módulo de compatibilidad que usa la WebView de Android 7. Se puede comprobar el resultado ejecutando `node scripts/check-android-compat.mjs` desde la raíz, después de compilar.
 
 Comparar `CertificadoSHA256` con el certificado público registrado para las pruebas anteriores. Para exigir esa coincidencia, añadir `-CertificadoSHA256 $huellaDebug` al verificador. No distribuir este APK ni reutilizar su clave en la versión privada.
 
@@ -197,7 +199,7 @@ El ensayo comprueba el certificado, los recursos de la APK frente a `dist`, el b
 
 La APK local de depuración usa la misma firma que 0.14.0, valida las firmas v2 y v3 y contiene 164 archivos web idénticos a `dist`. Chromium y WebKit completaron la migración con los recursos extraídos de ambos paquetes firmados. SHA-256 de la copia local `0BE35C1536527E770CF407A67939DA9CE163655C65F150B748508F339E660335`. [Base Android compilada en CI](https://github.com/rseguranot/HomeGym/actions/runs/50192119910/artifacts/17180851065).
 
-La copia de prueba `private/HomeGym-0.15.0-debug-avisos.apk` incorpora el guardado nativo de avisos. Combina la base de `e0b3019` y la web de `2fa997d`. Se conservaron 164 recursos de `dist`, se comprobó que el DEX contiene `AndroidReminderPreferencesPlugin` y las firmas v2 y v3 coinciden con la identidad local de 0.14.0. SHA-256 `B1A3D0C848ACA82BB48C0C1000F99727B0FF49741AA5ED2BCB462BAD1A77F87F`. [Base Android con el guardado nativo](https://github.com/rseguranot/HomeGym/actions/runs/50195944379/artifacts/17181946581).
+La copia de prueba `private/HomeGym-0.15.0-debug-avisos.apk` incorpora el guardado nativo de avisos. Combina la base de `e0b3019` y la web de `2fa997d` en modo `android`. Se conservaron 164 recursos de `dist`, se comprobó que el DEX contiene `AndroidReminderPreferencesPlugin` y las firmas v2 y v3 coinciden con la identidad local de 0.14.0. El ensayo de arranque y cuestionario pasó con las API antiguas simuladas. SHA-256 `21C920F3BD7CB4CCF2155C1D2630B4959751F8AEFD424A6975F1CBEFD3C2F557`. [Base Android con el guardado nativo](https://github.com/rseguranot/HomeGym/actions/runs/50195944379/artifacts/17181946581).
 
 La nueva copia conserva el borrador de Juan, el plan de Ana y los dos ciclos de escucha de prueba al migrar sus recursos en Chromium. WebKit se cerró antes de abrir la página, también al probar con una página mínima fuera de HomeGym. La copia conserva el código 15 y sirve para probar la migración desde el código 14. El recorrido del actualizador no anuncia ni acepta como nueva versión una APK con el código ya instalado. Sigue pendiente instalar esta copia en un teléfono.
 
@@ -267,6 +269,8 @@ Android 7 devolvió la selección a HomeGym y validó la APK 0.15.0 mientras seg
 
 En la pregunta de días de Android 7, el ensayo avanza usando Tab y un único Enter con el foco confirmado en «Continuar». Antes de aceptar, exige que el selector «Día» de «Hacer ajustes» muestre exactamente lunes, miércoles y viernes, y cierra sin guardar. Se conserva la comprobación del total de Progreso antes y después de actualizar. El paso nuevo se verificó con capturas sintéticas y queda pendiente en el emulador.
 
+La primera ejecución con este cambio llegó a «Hacer ajustes» tras avanzar por teclado. Encontró más de un control candidato para «Día» y se detuvo antes de aceptar el plan. El guion revisado exige que el control esté identificado por el rótulo «Día» o por una fecha de la propuesta. Distingue el campo «Nueva hora» y conserva la comprobación exacta de los tres días. Se probaron 11 casos con capturas sintéticas. Sigue pendiente completar la migración en Android 7. [Resultado de la propuesta en Android 7](https://github.com/rseguranot/HomeGym/actions/runs/50197001495/job/154808502217).
+
 El trabajo web de CI comprueba el arranque y el cuestionario a partir de `dist` generado por `android:sync`. Antes de cargar la app, la prueba retira las API que faltan en Chrome 69. Comprueba la clonación de datos, las operaciones de listas y la generación de UUID. El recorrido nativo sigue en el emulador. [Prueba de compatibilidad](../scripts/check-android-compat.mjs).
 
 Para compilar los recursos de una APK Release, `npm run android:sync:release` usa el modo `android-release`. El canal de actualizaciones queda apagado cuando falta `VITE_ANDROID_UPDATE_URL`. El ensayo verifica que una URL de prueba explícita llegue a la APK y que el canal de depuración quede fuera de los recursos Release. [Validación de compilaciones](../scripts/check-build-isolation.mjs).
@@ -297,7 +301,9 @@ El ensayo comprueba ahora la casilla de la WebView y el estado guardado antes y 
 
 La comprobación posterior reprodujo un problema de persistencia. La casilla cambió a apagada, la WebView confirmó el valor guardado como apagado y AlarmManager mostró cero avisos. Tras reiniciar el proceso, la preferencia volvió a aparecer encendida. El caso se detuvo en esa comprobación. La verificación debe conservar el reinicio y exigir que el valor apagado se mantenga. [Evidencia de persistencia](https://github.com/rseguranot/HomeGym/actions/runs/50193425989/job/154796271232).
 
-En la compilación de prueba con el puente nuevo, Android guarda las preferencias de avisos de cada perfil de demo en `SharedPreferences` privadas. La primera lectura importa la preferencia anterior únicamente si el perfil aún no tiene un registro nativo. HomeGym espera la confirmación del guardado antes de cerrar el panel y programar o retirar avisos. El ensayo conserva el reinicio inmediato y consulta el valor nativo al relanzar. Esa comprobación queda pendiente en el emulador.
+En la compilación de prueba con el puente nuevo, Android guarda las preferencias de avisos de cada perfil de demo en `SharedPreferences` privadas. La primera lectura importa la preferencia anterior únicamente si el perfil aún no tiene un registro nativo. HomeGym espera la confirmación del guardado antes de cerrar el panel y programar o retirar avisos.
+
+Android 16 completó el reemplazo de 0.14.0 a 0.15.0 y conservó el plan de Ana. El emulador concedió `POST_NOTIFICATIONS` y registró una alarma de HomeGym. Tras desactivar, se comprobó la retirada de la alarma. Al reiniciar, la preferencia nativa y la casilla seguían apagadas, el permiso seguía concedido y las lecturas de AlarmManager confirmaron cero avisos del publicador durante la ventana de observación. Siguen pendientes la entrega y la pantalla bloqueada en un teléfono físico. [Migración y persistencia de avisos en Android 16](https://github.com/rseguranot/HomeGym/actions/runs/50195944379/job/154804876011).
 
 ```powershell
 git push origin HEAD:refs/heads/codex/verificacion-android-api34

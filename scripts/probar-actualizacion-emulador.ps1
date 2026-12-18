@@ -639,25 +639,73 @@ function Get-FixtureAdjustDialog($Tree) {
     if ($dialogs.Count -eq 1) { $dialogs[0] }
 }
 
-function Get-FixtureProposedDayControl($Tree) {
+function Get-FixtureAdjustLabel($Node) {
+    $labels = @((Get-UiLabel $Node), ($Node.GetAttribute('content-desc') -replace '\s+', ' ').Trim()) |
+        ForEach-Object { $_.Normalize() }
+    $date = '(?:' + ($weekdays -join '|') + '),\s*\d{1,2}\s+\p{L}+\.?'
+    if ($labels -match '^Nueva hora\b' -or $Node.GetAttribute('class') -ceq 'android.widget.TimePicker') { return 'Nueva hora' }
+    if ($labels -match ('^Día(?:\s*[:,·]?\s+' + $date + ')?$')) { return 'Día' }
+    if ($labels -match ('^' + $date + '$')) { return 'Fecha de la propuesta' }
+    if ($labels -match '^\d{1,2}:\d{2}(?:\s*[ap]\.?\s*m\.?)?$') { return 'Hora' }
+    if ($labels -contains 'Cerrar') { return 'Cerrar' }
+    if ($labels -contains 'Guardar horario') { return 'Guardar horario' }
+    if (@($labels | Where-Object { $_ }).Count -eq 0) { return 'Sin rótulo' }
+    'Otro rótulo'
+}
+
+function Get-FixtureProposedDayControl($Tree, [switch]$Diagnose) {
     $dialog = Get-FixtureAdjustDialog $Tree
-    if ($null -eq $dialog) { return }
+    if ($null -eq $dialog) {
+        if ($Diagnose) { return 'Ajustar horario no apareció en la captura.' }
+        return
+    }
     $area = Get-UiBounds $dialog
-    $dayLabel = '^(?:Día\b|(?:' + ($weekdays -join '|') + '),\s*\d{1,2}\s+\p{L}+\.?$)'
-    $candidates = @(
-        foreach ($node in $dialog.SelectNodes('.//node')) {
-            if ($node.GetAttribute('package') -cne $packageId) { continue }
-            $class = $node.GetAttribute('class')
-            $name = Get-UiLabel $node
-            $description = ($node.GetAttribute('content-desc') -replace '\s+', ' ').Trim()
-            if ($class -ceq 'android.widget.Spinner' -or ($class -ceq 'android.widget.Button' -and
-                ($name -match $dayLabel -or $description -match $dayLabel))) {
-                Get-ReachableQuestionnaireControl $node $area
-            }
+    $nodes = @($dialog.SelectNodes('.//node') | Where-Object { $_.GetAttribute('package') -ceq $packageId })
+    $labels = @{}
+    $controls = @(
+        foreach ($node in $nodes) {
+            $labels[$node] = Get-FixtureAdjustLabel $node
+            if ($node.GetAttribute('class') -cin 'android.widget.Spinner','android.widget.Button') { $node }
         }
     )
+    $candidates = @($controls | Where-Object { $labels[$_] -cin 'Día','Fecha de la propuesta' } |
+        ForEach-Object { Get-ReachableQuestionnaireControl $_ $area })
+    # WebView puede emitir el texto de <label> y el control como hermanos. Solo
+    # usar la asociación si comparten un grupo local con un único control y sin
+    # evidencia del campo Nueva hora. Nunca usar el diálogo entero como grupo.
+    foreach ($anchor in $nodes | Where-Object { $labels[$_] -ceq 'Día' -and $_ -cnotin $controls }) {
+        $group = $anchor
+        for ($depth = 0; $depth -lt 3 -and $group -is [System.Xml.XmlElement] -and $group -cne $dialog; $depth++) {
+            $members = @($group.SelectNodes('descendant-or-self::node') | Where-Object { $_ -cin $nodes })
+            if (@($members | Where-Object { $labels[$_] -cin 'Nueva hora','Hora' }).Count) { break }
+            $fields = @($members | Where-Object { $_ -cin $controls -and $labels[$_] -cnotin 'Cerrar','Guardar horario' })
+            if ($fields.Count -gt 1) { break }
+            if ($fields.Count -eq 1) {
+                $candidates += @(Get-ReachableQuestionnaireControl $fields[0] $area)
+                break
+            }
+            $group = $group.ParentNode
+        }
+    }
     $positions = @($candidates | Group-Object { $_.GetAttribute('bounds') })
-    if ($positions.Count -gt 1) { throw 'Más de un selector Día está visible en Ajustar horario.' }
+    if ($Diagnose -or $positions.Count -gt 1) {
+        $summary = @(
+            foreach ($node in $nodes) {
+                $class = $node.GetAttribute('class')
+                $label = $labels[$node]
+                if ($class -cnotin 'android.widget.Spinner','android.widget.Button','android.widget.TimePicker' -and
+                    $label -cnotin 'Día','Nueva hora','Fecha de la propuesta','Hora') { continue }
+                if ($class -cnotin 'android.widget.Spinner','android.widget.Button','android.widget.TimePicker','android.widget.TextView','android.view.View') {
+                    $class = 'Otra clase'
+                }
+                $reachable = $null -ne (Get-ReachableQuestionnaireControl $node $area)
+                "$class [$label, alcanzable=$reachable]"
+            }
+        ) | Select-Object -Unique -First 10
+        $diagnostic = "Candidatos a Día: $($positions.Count). Controles: $($summary -join ' | ')."
+        if ($Diagnose) { return $diagnostic }
+        throw "Más de un selector Día está visible en Ajustar horario. $diagnostic"
+    }
     if ($positions.Count -eq 1) { $positions[0].Group[0] }
 }
 
@@ -703,10 +751,13 @@ function Assert-FixtureProposedDays {
         Select-UiLabel 'Hacer ajustes'
         $control = $null
         for ($attempt = 0; $attempt -lt 6 -and $null -eq $control; $attempt++) {
-            $control = Get-FixtureProposedDayControl (Get-EmulatorScreen)
+            $tree = Get-EmulatorScreen
+            $control = Get-FixtureProposedDayControl $tree
             if ($null -eq $control) { Start-Sleep -Milliseconds 350 }
         }
-        if ($null -eq $control) { throw 'No apareció el selector Día en Ajustar horario.' }
+        if ($null -eq $control) {
+            throw "No apareció el selector Día en Ajustar horario. $(Get-FixtureProposedDayControl $tree -Diagnose)"
+        }
         Send-UiTap $control
         $actual = @()
         for ($attempt = 0; $attempt -lt 6 -and !$actual.Count; $attempt++) {
