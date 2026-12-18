@@ -180,7 +180,7 @@ test('la música de entrenamiento sigue sin red, baja durante el conteo y se det
     if (!Audio) return
     class ProbedAudio extends Audio {
       private silent = this.createMediaStreamDestination()
-      private output?: GainNode
+      private output?: AudioParam
       override get destination(): AudioDestinationNode {
         // Mantener el grafo real sin conectarlo a los altavoces del equipo de CI.
         return this.silent as unknown as AudioDestinationNode
@@ -188,9 +188,10 @@ test('la música de entrenamiento sigue sin red, baja durante el conteo y se det
       override createGain() {
         const gain = super.createGain()
         if (!this.output) {
-          this.output = gain
-          const target = gain.gain.setTargetAtTime.bind(gain.gain)
-          gain.gain.setTargetAtTime = (value, at, smoothing) => {
+          // Conservar el AudioParam que instrumentamos durante toda la sesión.
+          const output = this.output = gain.gain
+          const target = output.setTargetAtTime.bind(output)
+          output.setTargetAtTime = (value, at, smoothing) => {
             document.body.dataset.musicTarget = String(value)
             return target(value, at, smoothing)
           }
@@ -244,6 +245,7 @@ test('la música de entrenamiento sigue sin red, baja durante el conteo y se det
     await expect(reps).toHaveAttribute('aria-valuenow', '3')
     await expect(body).toHaveAttribute('data-music-target', '0.125')
     await button(page, 'Pausar').tap()
+    await expect(button(page, 'Reanudar')).toBeVisible()
     await expect(body).toHaveAttribute('data-music-target', '0.5')
     await expect(body).toHaveAttribute('data-music-stops', '1')
     await page.clock.fastForward(15_000)
