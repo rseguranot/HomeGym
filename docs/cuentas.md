@@ -17,6 +17,8 @@ Con Node 26, ejecutar `npm.cmd ci` y `npm.cmd run lab`. Abrir http://127.0.0.1:4
 3. Volver a entrar como Ana desde un contexto nuevo. Debe conservar el avance y mostrar dos de cinco cupos. Ana no puede invitar. Al volver a Alex, su cuestionario sigue separado.
 4. Verificar salida y nueva invitación, recuperación, exportación y borrado con los casos de `tests/accounts`. Evitar pegar invitaciones, credenciales o exportaciones en el repositorio.
 
+El ensayo con OAuth simulado guarda el peso y la estatura de una persona adulta ficticia mediante el cuestionario en Chromium y WebKit. Retira el peso con el campo vacío y comprueba la respuesta de la API. Al entrar desde un contexto limpio con la misma identidad de prueba, la estatura sigue disponible y el campo de peso queda vacío. [Recorrido del navegador](../scripts/check-oauth.mjs).
+
 ```powershell
 npm.cmd test
 npx.cmd playwright install chromium webkit

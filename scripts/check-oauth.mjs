@@ -605,6 +605,42 @@ async function verifyAndroidPortal(session, fixture) {
   await profile.getByRole('button', { name: 'Cerrar', exact: true }).click()
 }
 
+async function clearOptionalWeight(session, form) {
+  const button = name => form.getByRole('button', { name, exact: true })
+  const radio = name => form.getByRole('radio', { name, exact: true })
+  const weight = form.getByRole('spinbutton', { name: /^Peso \(/ })
+  const height = form.getByRole('spinbutton', { name: 'Estatura (cm)', exact: true })
+  await radio('Ganar fuerza').check()
+  await button('Continuar').click()
+  for (const name of ['¿Qué zonas quieres trabajar?', '¿Qué capacidades quieres mejorar?', '¿Cuál será tu próxima meta?']) {
+    await expect(form.getByRole('heading', { name, exact: true })).toBeVisible()
+    await button('Responder después').click()
+  }
+  await radio('Principiante').check()
+  await button('Continuar').click()
+  await button('Kilogramos (kg)').click()
+  await weight.fill('73')
+  await button('Continuar').click()
+  await height.fill('172')
+  const beforeBack = session.requests.length
+  await button('Atrás').click()
+  await expect(weight).toHaveValue('73')
+  const stored = session.requests.slice(beforeBack).find(record => record.type === 'planner')
+  assert.equal(stored?.status, 200)
+  assert.equal(stored.result.view.snapshot.answers.weightKg, 73)
+  assert.equal(stored.result.view.snapshot.answers.heightCm, 172)
+
+  const beforeClear = session.requests.length
+  await weight.fill('')
+  await button('Continuar').click()
+  await expect(height).toHaveValue('172')
+  const receipt = session.requests.slice(beforeClear).find(record => record.type === 'planner')
+  assert.equal(receipt?.status, 200)
+  assert(!Object.hasOwn(receipt.result.view.snapshot.answers, 'weightKg'))
+  assert.equal(receipt.result.view.snapshot.answers.heightCm, 172)
+  return receipt.result.view.snapshot
+}
+
 async function run(name, engine) {
   const fixture = await createOAuthFixture({
     origin: base, userPoolId: pool, clientId: testConfig.VITE_COGNITO_CLIENT_ID,
@@ -672,6 +708,7 @@ async function run(name, engine) {
     verifyMembership(restored.result.view, fixture, profileId)
     assert.deepEqual(restored.result.view.snapshot, saved)
     await expect(correct.page.getByRole('button', { name: 'Aceptar invitación' })).toHaveCount(0)
+    const cleared = await clearOptionalWeight(correct, form)
     await verifyAndroidPortal(correct, fixture)
 
     const replay = await fixture.api({
@@ -686,9 +723,15 @@ async function run(name, engine) {
     assert.equal(replay.statusCode, 403)
 
     const fresh = await authenticate(browser, fixture, 'invitee')
-    await expect(fresh.page.getByRole('form', { name: 'Cuestionario inicial' })).toBeVisible()
+    const freshForm = fresh.page.getByRole('form', { name: 'Cuestionario inicial' })
+    const restoredHeight = freshForm.getByRole('spinbutton', { name: 'Estatura (cm)', exact: true })
+    await expect(restoredHeight).toHaveValue('172')
     verifyMembership(fresh.requests[0].result.view, fixture, profileId)
-    assert.deepEqual(fresh.requests[0].result.view.snapshot, saved)
+    assert.deepEqual(fresh.requests[0].result.view.snapshot, cleared)
+    await freshForm.getByRole('button', { name: 'Atrás', exact: true }).click()
+    await expect(freshForm.getByRole('spinbutton', { name: /^Peso \(/ })).toHaveValue('')
+    await freshForm.getByRole('button', { name: 'Continuar', exact: true }).click()
+    await expect(restoredHeight).toHaveValue('172')
     verifyTransport(fresh)
     await fresh.page.close()
 
@@ -699,7 +742,7 @@ async function run(name, engine) {
     await expect(correct.page.getByRole('dialog', { name: 'Fotos de Progreso' })).toHaveCount(0)
     await expectReleasedPhoto(correct.page, lastPhotoUrl)
     verifyTransport(correct)
-    console.log(name + ' · PKCE, recuperación desactivada, invitación, membresía, borrador, descarga, fotos privadas entre familias, exportación y vencimiento verificados sin red externa.')
+    console.log(name + ' · PKCE, recuperación desactivada, invitación, membresía, borrador, borrado de peso entre sesiones, descarga, fotos privadas entre familias, exportación y vencimiento verificados sin red externa.')
   } finally {
     await browser.close()
   }
