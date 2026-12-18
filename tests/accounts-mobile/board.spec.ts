@@ -60,27 +60,61 @@ async function prepareFamilies(request: APIRequestContext, origin: string) {
   expect(saved.receipt?.workoutId).toBe(report.workoutId)
   const published = await eva.send({ type: 'familyBoard' })
   expect(published.board?.members.find(row => row.id === id)?.sessions).toHaveLength(1)
-  return luis
+  return { eva, mar, luis }
 }
 
-async function openBoard(page: Page, name: string, from: 'Familia' | 'Mi perfil') {
-  await page.getByLabel('Cuenta simulada').selectOption('lab-' + name)
-  await button(page, 'Entrar al laboratorio').click()
+async function showBoard(page: Page, from: 'Familia' | 'Mi perfil') {
   await button(page, from).click()
   await button(page, 'Ver actividad familiar').click()
   await expect(board(page).getByText(/^Semana del lunes/i)).toBeVisible()
 }
 
-test('el ánimo llega a la sesión de Eva y se mantiene dentro de su familia', async ({
+async function openBoard(page: Page, name: string, from: 'Familia' | 'Mi perfil') {
+  await page.getByLabel('Cuenta simulada').selectOption('lab-' + name)
+  await button(page, 'Entrar al laboratorio').click()
+  await showBoard(page, from)
+}
+
+test('el tablón comparte el ánimo y protege los registros de una adolescente', async ({
   page, browser, request, baseURL,
 }) => {
-  const luis = await prepareFamilies(request, baseURL!)
+  const accounts = await prepareFamilies(request, baseURL!)
   const eva = await browser.newPage()
   try {
     await eva.goto(baseURL!)
     await openBoard(eva, 'eva', 'Familia')
     const own = member(eva, 'Eva')
     await expect(own.getByText(/2 min · Reacciones \(0\)$/)).toBeVisible()
+    await board(eva).getByRole('button', { name: 'Cerrar', exact: true }).click()
+    await button(eva, 'Progreso').click()
+    const journal = eva.getByRole('region', { name: 'Peso y medidas', exact: true })
+    for (const [offset, weight, waist] of [[1, '131.7', '73.4'], [0, '132.6', '74.8']] as const) {
+      await journal.getByRole('button', { name: 'Registrar peso y medidas', exact: true }).click()
+      const editor = eva.getByRole('dialog', { name: 'Registrar peso y medidas' })
+      const date = editor.getByLabel('Fecha', { exact: true })
+      if (offset) {
+        const yesterday = new Date((await date.inputValue()) + 'T12:00:00Z')
+        yesterday.setUTCDate(yesterday.getUTCDate() - offset)
+        await date.fill(yesterday.toISOString().slice(0, 10))
+      }
+      await editor.getByLabel('Peso (lb)', { exact: true }).fill(weight)
+      await editor.getByLabel('Cintura (cm)', { exact: true }).fill(waist)
+      await editor.getByRole('button', { name: 'Guardar registro', exact: true }).click()
+      await expect(journal.getByText('Registro guardado.', { exact: true })).toBeVisible()
+    }
+    await expect(journal.getByRole('heading', { name: 'Tendencias' })).toHaveCount(0)
+    await journal.getByText('Historial de peso y medidas (2)', { exact: true }).click()
+    await expect(journal.getByRole('button', { name: 'Ver y editar', exact: true })).toHaveCount(2)
+    const { journal: saved } = await accounts.eva.send({ type: 'readJournal' })
+    expect(saved?.records).toMatchObject([
+      { adult: false, weight: { unit: 'lb', value: 131.7 }, measures: { waist: 73.4 } },
+      { adult: false, weight: { unit: 'lb', value: 132.6 }, measures: { waist: 74.8 } },
+    ])
+    expect((await accounts.mar.send({ type: 'readJournal' })).journal?.records).toEqual([])
+    const { board: familyActivity } = await accounts.mar.send({ type: 'familyBoard' })
+    expect(familyActivity?.members.find(row => row.name === 'Eva')?.sessions).toHaveLength(1)
+    expect(JSON.stringify(familyActivity)).not.toMatch(/weight|measures|73\.4|74\.8|\b131\.7\b|\b132\.6\b/i)
+    await showBoard(eva, 'Familia')
 
     await page.goto('/')
     await openBoard(page, 'mar', 'Mi perfil')
@@ -89,6 +123,7 @@ test('el ánimo llega a la sesión de Eva y se mantiene dentro de su familia', a
     await expect(member(page, 'Mar')).toContainText('Sin sesiones esta semana.')
     await expect(board(page)).not.toContainText(feeling)
     await expect(board(page)).not.toContainText(/@example\.test|peso|\blb\b|\bkg\b/i)
+    await expect(board(page)).not.toContainText(/13[12][.,][67]|7[34][.,][48]|\bcm\b/i)
     await activity.getByText(/2 min · Reacciones \(0\)$/).click()
     const applause = activity.getByRole('button', { name: 'Aplausos', exact: true })
     const sent = page.waitForRequest(r => r.url().endsWith('/account') && r.postDataJSON().type === 'support')
@@ -99,7 +134,7 @@ test('el ánimo llega a la sesión de Eva y se mantiene dentro de su familia', a
     await expect(activity.getByText('Mar · Aplausos')).toBeVisible()
 
     const { targetId } = (await sent).postDataJSON()
-    const denied = await luis.post({ type: 'support', targetId, support: '💪' })
+    const denied = await accounts.luis.post({ type: 'support', targetId, support: '💪' })
     expect(denied.status()).toBe(403)
     await board(eva).getByRole('button', { name: 'Actualizar', exact: true }).click()
     await own.getByText(/2 min · Reacciones \(1\)$/).click()

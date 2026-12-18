@@ -502,6 +502,8 @@ La regresión de arranque del simulador forma parte de los 86 casos que pasaron 
 
 Android 16 instaló la actualización de prueba 0.14.0 a 0.15.0 y mantuvo la semana de Ana. El emulador verificó permiso, programación, retirada y persistencia de la desactivación tras reiniciar. Android 7 validó el archivo con el selector real y completó el reemplazo por ADB en modo avión. Mi perfil y Progreso conservaron la semana de tres sesiones. La prueba física permanece pendiente. [Evidencia de Android](android-operacion.md#ensayo-de-actualización-en-el-emulador-de-ci).
 
+El ensayo aislado de Android 16 confirmó también la entrega en segundo plano del aviso dominical con texto genérico. Se adelantó el reloj del emulador para superar la ventana de la alarma. Al desactivar los avisos, desapareció la notificación y la preferencia siguió apagada al relanzar la app. Queda la comprobación física sin adelantar el reloj. [Entrega en Android 16](android-operacion.md#programar-y-retirar-avisos-en-android-16).
+
 ### Demo instalable sin conexión
 
 La entrada `/instalar/` usa un worker limitado a esa ruta. La prueba en Chromium pasó contra CloudFront. Retomó un borrador desde una pestaña nueva sin red, comprobó que el worker conserva el HTML de su propia compilación durante una publicación y confirmó que el marco del simulador queda fuera de su ámbito. Se verificaron el manifiesto, el SHA-256 del HTML servido y las respuestas 404 de las rutas privadas. Falta verificar el icono de Inicio y la reapertura en un iPhone físico. [Demo instalable](https://d21tf1ky39nnuh.cloudfront.net/instalar/). [Procedimiento web e instalación](simulador.md#cloudfront).

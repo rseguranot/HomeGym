@@ -74,6 +74,8 @@ El laboratorio comprueba el descuento exacto de 25 g guardados en la despensa de
 
 El ensayo de continuidad perdió la respuesta del primer cierre después de que el servidor guardara la sesión. Una segunda reconexión reenvió el mismo identificador, retiró el aviso de sincronización pendiente y dejó un único cierre sin cambios en el historial. Las 22 pruebas de cuentas pasaron en CI entre Chromium y WebKit. [Recorrido familiar E7](../tests/accounts-mobile/family-week.spec.ts). [Prueba de cuentas en CI](https://github.com/rseguranot/HomeGym/actions/runs/50204446062/job/154833371511).
 
+En el laboratorio de Chromium, una integrante ficticia de 16 años guardó dos mediciones en su bitácora privada. Ambos registros quedaron marcados como adolescentes y su vista omitió las tendencias. El administrador del grupo pudo ver su entrenamiento y reaccionar, mientras la bitácora del administrador y la respuesta del tablón quedaron libres de las mediciones. [Prueba de privacidad y actividad familiar](../tests/accounts-mobile/board.spec.ts).
+
 En Alimentación → Ver próxima semana, «Compras previstas» muestra las cantidades que faltaría comprar para el menú de siete días, según las porciones confirmadas y los sobrantes estimados del período actual. Consultar esta lista conserva el menú, las existencias y los acuerdos vigentes.
 
 En Progreso → Preparar próxima semana, la compra prevista se calcula a partir del menú de la propuesta. Usa como referencia las porciones confirmadas de la semana activa y los sobrantes estimados. Si las porciones aún no están confirmadas, la propuesta indica dónde hacerlo. La revisión permite cerrar y conservar la semana activa.
