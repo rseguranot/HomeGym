@@ -74,6 +74,8 @@ function capture(timeout) {
       enabled: node.getAttribute('enabled') === 'true',
       clickable: node.getAttribute('clickable') === 'true',
       scrollable: node.getAttribute('scrollable') === 'true',
+      focused: node.getAttribute('focused') === 'true',
+      selected: node.getAttribute('selected') === 'true',
       checkable: node.getAttribute('checkable') === 'true',
       checked: node.getAttribute('checked'),
       stateDescription: node.getAttribute('state-description') ?? '',
@@ -197,17 +199,66 @@ function legacyPermission() {
   return value === '1'
 }
 
-function legacyPermissionRow(screen) {
+const legacyList = node => node?.pkg === settingsPackage && node.enabled &&
+  /^(?:android\.widget\.ListView|android\.support\.v7\.widget\.RecyclerView|androidx\.recyclerview\.widget\.RecyclerView)$/.test(node.className)
+
+function legacyListRow(screen, node) {
+  while (node?.pkg === settingsPackage && node.enabled && bounds(node) && !legacyList(node)) {
+    const parent = screen[node.parent]
+    if (legacyList(parent)) return node
+    node = parent
+  }
+}
+
+function legacyPermissionFocus(screen) {
   const matches = screen.filter(node => node.pkg === settingsPackage && node.enabled && bounds(node) &&
     labels(node, unknownSources))
   assert(matches.length <= 1, 'Hay más de un renglón de orígenes desconocidos.')
-  const title = matches[0]
-  if (!title) return
-  for (let node = title; node; node = screen[node.parent]) {
-    if (node.pkg !== settingsPackage || !node.enabled || !bounds(node) || node.scrollable || !sameRow(node, title)) break
-    if (node.clickable) return node
+  const row = legacyListRow(screen, matches[0])
+  const focused = screen.filter(node => node.focused && node.enabled && bounds(node))
+  assert(focused.length <= 1 && focused.every(node => node.pkg === settingsPackage), 'Ajustes no tiene un foco inequívoco.')
+  const focus = focused[0]
+  let current = legacyListRow(screen, focus)
+  // ListView puede conservar el foco y marcar solo la fila seleccionada.
+  if (legacyList(focus)) {
+    const selected = screen.filter(node => node.selected && node.enabled && bounds(node) &&
+      node.pkg === settingsPackage && screen[node.parent] === focus)
+    assert(selected.length <= 1, 'Ajustes mostró más de una fila seleccionada.')
+    current = selected[0]
   }
-  return title
+  return { row, current, list: screen.some(legacyList) }
+}
+
+async function activateLegacyPermissionRow(enabled) {
+  let state
+  await find('foco de la fila de orígenes desconocidos', () => {
+    assert.equal(foreground(), settingsPackage)
+    assert.notEqual(legacyPermission(), enabled)
+    const screen = capture()
+    state = legacyPermissionFocus(screen)
+    const { row, current, list } = state
+    const dialog = legacyWarningState(screen)
+    if (!list || dialog.warning || dialog.positive.length || dialog.negative.length) return null
+    if (row && row === current && row.clickable) return row
+    if (row && current && screen[row.parent] !== screen[current.parent]) return null
+    const up = row && current && Number(bounds(row)[4]) <= Number(bounds(current)[2])
+    device(['shell', 'input', 'keyevent', up ? 'KEYCODE_DPAD_UP' : 'KEYCODE_DPAD_DOWN'])
+    return null
+  }, 30).catch(error => {
+    throw new Error(error.message + ' Estado del foco: ' + JSON.stringify({
+      list: state?.list, row: !!state?.row, focusedRow: !!state?.current, matches: !!state?.row && state.row === state.current,
+    }), { cause: error })
+  })
+  assert.equal(foreground(), settingsPackage)
+  assert.notEqual(legacyPermission(), enabled)
+  const screen = capture()
+  const latest = legacyPermissionFocus(screen)
+  const dialog = legacyWarningState(screen)
+  assert(!dialog.warning && !dialog.positive.length && !dialog.negative.length, 'Se abrió un diálogo de Ajustes.')
+  assert(latest.row && latest.row === latest.current && latest.row.clickable,
+    'El foco cambió antes de confirmar la fila de orígenes desconocidos.')
+  device(['shell', 'input', 'keyevent', 'KEYCODE_DPAD_CENTER'])
+  console.log('Orígenes desconocidos en Ajustes: fila exacta activada con foco comprobado.')
 }
 
 function legacyWarningState(screen) {
@@ -223,22 +274,7 @@ async function setLegacyPermission(enabled) {
   assert.notEqual(legacyPermission(), enabled, 'El ajuste general de instalación ya está en ese estado.')
   device(['shell', 'am', 'start', '-W', '-a', 'android.settings.SECURITY_SETTINGS', '-p', settingsPackage])
   await find('Seguridad de Android en primer plano', () => foreground() === settingsPackage)
-  const row = await find('renglón de orígenes desconocidos', () => {
-    const screen = capture()
-    const target = legacyPermissionRow(screen)
-    if (target) return target
-    const areas = screen.filter(node => node.pkg === settingsPackage && node.enabled && node.scrollable && bounds(node))
-    if (areas.length !== 1) return null
-    const [left, top, right, bottom] = bounds(areas[0]).slice(1).map(Number)
-    const x = Math.floor((left + right) / 2)
-    const y = fraction => String(Math.floor(top + (bottom - top) * fraction))
-    device(['shell', 'input', 'swipe', String(x), y(.8), String(x), y(.25), '350'])
-    return null
-  }, 7)
-  assert.equal(foreground(), settingsPackage)
-  console.log('Orígenes desconocidos en Ajustes: ' + JSON.stringify({ enabled, clickable: row.clickable,
-    checkable: row.checkable, bounds: bounds(row)?.[0] }))
-  tap(row)
+  await activateLegacyPermissionRow(enabled)
   if (enabled) {
     let state
     const confirm = await find('confirmación de orígenes desconocidos en Seguridad', () => {
