@@ -484,6 +484,10 @@ La consulta del 17 de diciembre de 2026 al perfil `personal` en `us-east-1` enco
 
 En las pruebas de cuentas, la baja puede encolar el retiro de la identidad junto con el de los datos y las fotos. La cola bloquea reinscripciones con el mismo nombre mientras el retiro esté pendiente y revoca el identificador anterior. El ejecutor comprueba que el nombre aún corresponda al mismo usuario antes de intentar el borrado. Si se pierde la respuesta de Cognito, el trabajo queda pendiente de revisión sin repetir el borrado.
 
+### Android y simulador 0.15.0 · código 15
+
+La demo pública y la APK local de depuración incorporan la guía por fases de media sentadilla, el aviso opcional de fotos y el indicador de fin de escucha local. La APK validó las dos firmas y sus 164 recursos web frente a `dist`. Chromium y WebKit comprobaron la migración con las dos APK firmadas y conservaron el plan de Ana y el borrador de Juan. Quedan la instalación física, el micrófono y la entrega de avisos con el sistema fuera de la app. [Evidencia y reproducción](android-operacion.md#verificar-la-migración-a-0150).
+
 Los paquetes del ejecutor y de la guardia de alta se construyen por separado. Las 458 pruebas de cuentas y el empaquetado local se completaron con datos ficticios. La nueva pila de ensayo sintetiza un pool y una tabla propios. Primero prepara la guardia con el ejecutor apagado. Después incorpora el trigger del pool y habilita la invocación manual del ejecutor sobre el mismo pool. Quedan la comprobación de permisos y el recorrido federado en AWS antes de habilitar la baja remota. [Documentación de cuentas](cuentas.md#baja-de-la-identidad-federada).
 
 El ensayo con DynamoDB Local 3.3.2 verificó la baja transaccional con datos ficticios, las colas separadas de fotos y Cognito y la revocación tras reabrir el almacén. Dos ejecutores reclamaron la misma baja y el transporte simulado recibió un solo borrado. La comprobación se añadió a GitHub Actions con el paquete oficial y su suma fijada. [Verificación con DynamoDB Local](cuentas.md#verificación-con-dynamodb-local).

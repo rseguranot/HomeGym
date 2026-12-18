@@ -82,6 +82,8 @@ function capture() {
       bounds: node.getAttribute('bounds'),
       enabled: node.getAttribute('enabled') === 'true',
       clickable: node.getAttribute('clickable') === 'true',
+      focusable: node.getAttribute('focusable') === 'true',
+      focused: node.getAttribute('focused') === 'true',
     }))
   } finally {
     dom.window.close()
@@ -262,10 +264,10 @@ function pickerTarget(node, nodes) {
     ? parent : node
 }
 
-function fixtureDocument(nodes) {
+function fixtureDocument(nodes, eligible = () => true) {
   const matches = new Map()
   for (const node of nodes) {
-    if (!isPicker(node) || !node.enabled) continue
+    if (!isPicker(node) || !node.enabled || !eligible(node)) continue
     const exact = node.labels.includes(filename)
     const row = nodes[node.parent]
     const splitName = node.labels.includes(filenameStem) &&
@@ -347,15 +349,58 @@ function downloadTitle(node, nodes) {
 
 function downloadFolder(nodes) {
   if (nodes.some(visibleRootsList) || nodes.some(visiblePopup)) return null
-  const candidates = new Map()
+  const candidates = new Set()
   for (const node of nodes) {
     const row = downloadTitle(node, nodes)
     if (!row) continue
-    candidates.set(node.pkg + ' ' + node.bounds, node)
+    candidates.add(row)
   }
   if (candidates.size > 1) throw new Error('Documentos mostró varios títulos visibles de la carpeta Download.')
-  // Tocar el título y evitar el icono de selección asociado a la fila.
   return candidates.values().next().value
+}
+
+const pickerSelectionMode = nodes => nodes.some(node => isPicker(node) && validBounds(node) && (
+  /:id\/action_mode_(?:bar|close_button)$/.test(node.resource) ||
+  labelMatches(node, /^\d+\s+(?:selected|seleccionad[oa]s?)$/i)))
+
+function legacyFolderFocus(nodes) {
+  const row = downloadFolder(nodes)
+  if (!row) return null
+  if (pickerSelectionMode(nodes)) throw new Error('Documentos está en modo selección. No se activó Download.')
+  const list = nodes[row.parent]
+  const focused = nodes.filter(node => node.pkg === row.pkg && node.enabled && node.focusable && node.focused && validBounds(node))
+  if (focused.length > 1) throw new Error('Documentos mostró más de un control con foco. No se activó Download.')
+  const focus = focused[0]
+  return {
+    row, list, focus,
+    focusRow: focus ? pickerListItem(focus, nodes, directoryList) : null,
+    fixtureWasVisible: !!fixtureDocument(nodes),
+  }
+}
+
+function folderNavigationKey({ row, focusRow }) {
+  if (!focusRow) return 'KEYCODE_DPAD_DOWN'
+  const from = visibleBox(focusRow)
+  const target = visibleBox(row)
+  if (from.bottom <= target.top) return 'KEYCODE_DPAD_DOWN'
+  if (from.top >= target.bottom) return 'KEYCODE_DPAD_UP'
+  if (from.right <= target.left) return 'KEYCODE_DPAD_RIGHT'
+  if (from.left >= target.right) return 'KEYCODE_DPAD_LEFT'
+  throw new Error('El foco no identifica la fila Download ni una dirección segura dentro del listado.')
+}
+
+async function openLegacyDownload(read) {
+  for (let step = 0; step <= 14; step++) {
+    const state = await read('la fila Download del almacenamiento interno y su estado de foco', legacyFolderFocus)
+    if (state.focus === state.row) {
+      device(['shell', 'input', 'keyevent', 'KEYCODE_ENTER'])
+      return state
+    }
+    if (step === 14) break
+    device(['shell', 'input', 'keyevent', folderNavigationKey(state)])
+    await wait(350)
+  }
+  throw new Error('Download no obtuvo foco mediante DPAD. No se envió Enter.')
 }
 
 function downloadBreadcrumb(node, nodes) {
@@ -373,6 +418,35 @@ function downloadBreadcrumb(node, nodes) {
 
 const downloadIsOpen = nodes => !nodes.some(visibleRootsList) && !nodes.some(visiblePopup) &&
   nodes.some(node => downloadBreadcrumb(node, nodes))
+
+function legacyDownloadProbe(beforeEnter) {
+  let previous = ''
+  return nodes => {
+    if (nodes.some(visibleRootsList) || nodes.some(visiblePopup) || pickerSelectionMode(nodes)) {
+      previous = ''
+      return null
+    }
+    if (downloadIsOpen(nodes)) return fixtureDocument(nodes, node => !!pickerListItem(node, nodes, directoryList))
+    // Sin breadcrumb, comprobar contenido nuevo después de Enter y con el
+    // mismo rectángulo de lista. El recorte solo no puede aportar la APK.
+    const lists = nodes.filter(node => directoryList(node) && node.enabled && validBounds(node))
+    if (beforeEnter.fixtureWasVisible || lists.length !== 1 || lists[0].pkg !== beforeEnter.list.pkg ||
+        lists[0].bounds !== beforeEnter.list.bounds ||
+        nodes.some(node => isPicker(node) && node.resource === 'android:id/title' && labelMatches(node, pickerControls.folder))) {
+      previous = ''
+      return null
+    }
+    const rows = new Set(nodes.filter(node => node.labels.includes(filename))
+      .map(node => pickerListItem(node, nodes, directoryList)).filter(Boolean))
+    if (rows.size > 1) return { ambiguous: true }
+    const apk = fixtureDocument(nodes, node => node.labels.includes(filename) && !!pickerListItem(node, nodes, directoryList))
+    if (!apk) { previous = ''; return null }
+    const position = apk.pkg + ' ' + apk.bounds
+    if (position === previous) return apk
+    previous = position
+    return null
+  }
+}
 
 function legacyStorageRoot(nodes, storageNames) {
   const matches = nodes.filter(node => storageLabel(node, storageNames))
@@ -412,6 +486,7 @@ function describePicker(nodes, storageNames) {
   if (storage.length) controls.push('deviceStorage')
   if (picker.some(rootsList)) controls.push('rootsList')
   if (picker.some(visiblePopup)) controls.push('overflowPopup')
+  if (pickerSelectionMode(nodes)) controls.push('selectionMode')
   const labels = { drawerOpen: pickerControls.drawerOpen, drawerClose: pickerControls.drawerClose,
     menu: pickerControls.menu, showStorage: pickerControls.showStorage, hideStorage: pickerControls.hideStorage,
     ...pickerPopupLabels }
@@ -427,10 +502,12 @@ function describePicker(nodes, storageNames) {
         return { label: 'deviceStorage', enabled: node.enabled, visible: validBounds(node),
           rowVisible: !!row, rowClickable: row?.clickable === true }
       }),
-      ...picker.filter(node => labelMatches(node, pickerControls.folder)).slice(0, 4).map(node => ({
-        label: 'folder', enabled: node.enabled, visible: validBounds(node),
-        directoryTitle: !!downloadTitle(node, nodes), breadcrumb: downloadBreadcrumb(node, nodes),
-      })),
+      ...picker.filter(node => labelMatches(node, pickerControls.folder)).slice(0, 4).map(node => {
+        const row = downloadTitle(node, nodes)
+        return { label: 'folder', enabled: node.enabled, visible: validBounds(node),
+          directoryTitle: !!row, rowFocusable: row?.focusable === true, rowFocused: row?.focused === true,
+          breadcrumb: downloadBreadcrumb(node, nodes) }
+      }),
       ...Object.entries(labels).flatMap(([label, pattern]) => picker.filter(node => labelMatches(node, pattern))
         .map(node => {
           const target = pickerTarget(node, nodes)
@@ -480,7 +557,7 @@ async function selectFixtureDocument(legacy) {
   try {
     if (legacy) {
       const initial = await read('el archivo o la navegación de Documentos', nodes => {
-        const file = fixtureDocument(nodes)
+        const file = downloadIsOpen(nodes) ? fixtureDocument(nodes, node => !!pickerListItem(node, nodes, directoryList)) : null
         if (file) return file.ambiguous ? file : { file }
         const navigation = root(nodes) || control(nodes, 'drawerOpen') || control(nodes, 'drawerClose') || control(nodes, 'menu')
         return navigation ? { nodes } : null
@@ -524,8 +601,9 @@ async function selectFixtureDocument(legacy) {
       } else {
         tap(root(nodes))
       }
-      tap(await read('el título de la carpeta Download en el contenido del almacenamiento interno', downloadFolder))
-      await read('la apertura de Download en la ruta del selector', downloadIsOpen)
+      const beforeEnter = await openLegacyDownload(read)
+      tap(await read('la APK exacta en la carpeta Download confirmada', legacyDownloadProbe(beforeEnter)))
+      return
     } else {
       const initial = await read('el archivo o la navegación del selector', nodes => {
         const file = fixtureDocument(nodes)
@@ -538,8 +616,7 @@ async function selectFixtureDocument(legacy) {
       if (initial.drawer) tap(initial.drawer)
       tap(initial.downloads ?? await read('la raíz Descargas', nodes => control(nodes, 'downloads')))
     }
-    tap(await read(legacy ? 'la APK exacta en la carpeta Download confirmada' : 'la APK exacta en Descargas',
-      nodes => legacy && !downloadIsOpen(nodes) ? null : fixtureDocument(nodes)))
+    tap(await read('la APK exacta en Descargas', fixtureDocument))
   } catch (error) {
     throw new Error(error.message + ' Últimas pantallas de Documentos: ' + (history.join(' → ') || '(ninguna)'))
   }
