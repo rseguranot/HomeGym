@@ -88,6 +88,8 @@ En Alimentación → Ver próxima semana, «Compras previstas» muestra las cant
 
 En Progreso → Preparar próxima semana, la compra prevista se calcula a partir del menú de la propuesta. Usa como referencia las porciones confirmadas de la semana activa y los sobrantes estimados. Si las porciones aún no están confirmadas, la propuesta indica dónde hacerlo. La revisión permite cerrar y conservar la semana activa.
 
+En la demo local y en CloudFront, Chromium comprobó una pausa de ingrediente al cambio de semana. El miércoles, Ana eligió «Huevos con tomate» y luego pausó el huevo con «Esta semana no». Las cinco recetas del miércoles y las cinco del domingo quedaron sin huevo. Tras activar la semana siguiente, recargar y confirmar porciones, el huevo volvió a aparecer el lunes y la lista mostró cero exclusiones activas. El recorrido separado de «No me gusta» comprobó que un plato excluido permanentemente no reaparezca en la vista previa semanal. [Pruebas del cambio de semana](../tests/simulator/avance.spec.ts).
+
 ### Comprobaciones en los dispositivos
 
 | Prueba | Evidencia de aprobación |

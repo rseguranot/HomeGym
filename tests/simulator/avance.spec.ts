@@ -62,3 +62,59 @@ test('la vista de la siguiente semana respeta los platos excluidos permanentemen
   await expect(dialog.locator('details > p')).toHaveCount(35)
   await expect(dialog.locator('details > p').filter({ hasText: meal })).toHaveCount(0)
 })
+
+test('la pausa del huevo cubre el miércoles y el domingo y termina antes del lunes siguiente', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-16T08:00:00-04:00'))
+  await page.goto('/simulador/')
+  const app = page.frameLocator('iframe[title="HomeGym"]')
+  const button = (name: string) => app.getByRole('button', { name, exact: true })
+  const calendar = app.locator('.calendar')
+  const mealList = app.getByRole('list', { name: 'Comidas del día', exact: true })
+  const dialog = app.getByRole('dialog')
+  const egg = /^huevos?$/i
+  async function includesEgg() {
+    const meals = mealList.getByRole('button')
+    await expect(meals).toHaveCount(5)
+    let present = false
+    for (const meal of await meals.all()) {
+      await meal.click()
+      await expect(dialog.getByRole('heading', { name: /^Ingredientes ·/ })).toBeVisible()
+      present = (await dialog.locator('.recipe-body .row > span').filter({ hasText: egg }).count()) > 0 || present
+      await dialog.getByRole('button', { name: 'Cerrar', exact: true }).click()
+    }
+    return present
+  }
+
+  await page.getByRole('button', { name: 'Abrir ejemplo con Ana' }).click()
+  await button('Aceptar mi plan').click()
+  await calendar.getByRole('button', { name: /^miércoles\D+16\b/i }).click()
+  await button('Alimentación').click()
+  await button('Confirmar porciones').click()
+  await mealList.getByRole('button', { name: /^Desayuno ·/ }).click()
+  await dialog.getByRole('button', { name: 'Cambiar plato', exact: true }).click()
+  await dialog.getByLabel('Nuevo plato').selectOption('Huevos con tomate')
+  await dialog.getByRole('button', { name: 'Guardar cambio', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(await includesEgg()).toBe(true)
+  await app.getByText('Porciones y preferencias', { exact: true }).click()
+  await button('Excluir plato o ingrediente').click()
+  await dialog.getByRole('combobox', { name: 'Ingrediente', exact: true }).selectOption('huevo')
+  await button('Esta semana no').click()
+  await expect(dialog).toHaveCount(0)
+  expect(await includesEgg()).toBe(false)
+
+  await calendar.getByRole('button', { name: /^domingo\D+20\b/i }).click()
+  expect(await includesEgg()).toBe(false)
+  await page.clock.setFixedTime(new Date('2026-12-20T17:00:00-04:00'))
+  await button('Progreso').click()
+  await button('Preparar próxima semana').click()
+  await expect(dialog).toContainText(/lunes\D+21/)
+  await button('Activar próxima semana').click()
+  await page.reload()
+  await button('Alimentación').click()
+  await expect(calendar.getByRole('button', { name: /^lunes\D+21\b/i })).toHaveAttribute('aria-pressed', 'true')
+  await button('Confirmar porciones').click()
+  expect(await includesEgg()).toBe(true)
+  await app.getByText('Porciones y preferencias', { exact: true }).click()
+  await expect(app.getByRole('region', { name: 'Exclusiones del menú' })).toContainText('0 activas')
+})
