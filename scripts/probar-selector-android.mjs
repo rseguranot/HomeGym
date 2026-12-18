@@ -235,6 +235,8 @@ const pickerPopupLabels = {
   storageSettings: /^(Storage settings|Ajustes de almacenamiento)$/i,
 }
 const rootsList = node => isPicker(node) && /:id\/roots_list$/.test(node.resource)
+const directoryList = node => isPicker(node) && node.resource === node.pkg + ':id/dir_list'
+const breadcrumb = node => isPicker(node) && node.resource === node.pkg + ':id/stack'
 function visibleBox(node) {
   const match = /^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/.exec(node.bounds ?? '')
   if (!match) return null
@@ -242,6 +244,8 @@ function visibleBox(node) {
   return left < right && top < bottom ? { left, top, right, bottom } : null
 }
 const validBounds = node => !!visibleBox(node)
+const containsBox = (outer, inner) => inner.left >= outer.left && inner.top >= outer.top &&
+  inner.right <= outer.right && inner.bottom <= outer.bottom
 const visibleRootsList = node => rootsList(node) && validBounds(node)
 const visiblePopup = node => isPicker(node) && validBounds(node) && !rootsList(node) && (
   /(?:PopupDecorView|ListMenuItemView|DropDownListView|\.ListView)$/.test(node.className ?? '') ||
@@ -313,28 +317,62 @@ function storageMenuOption(nodes) {
 const storageLabel = (node, storageNames) => isPicker(node) &&
   node.labels.some(label => pickerControls.storage.test(label) || storageNames.has(label))
 
-function storageRow(node, nodes) {
+function pickerListItem(node, nodes, isList) {
   const title = visibleBox(node)
   if (!node.enabled || !title) return null
   let row = node
   for (let parent = nodes[row.parent]; parent; parent = nodes[row.parent]) {
     if (parent.pkg !== node.pkg || !parent.enabled) return null
-    if (!rootsList(parent)) {
+    if (!isList(parent)) {
       row = parent
       continue
     }
-    // En Nougat el título vive dentro de un contenedor de la fila y el
-    // ListView despacha el toque de la fila, aun sin clickable en el XML.
+    // DocumentsUI anida el título en la fila y puede omitir clickable en el XML.
     const list = visibleBox(parent)
     const item = visibleBox(row)
     if (!list || !item || row.bounds === parent.bounds ||
         (node !== row && !row.clickable && node.resource !== 'android:id/title')) return null
-    if (title.left < item.left || title.top < item.top || title.right > item.right || title.bottom > item.bottom ||
-        item.left < list.left || item.top < list.top || item.right > list.right || item.bottom > list.bottom) return null
+    if (!containsBox(item, title) || !containsBox(list, item)) return null
     return row
   }
   return null
 }
+
+const storageRow = (node, nodes) => pickerListItem(node, nodes, rootsList)
+
+function downloadTitle(node, nodes) {
+  return pickerLabel(pickerControls.folder)(node) && node.resource === 'android:id/title'
+    ? pickerListItem(node, nodes, directoryList) : null
+}
+
+function downloadFolder(nodes) {
+  if (nodes.some(visibleRootsList) || nodes.some(visiblePopup)) return null
+  const candidates = new Map()
+  for (const node of nodes) {
+    const row = downloadTitle(node, nodes)
+    if (!row) continue
+    candidates.set(node.pkg + ' ' + node.bounds, node)
+  }
+  if (candidates.size > 1) throw new Error('Documentos mostró varios títulos visibles de la carpeta Download.')
+  // Tocar el título y evitar el icono de selección asociado a la fila.
+  return candidates.values().next().value
+}
+
+function downloadBreadcrumb(node, nodes) {
+  if (!pickerLabel(pickerControls.folder)(node) || !node.enabled) return false
+  const title = visibleBox(node)
+  if (!title) return false
+  for (let ancestor = node; ancestor?.pkg === node.pkg && ancestor.enabled; ancestor = nodes[ancestor.parent]) {
+    if (breadcrumb(ancestor)) {
+      const bounds = visibleBox(ancestor)
+      return !!bounds && containsBox(bounds, title)
+    }
+  }
+  return false
+}
+
+const downloadIsOpen = nodes => !nodes.some(visibleRootsList) && !nodes.some(visiblePopup) &&
+  nodes.some(node => downloadBreadcrumb(node, nodes))
 
 function legacyStorageRoot(nodes, storageNames) {
   const matches = nodes.filter(node => storageLabel(node, storageNames))
@@ -381,12 +419,18 @@ function describePicker(nodes, storageNames) {
   return {
     packages: [...new Set(nodes.map(node => node.pkg).filter(pkg => /^[a-zA-Z0-9_.]+$/.test(pkg ?? '')))].slice(0, 4),
     controls,
+    directory: picker.some(node => directoryList(node) && validBounds(node)),
+    breadcrumb: downloadIsOpen(nodes) ? 'download' : picker.some(node => breadcrumb(node) && validBounds(node)) ? 'other' : 'none',
     candidates: [
       ...storage.slice(0, 4).map(node => {
         const row = storageRow(node, nodes)
         return { label: 'deviceStorage', enabled: node.enabled, visible: validBounds(node),
           rowVisible: !!row, rowClickable: row?.clickable === true }
       }),
+      ...picker.filter(node => labelMatches(node, pickerControls.folder)).slice(0, 4).map(node => ({
+        label: 'folder', enabled: node.enabled, visible: validBounds(node),
+        directoryTitle: !!downloadTitle(node, nodes), breadcrumb: downloadBreadcrumb(node, nodes),
+      })),
       ...Object.entries(labels).flatMap(([label, pattern]) => picker.filter(node => labelMatches(node, pattern))
         .map(node => {
           const target = pickerTarget(node, nodes)
@@ -480,8 +524,8 @@ async function selectFixtureDocument(legacy) {
       } else {
         tap(root(nodes))
       }
-      tap(await read('la carpeta Download del almacenamiento interno', nodes =>
-        control(nodes, 'drawerClose') ? null : control(nodes, 'folder')))
+      tap(await read('el título de la carpeta Download en el contenido del almacenamiento interno', downloadFolder))
+      await read('la apertura de Download en la ruta del selector', downloadIsOpen)
     } else {
       const initial = await read('el archivo o la navegación del selector', nodes => {
         const file = fixtureDocument(nodes)
@@ -494,7 +538,8 @@ async function selectFixtureDocument(legacy) {
       if (initial.drawer) tap(initial.drawer)
       tap(initial.downloads ?? await read('la raíz Descargas', nodes => control(nodes, 'downloads')))
     }
-    tap(await read(legacy ? 'la APK exacta en almacenamiento interno → Download' : 'la APK exacta en Descargas', fixtureDocument))
+    tap(await read(legacy ? 'la APK exacta en la carpeta Download confirmada' : 'la APK exacta en Descargas',
+      nodes => legacy && !downloadIsOpen(nodes) ? null : fixtureDocument(nodes)))
   } catch (error) {
     throw new Error(error.message + ' Últimas pantallas de Documentos: ' + (history.join(' → ') || '(ninguna)'))
   }
