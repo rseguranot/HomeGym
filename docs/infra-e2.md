@@ -82,6 +82,8 @@ npm.cmd run pilot:check -- private/pilot-outputs.json https://piloto.example.tes
 
 La comprobación usa las mismas variables que `pilot:build`. Contrasta las cuatro con las salidas de la pila, valida que el API Gateway y Cognito estén en la región del pool y exige un origen del piloto distinto del público. También coteja el retorno a la raíz y el retorno de Google a Cognito. Se ejecuta sin red ni AWS CLI y los errores muestran los nombres de las salidas o variables. La prueba en vivo todavía debe verificar el propietario, los permisos y los retornos efectivos. [Endpoint de API Gateway](https://docs.aws.amazon.com/apigatewayv2/latest/api-reference/apis.html) · [Emisor de Cognito](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_IssuerConfigurationType.html).
 
+El [ensayo de aislamiento](../scripts/check-build-isolation.mjs) contrasta la configuración resuelta por Vite con salidas ficticias y verifica que el JavaScript privado contenga los cuatro valores completos. También comprueba que la demo, Android y el laboratorio queden libres de esos valores. Se ejecuta en CI. La compilación local hecha con `pilot:check` seguido de `pilot:build` produjo una sola entrada web y conservó los cuatro valores cotejados.
+
 ## Pruebas pendientes en el entorno activado
 
 - Verificar el retorno HTTPS, el desafío S256 y el canje con el verificador correspondiente. Comprobar que fallan un verificador incorrecto, un origen ajeno y un token ausente, vencido o emitido para otro cliente. Confirmar que un token de acceso no se admite en lugar del token de identidad.

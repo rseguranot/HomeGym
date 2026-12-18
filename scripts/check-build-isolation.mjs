@@ -4,14 +4,26 @@ import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
+import { verifyPilotOutputs } from './pilot-outputs.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const required = {
-  VITE_ACCOUNT_API: ['https://hg-check-api-7421.example.test/account', 'hg-check-api-7421'],
+  VITE_ACCOUNT_API: ['https://hgcheckapi7421.execute-api.us-east-1.amazonaws.com/account', 'hgcheckapi7421'],
   VITE_COGNITO_DOMAIN: ['https://hg-check-domain-7421.auth.us-east-1.amazoncognito.com', 'hg-check-domain-7421'],
   VITE_COGNITO_ISSUER: ['https://cognito-idp.us-east-1.amazonaws.com/us-east-1_HgCheckIssuer7421', 'HgCheckIssuer7421'],
   VITE_COGNITO_CLIENT_ID: ['hgCheckPublicClient7421', 'hgCheckPublicClient7421'],
 }
+const pilotOrigin = 'https://piloto.example.test'
+const pilotOutputs = Object.entries({
+  AppOriginUrl: pilotOrigin,
+  AccountEndpoint: required.VITE_ACCOUNT_API[0],
+  CognitoDomain: required.VITE_COGNITO_DOMAIN[0],
+  CognitoIssuer: required.VITE_COGNITO_ISSUER[0],
+  ClientId: required.VITE_COGNITO_CLIENT_ID[0],
+  UserPoolId: 'us-east-1_HgCheckIssuer7421',
+  RedirectUri: pilotOrigin + '/',
+  GoogleCallback: required.VITE_COGNITO_DOMAIN[0] + '/oauth2/idpresponse',
+}).map(([OutputKey, OutputValue]) => ({ OutputKey, OutputValue }))
 const unrelated = 'VITE_BUILD_ISOLATION_PROBE'
 const photosFlag = 'VITE_PROGRESS_PHOTOS'
 const androidUpdate = 'VITE_ANDROID_UPDATE_URL'
@@ -28,6 +40,11 @@ const modes = [
 
 function assertPublicEnv({ mode, env, define, build }) {
   if (mode.startsWith('android')) assert.equal(build.target, 'chrome69')
+  if (mode === 'pilot') {
+    const environment = Object.fromEntries(Object.keys(required).map(name =>
+      [name, JSON.parse(define?.['import.meta.env.' + name] ?? 'null')]))
+    verifyPilotOutputs({ rows: pilotOutputs, environment, pilotOrigin, demoOrigin: 'https://demo.example.test' })
+  }
   const configValues = JSON.stringify({ env, define })
   assert.equal(define?.['import.meta.env.' + photosFlag], mode === 'pilot' ? '"enabled"' : undefined,
     mode + ' expone el interruptor de fotos fuera del piloto.')
@@ -85,12 +102,12 @@ async function verifyFiles(outDir, { mode, simulator }, releaseEndpoint = mode =
         assert.ok(!contents.includes(fixture), 'El piloto incluye perfiles de muestra en ' + relative(outDir, file) + '.')
       }
     }
-    for (const [name, [, marker]] of Object.entries(markers)) {
+    for (const [name, [value, marker]] of Object.entries(markers)) {
       if (!contents.includes(marker)) continue
       assert.ok(mode === 'pilot' && Object.hasOwn(required, name),
         mode + ' filtró ' + name + ' en ' + relative(outDir, file) + '.')
       // La configuración debe llegar al código ejecutable del piloto.
-      if (file.endsWith('.js')) seen.add(name)
+      if (file.endsWith('.js') && contents.includes(value)) seen.add(name)
     }
   }
   if (releaseEndpoint) assert.ok(includesReleaseEndpoint, mode + ' no emite la URL configurada para Release.')
