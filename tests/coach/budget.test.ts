@@ -262,6 +262,51 @@ describe('Conciliación de solicitudes del proveedor', () => {
   const reserved = { ...request('proveedor-a', 100), provider }
   const charge = { ...provider, source: 'fixture', evidenceId: 'recibo-a', kind: 'usage', actual: 84 } as const
   const noCharge = { ...provider, source: 'fixture', evidenceId: 'recibo-b', kind: 'noCharge' } as const
+  const rate = { modelId: 'fixture.model-v1:0', inputMicrosPerMillion: 1_000_000, outputMicrosPerMillion: 1_000_000,
+    maxInputTokens: 60, maxOutputTokens: 40 }
+
+  it('resuelve la tarifa original por intento tras reiniciar y cambiar el mes', async () => {
+    const { budget, store, nextMonth } = await setup(300, 300)
+    const priced = { ...reserved, provider: { ...provider, rate: { ...rate } } }
+    await budget.reserve(ana, priced)
+    priced.provider.rate.inputMicrosPerMillion = 10
+    nextMonth()
+    const restarted = coachBudget(store, () => Date.UTC(2027, 1, 1))
+    const expected = { id: reserved.id, ...provider, rate, period: '2027-01', maximum: 100 }
+    await expect(restarted.providerReservation(provider.attemptId)).resolves.toEqual({ ...expected, state: 'held' })
+    await expect(restarted.reserve(ana, { ...reserved, provider: { ...provider, rate } }))
+      .resolves.toMatchObject({ start: false, period: '2027-01' })
+    await expect(restarted.reserve(ana, {
+      ...reserved, provider: { ...provider, rate: { ...rate, modelId: 'fixture.model-v2:0' } },
+    })).rejects.toThrow(/conflicto/)
+    await expect(restarted.reconcile(reserved.id, charge)).resolves.toEqual({ changed: true })
+    await expect(restarted.providerReservation(provider.attemptId)).resolves.toEqual({ ...expected, state: 'settled' })
+  })
+
+  it('mantiene un solo ticket por intento y detecta una referencia incoherente', async () => {
+    const { budget, store } = await setup(300, 300)
+    const priced = { ...reserved, provider: { ...provider, rate } }
+    const results = await Promise.allSettled([budget.reserve(ana, priced), budget.reserve(ana, { ...priced, id: 'otro' })])
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1)
+    expect(results.find(result => result.status === 'rejected')).toMatchObject({ reason: expect.objectContaining({
+      message: 'Identificador de intento en conflicto.',
+    }) })
+    expect((await budget.usage(owner, 'norte')).family.held).toBe(100)
+    await store.run(async tx => { tx.put('coach:attempt:' + provider.attemptId, 'referencia-ajena') })
+    await expect(budget.providerReservation(provider.attemptId)).rejects.toThrow(/índice/i)
+  })
+
+  it('omite el índice para reservas sin tarifa o denegadas y valida el máximo antes de escribir', async () => {
+    const { budget } = await setup(200, 100)
+    await budget.reserve(ana, reserved)
+    await expect(budget.providerReservation(provider.attemptId)).resolves.toBeUndefined()
+    const priced = { ...reserved, id: 'denegado', provider: { ...provider, attemptId: 'sin-cupo', rate } }
+    expect(() => budget.reserve(ana, { ...priced, maximum: 99 })).toThrow(/máximo/)
+    expect(() => budget.reserve(ana, { ...priced, provider: { ...priced.provider, rate: { ...rate, maxInputTokens: -1 } } }))
+      .toThrow(/tarifa/i)
+    await expect(budget.reserve(ana, priced)).resolves.toMatchObject({ state: 'denied' })
+    await expect(budget.providerReservation(priced.provider.attemptId)).resolves.toBeUndefined()
+  })
 
   it('conserva el intento y la tarifa e impide el cierre sin comprobante', async () => {
     const { budget, store } = await setup()

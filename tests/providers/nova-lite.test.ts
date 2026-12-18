@@ -54,6 +54,12 @@ describe('Nova 2 Lite en el servidor privado', () => {
       expect(await store.run(tx => tx.get('coach:request:' + reservation.id))).toMatchObject({
         state: 'held', provider: { attemptId: requestMetadata.hgAttempt },
       })
+      expect(await budget.providerReservation(requestMetadata.hgAttempt)).toMatchObject({
+        id: reservation.id, maximum: 1600, state: 'held', rate: {
+          modelId: 'us.amazon.nova-2-lite-v1:0', inputMicrosPerMillion: 250_000, outputMicrosPerMillion: 1_500_000,
+          maxInputTokens: 4096, maxOutputTokens: 384,
+        },
+      })
       return { ...answer, trace: 'interno', usage: { ...usage, cacheReadInputTokens: 0 } }
     })
     await expect(ask(ana, { ...question, text: ' ¿Cómo  me organizo\nhoy? ' })).resolves.toEqual({

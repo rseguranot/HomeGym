@@ -1,4 +1,5 @@
 import type { coachBudget, CoachAccount } from '../../src/coach'
+import { providerCost } from '../../src/coach/budget'
 import { memoryLimits } from '../../src/coach/memory'
 import { activeProfile } from '../../src/coach/profile'
 import type { CoachCommand } from '../../src/contracts/coach'
@@ -156,11 +157,11 @@ export function createNovaLite(options?: NovaOptions) {
     const attemptId = hash(JSON.stringify(['nova-lite-attempt-v1', modelId, id]))
     const rateVersion = hash(JSON.stringify(['nova-lite-rate-v1', modelId, input, output]))
     const provider = { attemptId, rateVersion }
+    const rate = { modelId, inputMicrosPerMillion: input, outputMicrosPerMillion: output,
+      maxInputTokens, maxOutputTokens: maxTokens }
     // Redondear hacia arriba una sola vez por consulta, en microdólares enteros.
-    const cost = (sent: number, received: number) =>
-      Number((BigInt(sent) * BigInt(input) + BigInt(received) * BigInt(output) + 999_999n) / 1_000_000n)
-    const maximum = cost(maxInputTokens, maxTokens)
-    const ticket = await budget.reserve(account, { id, channel: 'text', maximum, provider })
+    const maximum = providerCost(rate, maxInputTokens, maxTokens)
+    const ticket = await budget.reserve(account, { id, channel: 'text', maximum, provider: { ...provider, rate } })
     if (ticket.state === 'denied') throw new Denied('El coach está en pausa por el límite mensual.', 429)
     if (ticket.start !== true || ticket.state !== 'held') throw new Denied('Ya recibí esta consulta.', 409)
 
@@ -168,7 +169,7 @@ export function createNovaLite(options?: NovaOptions) {
     // es verificable se liquida incluso cuando el contenido sea inválido.
     const response = await invoke(converse, { ...request, requestMetadata: { hgAttempt: attemptId } }, timeoutMs)
     const usage = readUsage(response)
-    const costMicros = cost(usage.inputTokens, usage.outputTokens)
+    const costMicros = providerCost(rate, usage.inputTokens, usage.outputTokens)
     const source = 'nova-converse-response'
     const evidenceId = hash(JSON.stringify([
       source, attemptId, rateVersion, transportRequestId(response) ?? null,

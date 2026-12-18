@@ -3,6 +3,13 @@ import { activeProfile, validId, type CoachAccount } from './profile'
 
 export type BudgetScope = 'global' | { familyId: string }
 export type ProviderAttempt = { attemptId: string; rateVersion: string }
+export type ProviderRate = {
+  modelId: string
+  inputMicrosPerMillion: number
+  outputMicrosPerMillion: number
+  maxInputTokens: number
+  maxOutputTokens: number
+}
 export type ProviderEvidence = ProviderAttempt & { source: string; evidenceId: string } & (
   { kind: 'usage'; actual: number } | { kind: 'noCharge' }
 )
@@ -10,7 +17,7 @@ export type Conversation = {
   id: string
   channel: 'text' | 'voice'
   maximum: number
-  provider?: ProviderAttempt
+  provider?: ProviderAttempt & { rate?: ProviderRate }
 }
 export type BudgetAlert = { id: string; period: string; scope: BudgetScope; spent: number; limit: number }
 type Owner = Pick<Access, 'identity' | 'ownerSub'>
@@ -61,9 +68,32 @@ function providerEvidence(evidence: ProviderEvidence): ProviderEvidence {
   throw new Error('Comprobante del proveedor inválido.')
 }
 
+function checkedRate(rate: ProviderRate): ProviderRate {
+  if (!rate || typeof rate.modelId !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(rate.modelId) ||
+      ![rate.inputMicrosPerMillion, rate.outputMicrosPerMillion, rate.maxInputTokens, rate.maxOutputTokens]
+        .every(value => validAmount(value) && value > 0)) {
+    throw new Error('Tarifa del proveedor inválida.')
+  }
+  const { modelId, inputMicrosPerMillion, outputMicrosPerMillion, maxInputTokens, maxOutputTokens } = rate
+  return { modelId, inputMicrosPerMillion, outputMicrosPerMillion, maxInputTokens, maxOutputTokens }
+}
+
+export function providerCost(rate: ProviderRate, inputTokens: number, outputTokens: number) {
+  const input = BigInt(amount(inputTokens)) * BigInt(rate.inputMicrosPerMillion)
+  const output = BigInt(amount(outputTokens)) * BigInt(rate.outputMicrosPerMillion)
+  return amount(Number((input + output + 999_999n) / 1_000_000n))
+}
+
 function sameAttempt(first?: ProviderAttempt, second?: ProviderAttempt) {
   if (!first || !second) return first === second
   return first.attemptId === second.attemptId && first.rateVersion === second.rateVersion
+}
+
+function sameRate(first?: ProviderRate, second?: ProviderRate) {
+  if (!first || !second) return first === second
+  return first.modelId === second.modelId && first.inputMicrosPerMillion === second.inputMicrosPerMillion &&
+    first.outputMicrosPerMillion === second.outputMicrosPerMillion && first.maxInputTokens === second.maxInputTokens &&
+    first.maxOutputTokens === second.maxOutputTokens
 }
 
 function sameReceipt(first?: ProviderEvidence, second?: ProviderEvidence) {
@@ -80,6 +110,7 @@ const limitKey = (scope: BudgetScope) => 'coach:limit:' + scopeKey(scope)
 const usageKey = (scope: BudgetScope, period: string) => 'coach:usage:' + period + ':' + scopeKey(scope)
 const pendingKey = (scope: BudgetScope) => 'coach:pending:' + scopeKey(scope)
 const ticketKey = (id: string) => 'coach:request:' + validId(id)
+const attemptKey = (id: string) => 'coach:attempt:' + validId(id)
 
 type Balance = { usage: Usage; pending: number }
 
@@ -228,13 +259,19 @@ export function coachBudget(store: Store, clock: () => number = Date.now) {
       if (!amount(maximum) || (channel !== 'text' && channel !== 'voice')) {
         throw new RangeError('Se requiere un máximo positivo para texto o voz.')
       }
-      const provider = request.provider === undefined ? undefined : providerAttempt(request.provider)
+      const attempt = request.provider
+      const rate = attempt?.rate === undefined ? undefined : checkedRate(attempt.rate)
+      const provider = attempt === undefined ? undefined : { ...providerAttempt(attempt), ...(rate && { rate }) }
+      if (rate && maximum !== providerCost(rate, rate.maxInputTokens, rate.maxOutputTokens)) {
+        throw new RangeError('El máximo reservado no coincide con la tarifa del intento.')
+      }
       const period = current()
       return checked<Reservation>(async tx => {
         const prior = await tx.get<Ticket>(key)
         if (prior) {
           if (prior.familyId !== familyId || prior.profileId !== profileId ||
-              prior.channel !== channel || prior.maximum !== maximum || !sameAttempt(prior.provider, provider)) {
+              prior.channel !== channel || prior.maximum !== maximum || !sameAttempt(prior.provider, provider) ||
+              !sameRate(prior.provider?.rate, rate)) {
             throw new Error('Identificador de solicitud en conflicto.')
           }
           return { start: false, state: prior.state, period: prior.period }
@@ -244,6 +281,11 @@ export function coachBudget(store: Store, clock: () => number = Date.now) {
         const { global, family } = balances
         const start = maximum <= available(global) && maximum <= available(family)
         if (start) {
+          if (provider?.rate) {
+            const index = attemptKey(provider.attemptId)
+            if (await tx.get(index) !== undefined) throw new Error('Identificador de intento en conflicto.')
+            tx.put(index, id)
+          }
           adjust(tx, 'global', period, global, maximum)
           adjust(tx, { familyId }, period, family, maximum)
         }
@@ -251,6 +293,24 @@ export function coachBudget(store: Store, clock: () => number = Date.now) {
         tx.put(key, { id, profileId, familyId, channel, maximum, period, state,
           ...(provider && { provider }) } satisfies Ticket)
         return { start, state, period }
+      })
+    },
+
+    // Solo para conciliación interna con evidencia previamente autenticada.
+    providerReservation(attemptId: string) {
+      const index = attemptKey(attemptId)
+      return store.run(async tx => {
+        const id = await tx.get<string>(index)
+        if (id === undefined) return undefined
+        const ticket = await tx.get<Ticket>(ticketKey(id))
+        if (!ticket || ticket.id !== id || ticket.provider?.attemptId !== attemptId ||
+            !ticket.provider.rate || ticket.state === 'denied') throw new Error('Índice de intento incoherente.')
+        const rate = checkedRate(ticket.provider.rate)
+        if (providerCost(rate, rate.maxInputTokens, rate.maxOutputTokens) !== ticket.maximum) {
+          throw new Error('La tarifa guardada no coincide con la reserva.')
+        }
+        return { id, ...providerAttempt(ticket.provider), rate, maximum: ticket.maximum, period: ticket.period,
+          state: ticket.state }
       })
     },
 
