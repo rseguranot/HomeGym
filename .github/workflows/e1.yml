@@ -228,8 +228,10 @@ jobs:
             "$adb" -s "$serial" shell wm dismiss-keyguard
             "$adb" -s "$serial" shell cmd connectivity airplane-mode enable
           fi
-          if [ "$sdk_version" = 36 ]; then
+          if [ "$sdk_version" = 24 ] || [ "$sdk_version" = 34 ] || [ "$sdk_version" = 36 ]; then
             flags+=(-ProbarInstalador)
+          fi
+          if [ "$sdk_version" = 36 ]; then
             case "$GITHUB_REF" in
               refs/heads/codex/verificacion-android-entrega-aviso)
                 flags+=(-ProbarAvisos -ProbarEntregaAviso) ;;

@@ -73,6 +73,7 @@ function capture(timeout) {
       bounds: node.getAttribute('bounds'),
       enabled: node.getAttribute('enabled') === 'true',
       clickable: node.getAttribute('clickable') === 'true',
+      scrollable: node.getAttribute('scrollable') === 'true',
       checkable: node.getAttribute('checkable') === 'true',
       checked: node.getAttribute('checked'),
       stateDescription: node.getAttribute('state-description') ?? '',
@@ -107,6 +108,8 @@ const switchId = /(?:^|[:/])(?:switch_widget|switchWidget|switch_bar|switchWidge
 const isNativeSwitch = node => switchClass.test(node.className) || switchId.test(node.id)
 const openAfterInstall = /^(Abrir|Open)$/i
 const doneAfterInstall = /^(Listo|Done|Hecho)$/i
+const unknownSources = /^(Unknown sources|Orígenes desconocidos|Fuentes desconocidas)$/i
+const legacyWarning = /(?:personal data are more vulnerable to attack|tus datos personales son más vulnerables a los ataques)/i
 
 function sameRow(left, right) {
   const a = bounds(left)
@@ -188,6 +191,46 @@ function tap(node) {
   device(['shell', 'input', 'tap', String(Math.floor((left + right) / 2)), String(Math.floor((top + bottom) / 2))])
 }
 
+function legacyPermission() {
+  const value = device(['shell', 'settings', 'get', 'global', 'install_non_market_apps'])
+  assert.match(value, /^(0|1|null)$/)
+  return value === '1'
+}
+
+async function setLegacyPermission(enabled) {
+  assert.notEqual(legacyPermission(), enabled, 'El ajuste general de instalación ya está en ese estado.')
+  device(['shell', 'am', 'start', '-W', '-a', 'android.settings.SECURITY_SETTINGS', '-p', settingsPackage])
+  await find('Seguridad de Android en primer plano', () => foreground() === settingsPackage)
+  const row = await find('renglón de orígenes desconocidos', () => {
+    const settings = capture().filter(node => node.pkg === settingsPackage)
+    const matches = settings.filter(node => node.enabled && labels(node, unknownSources) && bounds(node))
+    assert(matches.length <= 1, 'Hay más de un renglón de orígenes desconocidos.')
+    if (matches.length) return matches[0]
+    const areas = settings.filter(node => node.enabled && node.scrollable && bounds(node))
+    if (areas.length !== 1) return null
+    const [left, top, right, bottom] = bounds(areas[0]).slice(1).map(Number)
+    const x = Math.floor((left + right) / 2)
+    const y = fraction => String(Math.floor(top + (bottom - top) * fraction))
+    device(['shell', 'input', 'swipe', String(x), y(.8), String(x), y(.25), '350'])
+    return null
+  }, 7)
+  assert.equal(foreground(), settingsPackage)
+  tap(row)
+  if (enabled) {
+    const confirm = await find('confirmación de orígenes desconocidos en Seguridad', () => {
+      const settings = capture().filter(node => node.pkg === settingsPackage)
+      if (!settings.some(node => labels(node, legacyWarning))) return null
+      const buttons = settings.filter(node => node.enabled && bounds(node) && node.id === 'android:id/button1' &&
+        labels(node, /^(Yes|OK|Sí|Aceptar)$/i))
+      return buttons.length === 1 ? buttons[0] : null
+    })
+    assert.equal(foreground(), settingsPackage)
+    tap(confirm)
+  }
+  await find('cambio confirmado del ajuste de instalación', () => legacyPermission() === enabled)
+  device(['shell', 'input', 'keyevent', 'KEYCODE_BACK'])
+}
+
 async function finishInstaller() {
   let current = { state: 'unreported' }
   let controls = []
@@ -230,44 +273,56 @@ const actual = release(values.actual)
 assert(actual.code > anterior.code)
 assert.equal(device(['shell', 'getprop', 'ro.kernel.qemu']), '1')
 assert.equal(device(['shell', 'getprop', 'sys.boot_completed']), '1')
-assert(Number(device(['shell', 'getprop', 'ro.build.version.sdk'])) >= 26, 'El ensayo de permiso por fuente requiere Android 8 o posterior.')
+const api = Number(device(['shell', 'getprop', 'ro.build.version.sdk']))
+assert(api === 24 || api >= 26, 'El ensayo admite Android 7.0 o Android 8 en adelante.')
+const legacy = api === 24
+if (legacy) {
+  assert.equal(device(['shell', 'settings', 'get', 'global', 'airplane_mode_on']), '1')
+  assert.match(device(['shell', 'dumpsys', 'connectivity']), /^\s*Active default network: none\s*$/m)
+  assert(!legacyPermission(), 'El AVD debe partir con orígenes desconocidos desactivado.')
+}
 assert.deepEqual(installed(), anterior, 'Debe seguir instalada la versión anterior.')
 
 try {
   await find('confirmación del selector', () => capture().find(appLabel(/^APK verificada\./i)))
-  tap(await find('botón de instalación habilitado', () => capture().find(install)))
-  await find('aviso de permiso requerido', () =>
-    capture().find(appLabel(/^Autoriza a HomeGym a instalar aplicaciones desde esta fuente en Ajustes de Android\./i)))
-  assert.equal(foreground(), appId, 'HomeGym dejó el primer plano sin que el arnés abriera Ajustes.')
-  assert.deepEqual(installed(), anterior, 'Cambió la versión sin permiso.')
-  assert(capture().some(install), 'El permiso requerido invalidó la verificación y el ticket.')
-  assert.equal(foreground(), appId, 'Se abrió otra pantalla después del aviso de permiso.')
+  if (legacy) {
+    await setLegacyPermission(true)
+    await find('vuelta a HomeGym con la verificación vigente', () => foreground() === appId)
+  } else {
+    tap(await find('botón de instalación habilitado', () => capture().find(install)))
+    await find('aviso de permiso requerido', () =>
+      capture().find(appLabel(/^Autoriza a HomeGym a instalar aplicaciones desde esta fuente en Ajustes de Android\./i)))
+    assert.equal(foreground(), appId, 'HomeGym dejó el primer plano sin que el arnés abriera Ajustes.')
+    assert.deepEqual(installed(), anterior, 'Cambió la versión sin permiso.')
+    assert(capture().some(install), 'El permiso requerido invalidó la verificación y el ticket.')
+    assert.equal(foreground(), appId, 'Se abrió otra pantalla después del aviso de permiso.')
 
-  // Acción del arnés equivalente a navegar a esta pantalla en Ajustes.
-  // El permiso cambia únicamente al pulsar el renglón o el interruptor en Ajustes.
-  assert.notEqual(installPermission(), 'allow', 'La fuente debía estar desautorizada inicialmente.')
-  device(['shell', 'am', 'start', '-W', '-a', 'android.settings.MANAGE_UNKNOWN_APP_SOURCES', '-d', 'package:' + appId])
-  let lastSettings
-  const toggle = await find('control de permiso para la fuente HomeGym', () => {
-    lastSettings = capture()
-    return permissionControl(lastSettings)
-  }).catch(error => {
-    throw new Error(error.message + ' Controles de Ajustes: ' + JSON.stringify(permissionControlsSeen(lastSettings ?? [])))
-  })
-  assert.equal(foreground(), settingsPackage, 'El permiso debe cambiarse en Ajustes.')
-  assert.notEqual(toggle.checked, true, 'El interruptor debía estar apagado inicialmente.')
-  tap(toggle.node)
-  // AppOps únicamente consulta si el toque real concedió el permiso.
-  await find('permiso activado por Ajustes', () => {
-    lastSettings = capture()
-    const updated = permissionControl(lastSettings)
-    return updated && updated.checked !== false && installPermission() === 'allow'
-  }).catch(error => {
-    throw new Error(error.message + ' Controles de Ajustes tras el toque: ' + JSON.stringify(permissionControlsSeen(lastSettings ?? [])))
-  })
-  device(['shell', 'input', 'keyevent', 'KEYCODE_BACK'])
-  await find('vuelta a HomeGym sin reiniciar la app', () => foreground() === appId)
-  tap(await find('reintento con la misma verificación', () => capture().find(install)))
+    // Acción del arnés equivalente a navegar a esta pantalla en Ajustes.
+    // El permiso cambia únicamente al pulsar el renglón o el interruptor en Ajustes.
+    assert.notEqual(installPermission(), 'allow', 'La fuente debía estar desautorizada inicialmente.')
+    device(['shell', 'am', 'start', '-W', '-a', 'android.settings.MANAGE_UNKNOWN_APP_SOURCES', '-d', 'package:' + appId])
+    let lastSettings
+    const toggle = await find('control de permiso para la fuente HomeGym', () => {
+      lastSettings = capture()
+      return permissionControl(lastSettings)
+    }).catch(error => {
+      throw new Error(error.message + ' Controles de Ajustes: ' + JSON.stringify(permissionControlsSeen(lastSettings ?? [])))
+    })
+    assert.equal(foreground(), settingsPackage, 'El permiso debe cambiarse en Ajustes.')
+    assert.notEqual(toggle.checked, true, 'El interruptor debía estar apagado inicialmente.')
+    tap(toggle.node)
+    // AppOps únicamente consulta si el toque real concedió el permiso.
+    await find('permiso activado por Ajustes', () => {
+      lastSettings = capture()
+      const updated = permissionControl(lastSettings)
+      return updated && updated.checked !== false && installPermission() === 'allow'
+    }).catch(error => {
+      throw new Error(error.message + ' Controles de Ajustes tras el toque: ' + JSON.stringify(permissionControlsSeen(lastSettings ?? [])))
+    })
+    device(['shell', 'input', 'keyevent', 'KEYCODE_BACK'])
+    await find('vuelta a HomeGym sin reiniciar la app', () => foreground() === appId)
+  }
+  tap(await find('instalar con la misma verificación', () => capture().find(install)))
 
   await find('confirmación del instalador del sistema', () => installer.test(foreground() ?? ''))
   const confirm = await find('confirmación de actualización de HomeGym', () => {
@@ -283,11 +338,21 @@ try {
     return found.code === actual.code && found.version === actual.version
   }, 30)
   await finishInstaller()
-  console.log('Instalador Android: permiso requerido, ajuste explícito, reintento y actualización a ' + actual.version + '.')
+  if (legacy) {
+    await setLegacyPermission(false)
+    console.log('Instalador Android 7: actualización confirmada a ' + actual.version +
+      ' y orígenes desconocidos desactivado de nuevo.')
+  } else {
+    console.log('Instalador Android: permiso requerido, ajuste explícito, reintento y actualización a ' + actual.version + '.')
+  }
 } finally {
   try {
-    device(['shell', 'rm', '-f', dump])
-  } catch {
-    console.warn('No se pudo retirar la captura temporal del emulador.')
+    if (legacy && legacyPermission()) await setLegacyPermission(false)
+  } finally {
+    try {
+      device(['shell', 'rm', '-f', dump])
+    } catch {
+      console.warn('No se pudo retirar la captura temporal del emulador.')
+    }
   }
 }
