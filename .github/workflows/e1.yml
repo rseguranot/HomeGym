@@ -14,7 +14,7 @@ permissions:
   contents: read
 jobs:
   accounts:
-    if: ${{ github.ref != 'refs/heads/codex/verificacion-android-api34' && github.ref != 'refs/heads/codex/verificacion-android-api24' && github.ref != 'refs/heads/codex/verificacion-android-entrega-aviso' && github.ref != 'refs/heads/codex/verificacion-android-entrenamiento' }}
+    if: ${{ github.ref != 'refs/heads/codex/verificacion-android-api34' && github.ref != 'refs/heads/codex/verificacion-android-api24' && github.ref != 'refs/heads/codex/verificacion-android-api24-aosp' && github.ref != 'refs/heads/codex/verificacion-android-entrega-aviso' && github.ref != 'refs/heads/codex/verificacion-android-entrenamiento' }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -91,7 +91,7 @@ jobs:
       - run: node scripts/check-build-isolation.mjs
       - run: node --import tsx scripts/check-oauth.mjs
   photo-package:
-    if: ${{ github.ref != 'refs/heads/codex/verificacion-android-api34' && github.ref != 'refs/heads/codex/verificacion-android-api24' && github.ref != 'refs/heads/codex/verificacion-android-entrega-aviso' && github.ref != 'refs/heads/codex/verificacion-android-entrenamiento' }}
+    if: ${{ github.ref != 'refs/heads/codex/verificacion-android-api34' && github.ref != 'refs/heads/codex/verificacion-android-api24' && github.ref != 'refs/heads/codex/verificacion-android-api24-aosp' && github.ref != 'refs/heads/codex/verificacion-android-entrega-aviso' && github.ref != 'refs/heads/codex/verificacion-android-entrenamiento' }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
@@ -139,7 +139,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 28
     env:
-      ANDROID_FIXTURE_API: ${{ github.ref == 'refs/heads/codex/verificacion-android-api34' && '34' || github.ref == 'refs/heads/codex/verificacion-android-api24' && '24' || inputs.android_fixture_api || '36' }}
+      ANDROID_FIXTURE_API: ${{ github.ref == 'refs/heads/codex/verificacion-android-api34' && '34' || (github.ref == 'refs/heads/codex/verificacion-android-api24' || github.ref == 'refs/heads/codex/verificacion-android-api24-aosp') && '24' || inputs.android_fixture_api || '36' }}
+      ANDROID_FIXTURE_IMAGE: ${{ github.ref == 'refs/heads/codex/verificacion-android-api24-aosp' && 'default' || 'google_apis' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -166,8 +167,12 @@ jobs:
           export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          case "$ANDROID_FIXTURE_API" in 24|34|36) ;; *) exit 1 ;; esac
-          sdk_image="system-images;android-$ANDROID_FIXTURE_API;google_apis;x86_64"
+          case "$ANDROID_FIXTURE_API:$ANDROID_FIXTURE_IMAGE" in
+            24:default|24:google_apis|34:google_apis|36:google_apis) ;;
+            *) exit 1 ;;
+          esac
+          sdk_image="system-images;android-$ANDROID_FIXTURE_API;$ANDROID_FIXTURE_IMAGE;x86_64"
+          printf 'Imagen oficial de ensayo: %s\n' "$sdk_image"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator "$sdk_image"
           "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
             --name homegym-ci --package "$sdk_image" --device pixel_6 \
@@ -243,7 +248,7 @@ jobs:
           fi
           pwsh -NoProfile -File scripts/verificar-release-ci.ps1 "${flags[@]}"
   verify:
-    if: ${{ github.ref != 'refs/heads/codex/verificacion-android-api34' && github.ref != 'refs/heads/codex/verificacion-android-api24' && github.ref != 'refs/heads/codex/verificacion-android-entrega-aviso' && github.ref != 'refs/heads/codex/verificacion-android-entrenamiento' }}
+    if: ${{ github.ref != 'refs/heads/codex/verificacion-android-api34' && github.ref != 'refs/heads/codex/verificacion-android-api24' && github.ref != 'refs/heads/codex/verificacion-android-api24-aosp' && github.ref != 'refs/heads/codex/verificacion-android-entrega-aviso' && github.ref != 'refs/heads/codex/verificacion-android-entrenamiento' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
