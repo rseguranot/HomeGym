@@ -90,6 +90,38 @@ const choose = (name: string, value: string) =>
   fireEvent.change(screen.getByLabelText(name), { target: { value } })
 const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
+it.each([true, false])('espera el guardado inicial antes de aceptar otra acción del menú (%s)', async succeeds => {
+  const pending = await loadFood(source())
+  let resolve!: (food: ReadyFood) => void
+  let reject!: (error: Error) => void
+  const receipt = new Promise<ReadyFood>((accept, fail) => {
+    resolve = accept
+    reject = fail
+  })
+  const change = vi.fn(() => receipt)
+  show({ ...pending, change }, monday)
+  const meals = within(screen.getByRole('list', { name: 'Comidas del día' }))
+  const snack = meals.getByRole('button', { name: /^Merienda de la mañana ·/ })
+  expect(snack).toBeEnabled()
+
+  click('Confirmar porciones')
+  expect(change).toHaveBeenCalledExactlyOnceWith({ type: 'portions', portions: 1 })
+  expect(screen.getByRole('button', { name: 'Guardando porciones…' })).toBeDisabled()
+  for (const button of [snack, ...screen.getAllByRole('button', { name: /^(Próxima comida ·|Agregar comida$|Compras$)/ })]) {
+    expect(button).toBeDisabled()
+    fireEvent.click(button)
+  }
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+  if (succeeds) resolve(ready(await pending.change({ type: 'portions', portions: 1 })))
+  else reject(new Error('Fallo ficticio de almacenamiento'))
+  await waitFor(() => expect(snack).toBeEnabled())
+  fireEvent.click(snack)
+  const active = await screen.findByRole('dialog')
+  if (succeeds) expect(within(active).getByRole('heading', { name: /^Ingredientes ·/ })).toBeVisible()
+  else expect(active).toHaveAccessibleName('Confirma tus porciones')
+})
+
 describe('Transporte inyectado en Alimentación', () => {
   it('usa el transporte de la cuenta incluso en vista previa', async () => {
     const account = kitchenAccount()

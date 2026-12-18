@@ -221,7 +221,7 @@ function Portions({ initial, busy, change }: { initial: number; busy: boolean; c
         Usaremos esta cantidad para calcular tus compras. Puedes ajustar cada plato por separado.
       </p>
       <button className="large primary" disabled={busy}>
-        {initial === 0 ? 'Confirmar porciones' : 'Actualizar porciones'}
+        {initial === 0 ? (busy ? 'Guardando porciones…' : 'Confirmar porciones') : 'Actualizar porciones'}
       </button>
     </form>
   )
@@ -312,6 +312,7 @@ export function FoodScreen({ food, error, saved, refresh, account, remote, date,
       {rows ? (
         <FoodDay
           meals={rows}
+          busy={busy}
           onMeal={(id) => open({ kind: 'dish', id })}
           onAdd={add}
           onShop={() => open({ kind: 'shop' })}

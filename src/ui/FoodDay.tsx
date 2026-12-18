@@ -4,6 +4,7 @@ import './food-day.css'
 
 type Props = {
   meals: readonly { id: string; title: string; slot: string; done: boolean; serving?: string }[]
+  busy: boolean
   onMeal: (id: string) => void
   onAdd: () => void
   onShop: () => void
@@ -13,7 +14,7 @@ type Props = {
 const slotLabel = (slot: string) =>
   slot === 'Merienda de la mañana' || slot === 'Merienda de la tarde' ? 'Merienda' : slot
 
-export function FoodDay({ meals, onMeal, onAdd, onShop }: Props) {
+export function FoodDay({ meals, busy, onMeal, onAdd, onShop }: Props) {
   const next = meals.find((meal) => !meal.done)
   return (
     <>
@@ -21,6 +22,7 @@ export function FoodDay({ meals, onMeal, onAdd, onShop }: Props) {
         <button
           type="button"
           className="food-next"
+          disabled={busy}
           aria-label={`Próxima comida · ${next.slot} · ${next.title}`}
           onClick={() => onMeal(next.id)}
         >
@@ -46,6 +48,7 @@ export function FoodDay({ meals, onMeal, onAdd, onShop }: Props) {
           <li key={meal.id}>
             <button
               type="button"
+              disabled={busy}
               aria-label={`${meal.slot} · ${meal.title} · ${meal.done ? 'Registrada' : 'Pendiente'}`}
               aria-description={meal.serving}
               aria-current={meal.id === next?.id ? 'step' : undefined}
@@ -65,10 +68,10 @@ export function FoodDay({ meals, onMeal, onAdd, onShop }: Props) {
       </ol>
 
       <div className="food-day-actions">
-        <button type="button" className="primary" onClick={onAdd}>
+        <button type="button" className="primary" disabled={busy} onClick={onAdd}>
           <Plus aria-hidden="true" /> Agregar comida
         </button>
-        <button type="button" className="secondary" onClick={onShop}>
+        <button type="button" className="secondary" disabled={busy} onClick={onShop}>
           <ShoppingCart aria-hidden="true" /> Compras
         </button>
       </div>

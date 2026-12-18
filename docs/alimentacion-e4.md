@@ -10,6 +10,8 @@ La rama `codex/e4-alimentacion` parte de la [demo E3](https://github.com/rsegura
 4. Elige 7 días, 14 días o un mes en el selector debajo del menú. En **Compras** abre un ingrediente, indica lo comprado y lo que ya tienes, guarda y revisa el faltante. Los frescos semanales forman parte del total.
 5. En el laboratorio de cuentas abre la cocina compartida desde Compras. Cada persona autoriza su propia propuesta. La demo de perfiles locales conserva las compras individuales en el dispositivo.
 
+Al confirmar porciones, el botón muestra «Guardando porciones…». Las tarjetas y los accesos a registro y compras vuelven a habilitarse al terminar. Si falla el guardado, puedes reintentar sin perder el acceso a la pantalla. [Prueba con guardado demorado](../tests/food/preferences.test.tsx).
+
 Las imágenes son ilustrativas. El catálogo y los ingredientes escritos determinan las restricciones de la simulación. Sin las láminas privadas la compilación conserva títulos e íconos. Para repetir las pruebas de interfaz, compila con `npm.cmd run build` y ejecuta `npm.cmd run test:e2e -- meal-ui.spec.ts --workers=2`.
 
 La revisión de la demo comprobó las cantidades de las 37 recetas vigentes para media porción, una y media y dos porciones. También decodificó sus 37 imágenes WebP en CloudFront. Ambas meriendas de piña y sandía contienen solo la fruta indicada en la receta. [Correspondencia de imágenes](../src/ui/DishPhoto.tsx).
