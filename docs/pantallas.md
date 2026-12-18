@@ -111,3 +111,9 @@ Los archivos `fotos-progreso-a-v1.png`, `fotos-progreso-b-v1.png` y `fotos-progr
 ## Selector de familias del presupuesto del coach
 
 Tres propuestas del panel exclusivo del propietario, todas con el mismo saldo general ficticio y Ceibas como grupo en edición. A usa una lista desplegable, B usa pestañas y C muestra los saldos en filas seleccionables. La elección de interfaz está pendiente. Los tres archivos `presupuesto-coach-a-v1.png`, `presupuesto-coach-b-v1.png` y `presupuesto-coach-c-v1.png` están bajo `diseno/pantallas/` en S3 privado. El [inventario](medios-e1.sha256) registra sus huellas. Se recuperan desde la raíz con `./scripts/recuperar-medios.ps1 -Verificar`.
+
+## Horas de silencio en Mis recordatorios
+
+Las tres propuestas muestran el mismo intervalo ficticio de 22:00 a 07:00. A muestra los campos junto al interruptor. B resume el horario en una fila que se expande para editar. C abre un editor inferior desde esa fila y aplica el cambio al formulario antes de guardar. La elección está pendiente.
+
+Los archivos `horas-silencio-a-v1.png`, `horas-silencio-b-v1.png` y `horas-silencio-c-v1.png` están en `diseno/pantallas/` del depósito privado de HomeGym. Pueden recuperarse desde la raíz con `./scripts/recuperar-medios.ps1 -Verificar`. El [inventario](medios-e1.sha256) contiene las huellas SHA-256.
