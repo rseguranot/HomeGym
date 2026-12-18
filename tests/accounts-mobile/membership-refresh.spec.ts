@@ -40,12 +40,13 @@ async function authorizeDinner(page: Page, partner: string) {
   await expect(kitchen.getByText('Compras con ' + partner + '.', { exact: true })).toBeVisible()
 }
 
-test('un cambio de hogar retira la compra abierta y salir revoca el acceso desde otro dispositivo', async ({
+test('el cambio de hogar retira compras y el reingreso con la misma cuenta recupera el historial', async ({
   browser, browserName, page,
 }) => {
   // Estos servidores también prueban recuperación. Pablo y Sol están libres allí.
   const origin = 'http://127.0.0.1:' + (browserName === 'webkit' ? 4202 : 4201)
   const remote = await browser.newContext()
+  const reentry = await browser.newContext()
   try {
     const owner = await login(remote.request, origin, 'lab-alex')
     const admin = await login(remote.request, origin, 'lab-pablo')
@@ -76,6 +77,7 @@ test('un cambio de hogar retira la compra abierta y salir revoca el acceso desde
       .locator('..').getByText(/^Sol · /)
     const pablo = await remote.newPage()
     for (const [current, name] of [[page, 'sol'], [pablo, 'pablo']] as const) {
+      await current.clock.setFixedTime(new Date('2026-12-15T10:00:00Z'))
       await current.goto(origin)
       await current.getByLabel('Cuenta simulada').selectOption('lab-' + name)
       await button(current, 'Entrar al laboratorio').click()
@@ -129,6 +131,19 @@ test('un cambio de hogar retira la compra abierta y salir revoca el acceso desde
     await expect(kitchenPanel(pablo).getByText('Para comprar juntos necesitas otra persona en este hogar.')).toBeVisible()
     await expect(jointList(pablo)).toHaveCount(0)
     await expect(kitchenPanel(pablo)).not.toContainText('Sol')
+    const meal = 'Comida privada del ensayo'
+    await button(page, 'Agregar comida').click()
+    const editor = page.getByRole('dialog', { name: 'Agregar comida', exact: true })
+    await editor.getByLabel('Plato', { exact: true }).fill(meal)
+    await editor.getByLabel(/Kcal estimadas/).fill('315')
+    await editor.getByLabel(/Revisé la porción/).check()
+    await button(editor, 'Revisar comida').click()
+    await button(page.getByRole('dialog', { name: 'Revisar comida', exact: true }), 'Confirmar comida').click()
+    await expect(page.getByRole('region', { name: 'Diario de comidas', exact: true })).toContainText(meal)
+    const savedDiary = (await sol({ type: 'readDiary' })).diary
+    expect(savedDiary?.entries).toMatchObject([{ title: meal, estimatedKcal: 315 }])
+    const savedPlan = (await sol({ type: 'view' })).view.snapshot?.active
+    expect(savedPlan).toBeDefined()
     await button(page, 'Familia').click()
 
     const departed = await sol({ type: 'leave', confirm: true })
@@ -141,7 +156,41 @@ test('un cambio de hogar retira la compra abierta y salir revoca el acceso desde
     await expect(solIn(newHome)).toHaveCount(0)
     await expect(button(page, 'Mi perfil')).toHaveCount(0)
     await expect(page.getByLabel('Cuenta simulada')).toHaveCount(0)
+    const reusable = (await admin({ type: 'view' })).view.family!
+    expect(reusable.members.map(({ id }) => id)).not.toContain(memberId)
+
+    const other = await reentry.newPage()
+    await other.clock.setFixedTime(new Date('2026-12-15T10:00:00Z'))
+    await other.goto(origin + '/#invite=' + invitation.invitationToken)
+    await other.getByLabel('Cuenta simulada').selectOption('lab-sol')
+    await button(other, 'Entrar al laboratorio').click()
+    const age = other.getByLabel('Edad en años cumplidos')
+    await expect(age).toHaveValue(String(example.age))
+    await expect(age).not.toBeEditable()
+    await button(other, 'Aceptar invitación').click()
+    await expect(other.getByRole('alert')).toContainText('No se pudo aceptar la invitación')
+
+    const renewed = await admin({
+      type: 'invite', role: 'member', email: 'sol@example.test', householdId: destination.id,
+    })
+    expect(renewed.invitationToken).toBeTruthy()
+    expect(renewed.invitationToken).not.toBe(invitation.invitationToken)
+    await other.goto(origin + '/#invite=' + renewed.invitationToken)
+    await expect(age).toHaveValue(String(example.age))
+    const accepted = other.waitForResponse(response => response.url() === origin + '/account' &&
+      response.request().method() === 'POST' && response.request().postDataJSON()?.type === 'acceptInvite')
+    await button(other, 'Aceptar invitación').click()
+    const response = await accepted
+    expect(response.status()).toBe(200)
+    const { view: back }: AccountResult = await response.json()
+    expect(back.snapshot?.profile.id).toBe(memberId)
+    expect(back.snapshot?.active).toEqual(savedPlan)
+    expect(back.family?.members).toHaveLength(reusable.members.length + 1)
+    expect(back.family?.members.filter(({ id }) => id === memberId)).toMatchObject([{ householdId: destination.id }])
+    expect((await sol({ type: 'readDiary' })).diary).toEqual(savedDiary)
+    await button(other, 'Alimentación').click()
+    await expect(other.getByRole('region', { name: 'Diario de comidas', exact: true })).toContainText(meal)
   } finally {
-    await remote.close()
+    await Promise.all([remote.close(), reentry.close()])
   }
 })
