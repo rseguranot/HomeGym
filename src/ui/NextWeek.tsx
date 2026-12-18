@@ -1,4 +1,5 @@
 import { mealRows, useMeals } from './FoodScreen'
+import { ShoppingPreview } from './FoodShopping'
 import { useMemo, useState } from 'react'
 import type { Answers, Snapshot, Action, Plan } from '../contracts'
 import type { AccountView } from '../contracts/accounts'
@@ -7,6 +8,7 @@ import { sessionSummary } from '../training'
 import { ListenWeek } from './ListenWeek'
 import { nextWeek } from '../domain/next-week'
 import type { DemoSnapshot, WeekChange } from '../data/planner'
+import type { FoodState } from '../integration/food'
 import Questionnaire from './questionnaire/Questionnaire'
 import { Modal, label } from './Shared'
 import { useTrainingWeek, trainingLine, useWeeklyFeedback, type Remote } from './weekSummary'
@@ -29,9 +31,10 @@ function Archive({ plan }: { plan: Plan }) {
   </details>
 }
 
-export function NextWeek({ snapshot, account, apply, busy, remote }: {
+export function NextWeek({ snapshot, account, apply, busy, remote, food }: {
   remote?: Remote
   account?: AccountView
+  food?: FoodState
   snapshot: DemoSnapshot; apply: (action: WeekChange) => Promise<void>; busy: boolean
 }) {
   const [plan, show] = useState<Plan>()
@@ -79,7 +82,7 @@ export function NextWeek({ snapshot, account, apply, busy, remote }: {
             try { preview(answers, choice) }
             catch { fail('No se pudo ajustar la semana. Conservamos la propuesta anterior.') }
           }} /> : <p>La próxima semana queda libre de entrenamientos. Conservamos las comidas y tus preferencias.</p>}
-        <ReviewedWeek proposed={proposed} account={account} remote={remote} busy={busy} activate={() => {
+        <ReviewedWeek proposed={proposed} account={account} remote={remote} currentFood={food} busy={busy} activate={() => {
           void apply({ type: 'advanceWeek', monday: plan.monday, answers: answers as Answers,
             ...(adjustment === 'gentle' ? { weekGentle: true } : { weekMinutes: adjustment }) })
             .catch(() => fail('No se pudo activar la semana. Recarga y revisa tu plan.'))
@@ -131,13 +134,23 @@ function WeekAdvice({ current, proposal, usual, selected, enabled, choose, remot
   </>
 }
 
-function ReviewedWeek({ proposed, account, remote, busy, activate, edit }: {
+function ReviewedWeek({ proposed, account, remote, currentFood, busy, activate, edit }: {
   account?: AccountView
   remote?: Remote
+  currentFood?: FoodState
   proposed: Snapshot; busy: boolean; activate: () => void; edit: () => void
 }) {
   const review = useMemo(() => account && { ...account, snapshot: proposed }, [account, proposed])
   const { food, error, refresh } = useMeals(proposed, review, true, remote)
+  const shopping = useMemo(() => {
+    if (currentFood?.status !== 'ready' || !food) return undefined
+    try {
+      const source = review ? { mode: 'account' as const, view: review } : { mode: 'demo' as const, snapshot: proposed }
+      return currentFood.proposedWeekPurchases(source, food.plan.exclusions).general
+    } catch {
+      return null
+    }
+  }, [currentFood, food, proposed, review])
   const plan = proposed.active!
   return <>
         {error && <><p role="alert">{error}</p><button className="row" onClick={refresh}>Reintentar menú</button></>}
@@ -146,6 +159,9 @@ function ReviewedWeek({ proposed, account, remote, busy, activate, edit }: {
           <summary className="row">{label(day.date)} · {day.workout ? day.workout.time + ' · ' + day.workout.minutes + ' min · ' + day.workout.title : 'Descanso'}</summary>
           {food && mealRows(food, day.date)?.map(meal => <p key={meal.slot}>{meal.slot} · {meal.title}</p>)}
         </details>)}
+        {shopping && <ShoppingPreview items={shopping} />}
+        {shopping === null && <p role="status">No se pudieron calcular las compras de la propuesta. Intenta abrir la vista previa de nuevo.</p>}
+        {currentFood?.status === 'review' && <p>Confirma tus porciones en Alimentación para calcular las compras previstas.</p>}
         <button className="row" disabled={busy} onClick={edit}>
           Revisar mis respuestas
         </button>

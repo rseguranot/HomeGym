@@ -43,8 +43,8 @@ test('la vista de la siguiente semana respeta los platos excluidos permanentemen
   await button('Aceptar mi plan').click()
   await button('Progreso').click()
   await button('Preparar próxima semana').click()
-  await expect(dialog.locator('details p')).toHaveCount(35)
-  const meal = (await dialog.locator('details p').first().textContent())!.split(' · ')[1]
+  await expect(dialog.locator('details > p')).toHaveCount(35)
+  const meal = (await dialog.locator('details > p').first().textContent())!.split(' · ')[1]
   await button('Cerrar').click()
   await button('Alimentación').click()
   await button('Confirmar porciones').click()
@@ -59,6 +59,6 @@ test('la vista de la siguiente semana respeta los platos excluidos permanentemen
   await expect(exclude).toBeHidden()
   await button('Progreso').click()
   await button('Preparar próxima semana').click()
-  await expect(dialog.locator('details p')).toHaveCount(35)
-  await expect(dialog.locator('details p').filter({ hasText: meal })).toHaveCount(0)
+  await expect(dialog.locator('details > p')).toHaveCount(35)
+  await expect(dialog.locator('details > p').filter({ hasText: meal })).toHaveCount(0)
 })

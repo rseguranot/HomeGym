@@ -72,6 +72,8 @@ El laboratorio comprueba el descuento exacto de 25 g guardados en la despensa de
 
 En Alimentación → Ver próxima semana, «Compras previstas» muestra las cantidades que faltaría comprar para el menú de siete días, según las porciones confirmadas y los sobrantes estimados del período actual. Consultar esta lista conserva el menú, las existencias y los acuerdos vigentes.
 
+En Progreso → Preparar próxima semana, la compra prevista se calcula a partir del menú de la propuesta. Usa como referencia las porciones confirmadas de la semana activa y los sobrantes estimados. Si las porciones aún no están confirmadas, la propuesta indica dónde hacerlo. La revisión permite cerrar y conservar la semana activa.
+
 ### Comprobaciones en los dispositivos
 
 | Prueba | Evidencia de aprobación |

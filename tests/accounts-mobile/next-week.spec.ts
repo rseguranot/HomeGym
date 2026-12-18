@@ -96,7 +96,7 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
     await button('Preparar próxima semana').click()
     await expect(preview.getByRole('heading', { name: monday(next) })).toBeVisible()
     await expect(preview.locator('details')).toHaveCount(7)
-    await expect(preview.locator('details p')).toHaveCount(35)
+    await expect(preview.locator('details > p')).toHaveCount(35)
     await expect(sessions(20)).toHaveCount(3)
     await expect(shorter).toBeVisible()
   }

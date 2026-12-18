@@ -8,6 +8,7 @@ import {
   profileMenu,
   menuWeek,
   type Exclusion,
+  type Menu,
   type MealDraft,
   type MealReview,
   type Stock,
@@ -119,6 +120,11 @@ export async function deleteFoodProfile(id: string) {
   await Promise.all([forgetAccountFood(id), forgetMenu(id), diaryStore.deleteProfile(id), diaryStore.deleteProfile(cacheKey(id)), stockStore.deleteProfile(id)])
 }
 
+function projectedStock(menu: Menu, stock: Stock, nextMonday: string): Stock {
+  const prior = { ...menu, days: menu.days.filter(day => day.date < nextMonday) }
+  return { householdId: menu.householdId, pantry: shoppingList(prior, stock).leftovers }
+}
+
 /** El contexto de la pantalla se deriva de la sesión. Nunca importar IDs del formulario. */
 export async function loadFood(source: FoodSource, send?: FoodSend, preview = false) {
   const input = structuredClone(source)
@@ -216,13 +222,20 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
       }
       // Solo se arrastra el excedente después de cubrir los días anteriores del
       // período. Esto es una proyección de compras, no una deducción de consumo.
-      const prior = { ...menu, days: menu.days.filter((day) => day.date < monday) }
-      const { leftovers } = shoppingList(prior, inventory.stock)
       return {
         monday,
         days: profileMenu(upcoming, id),
-        purchases: shoppingList(upcoming, { householdId, pantry: leftovers }),
+        purchases: shoppingList(upcoming, projectedStock(menu, inventory.stock, monday)),
       }
+    },
+    proposedWeekPurchases(source: FoodSource, exclusions: readonly Exclusion[]) {
+      check()
+      const agenda = activeAgenda(source)
+      if (agenda.profileId !== id || agenda.householdId !== householdId || agenda.monday <= plan.agenda.monday)
+        throw new Error('La compra prevista no corresponde al plan de este perfil.')
+      const proposed = buildFoodPlan(source, { ...initialMenu(agenda), portions: profile.portions }, exclusions)
+      if (proposed.status !== 'ready') throw new Error('No se pudo calcular la compra prevista de este menú.')
+      return shoppingList(proposed.menu, projectedStock(menu, inventory.stock, agenda.monday))
     },
     alternatives(mealId: string) {
       check()

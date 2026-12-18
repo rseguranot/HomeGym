@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { beforeEach, afterEach, vi, describe, it, expect } from 'vitest'
 import { transition } from '../../src/domain/actions'
+import { nextWeek } from '../../src/domain/next-week'
 import { example } from '../domain/example'
 import {
   deleteFoodProfile,
@@ -127,6 +128,25 @@ describe('Alimentación desde el plan aceptado', () => {
     expect(saved.diary.entries).toEqual([])
     expect(saved.nextWeek()).toEqual(preview)
   })
+  it('calcula compras para el plan en revisión con el sobrante y sin guardar la propuesta', async () => {
+    const initial = snapshot()
+    const propose = (plan: Snapshot): FoodSource => ({ mode: 'demo', snapshot: { ...plan, active: nextWeek(plan) } })
+    const current = await start()
+    const proposed = propose(initial)
+    const baseline = current.proposedWeekPurchases(proposed, []).general
+    const item = current.purchases.general.find(row => baseline.some(next => next.ingredient === row.ingredient && next.quantity > 1))!
+    const stocked = ready(await current.saveStock({
+      householdId: current.plan.profile.householdId,
+      pantry: [{ ingredient: item.ingredient, quantity: item.quantity + 1, unit: item.unit }],
+    }))
+    const estimated = stocked.proposedWeekPurchases(proposed, []).general.find(row => row.ingredient === item.ingredient)
+    expect(estimated).toMatchObject({ covered: 1, toBuy: baseline.find(row => row.ingredient === item.ingredient)!.quantity - 1 })
+    expect(() => stocked.proposedWeekPurchases(propose(snapshot('juan')), [])).toThrow(/perfil/)
+    const saved = ready(await loadFood(demo()))
+    expect(saved.plan.agenda.monday).toBe(initial.active!.monday)
+    expect(saved.inventory.stock).toEqual(stocked.inventory.stock)
+  })
+
   it('actualiza el menú siguiente al vencer una pausa y mantiene el descarte permanente', async () => {
     const state = await start()
     const paused = ready(
