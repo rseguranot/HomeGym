@@ -217,7 +217,7 @@ describe('órdenes de voz en el dispositivo', () => {
     expect(instances[0]).toMatchObject({ onresult: null, onerror: null, onend: null })
     expect(start).toHaveBeenCalledOnce()
     expect(transcript).not.toHaveBeenCalled()
-    expect(onUnavailable).toHaveBeenCalledTimes(action === 'error' ? 1 : 0)
+    expect(onUnavailable).toHaveBeenCalledTimes(action === 'error' || action === 'fin' ? 1 : 0)
     expect(await adapter.start()).toBe(true)
   })
 

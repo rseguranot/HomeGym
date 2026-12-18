@@ -146,7 +146,7 @@ export function Training({
         today: saved ? undefined : today,
         render,
         onError: issue,
-        onVoiceUnavailable: notify,
+        onVoiceNotice: notify,
       })
       if (!alive.current) {
         await device.close()

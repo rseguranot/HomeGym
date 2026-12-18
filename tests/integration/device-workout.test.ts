@@ -40,7 +40,7 @@ const snapshot = {
 const render = vi.fn()
 const options = {
   date: '2026-12-14', deviceId: 'dispositivo-1', manual: true, clock: () => 1_000,
-  onError: vi.fn(), onVoiceUnavailable: vi.fn(), render,
+  onError: vi.fn(), onVoiceNotice: vi.fn(), render,
 }
 const demo = { ...options, mode: 'demo', snapshot, profileId: snapshot.profile.id } as const
 let page: EventTarget & { hidden: boolean }

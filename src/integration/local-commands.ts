@@ -144,7 +144,9 @@ export function openLocalCommands({ transcript, onUnavailable, lang = 'es-MX' }:
       }
       recognition.onerror = () => fail(interrupted)
       recognition.onend = () => {
-        if (current === attempt) finish(false)
+        if (current !== attempt) return
+        finish(false)
+        onUnavailable('Terminó la escucha local. Puedes activarla de nuevo o usar los botones.')
       }
       attempt.recognition = recognition
       recognition.start()

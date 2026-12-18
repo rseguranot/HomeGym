@@ -9,7 +9,7 @@ type PrivateOptions = Omit<Parameters<typeof openAccountWorkout>[1], 'music'>
 export type DeviceWorkout = (
   ({ mode: 'demo' } & DemoOptions) | ({ mode: 'account'; view: AccountView } & PrivateOptions)
 ) & {
-  onVoiceUnavailable: (reason: string) => void
+  onVoiceNotice: (message: string) => void
   lang?: string
 }
 
@@ -33,7 +33,7 @@ export async function beginDeviceWorkout(options: DeviceWorkout) {
     const running = controller
     const microphone = openLocalCommands({
       transcript: running.transcript,
-      onUnavailable: options.onVoiceUnavailable,
+      onUnavailable: options.onVoiceNotice,
       lang: options.lang,
     })
     input = microphone
@@ -61,6 +61,7 @@ export async function beginDeviceWorkout(options: DeviceWorkout) {
       listen() {
         if (running.suspended || ['finished', 'closing'].includes(running.session.mode.type))
           return Promise.resolve(false)
+        options.onVoiceNotice('')
         return microphone.start()
       },
       stopListening: () => microphone.stop(),

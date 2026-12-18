@@ -173,3 +173,90 @@ test('el reproductor conserva ocho repeticiones, el resumen y la duración origi
   await button(page, /^lunes\D+14\b/i).tap()
   await expect(page.getByRole('button', { name: /Ver rutina/ })).toContainText('20 min')
 })
+
+test('el control por voz local pausa, reanuda y corrige una serie desde el reproductor', async ({ page }) => {
+  await page.addInitScript(() => {
+    for (const key of ['AudioContext', 'webkitAudioContext', 'speechSynthesis', 'SpeechSynthesisUtterance']) {
+      Object.defineProperty(window, key, { value: undefined })
+    }
+    class Recognition {
+      static async available(options: { langs: string[]; processLocally: boolean }) {
+        document.body.dataset.voiceAvailability = JSON.stringify(options)
+        return options.processLocally ? 'available' : 'unavailable'
+      }
+      lang = ''
+      processLocally = false
+      onresult?: (result: { resultIndex: number; results: unknown[] }) => void
+      onend?: () => void
+      private results: unknown[] = []
+      private receive = (event: Event) => {
+        const { text, final } = (event as CustomEvent<{ text: string; final: boolean }>).detail
+        const index = this.results.length
+        this.results.push({ 0: { transcript: text }, isFinal: final })
+        this.onresult?.({ resultIndex: index, results: this.results })
+      }
+      start() {
+        document.body.dataset.voiceEngine = this.processLocally ? this.lang : 'remoto'
+        window.addEventListener('homegym-test-transcript', this.receive)
+        window.addEventListener('homegym-test-listening-ended', this.end)
+      }
+      abort() {
+        delete document.body.dataset.voiceEngine
+        window.removeEventListener('homegym-test-transcript', this.receive)
+        window.removeEventListener('homegym-test-listening-ended', this.end)
+      }
+      private end = () => {
+        this.abort()
+        this.onend?.()
+      }
+    }
+    Object.defineProperty(window, 'SpeechRecognition', { value: Recognition })
+  })
+  const speak = (text: string, final = true) => page.evaluate((detail) => {
+    window.dispatchEvent(new CustomEvent('homegym-test-transcript', { detail }))
+  }, { text, final })
+  await page.clock.install({ time: new Date('2026-12-16T12:00:00Z') })
+  await page.goto('/')
+  await acceptPlan(page)
+  await selectFirstWorkout(page)
+  await button(page, 'Empezar entrenamiento').tap()
+  await expect(page.locator('body')).not.toHaveAttribute('data-voice-availability')
+  await button(page, 'Activar control por voz').tap()
+  await expect(button(page, 'Desactivar control por voz')).toHaveAttribute('aria-pressed', 'true')
+  const body = page.locator('body')
+  await expect(body).toHaveAttribute('data-voice-availability', JSON.stringify({ langs: ['es-MX'], processLocally: true }))
+  await expect(body).toHaveAttribute('data-voice-engine', 'es-MX')
+
+  await page.clock.fastForward(35_000)
+  const reps = page.getByRole('progressbar', { name: 'Repeticiones guiadas' })
+  await expect(reps).toBeVisible()
+  await speak('pausa', false)
+  await expect(button(page, 'Pausar')).toBeVisible()
+  await speak('pausa')
+  await expect(button(page, 'Reanudar')).toBeVisible()
+  const pausedCount = await reps.getAttribute('aria-valuenow')
+  expect(pausedCount).toMatch(/^\d+$/)
+  await page.clock.fastForward(20_000)
+  await expect(reps).toHaveAttribute('aria-valuenow', pausedCount!)
+  await speak('continuar')
+  await expect(button(page, 'Pausar')).toBeVisible()
+  await page.clock.fastForward(29_000)
+  const count = page.getByLabel('Repeticiones realizadas')
+  await expect(count).toHaveValue('10')
+  await speak('hice ocho repeticiones')
+  await expect(count).toHaveValue('8')
+  for (const _ of [1, 2]) {
+    await page.evaluate(() => window.dispatchEvent(new Event('homegym-test-listening-ended')))
+    await expect(button(page, 'Activar control por voz')).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByText(/Terminó la escucha local/)).toBeVisible()
+    await expect(body).not.toHaveAttribute('data-voice-engine')
+    await button(page, 'Activar control por voz').tap()
+    await expect(body).toHaveAttribute('data-voice-engine', 'es-MX')
+    await expect(page.getByText(/Terminó la escucha local/)).toHaveCount(0)
+  }
+  await button(page, 'Guardar y salir').tap()
+  await expect(body).not.toHaveAttribute('data-voice-engine')
+  await button(page, 'Abrir sesión').tap()
+  await expect(count).toHaveValue('8')
+  await expect(button(page, 'Activar control por voz')).toHaveAttribute('aria-pressed', 'false')
+})

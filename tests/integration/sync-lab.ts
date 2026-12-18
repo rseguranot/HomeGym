@@ -37,7 +37,7 @@ export async function setup() {
     onError: (e) => {
       throw e
     },
-    onVoiceUnavailable: () => {},
+    onVoiceNotice: () => {},
   })
   await running.setVolumes({ voice: 0, music: 0 })
   return { profile, start, ms: plan.durationMs }
