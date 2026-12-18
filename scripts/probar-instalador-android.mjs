@@ -197,16 +197,37 @@ function legacyPermission() {
   return value === '1'
 }
 
+function legacyPermissionRow(screen) {
+  const matches = screen.filter(node => node.pkg === settingsPackage && node.enabled && bounds(node) &&
+    labels(node, unknownSources))
+  assert(matches.length <= 1, 'Hay más de un renglón de orígenes desconocidos.')
+  const title = matches[0]
+  if (!title) return
+  for (let node = title; node; node = screen[node.parent]) {
+    if (node.pkg !== settingsPackage || !node.enabled || !bounds(node) || node.scrollable || !sameRow(node, title)) break
+    if (node.clickable) return node
+  }
+  return title
+}
+
+function legacyWarningState(screen) {
+  const settings = screen.filter(node => node.pkg === settingsPackage)
+  const warning = settings.some(node => labels(node, legacyWarning))
+  const choices = settings.filter(node => node.enabled && bounds(node) && node.className === 'android.widget.Button')
+  const positive = choices.filter(node => node.id === 'android:id/button1' && labels(node, /^(Yes|OK|Sí|Aceptar)$/i))
+  const negative = choices.filter(node => node.id === 'android:id/button2' && labels(node, /^(No|Cancel|Cancelar)$/i))
+  return { warning, positive, negative, row: settings.some(node => labels(node, unknownSources)) }
+}
+
 async function setLegacyPermission(enabled) {
   assert.notEqual(legacyPermission(), enabled, 'El ajuste general de instalación ya está en ese estado.')
   device(['shell', 'am', 'start', '-W', '-a', 'android.settings.SECURITY_SETTINGS', '-p', settingsPackage])
   await find('Seguridad de Android en primer plano', () => foreground() === settingsPackage)
   const row = await find('renglón de orígenes desconocidos', () => {
-    const settings = capture().filter(node => node.pkg === settingsPackage)
-    const matches = settings.filter(node => node.enabled && labels(node, unknownSources) && bounds(node))
-    assert(matches.length <= 1, 'Hay más de un renglón de orígenes desconocidos.')
-    if (matches.length) return matches[0]
-    const areas = settings.filter(node => node.enabled && node.scrollable && bounds(node))
+    const screen = capture()
+    const target = legacyPermissionRow(screen)
+    if (target) return target
+    const areas = screen.filter(node => node.pkg === settingsPackage && node.enabled && node.scrollable && bounds(node))
     if (areas.length !== 1) return null
     const [left, top, right, bottom] = bounds(areas[0]).slice(1).map(Number)
     const x = Math.floor((left + right) / 2)
@@ -215,14 +236,19 @@ async function setLegacyPermission(enabled) {
     return null
   }, 7)
   assert.equal(foreground(), settingsPackage)
+  console.log('Orígenes desconocidos en Ajustes: ' + JSON.stringify({ enabled, clickable: row.clickable,
+    checkable: row.checkable, bounds: bounds(row)?.[0] }))
   tap(row)
   if (enabled) {
+    let state
     const confirm = await find('confirmación de orígenes desconocidos en Seguridad', () => {
-      const settings = capture().filter(node => node.pkg === settingsPackage)
-      if (!settings.some(node => labels(node, legacyWarning))) return null
-      const buttons = settings.filter(node => node.enabled && bounds(node) && node.id === 'android:id/button1' &&
-        labels(node, /^(Yes|OK|Sí|Aceptar)$/i))
-      return buttons.length === 1 ? buttons[0] : null
+      state = legacyWarningState(capture())
+      return state.warning && state.positive.length === 1 && state.negative.length === 1 ? state.positive[0] : null
+    }).catch(error => {
+      throw new Error(error.message + ' Estado de Ajustes: ' + JSON.stringify({
+        warning: state?.warning, positive: state?.positive.length, negative: state?.negative.length,
+        row: state?.row, permission: legacyPermission(), foreground: foreground() === settingsPackage,
+      }), { cause: error })
     })
     assert.equal(foreground(), settingsPackage)
     tap(confirm)
