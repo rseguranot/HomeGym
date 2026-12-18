@@ -8,6 +8,8 @@ El [documento principal](../README.md) registra las decisiones. El [plan de desa
 
 En preferencias, alternar entre libras y kilogramos sin crear mediciones nuevas, comprobar que el modo automático sigue al teléfono y verificar que cambiar la foto de perfil no afecta las fotos privadas de progreso.
 
+En la demo, Chromium y WebKit verificaron que guardar y quitar la foto de perfil conserva la fecha agregada en Fotos de Progreso, incluso después de recargar. La miniatura del perfil y las imágenes de progreso son ficticias en este ensayo. [Prueba de la demo](../tests/simulator/progress-photos.spec.ts) · [Alcance de las fotos privadas](piloto-fotos.md).
+
 En Progreso, comprobar que la línea de tiempo permita consultar desde el primer registro hasta el más reciente y que cambiar el período de las gráficas conserve el historial.
 
 **Propuesta para Alimentación.** Mostrar las cinco comidas con imagen y accesos para cambiar el plato, registrar el consumo y consultar las compras. Al abrir una receta, mostrar ingredientes, cantidades, calorías estimadas y pasos. El tiempo de preparación y la dificultad están confirmados como datos opcionales dentro de cada receta.
