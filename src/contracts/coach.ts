@@ -17,7 +17,7 @@ export interface LabBudget {
   family: LabBalance
 }
 
-export type LabBudgetFamily = { id: string; name: string }
+export type LabBudgetFamily = { id: string; name: string; balance: LabBalance }
 
 /** Operaciones del laboratorio de texto. El servidor resuelve la identidad y el costo. */
 export type CoachCommand =

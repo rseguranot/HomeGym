@@ -135,8 +135,14 @@ it('el propietario ajusta otra familia y las consultas simultáneas respetan amb
 
   const before = await read(other)
   expect(before.budgetFamilyId).toBe(other)
-  expect(before.budgetFamilies).toEqual([{ id: familyId, name: 'Demo' }, { id: other, name: 'Otro' }])
+  const empty = { limit: 1000, spent: 0, held: 0, available: 1000, threshold: null }
+  expect(before.budgetFamilies).toEqual([
+    { id: familyId, name: 'Demo', balance: empty }, { id: other, name: 'Otro', balance: empty },
+  ])
   expect(before.budget).toMatchObject({ global: { limit: 2000, spent: 0 }, family: { limit: 1000, spent: 0 } })
+  const remember = { type: 'remember', revision: 0, scope: 'profile' } as const
+  await coach({ ...remember, text: 'Prefiero explicaciones breves.' })
+  await coach({ ...remember, text: 'Prefiero entrenar en silencio.' }, admin)
   await coach({ ...change, family: 100, global: 300 })
   await coach({ ...change, familyId: other, family: 200, global: 300, expectedGlobal: 300 })
   expect((await read(familyId)).budget?.family.limit).toBe(100)
@@ -156,7 +162,16 @@ it('el propietario ajusta otra familia y las consultas simultáneas respetan amb
   expect(await usage()).toMatchObject({ global: { spent: 200, held: 0 }, family: { spent: 100, held: 0, available: 0 } })
   const otherStatus = await read(other)
   expect(otherStatus.available).toBe(false)
+  expect(otherStatus.memory.entries.map(entry => entry.text)).toEqual(['Prefiero explicaciones breves.'])
   expect(otherStatus.budget?.family).toMatchObject({ spent: 100, held: 0, available: 100 })
+  expect(otherStatus.budgetFamilies).toEqual([
+    { id: familyId, name: 'Demo', balance: { limit: 100, spent: 100, held: 0, available: 0, threshold: 100 } },
+    { id: other, name: 'Otro', balance: otherStatus.budget?.family },
+  ])
+  const ownStatus = await coach(status)
+  expect(ownStatus.available).toBe(false)
+  expect(ownStatus.budget?.family).toEqual(otherStatus.budgetFamilies?.[0]?.balance)
+  expect(ownStatus).not.toHaveProperty('budgetFamilies')
   expect((await ask(admin, 'ultima_otra_familia')).available).toBe(false)
   expect((await read(other)).budget).toMatchObject({ global: { spent: 300, threshold: 100 }, family: { spent: 200, threshold: 100 } })
   await expect(ask(admin, 'global_agotado')).rejects.toMatchObject({ status: 429 })
@@ -165,7 +180,7 @@ it('el propietario ajusta otra familia y las consultas simultáneas respetan amb
   expect(view.view.snapshot?.active).toBeDefined()
 
   await store.run(tx => labExecute(tx, admin, { type: 'delete', confirm: true }))
-  expect((await read(familyId)).budgetFamilies).toEqual([{ id: familyId, name: 'Demo' }])
+  expect((await read(familyId)).budgetFamilies?.map(({ id, name }) => ({ id, name }))).toEqual([{ id: familyId, name: 'Demo' }])
   await expect(read(other)).rejects.toMatchObject({ status: 404 })
 })
 

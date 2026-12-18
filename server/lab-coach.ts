@@ -15,9 +15,9 @@ export const labOwner = labProfiles[0]
 const limits = { global: 2000, family: 1000 }
 const budgetFamilyIndex = 'lab:budget-families'
 
-async function budgetFamilies(tx: Tx): Promise<LabBudgetFamily[]> {
+async function budgetFamilies(tx: Tx): Promise<Pick<LabBudgetFamily, 'id' | 'name'>[]> {
   const ids = await tx.get<string[]>(budgetFamilyIndex) ?? []
-  const families: LabBudgetFamily[] = []
+  const families: Pick<LabBudgetFamily, 'id' | 'name'>[] = []
   for (const id of ids) {
     const family = await tx.get<Family>(familyKey(id))
     if (family?.id === id) families.push({ id, name: family.name })
@@ -111,7 +111,12 @@ export async function labCoach(store: Store, access: Access, body: string, alive
         await budget.setLimit(access, { familyId: selected }, command.family)
       }
       const status = await demoCoach(scoped, account, { type: 'status' }, access.now)
-      return { ...status, budget: await panel(scoped, access, selected), budgetFamilyId: selected, budgetFamilies: families }
+      const budget = await panel(scoped, access, selected)
+      const familyBalances = await Promise.all(families.map(async family => ({
+        ...family,
+        balance: family.id === selected ? budget.family : (await panel(scoped, access, family.id)).family,
+      })))
+      return { ...status, budget, budgetFamilyId: selected, budgetFamilies: familyBalances }
     })
   } else if (command.type === 'previewRoutine') {
     result = await guard(async (tx, current) => {
