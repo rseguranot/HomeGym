@@ -86,6 +86,8 @@ En Chromium, la recuperación de una rutina movió la fecha en ambos calendarios
 
 En el laboratorio de Chromium, una integrante ficticia de 16 años guardó dos mediciones en su bitácora privada. Ambos registros quedaron marcados como adolescentes y su vista omitió las tendencias. El administrador del grupo pudo ver su entrenamiento y reaccionar, mientras la bitácora del administrador y la respuesta del tablón quedaron libres de las mediciones. [Prueba de privacidad y actividad familiar](../tests/accounts-mobile/board.spec.ts).
 
+El recorrido familiar también comprueba el último cupo desde dos navegadores. Con cuatro integrantes, el administrador emite dos invitaciones para hogares distintos. Al enviar ambas aceptaciones, una abre el cuestionario y la otra recibe un 409, conserva el enlace y sigue sin acceso al grupo. Al salir otro integrante, el enlace pendiente permite entrar en el hogar original y el grupo vuelve a tener cinco integrantes. [Ensayo del último cupo](../tests/accounts-mobile/family-week.spec.ts).
+
 En Alimentación → Ver próxima semana, «Compras previstas» muestra las cantidades que faltaría comprar para el menú de siete días, según las porciones confirmadas y los sobrantes estimados del período actual. Consultar esta lista conserva el menú, las existencias y los acuerdos vigentes.
 
 En Progreso → Preparar próxima semana, la compra prevista se calcula a partir del menú de la propuesta. Usa como referencia las porciones confirmadas de la semana activa y los sobrantes estimados. Si las porciones aún no están confirmadas, la propuesta indica dónde hacerlo. La revisión permite cerrar y conservar la semana activa.

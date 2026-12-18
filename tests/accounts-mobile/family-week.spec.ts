@@ -210,7 +210,7 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
   try {
     await ready
     const { accounts, evaToken } = await prepare(request, origin)
-    async function signIn(name: keyof typeof accounts, date = monday, hour = '08:00', captureNarration = false, path = '/') {
+    async function signIn(name: keyof typeof accounts | 'juan' | 'julia', date = monday, hour = '08:00', captureNarration = false, path = '/') {
       const context = await browser.newContext({
         ...devices[browserName === 'webkit' ? 'iPhone 14' : 'Pixel 7'], locale: 'es-DO', timezoneId: zone,
       })
@@ -612,6 +612,67 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
           expect((await accounts.mar.send({ type: 'readFood' })).food?.stock.pantry).toEqual(northPantry)
         }
       })
+    })
+    await test.step('El último cupo se comparte entre los hogares y solo una invitación simultánea entra', async () => {
+      const { view } = await accounts.mar.send({ type: 'view' })
+      const homes = view.family!.households
+      const north = homes.find(home => home.name === 'Norte')!.id
+      const south = homes.find(home => home.name === 'Sur')!.id
+      async function inviteTo(name: string, householdId: string) {
+        const { invitationToken } = await accounts.mar.send({
+          type: 'invite', role: 'member', email: name + '@example.test', householdId,
+        })
+        return invitationToken!
+      }
+      const diego = await account(request, origin, 'diego')
+      await diego.send({ type: 'acceptInvite', token: await inviteTo('diego', south), age: example.age })
+      expect((await accounts.mar.send({ type: 'view' })).view.family?.members).toHaveLength(4)
+      const candidates = []
+      for (const [name, home] of [['juan', north], ['julia', south]] as const) {
+        const token = await inviteTo(name, home)
+        const page = await signIn(name, nextMonday, '09:00', false, '/#invite=' + token)
+        await page.getByLabel('Edad en años cumplidos').fill(String(example.age))
+        candidates.push({ name, home, page })
+      }
+
+      function acceptance(page: Page) {
+        return page.waitForResponse(response => response.url() === origin + '/account' &&
+          response.request().method() === 'POST' && response.request().postDataJSON().type === 'acceptInvite')
+      }
+      const results = await Promise.all(candidates.map(async candidate => {
+        const response = acceptance(candidate.page)
+        await button(candidate.page, 'Aceptar invitación').click()
+        return { ...candidate, status: (await response).status() }
+      }))
+      expect(results.map(result => result.status).sort()).toEqual([200, 409])
+      const admitted = results.find(result => result.status === 200)!
+      const waiting = results.find(result => result.status === 409)!
+      await expect(admitted.page.getByRole('form', { name: 'Cuestionario inicial' })).toBeVisible()
+      await expect(waiting.page.getByRole('alert')).toContainText('No se pudo aceptar')
+      await expect(waiting.page.getByRole('form', { name: 'Cuestionario inicial' })).toHaveCount(0)
+
+      const full = (await accounts.mar.send({ type: 'view' })).view.family!
+      const acceptedMember = full.members.find(member => member.name.toLowerCase() === admitted.name)
+      expect(full.members).toHaveLength(5)
+      expect(acceptedMember).toMatchObject({ householdId: admitted.home, role: 'member' })
+      expect(full.members.some(member => member.name.toLowerCase() === waiting.name)).toBe(false)
+      const waitingAccount = await account(request, origin, waiting.name)
+      const { view: waitingView } = await waitingAccount.send({ type: 'view' })
+      expect(waitingView.status).toBe('invitedOnly')
+      expect(waitingView.family).toBeUndefined()
+      expect(waitingView.snapshot).toBeUndefined()
+
+      await diego.send({ type: 'leave', confirm: true })
+      const recovered = acceptance(waiting.page)
+      await button(waiting.page, 'Aceptar invitación').click()
+      expect((await recovered).status()).toBe(200)
+      await expect(waiting.page.getByRole('form', { name: 'Cuestionario inicial' })).toBeVisible()
+      const final = (await accounts.mar.send({ type: 'view' })).view.family!
+      expect(final.members).toHaveLength(5)
+      expect(final.members).toContainEqual(acceptedMember)
+      expect(final.members.find(member => member.name.toLowerCase() === waiting.name))
+        .toMatchObject({ householdId: waiting.home, role: 'member' })
+      expect(final.members.some(member => member.name === 'Diego')).toBe(false)
     })
   } finally {
     try {
