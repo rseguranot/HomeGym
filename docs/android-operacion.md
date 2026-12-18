@@ -285,7 +285,9 @@ La secuencia de pulsaciones y lectura se comprobó en Chromium local con la demo
 
 La primera ejecución en Android 16 actualizó la APK y guardó la segunda serie en la tercera repetición. Tras relanzar HomeGym, la prueba agotó la espera de «Abrir sesión». La sonda ampliada comprueba que el lunes quede seleccionado y registra, por separado, los controles visibles y el estado de la sesión en IndexedDB, sin imprimir identificadores. [Primera ejecución del entrenamiento sin red](https://github.com/rseguranot/HomeGym/actions/runs/50205416711/job/154836595160).
 
-La segunda ejecución encontró una fila de entrenamiento en IndexedDB antes y después del reinicio. El lunes seguía seleccionado, pero faltaban los tres controles de sesión. El ensayo ahora exige que el navegador muestre Entrenamiento como pestaña activa antes de buscar «Abrir sesión» y distingue la pausa en la tercera repetición sin depender de la zona muscular de la rutina. La recuperación todavía requiere un resultado completo en el emulador. [Diagnóstico de la segunda ejecución](https://github.com/rseguranot/HomeGym/actions/runs/50207205537/job/154842530126).
+La segunda ejecución encontró una fila de entrenamiento en IndexedDB antes y después del reinicio. El lunes seguía seleccionado, pero faltaban los tres controles de sesión. El ensayo pasó a comprobar que Entrenamiento estuviera activa antes de buscar «Abrir sesión» y a identificar la pausa en la tercera repetición por el estado guardado. [Diagnóstico de la segunda ejecución](https://github.com/rseguranot/HomeGym/actions/runs/50207205537/job/154842530126).
+
+El ensayo completo pasó en el emulador Android 16 sin red con APK de distribución efímeras. Después de detener y relanzar HomeGym, abrió la sesión guardada en la tercera repetición, reanudó y reinició solo la segunda serie. El resultado conservó 11 repeticiones guiadas y nueve registradas. Queda pendiente repetir el recorrido en un teléfono. [Ensayo aprobado](https://github.com/rseguranot/HomeGym/actions/runs/50209088515/job/154848840570).
 
 ### Programar y retirar avisos en Android 16
 
