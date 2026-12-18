@@ -107,3 +107,7 @@ Cada zona, objeto o ingrediente se marca directamente. Las categorías de alimen
 Tres bocetos con imágenes ficticias. A ordena por fecha en una lista, B muestra una galería de dos columnas con selección y C da prioridad a comparar dos fechas. Se eligió C para dar prioridad a comparar dos fechas. En la implementación se usa el monograma HG B1-A ya aprobado.
 
 Los archivos `fotos-progreso-a-v1.png`, `fotos-progreso-b-v1.png` y `fotos-progreso-c-v1.png` se recuperan con `./scripts/recuperar-medios.ps1 -Verificar`. Cada versión tiene su huella registrada en `docs/medios-e1.sha256`.
+
+## Selector de familias del presupuesto del coach
+
+Tres propuestas del panel exclusivo del propietario, todas con el mismo saldo general ficticio y Ceibas como grupo en edición. A usa una lista desplegable, B usa pestañas y C muestra los saldos en filas seleccionables. La elección de interfaz está pendiente. Los tres archivos `presupuesto-coach-a-v1.png`, `presupuesto-coach-b-v1.png` y `presupuesto-coach-c-v1.png` están bajo `diseno/pantallas/` en S3 privado. El [inventario](medios-e1.sha256) registra sus huellas. Se recuperan desde la raíz con `./scripts/recuperar-medios.ps1 -Verificar`.
