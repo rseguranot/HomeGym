@@ -4,7 +4,8 @@
 // node scripts/probar-actualizacion.mjs private/web10 private/web11 --desde-10
 // node scripts/probar-actualizacion.mjs private/web11 private/web12 --desde-11
 // node scripts/probar-actualizacion.mjs private/web12 private/web13 --desde-12
-// node scripts/probar-actualizacion.mjs private/web13 dist --desde-13
+// node scripts/probar-actualizacion.mjs private/web13 private/web14 --desde-13
+// node scripts/probar-actualizacion.mjs private/web14 dist --desde-14
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -21,9 +22,10 @@ const routes = new Map([
   ['--desde-11', { source: '0.11.0', targets: ['0.12.0'] }],
   ['--desde-12', { source: '0.12.0', targets: ['0.13.0'] }],
   ['--desde-13', { source: '0.13.0', targets: ['0.14.0'] }],
+  ['--desde-14', { source: '0.14.0', targets: ['0.15.0'] }],
 ])
 assert(args.length >= 2 && args.length <= 3 && routes.has(args[2]),
-  'Uso: node scripts/probar-actualizacion.mjs origen destino [--desde-08|--desde-09|--desde-10|--desde-11|--desde-12|--desde-13]')
+  'Uso: node scripts/probar-actualizacion.mjs origen destino [--desde-08|--desde-09|--desde-10|--desde-11|--desde-12|--desde-13|--desde-14]')
 const { source, targets } = routes.get(args[2])
 const cards = source !== '0.7.0'
 
@@ -46,7 +48,7 @@ function assets(folder) {
   return files
 }
 
-async function verify(page, origin, replace) {
+function questionnaire(page, cards) {
   const button = name => page.getByRole('button', { name, exact: true })
   const form = page.getByRole('form', { name: 'Cuestionario inicial' })
   const time = form.getByLabel('Hora de entrenamiento', { exact: true })
@@ -76,6 +78,29 @@ async function verify(page, origin, replace) {
     for (const name of days) await form.getByRole('checkbox', { name, exact: true }).check()
     await next.click()
   }
+  async function prepareAna() {
+    await start('Ana', 'Femenino', 'Ganar fuerza', ['Lunes', 'Miércoles', 'Viernes'])
+    await time.fill('07:05')
+    await next.click()
+    await answer('radio', '20 min', 'Casa')
+    await answer('checkbox', 'Sin equipo')
+    if (cards) await answer('checkbox', 'Silla estable')
+    await answer('checkbox', 'Sin saltos')
+    await answer('radio', 'Vegetariana')
+    await answer('checkbox', 'Ninguna')
+    if (cards) await later.click() // Alimentos que prefiere evitar
+    await form.getByRole('radio', { name: 'Dame ánimo' }).check()
+    if (cards) {
+      await next.click()
+      await form.getByRole('checkbox', { name: 'Que me expliques por qué' }).check()
+    }
+    await button('Ver mi plan').click()
+  }
+  return { button, form, time, next, later, back, start, prepareAna }
+}
+
+async function verify(page, origin, replace) {
+  const { button, form, time, next, later, back, start, prepareAna } = questionnaire(page, cards)
   async function checkPlan() {
     await expect(page.getByRole('heading', { name: /Hola,\s*Ana/i })).toBeVisible()
     await button(/^lunes\D+14\b/i).click()
@@ -143,22 +168,7 @@ async function verify(page, origin, replace) {
 
   await page.clock.setFixedTime(new Date('2026-12-14T08:00:00-04:00'))
   assert.equal((await page.goto(origin)).status(), 200)
-  await start('Ana', 'Femenino', 'Ganar fuerza', ['Lunes', 'Miércoles', 'Viernes'])
-  await time.fill('07:05')
-  await next.click()
-  await answer('radio', '20 min', 'Casa')
-  await answer('checkbox', 'Sin equipo')
-  if (cards) await answer('checkbox', 'Silla estable')
-  await answer('checkbox', 'Sin saltos')
-  await answer('radio', 'Vegetariana')
-  await answer('checkbox', 'Ninguna')
-  if (cards) await later.click() // Alimentos que prefiere evitar
-  await form.getByRole('radio', { name: 'Dame ánimo' }).check()
-  if (cards) {
-    await next.click()
-    await form.getByRole('checkbox', { name: 'Que me expliques por qué' }).check()
-  }
-  await button('Ver mi plan').click()
+  await prepareAna()
   // El ajuste manual permite detectar una regeneración a partir de las respuestas.
   await button('Hacer ajustes').click()
   await page.getByLabel('Nueva hora').fill('18:35')
@@ -215,6 +225,69 @@ async function verify(page, origin, replace) {
   return target
 }
 
+async function verifyVoice(page, origin) {
+  await page.addInitScript(() => {
+    for (const key of ['AudioContext', 'webkitAudioContext', 'speechSynthesis', 'SpeechSynthesisUtterance']) {
+      Object.defineProperty(window, key, { value: undefined })
+    }
+    class LocalRecognition {
+      static async available({ processLocally }) {
+        return processLocally ? 'available' : 'unavailable'
+      }
+      lang = ''
+      processLocally = false
+      onend = null
+
+      start() {
+        document.body.dataset.voiceEngine = this.processLocally ? this.lang : 'remoto'
+        document.body.dataset.voiceStarts = String(Number(document.body.dataset.voiceStarts ?? 0) + 1)
+        window.addEventListener('homegym-test-listening-ended', this.end, { once: true })
+      }
+      abort() {
+        delete document.body.dataset.voiceEngine
+        window.removeEventListener('homegym-test-listening-ended', this.end)
+      }
+      end = () => {
+        this.abort()
+        this.onend?.()
+      }
+    }
+    Object.defineProperty(window, 'SpeechRecognition', { value: LocalRecognition })
+  })
+  await page.clock.setFixedTime(new Date('2026-12-14T08:00:00-04:00'))
+  assert.equal((await page.goto(origin)).status(), 200)
+  const { button, prepareAna } = questionnaire(page, true)
+  await prepareAna()
+  await button('Aceptar mi plan').click()
+  await button('Entrenamiento').click()
+  await button('Empezar entrenamiento').click()
+  const body = page.locator('body')
+  const enable = button('Activar control por voz')
+  const disable = button('Desactivar control por voz')
+  const ended = page.getByText(/Terminó la escucha local/)
+  async function activate(count) {
+    await enable.click()
+    await expect(disable).toHaveAttribute('aria-pressed', 'true')
+    await expect(body).toHaveAttribute('data-voice-engine', 'es-MX')
+    await expect(body).toHaveAttribute('data-voice-starts', String(count))
+    await expect(ended).toHaveCount(0)
+  }
+  await expect(enable).toHaveAttribute('aria-pressed', 'false')
+  await expect(body).not.toHaveAttribute('data-voice-engine')
+  await activate(1)
+  for (const count of [1, 2]) {
+    await page.evaluate(() => window.dispatchEvent(new Event('homegym-test-listening-ended')))
+    await expect(enable).toHaveAttribute('aria-pressed', 'false')
+    await expect(ended).toBeVisible()
+    await expect(body).not.toHaveAttribute('data-voice-engine')
+    await expect(body).toHaveAttribute('data-voice-starts', String(count))
+    await activate(count + 1)
+  }
+  await button('Guardar y salir').click()
+  await expect(page.getByRole('dialog', { name: 'Entrenamiento guiado' })).toBeHidden()
+  await expect(body).not.toHaveAttribute('data-voice-engine')
+}
+
 async function run(engine, device, previous, current) {
   let files = previous
   const server = createServer((req, res) => {
@@ -237,15 +310,24 @@ async function run(engine, device, previous, current) {
   try {
     const origin = 'http://127.0.0.1:' + server.address().port
     browser = await engine.launch()
-    const context = await browser.newContext({
-      ...devices[device], locale: 'es-DO', timezoneId: 'America/Santo_Domingo', serviceWorkers: 'block',
-    })
-    await context.route('**/*', route => new URL(route.request().url()).origin === origin
-      ? route.continue() : route.abort('blockedbyclient'))
+    async function localContext() {
+      const context = await browser.newContext({
+        ...devices[device], locale: 'es-DO', timezoneId: 'America/Santo_Domingo', serviceWorkers: 'block',
+      })
+      context.setDefaultTimeout(10000)
+      await context.route('**/*', route => new URL(route.request().url()).origin === origin
+        ? route.continue() : route.abort('blockedbyclient'))
+      return context
+    }
+    const context = await localContext()
     const page = await context.newPage()
-    page.setDefaultTimeout(10000)
     const target = await verify(page, origin, () => { files = current })
     console.log(engine.name(), source, '→', target, '· Juan conserva su horario y Ana mantiene su plan con el lunes ajustado.')
+    if (target === '0.15.0') {
+      const voice = await localContext()
+      await verifyVoice(await voice.newPage(), origin)
+      console.log(engine.name(), target, '· Dos ciclos de fin y reactivación de escucha local con un motor de prueba.')
+    }
   } finally {
     server.close()
     server.closeAllConnections()

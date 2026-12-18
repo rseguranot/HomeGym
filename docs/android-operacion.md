@@ -169,7 +169,7 @@ La prueba comprueba los recursos de demo, la continuidad de los datos y la vista
 
 ## Verificar la migración a 0.14.0
 
-Usa [la base compilada por GitHub Actions](https://github.com/rseguranot/HomeGym/actions/runs/50122015188), valida el hash del ZIP y el manifiesto SHA256SUMS antes de instalar la base local. Conserva la APK 0.13.0 como referencia de firma.
+Para reconstruir esta entrega histórica, usa la revisión de [la base compilada por GitHub Actions](https://github.com/rseguranot/HomeGym/actions/runs/50122015188), valida el hash del ZIP y el manifiesto SHA256SUMS antes de preparar la base local. Conserva la APK 0.13.0 como referencia de firma.
 
 ```powershell
 npm.cmd run android:sync
@@ -180,6 +180,20 @@ Copy-Item -LiteralPath private/HomeGym-debug.apk -Destination private/HomeGym-0.
 ```
 
 La 0.14.0 incorpora el selector y verificador del archivo para anuncios posteriores. La [prueba física de actualización](actualizaciones-android.md#prueba-local) requiere un anuncio de prueba y una APK posterior con el mismo identificador y certificado.
+
+## Verificar la migración a 0.15.0
+
+La compilación actual tiene versión 0.15.0 y código 15. Incorpora la guía por fases de media sentadilla, el aviso mensual opcional de fotos y la corrección del indicador de voz. Usa una base de CI del mismo código, valida los hashes del ZIP y de la APK y guarda la APK y su `SHA256SUMS` en `private/ci/`. Conserva la APK 0.14.0 con la firma de depuración local como referencia.
+
+```powershell
+npm.cmd run android:sync
+if ($LASTEXITCODE) { throw 'Falló la sincronización de Android.' }
+./scripts/android-empaquetar.ps1 -Variante Debug -CodigoAnterior 14
+Copy-Item -LiteralPath private/HomeGym-debug.apk -Destination private/HomeGym-0.15.0-debug.apk
+./scripts/comprobar-migracion.ps1 -Anterior private/HomeGym-0.14.0-debug.apk -Actual private/HomeGym-0.15.0-debug.apk
+```
+
+El ensayo comprueba el certificado, los recursos de la APK frente a `dist`, el borrador de Juan y el plan de Ana. Comprueba también dos finalizaciones de escucha local con transcripciones de prueba. La sustitución de la APK en un teléfono y el micrófono real requieren una prueba aparte.
 
 ## Ensayo de actualización en el emulador de CI
 
