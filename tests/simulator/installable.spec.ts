@@ -48,7 +48,7 @@ test('la entrada instalable recupera el borrador sin red y deja el marco fuera d
     await context.setOffline(false)
   }
   await reopened.goto('/simulador/')
-  await expect(reopened.getByRole('button', { name: 'Abrir ejemplo con Ana', exact: true })).toBeVisible()
+  await expect(reopened.getByRole('button', { name: 'Recargar app', exact: true })).toBeVisible()
   expect(await reopened.evaluate(() => navigator.serviceWorker.controller)).toBeNull()
   const phone = reopened.frameLocator('iframe[title="HomeGym"]')
   await expect(phone.getByRole('radio', { name: 'Femenino', exact: true }).or(phone.getByRole('spinbutton'))).toBeVisible()
@@ -64,6 +64,9 @@ test('la entrada instalable recupera una serie sin red y conserva la corrección
   })
   await page.clock.install({ time: monday })
   await page.clock.pauseAt(new Date(monday.getTime() + 1000))
+  // El pie del simulador oculta el ejemplo en pantallas estrechas.
+  const viewport = page.viewportSize()
+  if (viewport && viewport.width <= 540) await page.setViewportSize({ ...viewport, width: 640 })
   await page.goto('/simulador/')
   await page.getByRole('button', { name: 'Abrir ejemplo con Ana', exact: true }).click()
   const app = page.frameLocator('iframe[title="HomeGym"]')
@@ -71,6 +74,7 @@ test('la entrada instalable recupera una serie sin red y conserva la corrección
   await expect(app.getByRole('button', { name: 'Entrenamiento', exact: true })).toBeVisible()
 
   await page.goto('/instalar/')
+  if (viewport && viewport.width <= 540) await page.setViewportSize(viewport)
   await waitForInstallableWorker(page)
   await context.setOffline(true)
   try {
