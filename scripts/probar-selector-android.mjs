@@ -39,8 +39,8 @@ function run(program, args, timeout = 20000) {
 }
 const device = (args, timeout) => run(adb, ['-s', values.serial, ...args], timeout)
 
-function assertTransferredApk() {
-  const expected = createHash('sha256').update(readFileSync(apkActual)).digest('hex')
+function assertTransferredApk(source) {
+  const expected = createHash('sha256').update(readFileSync(source)).digest('hex')
   const temporary = mkdtempSync(join(tmpdir(), 'homegym-selector-'))
   const copy = join(temporary, 'transferida.apk')
   try {
@@ -140,13 +140,18 @@ function describeScreen(nodes) {
   })
 }
 
+function rejectionLog() {
+  const pid = device(['shell', 'pidof', '-s', appId])
+  assert.match(pid, /^\d+$/, 'No se encontró el proceso de HomeGym para confirmar el rechazo.')
+  const log = device(['logcat', '-d', '--pid=' + pid, '-s', 'HomeGymAndroidUpdate:W', '*:S'], 12000)
+  const stages = Array.from(log.matchAll(/\brejected stage=([A-Z_]{3,32})\s*$/gm), match => match[1])
+  return { pid, stages }
+}
+
 function rejectionStage() {
   try {
-    const pid = device(['shell', 'pidof', '-s', appId])
-    if (!/^\d+$/.test(pid)) return ''
-    const log = device(['logcat', '-d', '--pid=' + pid, '-s', 'HomeGymAndroidUpdate:W', '*:S'], 12000)
-    const stages = Array.from(log.matchAll(/\brejected stage=([A-Z_]{3,32})\s*$/gm), match => match[1])
-    return stages.length ? ' Etapa del verificador: ' + stages.at(-1) + '.' : ''
+    const latest = rejectionLog().stages.at(-1)
+    return latest ? ' Etapa del verificador: ' + latest + '.' : ''
   } catch {
     return ''
   }
@@ -166,7 +171,7 @@ function scrollApp(nodes, direction) {
   return true
 }
 
-async function expectVerifiedSelection() {
+async function expectSelection(expected) {
   const history = []
   let last = []
   let observedApp = 0
@@ -186,10 +191,17 @@ async function expectVerifiedSelection() {
       if (history.length > 4) history.shift()
     }
     const fail = message => { throw new Error(message + ' Últimas pantallas: ' + history.join(' → ')) }
-    if (last.some(rejectedNotice)) fail('HomeGym rechazó la APK después de la selección.' + rejectionStage())
-    if (last.some(cancelledNotice)) fail('Android devolvió la segunda selección como cancelada.')
+    if (last.some(cancelledNotice)) fail('Android devolvió la selección como cancelada.')
     if (last.some(systemFailure)) fail('Android mostró un error externo al verificar la selección.')
-    if (last.some(verifiedNotice) && last.some(node => node.enabled && installButton(node))) {
+    const canInstall = last.some(node => node.enabled && installButton(node))
+    if (expected === 'rejected' && (last.some(verifiedNotice) || canInstall)) {
+      fail('La APK con SHA-256 incorrecto habilitó la instalación.')
+    }
+    if (last.some(rejectedNotice)) {
+      if (expected === 'rejected') return
+      fail('HomeGym rechazó la APK después de la selección.' + rejectionStage())
+    }
+    if (last.some(verifiedNotice) && canInstall) {
       if (scrolled) console.log('El aviso y el botón de instalación se encontraron al desplazar la WebView.')
       return
     }
@@ -668,13 +680,29 @@ try {
   assert(!capture().some(installButton), 'La cancelación habilitó el instalador.')
   assert.equal(installedCode(), anterior.code)
 
-  staged = true
-  device(['push', apkActual, download], 90000)
-  assertTransferredApk()
-  await openSelector()
   const sdkVersion = Number(device(['shell', 'getprop', 'ro.build.version.sdk']))
+  staged = true
+  if (sdkVersion === 36) {
+    // El anuncio conserva el hash de la APK actual. El selector recibe primero
+    // una APK firmada diferente, con el mismo nombre visible de la prueba.
+    device(['push', apkAnterior, download], 90000)
+    assertTransferredApk(apkAnterior)
+    const before = rejectionLog()
+    await openSelector()
+    await selectFixtureDocument(false)
+    await expectSelection('rejected')
+    const after = rejectionLog()
+    assert.equal(after.pid, before.pid, 'El proceso cambió al rechazar la APK.')
+    assert.deepEqual(after.stages, [...before.stages, 'DIGEST'], 'El plugin debe rechazar por SHA-256.')
+    assert.equal(installedCode(), anterior.code, 'El rechazo cambió la versión instalada.')
+    console.log('Selector real: el SHA-256 incorrecto se rechazó antes de habilitar la instalación.')
+  }
+
+  device(['push', apkActual, download], 90000)
+  assertTransferredApk(apkActual)
+  await openSelector()
   await selectFixtureDocument(sdkVersion === 24)
-  await expectVerifiedSelection()
+  await expectSelection('verified')
   assert.equal(installedCode(), anterior.code, 'La verificación cambió la versión instalada.')
   console.log('Selector real: cancelación y validación de ' + actual.version + ' correctas. Sigue instalada ' + anterior.version + '.')
 } finally {

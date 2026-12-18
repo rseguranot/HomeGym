@@ -16,7 +16,7 @@ node scripts/probar-selector-android.mjs --anterior $priorApk --actual $currentA
 if ($LASTEXITCODE -ne 0) { throw 'Falló el ensayo del selector Android.' }
 ```
 
-El arnés comprueba la cancelación y la verificación de la APK seleccionada desde Descargas. Confirma que el botón de instalación se habilita y que la versión instalada sigue siendo la anterior. Retira el archivo que copió a Descargas y la captura de accesibilidad. El ensayo de migración puede continuar con el reemplazo por ADB.
+El arnés comprueba la cancelación y la verificación de la APK seleccionada desde Descargas. En Android 16 primero presenta, con el mismo nombre, la APK firmada de la versión anterior. Exige un rechazo nuevo por SHA-256 del proceso de HomeGym, un aviso en la app y el instalador deshabilitado. Después selecciona la APK anunciada y comprueba que se habilite el botón de instalación sin cambiar todavía la versión. Retira el archivo que copió a Descargas y la captura de accesibilidad. El ensayo de migración puede continuar con el reemplazo por ADB.
 
 ## Ensayo opcional del permiso y del instalador
 
