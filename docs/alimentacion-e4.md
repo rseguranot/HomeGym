@@ -16,6 +16,8 @@ La revisión de la demo comprobó las cantidades de las 37 recetas vigentes para
 
 Los planes guardados pueden tener una versión anterior de un plato con el mismo título. La preparación de chía con mango usa bebida de arroz cuando figura entre los ingredientes del plan guardado. La receta vigente usa chía y mango. Se verificaron el panel del plato, las cantidades y la respuesta del coach local. [Prueba del plan aceptado](../tests/food/accepted.test.ts) · [Prueba de la interfaz](../tests/food/preferences.test.tsx).
 
+La compilación `965c952` pasó en CloudFront con ambos planes ficticios en Chromium y WebKit. Con una porción y media, la receta anterior muestra 225 ml de bebida de arroz en el panel y el coach local. La variante actual conserva sus dos ingredientes. La verificación de la demo instalable cotejó los 169 recursos de su inventario. [Demo pública](https://d21tf1ky39nnuh.cloudfront.net/simulador/) · [Cambio publicado](https://github.com/rseguranot/HomeGym/commit/965c952326a760aacf74be784229946e7b7f929a).
+
 ## Contratos de integración
 
 - `loadFood` en [src/integration/food.ts](../src/integration/food.ts) recibe la instantánea de demo o la vista de la cuenta activa. El ámbito se deriva de la semana aceptada y la pertenencia al hogar. La semana tiene 35 turnos. No reconstruirla a partir del cuestionario después de cambiar un desayuno.
