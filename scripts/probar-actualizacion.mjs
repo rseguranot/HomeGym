@@ -236,12 +236,14 @@ async function verifyVoice(page, origin) {
       }
       lang = ''
       processLocally = false
+      onstart = null
       onend = null
 
       start() {
         document.body.dataset.voiceEngine = this.processLocally ? this.lang : 'remoto'
         document.body.dataset.voiceStarts = String(Number(document.body.dataset.voiceStarts ?? 0) + 1)
         window.addEventListener('homegym-test-listening-ended', this.end, { once: true })
+        this.onstart?.()
       }
       abort() {
         delete document.body.dataset.voiceEngine

@@ -229,6 +229,8 @@ El guion cancela la primera selección y luego elige la APK de ensayo desde Desc
 
 En Android 16, CI completó la selección en Descargas, el permiso por origen concedido desde Ajustes y la instalación de 0.14.0 mediante el instalador del sistema. Después de volver a HomeGym, **Mi perfil** mostró la nueva versión. Se conservaron el perfil de Ana, la semana de prueba, tres sesiones previstas y el conteo de comidas. Queda pendiente repetir el recorrido en un teléfono físico. [Ejecución del instalador](https://github.com/rseguranot/HomeGym/actions/runs/50163915086/job/154693916135).
 
+El ensayo de Android 16 de `a737ec1` probó también la APK firmada de la versión anterior bajo el nombre de la descarga anunciada. El selector real conservó la versión instalada y el plugin rechazó el archivo en la etapa de SHA-256. Al seleccionar la APK correcta se habilitó el instalador y pasó la actualización y la recuperación del plan ficticio. [Trabajo de Android 16 en CI](https://github.com/rseguranot/HomeGym/actions/runs/50326170459/job/155241526504).
+
 ### Compatibilidad en Android 14 y Android 7
 
 En las ramas `codex/verificacion-android-api34` y `codex/verificacion-android-api24` se ejecuta solo el ensayo de distribución. Las demás ramas conservan API 36. Las pruebas de API 34 y API 24 usan el selector y verifican la persistencia tras reemplazar la APK por ADB. El permiso por origen se comprueba en el recorrido de API 36. Cada ejecución registra la API efectiva y el proveedor de WebView.

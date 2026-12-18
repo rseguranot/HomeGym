@@ -10,6 +10,7 @@ type Recognition = {
   continuous: boolean
   interimResults: boolean
   processLocally?: boolean
+  onstart: (() => void) | null
   onresult: ((event: { resultIndex: number; results: SpeechRecognitionResultList }) => void) | null
   onerror: (() => void) | null
   onend: (() => void) | null
@@ -26,11 +27,17 @@ type RecognitionConstructor = {
 const latinSpanish = /^es-(419|AR|BO|CL|CO|CR|CU|DO|EC|GT|HN|MX|NI|PA|PE|PR|PY|SV|US|UY|VE)$/i
 const unsupported = 'Este dispositivo no ofrece reconocimiento local en el idioma seleccionado.'
 const interrupted = 'Se interrumpió la escucha local. Puedes usar los controles en pantalla.'
+const activationTimeoutMs = 30_000
 let stopPrevious: (() => void) | undefined
 
 /** Crear con el entrenamiento. Llamar a start desde el gesto de escuchar y a release al cerrar. */
 export function openLocalCommands({ transcript, onUnavailable, lang = 'es-MX' }: Options) {
-  type Attempt = { recognition?: Recognition }
+  type Attempt = {
+    recognition?: Recognition
+    started: boolean
+    timer?: ReturnType<typeof setTimeout>
+    settle: (started: boolean) => void
+  }
   let current: Attempt | undefined
   let released = false
 
@@ -40,13 +47,15 @@ export function openLocalCommands({ transcript, onUnavailable, lang = 'es-MX' }:
 
   function finish(cancel: boolean) {
     if (!current) return
-    const { recognition } = current
+    const { recognition, timer, settle } = current
     current = undefined
     stopPrevious = undefined
+    clearTimeout(timer)
+    settle(false)
     document.removeEventListener('visibilitychange', visibility)
     window.removeEventListener('pagehide', stop)
     if (!recognition) return
-    recognition.onresult = recognition.onerror = recognition.onend = null
+    recognition.onstart = recognition.onresult = recognition.onerror = recognition.onend = null
     if (!cancel) return
     if (recognition.abort) {
       try {
@@ -71,7 +80,7 @@ export function openLocalCommands({ transcript, onUnavailable, lang = 'es-MX' }:
 
   async function start(): Promise<boolean> {
     if (released) return false
-    if (current) return !!current.recognition
+    if (current) return current.started
     if (
       typeof window === 'undefined' || typeof document === 'undefined' || document.hidden ||
       globalThis.navigator?.userActivation?.isActive !== true
@@ -91,7 +100,9 @@ export function openLocalCommands({ transcript, onUnavailable, lang = 'es-MX' }:
 
     // Cada intento invalida también las consultas de disponibilidad de la sesión anterior.
     stopPrevious?.()
-    const attempt: Attempt = {}
+    let settle!: Attempt['settle']
+    const ready = new Promise<boolean>(resolve => { settle = resolve })
+    const attempt: Attempt = { started: false, settle }
     current = attempt
     stopPrevious = stop
     document.addEventListener('visibilitychange', visibility)
@@ -105,16 +116,27 @@ export function openLocalCommands({ transcript, onUnavailable, lang = 'es-MX' }:
       return false
     }
 
-    try {
-      const status = await Engine.available({ langs: [lang], processLocally: true })
-      if (current !== attempt) return false
-      if (document.hidden) {
-        stop()
-        return false
+    const LocalEngine = Engine
+    const checkAvailability = Engine.available.bind(Engine)
+    attempt.timer = setTimeout(() => fail('No se pudo iniciar la escucha local a tiempo. Puedes usar los controles en pantalla.'),
+      activationTimeoutMs)
+    void prepare()
+    return ready.then(started => started && current === attempt)
+
+    async function prepare() {
+      try {
+        initialize(await checkAvailability({ langs: [lang], processLocally: true }))
+      } catch {
+        fail('No se pudo activar la escucha local. Comprueba los permisos del micrófono.')
       }
+    }
+
+    function initialize(status: string) {
+      if (current !== attempt) return
+      if (document.hidden) return stop()
       if (status !== 'available') return fail(unsupported)
 
-      const recognition = new Engine()
+      const recognition = new LocalEngine()
       // Asignar una propiedad inexistente crearía un campo sin efecto en motores antiguos.
       if (typeof recognition.processLocally !== 'boolean') return fail(unsupported)
       if (typeof recognition.abort !== 'function' && typeof recognition.stop !== 'function') {
@@ -128,7 +150,15 @@ export function openLocalCommands({ transcript, onUnavailable, lang = 'es-MX' }:
 
       const session = crypto.getRandomValues(new Uint32Array(4)).join('-')
       const delivered = new Set<number>()
+      recognition.onstart = () => {
+        if (current !== attempt) return
+        if (document.hidden) return stop()
+        clearTimeout(attempt.timer)
+        attempt.started = true
+        attempt.settle(true)
+      }
       recognition.onresult = ({ resultIndex, results }) => {
+        if (!attempt.started) return
         for (let index = resultIndex; index < results.length; index++) {
           if (current !== attempt) return
           if (document.hidden) return stop()
@@ -152,9 +182,6 @@ export function openLocalCommands({ transcript, onUnavailable, lang = 'es-MX' }:
       }
       attempt.recognition = recognition
       recognition.start()
-      return current === attempt
-    } catch {
-      return fail('No se pudo activar la escucha local. Comprueba los permisos del micrófono.')
     }
   }
 

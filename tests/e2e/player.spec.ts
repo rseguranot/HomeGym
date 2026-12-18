@@ -265,6 +265,7 @@ test('la música de entrenamiento sigue sin red, baja durante el conteo y se det
 })
 
 test('el control por voz local demuestra, pausa, reanuda y corrige una serie desde el reproductor', async ({ page }) => {
+  test.setTimeout(75_000)
   await page.addInitScript(() => {
     for (const key of ['AudioContext', 'webkitAudioContext']) {
       Object.defineProperty(window, key, { value: undefined })
@@ -293,6 +294,7 @@ test('el control por voz local demuestra, pausa, reanuda y corrige una serie des
       }
       lang = ''
       processLocally = false
+      onstart?: () => void
       onresult?: (result: { resultIndex: number; results: unknown[] }) => void
       onend?: () => void
       private results: unknown[] = []
@@ -306,12 +308,17 @@ test('el control por voz local demuestra, pausa, reanuda y corrige una serie des
         document.body.dataset.voiceEngine = this.processLocally ? this.lang : 'remoto'
         window.addEventListener('homegym-test-transcript', this.receive)
         window.addEventListener('homegym-test-listening-ended', this.end)
+        if (document.body.dataset.voiceWait === 'yes') {
+          window.addEventListener('homegym-test-listening-started', this.confirm, { once: true })
+        } else this.confirm()
       }
       abort() {
         delete document.body.dataset.voiceEngine
         window.removeEventListener('homegym-test-transcript', this.receive)
         window.removeEventListener('homegym-test-listening-ended', this.end)
+        window.removeEventListener('homegym-test-listening-started', this.confirm)
       }
+      private confirm = () => { this.onstart?.() }
       private end = () => {
         this.abort()
         this.onend?.()
@@ -329,7 +336,16 @@ test('el control por voz local demuestra, pausa, reanuda y corrige una serie des
   await selectFirstWorkout(page)
   await button(page, 'Empezar entrenamiento').tap()
   await expect(page.locator('body')).not.toHaveAttribute('data-voice-availability')
+  await page.evaluate(() => { document.body.dataset.voiceWait = 'yes' })
   await button(page, 'Activar control por voz').tap()
+  await expect(page.getByText('Comprobando el micrófono…', { exact: true })).toBeVisible()
+  await expect(page.locator('body')).toHaveAttribute('data-voice-engine', 'es-MX')
+  await expect(page.getByText(/^Escucha local activada/)).toHaveCount(0)
+  await page.evaluate(() => {
+    delete document.body.dataset.voiceWait
+    window.dispatchEvent(new Event('homegym-test-listening-started'))
+  })
+  await expect(page.getByText(/^Escucha local activada/)).toBeVisible()
   await expect(button(page, 'Desactivar control por voz')).toHaveAttribute('aria-pressed', 'true')
   const body = page.locator('body')
   await expect(body).toHaveAttribute('data-voice-availability', JSON.stringify({ langs: ['es-MX'], processLocally: true }))
@@ -388,6 +404,19 @@ test('el control por voz local demuestra, pausa, reanuda y corrige una serie des
   await expect(count).toHaveValue('8')
   const activate = button(page, 'Activar control por voz')
   await expect(activate).toHaveAttribute('aria-pressed', 'false')
+  await body.evaluate(element => { element.dataset.voiceWait = 'yes' })
+  await activate.tap()
+  await expect(body).toHaveAttribute('data-voice-engine', 'es-MX')
+  await page.clock.fastForward(30_000)
+  await expect(page.getByText(/^No se pudo iniciar la escucha local a tiempo/)).toBeVisible()
+  await expect(activate).toHaveAttribute('aria-pressed', 'false')
+  await expect(body).not.toHaveAttribute('data-voice-engine')
+  await expect(button(page, 'Reanudar')).toBeEnabled()
+  await page.evaluate(() => {
+    delete document.body.dataset.voiceWait
+    window.dispatchEvent(new Event('homegym-test-listening-started'))
+  })
+  await expect(page.getByText(/^Escucha local activada/)).toHaveCount(0)
   await body.evaluate(element => { element.dataset.voicePackage = 'missing' })
   await activate.tap()
   await expect(page.getByText('Este dispositivo no ofrece reconocimiento local en el idioma seleccionado.')).toBeVisible()

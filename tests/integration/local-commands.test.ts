@@ -12,7 +12,7 @@ const adapters: ReturnType<typeof openLocalCommands>[] = []
 // El único motor disponible en estas pruebas es el doble instalado en la ventana ficticia.
 function setup(lang?: string) {
   const instances: Engine[] = []
-  const start = vi.fn()
+  const start = vi.fn(() => instances.at(-1)?.onstart?.())
   const abort = vi.fn()
   const available = vi.fn(async () => 'available')
   const install = vi.fn()
@@ -23,6 +23,7 @@ function setup(lang?: string) {
     interimResults = true
     continuous = false
     lang = ''
+    onstart: (() => void) | null = null
     onresult: ((event: Results) => void) | null = null
     onerror: (() => void) | null = null
     onend: (() => void) | null = null
@@ -49,6 +50,7 @@ function setup(lang?: string) {
 
 afterEach(() => {
   for (const adapter of adapters.splice(0)) adapter.release()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -68,6 +70,7 @@ describe('órdenes de voz en el dispositivo', () => {
       expect(instances[0]).toMatchObject({
         processLocally: true, lang: 'es-MX', continuous: true, interimResults: false,
       })
+      instances[0].onstart!()
     })
     const activation = adapter.start()
     expect(await adapter.start()).toBe(false)
@@ -192,10 +195,64 @@ describe('órdenes de voz en el dispositivo', () => {
     else adapter.release()
     expect(instances).toHaveLength(0)
     if (action !== 'release') expect(await adapter.start()).toBe(true)
-    resolve('available')
     expect(await pending).toBe(false)
+    resolve('available')
     expect(instances).toHaveLength(action === 'release' ? 0 : 1)
     expect(onUnavailable).not.toHaveBeenCalled()
+  })
+
+  it('espera al inicio confirmado por el motor antes de aceptar órdenes', async () => {
+    const { adapter, instances, start, transcript } = setup()
+    start.mockImplementationOnce(() => {})
+    const result = adapter.start()
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce())
+    expect(await adapter.start()).toBe(false)
+    const event = { resultIndex: 0, results: [{ isFinal: true, 0: { transcript: 'pausa' } }] }
+    instances[0].onresult!(event)
+    expect(transcript).not.toHaveBeenCalled()
+    instances[0].onstart!()
+    expect(await result).toBe(true)
+    instances[0].onresult!(event)
+    expect(transcript).toHaveBeenCalledOnce()
+  })
+
+  it('el usuario puede cancelar mientras el motor espera permiso', async () => {
+    const { adapter, instances, start, abort, onUnavailable } = setup()
+    start.mockImplementationOnce(() => {})
+    const result = adapter.start()
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce())
+    const late = instances[0].onstart!
+    expect(adapter.stop()).toBe(true)
+    expect(await result).toBe(false)
+    late()
+    expect(abort).toHaveBeenCalledOnce()
+    expect(onUnavailable).not.toHaveBeenCalled()
+    expect(await adapter.start()).toBe(true)
+  })
+
+  it.each(['disponibilidad', 'inicio'])('cancela una activación que se atasca durante %s', async phase => {
+    vi.useFakeTimers()
+    const { adapter, available, start, instances, abort, onUnavailable, transcript } = setup()
+    let reportAvailable: (() => void) | undefined
+    if (phase === 'disponibilidad') {
+      available.mockReturnValueOnce(new Promise(resolve => { reportAvailable = () => resolve('available') }))
+    } else {
+      start.mockImplementationOnce(() => {})
+    }
+    const pending = adapter.start()
+    await vi.advanceTimersByTimeAsync(29_999)
+    expect(onUnavailable).not.toHaveBeenCalled()
+    const late = instances[0]?.onstart
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await pending).toBe(false)
+    expect(abort).toHaveBeenCalledTimes(phase === 'inicio' ? 1 : 0)
+    expect(onUnavailable).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('a tiempo'))
+    reportAvailable?.()
+    late?.()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(start).toHaveBeenCalledTimes(phase === 'inicio' ? 1 : 0)
+    expect(transcript).not.toHaveBeenCalled()
+    expect(await adapter.start()).toBe(true)
   })
 
   it.each(['ocultar', 'pagehide', 'error', 'fin'])('se detiene por %s y requiere otro gesto', async action => {
