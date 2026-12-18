@@ -239,6 +239,78 @@ async function verifyAccountErasure() {
   console.log('Baja con y sin Cognito, cola de fotos, reclamo único y revocación persistente verificados.')
 }
 
+async function verifyBoardDuringDeparture() {
+  const name = 'HomeGymBoardTest-' + randomUUID()
+  await createTable(name)
+  const writer = openStore(name)
+  const reader = openStore(name)
+  const monday = '2026-12-14'
+  const wednesday = '2026-12-16'
+  let now = Date.parse(monday + 'T12:00:00-04:00')
+  const access = (i: number) => ({ identity: labProfiles[i], ownerSub: labProfiles[0].sub, allowTeens: true, now })
+  const send = (i: number, cmd: AccountCommand) => writer.run(tx => execute(tx, access(i), cmd))
+  await send(0, { type: 'createFamily', name: 'Ceibas', household: 'Norte' })
+  const { view } = await send(0, { type: 'addHousehold', name: 'Sur' })
+  const south = view.family!.households.find(home => home.name === 'Sur')!
+
+  async function join(i: number, age: number, role: 'member' | 'admin', householdId?: string) {
+    const { invitationToken } = await send(0, { type: 'invite', role, email: labProfiles[i].email, householdId })
+    assert(invitationToken)
+    return (await send(i, { type: 'acceptInvite', age, token: invitationToken })).view
+  }
+
+  const adult = (await join(1, 18, 'member', south.id)).snapshot!.profile.id
+  const teen = (await join(2, 16, 'member')).snapshot!.profile.id
+  await join(3, 25, 'admin')
+  await send(3, { type: 'createFamily', name: 'Palmas', household: 'Centro' })
+  await send(1, { type: 'saveJournal', revision: 0, day: {
+    date: monday, weight: { unit: 'kg', value: 45.359237 }, measures: { waist: 81.25 },
+  } })
+  await send(2, { type: 'saveJournal', revision: 0, day: { date: monday, weight: { unit: 'lb', value: 131.7 } } })
+  now = Date.parse(wednesday + 'T12:00:00-04:00')
+  await send(1, { type: 'saveJournal', revision: 1, day: {
+    date: wednesday, weight: { unit: 'lb', value: 98 },
+  } })
+  const cmd = { type: 'familyBoard' } as const
+  const outside = (await send(3, cmd)).board!
+  assert(!outside.members.some(row => row.id === adult || row.id === teen))
+
+  let projected!: () => void
+  let resume!: () => void
+  const prepared = new Promise<void>(resolve => { projected = resolve })
+  const check = new Promise<void>(resolve => { resume = resolve })
+  let reads = 0
+  const opening = reader.run(async tx => {
+    const result = await execute(tx, access(2), cmd)
+    if (++reads === 1) {
+      const visible = result.board!
+      const weight = visible.members.find(row => row.id === adult)?.weight
+      assert.deepEqual(weight, { unit: 'lb', initial: { date: monday, value: 100 },
+        current: { date: wednesday, value: 98 },
+        thisWeek: { from: monday, to: wednesday, delta: -2, direction: 'Bajó' },
+        sinceStart: { from: monday, to: wednesday, delta: -2, direction: 'Bajó' } })
+      assert.equal(visible.members.find(row => row.id === teen)?.weight, undefined)
+      assert.doesNotMatch(JSON.stringify(visible), /81\.25|131\.7|adultObservedOn/)
+      projected()
+      await check
+    }
+    return result
+  })
+  try {
+    await Promise.race([prepared, opening.then(() => assert.fail('El tablón respondió antes de probar la salida.')),
+      wait(5_000, undefined, { ref: false }).then(() => assert.fail('El tablón no llegó al punto de control.'))])
+    await send(1, { type: 'leave', confirm: true })
+  } finally {
+    resume()
+  }
+  const settled = (await opening).board!
+  assert(reads >= 2, 'El adaptador debe revalidar la transacción después de la salida.')
+  assert(!settled.members.some(row => row.id === adult))
+  await assert.rejects(send(1, cmd), { status: 403 })
+  assert.equal((await send(1, { type: 'export' })).exported?.journal?.records.length, 2)
+  console.log('Tablón adulto entre hogares, privacidad adolescente y retiro en una lectura concurrente verificados.')
+}
+
 try {
   for (let i = 0; ; i++) {
     try {
@@ -307,6 +379,7 @@ try {
     'DynamoDB Local · dos hogares, último cupo, conflicto 409, salida, reintento y enlace usado verificados.',
   )
   await verifyAccountErasure()
+  await verifyBoardDuringDeparture()
 } finally {
   db.destroy()
   emulator.kill()
