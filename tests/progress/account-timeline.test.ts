@@ -56,12 +56,13 @@ describe('Línea de tiempo privada de la cuenta', () => {
       { id: 'session:2027-01-04', date: '2027-01-04', kind: 'session',
         title: 'Cierre anticipado', detail: '9 s · 1 repetición' },
       { id: 'session:2026-12-30', date: '2027-01-03', kind: 'session',
-        title: 'Sesión completada', detail: '10 min 5 s · 7 repeticiones' },
+        title: 'Sesión completada', detail: '10 min 5 s · 7 repeticiones', workoutRef: '2026-12-28' },
       { id: 'journal:2027-01-01', date: '2027-01-01', kind: 'journal',
         title: 'Peso y medidas', detail: 'Peso 72.57 kg · Cintura 82 cm' },
       { id: 'plan:2026-12-28', date: '2026-12-28', kind: 'plan',
         title: 'Plan aceptado', detail: '0 sesiones previstas' },
     ])
+    expect(JSON.stringify(rows)).not.toContain(originalId)
     expect({ snapshot, journal, workouts }).toEqual(before)
   })
 
