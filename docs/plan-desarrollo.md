@@ -455,6 +455,8 @@ El recorrido con dos contextos verifica el cambio de hogar y la salida del grupo
 
 `npm run pilot:build` genera la web privada en private/pilot. Este modo exige la URL HTTPS de la API, el dominio y emisor de Cognito y el identificador público del cliente. El piloto usa su propia carpeta y conserva el retorno de Google en la raíz de su origen HTTPS. La configuración de Vite evita que un modo de cuentas use dist. La prueba de aislamiento compila con valores ficticios y verifica los módulos y archivos emitidos. La prueba OAuth usa ese mismo modo con un proveedor simulado.
 
+Antes de publicar el piloto, `npm run pilot:check` compara las variables de Vite con las salidas locales de una misma pila. Comprueba también el origen separado de la demo, la región del API Gateway, el pool y los dos retornos OAuth. El ensayo aceptó una configuración ficticia coherente y rechazó valores de otra pila. Queda repetirlo con las salidas del piloto cuando exista el entorno. [Procedimiento](infra-e2.md#contrastar-las-salidas-antes-de-publicar-el-frontend).
+
 ### Invitación del piloto con API de cuentas y OAuth simulado
 
 La prueba de navegador compila el piloto privado y conecta los POST de la cuenta a createApi y execute con almacenamiento en memoria. Usa tokens firmados con claves efímeras y el mismo validador de identidad que el servidor. Comprueba el retorno y el estado de OAuth, el correo asociado al enlace, el uso único, la membresía, el cuestionario al volver desde otro contexto y el vencimiento de la sesión. El ensayo bloquea los destinos externos. La validación con Google y Cognito reales sigue pendiente.

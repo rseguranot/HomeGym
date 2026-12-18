@@ -72,6 +72,16 @@ Las demás salidas permiten comprobar el origen, el pool y los retornos. `Redire
 
 La compilación del piloto comprueba que el endpoint HTTPS termine en la ruta exacta `/account` y que el dominio, el emisor y el identificador del pool correspondan a la misma región de Cognito. También valida el formato del identificador público del cliente. Una configuración incoherente detiene la compilación e identifica las variables por nombre. Las compilaciones de la demo, Android y el laboratorio excluyen esas variables. [Identificador del cliente de Cognito](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_UserPoolClientType.html) · [Dominio y emisor del pool](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-assign-domain.html).
 
+### Contrastar las salidas antes de publicar el frontend
+
+Cuando exista la pila aislada, exporta la lista `Stacks[0].Outputs` de `HomeGymAccounts` con el perfil `personal`, en la región autorizada y después de comprobar la cuenta. Guarda ese JSON en `private/pilot-outputs.json`. Con las cuatro variables del piloto configuradas para Vite, ejecuta desde la raíz el siguiente comando, sustituyendo el origen de ejemplo del piloto por el HTTPS previsto.
+
+```powershell
+npm.cmd run pilot:check -- private/pilot-outputs.json https://piloto.example.test https://d21tf1ky39nnuh.cloudfront.net
+```
+
+La comprobación usa las mismas variables que `pilot:build`. Contrasta las cuatro con las salidas de la pila, valida que el API Gateway y Cognito estén en la región del pool y exige un origen del piloto distinto del público. También coteja el retorno a la raíz y el retorno de Google a Cognito. Se ejecuta sin red ni AWS CLI y los errores muestran los nombres de las salidas o variables. La prueba en vivo todavía debe verificar el propietario, los permisos y los retornos efectivos. [Endpoint de API Gateway](https://docs.aws.amazon.com/apigatewayv2/latest/api-reference/apis.html) · [Emisor de Cognito](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_IssuerConfigurationType.html).
+
 ## Pruebas pendientes en el entorno activado
 
 - Verificar el retorno HTTPS, el desafío S256 y el canje con el verificador correspondiente. Comprobar que fallan un verificador incorrecto, un origen ajeno y un token ausente, vencido o emitido para otro cliente. Confirmar que un token de acceso no se admite en lugar del token de identidad.
