@@ -244,6 +244,14 @@ export const trainingStore = {
     })
   },
 
+  conflictedWorkouts(profileId: string): Promise<Session[]> {
+    return transact('readonly', async tx => {
+      const rows = await tx.objectStore('sessions').index('pendingProfile').getAll(profileId)
+      return rows.filter(({ pending, session }) => pending?.conflict === true &&
+        session.profileId === profileId && session.mode.type === 'finished').map(row => row.session)
+    })
+  },
+
   /** Cancela los dos tipos de envío del perfil sin borrar la cola local. */
   cancelSync,
 

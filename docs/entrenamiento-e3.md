@@ -37,7 +37,7 @@ Otro recorrido pasó en Chromium local y en la demo de CloudFront. Usa el grafo 
 
 Para probar la cuenta en el laboratorio, ejecutar `npm.cmd run test:accounts`. La prueba temporal usa el controlador desde el plan aceptado e interrumpe la conexión. Después de recibir el cierre en el servidor, descarta la primera respuesta. Al recargar, la aplicación reenvía la misma clave desde la cola y un segundo contexto de navegador consulta el historial. La [prueba adicional de DynamoDB Local](cuentas.md) repite dos solicitudes simultáneas contra el adaptador de almacenamiento. Estos ensayos usan identidades ficticias. Quedan pendientes los teléfonos físicos y el entorno de AWS con Google.
 
-El mismo recorrido en Chromium y WebKit guarda un segundo cierre en otro dispositivo ficticio y recibe el conflicto del servidor. Al recargar, sigue visible el aviso, el cierre local sigue guardado y se comprueba que la app no lo reenvía ni altera el historial de cuenta. [Prueba de sincronización](../tests/accounts-mobile/sync.spec.ts).
+El mismo recorrido en Chromium y WebKit guarda un segundo cierre en otro dispositivo ficticio y recibe el conflicto del servidor. Al recargar, siguen disponibles el aviso y el cierre local. En Progreso → Línea de tiempo, la entrada «Pendiente de revisión» muestra el tiempo y las repeticiones locales junto con los totales del cierre aceptado para esa rutina, cuando está disponible en el historial. Ambos cierres se conservan por separado y el servidor sigue usando el aceptado para los totales de la cuenta. [Prueba de sincronización](../tests/accounts-mobile/sync.spec.ts).
 
 ## Pruebas
 

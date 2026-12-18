@@ -3,7 +3,7 @@ import type { AccountCommand, AccountResult } from '../contracts/accounts'
 import type { DemoSnapshot } from '../data/planner'
 import type { WeightUnit } from '../progress'
 import type { Journal } from '../progress/journal'
-import { demoTimeline, type TimelineItem } from '../progress/timeline'
+import { demoTimeline, timelineWithConflicts, type TimelineItem } from '../progress/timeline'
 import { trainingStore, type Session } from '../training'
 import { local } from './Shared'
 
@@ -24,6 +24,7 @@ export function ProgressTimeline(props: Props) {
 
 function AccountEntries({ remote, profileId }: { remote: Remote; profileId: string }) {
   const [entries, set] = useState<readonly TimelineItem[] | null>()
+  const [localConflicts, setLocalConflicts] = useState<readonly Session[] | null>()
   const load = useEffectEvent(async () => {
     const result = await remote({ type: 'progressTimeline' })
     if (result.view.status !== 'active' || result.view.snapshot?.profile.id !== profileId ||
@@ -32,14 +33,22 @@ function AccountEntries({ remote, profileId }: { remote: Remote; profileId: stri
   })
   useEffect(() => {
     let active = true
-    load().then(result => { if (active) set(result) }, () => { if (active) set(null) })
+    load().then(result => {
+      if (!active) return
+      set(result)
+      if (result) void trainingStore.conflictedWorkouts(profileId).then(
+        sessions => { if (active) setLocalConflicts(sessions) },
+        () => { if (active) setLocalConflicts(null) },
+      )
+    }, () => { if (active) set(null) })
     return () => { active = false }
   }, [profileId])
   if (entries === undefined) return <small role="status">Consultando tu historial…</small>
   if (!entries) return <p role="alert">No pudimos consultar tu historial. Cierra y abre la línea de tiempo para reintentar.</p>
   return <>
-    <small>Incluye los entrenamientos sincronizados con tu cuenta.</small>
-    <Entries entries={entries} />
+    <small>Incluye los entrenamientos sincronizados y los cierres de este dispositivo pendientes de revisión.</small>
+    {localConflicts === null && <p role="alert">No se pudieron consultar los cierres de este dispositivo.</p>}
+    <Entries entries={timelineWithConflicts(profileId, entries, localConflicts ?? [])} />
   </>
 }
 

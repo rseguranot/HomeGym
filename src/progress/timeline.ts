@@ -13,6 +13,7 @@ export type TimelineItem = Readonly<{
   kind: 'plan' | 'journal' | 'session'
   title: string
   detail: string
+  workoutRef?: ISODate
 }>
 
 // Journal se guarda por clave de perfil. El adaptador debe conservar la clave de la lectura.
@@ -68,6 +69,13 @@ function sessionItem(scheduledDate: ISODate, date: ISODate, complete: boolean, a
     title: complete ? 'Sesión completada' : 'Cierre anticipado',
     detail: duration + (reps === undefined ? '' : ' · ' + reps + (reps === 1 ? ' repetición' : ' repeticiones')),
   }
+}
+
+// La fecha original de la rutina sirve como referencia dentro del perfil, incluso tras reprogramar.
+function workoutRef(profileId: string, workoutId: string): ISODate | undefined {
+  const prefix = profileId + '-'
+  const date = workoutId.slice(prefix.length, -2)
+  return workoutId.startsWith(prefix) && workoutId.endsWith('-w') && validDate(date) ? date : undefined
 }
 
 function sessionItems(profileId: string, workouts: ReadonlyMap<string, ISODate>, sessions: readonly Session[],
@@ -166,7 +174,39 @@ export function accountTimeline(snapshot: DemoSnapshot, journal: TimelineJournal
     const date = clock.format(workout.endedAtMs)
     if (!validDate(date)) continue
     const reps = workout.sets.length || workout.recordedReps ? workout.recordedReps : undefined
-    rows.push(sessionItem(workout.scheduledDate, date, workout.complete, workout.activeMs, reps))
+    const reference = workoutRef(id, workout.workoutId)
+    rows.push({ ...sessionItem(workout.scheduledDate, date, workout.complete, workout.activeMs, reps),
+      ...(reference && { workoutRef: reference }) })
   }
   return rows.sort((a, b) => byDate(b, a) || a.id.localeCompare(b.id))
+}
+
+/** Añade el cierre local a la vista privada sin mezclar sus totales con los de la cuenta. */
+export function timelineWithConflicts(profileId: string, entries: readonly TimelineItem[],
+  sessions: readonly Session[]): readonly TimelineItem[] {
+  const clock = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'America/Santo_Domingo', year: 'numeric', month: '2-digit', day: '2-digit',
+  })
+  const accepted = new Map(entries.flatMap(row => row.kind === 'session' && row.workoutRef
+    ? [[row.workoutRef, row] as const] : []))
+  const conflicts = new Map<string, TimelineItem>()
+  for (const session of sessions) {
+    if (session.profileId !== profileId || session.mode.type !== 'finished') continue
+    const result = sessionSummary(session)
+    if (!result || !result.workoutId || !Number.isSafeInteger(result.endedAtMs) ||
+        !Number.isFinite(new Date(result.endedAtMs).getTime()) ||
+        !Number.isSafeInteger(result.activeMs) || result.activeMs < 0) continue
+    const date = clock.format(result.endedAtMs)
+    if (!validDate(date)) continue
+    const reps = result.plannedSets ? result.recordedReps : undefined
+    const row = sessionItem(date, date, result.complete, result.activeMs, reps)
+    const reference = workoutRef(profileId, result.workoutId)
+    const remote = reference && accepted.get(reference)
+    conflicts.set(result.workoutId, { ...row, id: 'local-conflict:' + result.workoutId,
+      title: row.title + ' · Pendiente de revisión',
+      detail: 'En este dispositivo: ' + row.detail + (remote ? ' · Aceptado en tu cuenta: ' + remote.title + ', ' + remote.detail : ''),
+    })
+  }
+  if (!conflicts.size) return entries
+  return [...entries, ...conflicts.values()].sort((a, b) => byDate(b, a) || a.id.localeCompare(b.id))
 }

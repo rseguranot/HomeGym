@@ -102,6 +102,14 @@ test('recupera la respuesta perdida y conserva un cierre rechazado al recargar',
     await second.addScriptTag({ content })
     expect(await second.evaluate(id => labSync.localClosures(id), profile)).toHaveLength(1)
     expect(await second.evaluate(() => labSync.history())).toEqual(history)
+    await second.getByRole('button', { name: 'Progreso', exact: true }).click()
+    await second.getByText('Línea de tiempo', { exact: true }).click()
+    const timeline = second.getByRole('list', { name: 'Historial de progreso' })
+    const comparison = timeline.getByRole('listitem').filter({ hasText: 'Pendiente de revisión' })
+    await expect(comparison).toContainText('En este dispositivo: 2 min')
+    await expect(comparison).toContainText('Aceptado en tu cuenta: Sesión completada, 10 min')
+    await expect(timeline).not.toContainText(/Prueba local|Otro cierre local/)
+    expect(attempts).toHaveLength(1)
   } finally {
     await second.close()
   }

@@ -5,6 +5,7 @@ import { openDB } from 'idb'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AccountRejection, type AccountCommand, type AccountResult } from '../../src/contracts/accounts'
 import type { Journal } from '../../src/progress/journal'
+import { trainingStore } from '../../src/training'
 import { BodyJournal } from '../../src/ui/BodyJournal'
 
 vi.mock('idb', () => ({ openDB: vi.fn() }))
@@ -46,6 +47,7 @@ afterAll(() => {
 })
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.spyOn(trainingStore, 'conflictedWorkouts').mockResolvedValue([])
   vi.setSystemTime(new Date('2026-05-03T02:00:00Z'))
   localStorage.setItem('hg-demo-unit:ana', 'kg')
   window.addEventListener('homegym:journal', demoChanged)
@@ -57,6 +59,7 @@ afterEach(() => {
   vi.useRealTimers()
   expect(openDB).not.toHaveBeenCalled()
   expect(demoChanged).not.toHaveBeenCalled()
+  vi.restoreAllMocks()
 })
 
 describe('Bitácora privada en la cuenta', () => {
@@ -74,12 +77,14 @@ describe('Bitácora privada en la cuenta', () => {
     await toggleTimeline()
     expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos consultar tu historial')
     expect(screen.queryByText(entry.title)).not.toBeInTheDocument()
+    expect(trainingStore.conflictedWorkouts).not.toHaveBeenCalled()
     await toggleTimeline()
     await screen.findByText('Línea de tiempo')
     await vi.waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
     await toggleTimeline()
     await screen.findByText(entry.title)
     expect(send).toHaveBeenLastCalledWith({ type: 'progressTimeline' })
+    expect(trainingStore.conflictedWorkouts).toHaveBeenCalledExactlyOnceWith('ana')
   })
 
   it('descarta la línea de tiempo pendiente al cambiar de cuenta', async () => {
@@ -95,6 +100,7 @@ describe('Bitácora privada en la cuenta', () => {
     await act(async () => resolve({ ...result(), timeline: [entry] }))
     expect(screen.queryByText(entry.title)).not.toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Historial de progreso' })).not.toBeInTheDocument()
+    expect(trainingStore.conflictedWorkouts).not.toHaveBeenCalled()
   })
 
   it('usa la revisión de la cuenta, registra en libras, cambia la fecha y confirma la eliminación', async () => {

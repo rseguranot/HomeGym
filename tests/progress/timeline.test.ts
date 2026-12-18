@@ -3,7 +3,7 @@ import type { Plan, Workout } from '../../src/contracts'
 import type { DemoSnapshot } from '../../src/data/planner'
 import { withBreaks } from '../../src/domain/breaks'
 import { shift } from '../../src/progress/core'
-import { demoTimeline, type TimelineJournal } from '../../src/progress/timeline'
+import { demoTimeline, timelineWithConflicts, type TimelineItem, type TimelineJournal } from '../../src/progress/timeline'
 import { planSession, startSession, stepSession, type Command, type Session } from '../../src/training'
 import { example } from '../domain/example'
 
@@ -37,6 +37,23 @@ const finish = (s: Session, ms = 0) => act(s, {
   type: 'feedback', feedback: { difficulty: 'Adecuada', feeling: 'Nota privada' },
 }, ms)
 const corrected = finish(act(start(first), { type: 'correct', reps: 7 }, 30_000), 30_000)
+
+describe('Cierres privados pendientes de revisión', () => {
+  it('compara la misma rutina reprogramada sin ofrecer notas ni mezclar cierres ajenos', () => {
+    const originalDate = '2026-12-28'
+    const session = finish(start({ ...first, id: profile.id + '-' + originalDate + '-w' }), 60_000)
+    const remote: TimelineItem = { id: 'session:2026-12-30', date: '2027-01-02', kind: 'session',
+      title: 'Cierre anticipado', detail: '35 s · 4 repeticiones', workoutRef: originalDate }
+    const unrelated: TimelineItem = { ...remote, id: 'session:2026-12-31', workoutRef: '2026-12-30', detail: '8 min' }
+    const rows = timelineWithConflicts(profile.id, [unrelated, remote], [session, { ...session, profileId: 'otro' }])
+    const review = rows.filter(row => row.title.endsWith('Pendiente de revisión'))
+    expect(review).toHaveLength(1)
+    expect(review[0].date).toBe('2027-01-03')
+    expect(review[0].detail).toMatch(/En este dispositivo: 1 min.*Aceptado en tu cuenta: Cierre anticipado, 35 s · 4 repeticiones/)
+    expect(review[0].detail).not.toMatch(/8 min|Nota privada/)
+    expect(rows).toContain(remote)
+  })
+})
 
 describe('Línea de tiempo del simulador', () => {
   it('ordena planes, bitácora y cierres sin mutar ni proyectar identificadores o notas', () => {
