@@ -39,6 +39,8 @@ Para probar la cuenta en el laboratorio, ejecutar `npm.cmd run test:accounts`. L
 
 Tras compilar, `npm.cmd run test:e2e -- player.spec.ts` verifica la interfaz en Chromium y WebKit con audio simulado. Cubre la reapertura sin internet, pausa por molestia, reducción de 20 a 15 minutos, corrección de 10 a 8, valoración y un solo resultado al recargar. La variable local `HG_CHECK_UI=1` permite obtener capturas de prueba en `private/`. Los errores de contrato o de permisos no causan reintentos periódicos de la misma revisión mientras la cuenta siga montada.
 
+Cuando falla una prueba web de CI, el artefacto `HomeGym-traza-web` conserva hasta tres días el contexto del error y la traza de Playwright. La traza corresponde a datos ficticios de la demo. Tras descomprimir el artefacto, abre el `trace.zip` del caso con `npx.cmd playwright show-trace` para comparar el estado antes y después de la acción que falló.
+
 La [primera compilación verificada](https://github.com/rseguranot/HomeGym/actions/runs/49956152155) usa el sitio temporal de pruebas. Se comprobó también la pausa con el reloj real de Chromium y WebKit sin audio. Los casos de regresión cubren el reloj del dispositivo atrasado una hora al recuperar la sesión, la pulsación de pausa mientras IndexedDB guarda una repetición y el uso de órdenes táctiles sin depender de `crypto.randomUUID`. Al pausar se invalidan las salidas visuales y de voz que aún no se habían entregado.
 
 ```powershell
