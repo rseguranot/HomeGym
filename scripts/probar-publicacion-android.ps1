@@ -104,7 +104,7 @@ if ($report.Code -le $CodigoAnterior) { throw 'El código ficticio no aumenta.' 
         return $files
     }
 
-    function Assert-HomeGymPublicationRejected([string]$CaseName, [hashtable]$Overrides, [string]$OutputDirectory) {
+    function Assert-HomeGymPublicationRejected([string]$CaseName, [hashtable]$Overrides, [string]$OutputDirectory, [string]$ExpectedMessage) {
         $call = $arguments.Clone()
         $call.DirectorioSalida = $OutputDirectory
         foreach ($item in $Overrides.GetEnumerator()) { $call[$item.Key] = $item.Value }
@@ -120,7 +120,12 @@ if ($report.Code -le $CodigoAnterior) { throw 'El código ficticio no aumenta.' 
             finally { $nonInteractive.Dispose() }
         } else {
             try { & $runner @call | Out-Null }
-            catch { $rejected = $true }
+            catch {
+                $rejected = $true
+                if ($ExpectedMessage) {
+                    Assert-HomeGymPublication ($_.Exception.Message -ceq $ExpectedMessage) "Se rechazó $CaseName por otro motivo."
+                }
+            }
         }
         Assert-HomeGymPublication $rejected "Se aceptó indebidamente el caso $CaseName."
     }
@@ -139,6 +144,66 @@ if ($report.Code -le $CodigoAnterior) { throw 'El código ficticio no aumenta.' 
     $first = Join-Path $fixturePrivate 'primera'
     & $runner @arguments -PrimeraDistribucion -DirectorioSalida $first | Out-Null
     Read-HomeGymPublication $first | Out-Null
+
+    $s3 = @{ BucketPrivado = 'homegym-release-ficticio'; CuentaAws = '000000000001'; RegionAws = 'us-east-1' }
+    $remote = @{ Mode = 'correcto'; Gets = 0; IdentityChecks = 0; Path = $null }
+    function aws {
+        Assert-HomeGymPublication ($args[[array]::IndexOf($args, '--profile') + 1] -ceq 'personal' -and
+            $args[[array]::IndexOf($args, '--region') + 1] -ceq $s3.RegionAws) 'La comprobación debe usar el perfil personal y la región esperada.'
+        $global:LASTEXITCODE = 0
+        if ($args[0] -ceq 'sts' -and $args[1] -ceq 'get-caller-identity') {
+            Assert-HomeGymPublication ($args -contains 'https://sts.us-east-1.amazonaws.com') 'STS debe usar el endpoint esperado.'
+            $remote.IdentityChecks++
+            if ($remote.Mode -ceq 'otra cuenta') { return '{"Account":"000000000002"}' }
+            return '{"Account":"000000000001"}'
+        }
+        Assert-HomeGymPublication ($args[0] -ceq 's3api' -and $args[1] -ceq 'get-object' -and
+            $args -contains $s3.BucketPrivado -and $args -contains ('--version-id=' + $arguments.VersionId) -and
+            $args -contains $arguments.ClaveObjeto -and $args -contains 'https://s3.us-east-1.amazonaws.com' -and
+            $args[[array]::IndexOf($args, '--expected-bucket-owner') + 1] -ceq $s3.CuentaAws) 'La lectura debe fijar cuenta, región, bucket, clave y versión.'
+        $remote.Gets++
+        $remote.Path = $args[[array]::IndexOf($args, '--endpoint-url') + 2]
+        Assert-HomeGymPublication ([IO.Path]::GetFileName($remote.Path) -ceq 'release.apk') 'Falta el destino temporal de la descarga.'
+        [byte[]]$content = [IO.File]::ReadAllBytes($arguments.Apk)
+        if ($remote.Mode -ceq 'bytes distintos') { $content[0] = $content[0] -bxor 1 }
+        [IO.File]::WriteAllBytes($remote.Path, $content)
+        if ($remote.Mode -ceq 'descarga parcial') {
+            $global:LASTEXITCODE = 255
+            return
+        }
+        $version = if ($remote.Mode -ceq 'otra versión') { 'OtraVersion' } else { $arguments.VersionId }
+        $length = if ($remote.Mode -ceq 'otra longitud') { $content.Length + 1 } else { $content.Length }
+        @{ VersionId = $version; ContentLength = $length } | ConvertTo-Json -Compress
+    }
+
+    $verifiedDir = Join-Path $fixturePrivate 's3-verificado'
+    $result = & $runner @arguments @s3 -Anterior $previous -DirectorioSalida $verifiedDir
+    Assert-HomeGymPublication ($result.ObjetoS3Verificado -eq $true -and $remote.IdentityChecks -eq 1 -and $remote.Gets -eq 1) 'No se verificó la versión de S3.'
+    Assert-HomeGymPublication (!(Test-Path -LiteralPath ([IO.Path]::GetDirectoryName($remote.Path)))) 'La descarga temporal no se retiró.'
+    Read-HomeGymPublication $verifiedDir | Out-Null
+    $invalidObjects = @('otra cuenta', 'otra versión', 'otra longitud', 'bytes distintos', 'descarga parcial')
+    foreach ($mode in $invalidObjects) {
+        $remote.Mode = $mode
+        $remote.Gets = 0
+        $remote.Path = $null
+        $output = Join-Path $fixturePrivate "s3-$mode"
+        $message = switch ($mode) {
+            'otra cuenta' { 'El perfil personal no corresponde a la cuenta prevista para el piloto.' }
+            'descarga parcial' { 'AWS CLI no pudo verificar el objeto con el perfil personal.' }
+            default { 'La versión descargada de S3 no coincide con la APK firmada.' }
+        }
+        Assert-HomeGymPublicationRejected $mode (@{ Anterior = $previous } + $s3) $output $message
+        Assert-HomeGymPublication (!(Test-Path -LiteralPath $output)) 'Una comprobación de S3 fallida escribió metadatos.'
+        if ($mode -ceq 'otra cuenta') {
+            Assert-HomeGymPublication ($remote.Gets -eq 0) 'La cuenta ajena permitió intentar la descarga.'
+        } else {
+            Assert-HomeGymPublication ($remote.Gets -eq 1 -and
+                !(Test-Path -LiteralPath ([IO.Path]::GetDirectoryName($remote.Path)))) 'La prueba no descargó y limpió la copia temporal.'
+        }
+    }
+    $identityChecks = $remote.IdentityChecks
+    Assert-HomeGymPublicationRejected 'configuración S3 parcial' @{ Anterior = $previous; BucketPrivado = $s3.BucketPrivado } (Join-Path $fixturePrivate 's3-parcial')
+    Assert-HomeGymPublication ($remote.IdentityChecks -eq $identityChecks) 'Una configuración incompleta consultó AWS.'
 
     $cases = @(
         @{ Name = 'sin distribución explícita'; Changes = @{} }
@@ -167,7 +232,7 @@ if ($report.Code -le $CodigoAnterior) { throw 'El código ficticio no aumenta.' 
     $outside = Join-Path $fixture 'fuera-de-private'
     Assert-HomeGymPublicationRejected 'salida fuera de private' @{ Anterior = $previous } $outside
     Assert-HomeGymPublication (!(Test-Path -LiteralPath $outside)) 'Se creó una carpeta fuera de private.'
-    Write-Output "Actualización y primera distribución correctas. $($cases.Count + 2) rechazos, sin archivos sobrescritos."
+    Write-Output "Actualización, primera distribución y cotejo de S3 ficticio correctos. $($cases.Count + 3 + $invalidObjects.Count) rechazos, sin archivos sobrescritos."
 } finally {
     $resolvedFixture = [IO.Path]::GetFullPath($fixture)
     if ([IO.Path]::GetDirectoryName($resolvedFixture) -eq $privateRoot -and

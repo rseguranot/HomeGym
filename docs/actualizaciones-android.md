@@ -89,6 +89,15 @@ $release = @{
 
 El script escribe `manifest.json` y `release-config.json` en una carpeta nueva bajo `private`. Usa el segundo como entrada de `HOMEGYM_ANDROID_RELEASE_CONFIG` y reserva el primero hasta que la descarga autorizada funcione. Si es la primera APK de distribución, sustituye `Anterior` por `PrimeraDistribucion = $true`. Esta opción sigue exigiendo una firma válida con el certificado esperado.
 
+Durante la publicación privada, añade los tres parámetros del bucket preparado. Usa `AndroidReleaseBucketName` de la pila aislada y su cuenta y región. Con estos parámetros el script comprueba la cuenta del perfil `personal`, descarga la versión exacta bajo el propietario indicado y compara su longitud y SHA-256 con la APK local ya verificada. Solo genera los JSON si coincide y retira el archivo temporal al terminar. Sin estos parámetros, el mismo comando sirve para preparar metadatos sin conexión a AWS.
+
+```powershell
+./scripts/preparar-publicacion-android.ps1 @release `
+    -BucketPrivado 'homegym-release-ficticio' -CuentaAws '000000000001' -RegionAws 'us-east-1'
+```
+
+La prueba hace un GET de S3, sujeto a los cargos de solicitud y transferencia aplicables. La verificación del enlace desde el portal sigue usando una cuenta ficticia invitada. [Lectura de una versión exacta en S3](https://docs.aws.amazon.com/cli/latest/reference/s3api/get-object.html) · [Tarifas de S3](https://aws.amazon.com/s3/pricing/).
+
 El ensayo de CI compila dos APK de prueba y las firma con una identidad efímera. Comprueba que el reporte de la APK final coincida con los JSON y que CDK acepte ese contexto. El trabajo descarta la clave efímera. [Referencia de las opciones de firma de Android](https://developer.android.com/tools/apksigner)
 
 ## Prueba local

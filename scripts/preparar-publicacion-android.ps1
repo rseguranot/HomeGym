@@ -10,6 +10,9 @@ param(
     [Parameter(Mandatory)][string]$ClaveObjeto,
     [Parameter(Mandatory)][string]$VersionId,
     [Parameter(Mandatory)][string[]]$Familias,
+    [ValidatePattern('\A[a-z0-9][a-z0-9-]{1,61}[a-z0-9]\z')][string]$BucketPrivado,
+    [ValidatePattern('\A[0-9]{12}\z')][string]$CuentaAws,
+    [ValidatePattern('\A[a-z]{2}-[a-z]+-[1-9][0-9]*\z')][string]$RegionAws,
     [string]$DirectorioSalida
 )
 
@@ -18,6 +21,10 @@ Set-StrictMode -Version Latest
 if (!$IsWindows -and !$IsLinux) { throw 'Usa PowerShell 7.2 o superior en Windows o Linux.' }
 if ($PSCmdlet.ParameterSetName -eq 'Primera' -and !$PrimeraDistribucion) {
     throw 'Confirma la primera entrega con -PrimeraDistribucion.'
+}
+$checkObject = $BucketPrivado -or $CuentaAws -or $RegionAws
+if ($checkObject -and !($BucketPrivado -and $CuentaAws -and $RegionAws)) {
+    throw 'La comprobación de S3 requiere BucketPrivado, CuentaAws y RegionAws juntos.'
 }
 
 function Get-PublicationHttpsUri([string]$Value, [string]$Name) {
@@ -113,6 +120,47 @@ function Assert-PublicationOutput([string]$Path) {
     if (Test-Path -LiteralPath $Path) { throw 'La carpeta de salida ya existe.' }
 }
 
+function Invoke-PublicationAws([string[]]$Command) {
+    $PSNativeCommandUseErrorActionPreference = $false
+    $json = & aws @Command --profile personal --region $RegionAws --output json --no-cli-pager --no-cli-auto-prompt 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        throw 'AWS CLI no pudo verificar el objeto con el perfil personal.'
+    }
+    try {
+        $data = ($json -join "`n") | ConvertFrom-Json -AsHashtable
+        if ($data -isnot [System.Collections.IDictionary]) { throw 'Se esperaba un objeto.' }
+        return $data
+    } catch {
+        throw 'AWS CLI no devolvió una respuesta de verificación válida.'
+    }
+}
+
+function Assert-UploadedApk([long]$Length, [string]$Hash) {
+    $identity = Invoke-PublicationAws @('sts', 'get-caller-identity',
+        '--endpoint-url', "https://sts.$RegionAws.amazonaws.com")
+    if ($identity['Account'] -cne $CuentaAws) {
+        throw 'El perfil personal no corresponde a la cuenta prevista para el piloto.'
+    }
+
+    $temp = Join-Path ([IO.Path]::GetTempPath()) ('homegym-s3-' + [guid]::NewGuid().ToString('N'))
+    New-PublicationDirectory $temp
+    $copy = Join-Path $temp 'release.apk'
+    try {
+        $object = Invoke-PublicationAws @('s3api', 'get-object', '--bucket', $BucketPrivado,
+            '--key', $ClaveObjeto, "--version-id=$VersionId", '--expected-bucket-owner', $CuentaAws,
+            '--endpoint-url', "https://s3.$RegionAws.amazonaws.com", $copy)
+        if ($object['VersionId'] -cne $VersionId -or $object['ContentLength'] -ne $Length -or
+            !(Test-Path -LiteralPath $copy -PathType Leaf) -or
+            (Get-Item -LiteralPath $copy).Length -ne $Length -or
+            (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash -ne $Hash) {
+            throw 'La versión descargada de S3 no coincide con la APK firmada.'
+        }
+    } finally {
+        [IO.File]::Delete($copy)
+        [IO.Directory]::Delete($temp, $false)
+    }
+}
+
 if ($DirectorioSalida) {
     if ($DirectorioSalida -match '\A(?:\\\\|//|[a-zA-Z]:[^\\/])' -or
         ([IO.Path]::IsPathRooted($DirectorioSalida) -and ![IO.Path]::IsPathFullyQualified($DirectorioSalida))) {
@@ -153,6 +201,8 @@ try {
             $previous.Paquete -cne $release.Paquete)) {
         throw 'La versión y el código anteriores deben ser inferiores y conservar el paquete y el certificado.'
     }
+
+    if ($checkObject) { Assert-UploadedApk $apkLock.Length $sha256 }
 
     $manifest = [ordered]@{ version = $version; url = $portalUri.AbsoluteUri; sha256 = $sha256 }
     $config = [ordered]@{
@@ -209,6 +259,7 @@ try {
         ManifestPath = $manifestPath
         ReleaseConfigPath = $configPath
         ApkSHA256 = $sha256
+        ObjetoS3Verificado = $checkObject
     }
 } finally {
     $apkLock.Dispose()
