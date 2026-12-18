@@ -1,4 +1,5 @@
 import { choices, type Answers } from '../contracts'
+import { chairExercise, hasStableChair } from './plan'
 
 type Level = typeof choices.level[number]
 type Equipment = typeof choices.equipment[number]
@@ -8,6 +9,7 @@ type Guide = {
   readonly photo?: 'sentadilla' | 'hombros'
   readonly level?: Level
   readonly equipment?: Equipment
+  readonly chair?: true
   readonly floor?: boolean
   readonly jumps?: boolean
   readonly timed?: boolean
@@ -43,6 +45,10 @@ export const guides: Readonly<Record<string, Guide>> = {
   'Media sentadilla': {
     group: 'Cuádriceps', photo: 'sentadilla',
     cue: 'Lleva la cadera hacia atrás y flexiona un poco las rodillas. Mantén los talones apoyados y vuelve a subir.',
+  },
+  [chairExercise]: {
+    group: 'Muslos y glúteos', chair: true,
+    cue: 'Usa una silla firme, sin ruedas, colocada sobre una superficie donde no resbale. Siéntate con los pies bien apoyados. Inclina un poco el torso hacia delante, ponte de pie y vuelve a sentarte con control. Hazlo a tu ritmo y detente si sientes dolor.',
   },
   'Movilidad de hombros': {
     group: 'Hombros', photo: 'hombros',
@@ -120,7 +126,8 @@ function searchable(value: string) {
 }
 
 const exercises = Object.entries(guides).map(([name, guide]) => ({
-  ...guide, name, level: guide.level ?? 'Principiante', equipment: guide.equipment ?? 'Sin equipo',
+  ...guide, name, level: guide.level ?? 'Principiante',
+  equipment: guide.chair ? 'Silla estable' : guide.equipment ?? 'Sin equipo',
 })).sort((a, b) => a.name.localeCompare(b.name, 'es-DO'))
 
 /** La consulta puede añadir restricciones sin eliminar las que ya indicó el perfil. */
@@ -134,8 +141,9 @@ export function libraryExercises(answers: Partial<Answers>, filters: Filters = {
     if (!allowed.includes(item.level)) return false
     if (item.floor && limits.has('Sin ejercicios de piso')) return false
     if (item.jumps && limits.has('Sin saltos')) return false
+    if (item.chair && !hasStableChair(answers)) return false
     if (item.equipment === 'Máquinas' && answers.location === 'Casa') return false
-    if (item.equipment !== 'Sin equipo' && answers.equipment && !answers.equipment.includes(item.equipment)) return false
+    if (!item.chair && item.equipment !== 'Sin equipo' && answers.equipment && !answers.equipment.includes(item.equipment)) return false
     return !query || searchable(item.name + ' ' + item.group).includes(query)
   })
 }

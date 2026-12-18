@@ -7,7 +7,13 @@ const focusTitles = {
 }
 type Focus = keyof typeof focusTitles
 
-export type TrainingProfile = Pick<Answers, 'gender' | 'goal' | 'equipment' | 'location' | 'limitations'> & {
+export const chairExercise = 'Sentarse y levantarse de una silla'
+
+export function hasStableChair(profile: Pick<Partial<Answers>, 'location' | 'homeObjects'>) {
+  return profile.location === 'Casa' && profile.homeObjects?.includes('Silla estable') === true
+}
+
+export type TrainingProfile = Pick<Answers, 'gender' | 'goal' | 'equipment' | 'location' | 'limitations' | 'homeObjects'> & {
   level?: string
 }
 export interface Today {
@@ -33,6 +39,7 @@ interface Conditions {
 export interface SessionPlan extends Conditions {
   readonly workoutId: string
   readonly focus?: Focus
+  readonly chairAlternative?: true
   readonly title: string
   readonly time: string
   readonly goal: string
@@ -116,6 +123,12 @@ export function alternativeFor(name: string, today: Conditions, avoid: readonly 
   return next?.name
 }
 
+export function sessionAlternative(name: string, plan: SessionPlan) {
+  if (name === 'Media sentadilla' && plan.chairAlternative) return chairExercise
+  if (name === chairExercise) return 'Media sentadilla'
+  return alternativeFor(name, plan)
+}
+
 function conditions(profile: TrainingProfile, today: Today): Conditions {
   const location = today.location ?? profile.location
   const selected = today.equipment ?? profile.equipment
@@ -173,6 +186,8 @@ export function planSession(workout: Workout, profile: TrainingProfile, today: T
   if (cooldown) blocks.push({ kind: 'cooldown', exercise: cooldown, durationMs: edgeMs })
   return {
     ...context, workoutId: workout.id, time: workout.time,
+    ...(focus === undefined && hasStableChair({ location: context.location, homeObjects: profile.homeObjects })
+      ? { chairAlternative: true as const } : {}),
     ...(focus === undefined ? { title: workout.title } : { focus, title: focusTitles[focus] }),
     goal: profile.goal, coach: profile.gender === 'Femenino' ? 'Sofía' : 'Leo',
     originalMinutes: workout.minutes, minutes, blocks,

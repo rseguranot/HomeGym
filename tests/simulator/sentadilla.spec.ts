@@ -6,6 +6,34 @@ test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo', reducedMotion: 
 const framePath = (phase: number) => `/media/sentadilla-secuencia-sofia-${phase}.webp`
 const pose = (guide: Locator) => guide.getByRole('img', { name: /^Sofía muestra la media sentadilla\./ })
 
+test('Ana puede elegir la silla estable que declaró para su sesión en casa', async ({ page }) => {
+  const chair = 'Sentarse y levantarse de una silla'
+  await page.clock.install({ time: new Date('2026-12-14T08:00:00-04:00') })
+  await page.clock.pauseAt(new Date('2026-12-14T08:00:01-04:00'))
+  await page.goto('/simulador/')
+  const app = page.frameLocator('iframe[title="HomeGym"]')
+  const player = app.getByRole('dialog', { name: 'Entrenamiento guiado', exact: true })
+  const library = app.getByRole('dialog', { name: 'Biblioteca de ejercicios', exact: true })
+  await page.getByRole('button', { name: 'Abrir ejemplo con Ana' }).click()
+  await app.getByRole('button', { name: 'Aceptar mi plan', exact: true }).click()
+  await app.getByRole('button', { name: 'Entrenamiento', exact: true }).click()
+  await app.getByRole('button', { name: 'Biblioteca de ejercicios', exact: true }).click()
+  await library.getByRole('searchbox').fill('silla')
+  await library.locator('summary').filter({ hasText: chair }).click()
+  await expect(library).toContainText(/sin ruedas/)
+  await library.getByRole('button', { name: 'Cerrar', exact: true }).click()
+
+  await app.getByRole('button', { name: 'Empezar entrenamiento', exact: true }).click()
+  await expect(player.getByRole('heading', { name: 'Movilidad de hombros', exact: true })).toBeVisible()
+  await page.clock.fastForward(210_000)
+  await expect(player.getByRole('heading', { name: 'Media sentadilla', exact: true })).toBeVisible()
+  await player.getByRole('button', { name: 'Cambiar ejercicio', exact: true }).click()
+  const confirmation = app.getByRole('dialog', { name: '¿Cambiar ejercicio?', exact: true })
+  await expect(confirmation).toContainText(chair)
+  await confirmation.getByRole('button', { name: 'Confirmar', exact: true }).click()
+  await expect(player.getByRole('heading', { name: chair, exact: true })).toBeVisible()
+})
+
 test('la media sentadilla guía por fases sin contar la demostración y conserva la técnica sin imágenes', async ({
   page, baseURL,
 }) => {

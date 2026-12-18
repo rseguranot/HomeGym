@@ -40,6 +40,15 @@ function account(role: Role = 'member'): AccountView {
 }
 
 describe('E1 · Sesión de la semana aceptada', () => {
+  it('lleva la silla declarada a la sesión en casa sin editar la semana aceptada', () => {
+    const snapshot = accepted()
+    snapshot.answers.homeObjects = ['Silla estable']
+    const prior = structuredClone(snapshot)
+    expect(prepareWorkout(snapshot, profile.id, monday, { location: 'Casa' }).chairAlternative).toBe(true)
+    expect(prepareWorkout(snapshot, profile.id, monday).chairAlternative).toBeUndefined()
+    expect(snapshot).toEqual(prior)
+  })
+
   it('usa el horario aceptado, conserva el identificador y encuentra el domingo del año siguiente', () => {
     const snapshot = accepted()
     const planned = snapshot.active!.days[0]!.workout!

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { chairExercise } from '../../src/training/plan'
 import {
   planSession, playback, restoreSession, sessionSummary, startSession, stepSession, upsertSession, voiceCommand,
   type Command, type Session, type SessionEvent, type TrainingProfile,
@@ -148,6 +149,24 @@ describe('Control sin conexión', () => {
     const running = say(changed, 20_000, 'Continuar')
     expect(tick(running, 23_000).counts).toMatchObject([{ exercise: 'Bisagra de cadera', rep: 4 }])
     expect(running.plan).toEqual(start().plan)
+  })
+
+  it('permite cambiar la media sentadilla por una silla declarada sin modificar la rutina ni las repeticiones', () => {
+    const withChair = { ...profile, homeObjects: ['Silla estable'] }
+    const initial = startSession('perfil-1', planSession(workout, withChair), 0)
+    expect(initial.plan.blocks).toEqual(start().plan.blocks)
+    const proposal = say(initial, 9_000, 'Cambiar ejercicio')
+    expect(proposal.mode).toEqual({ type: 'confirm-change', alternative: chairExercise })
+    expect(playback(say(proposal, 10_000, 'Cancelar'))?.exercise).toBe('Media sentadilla')
+    const changed = say(proposal, 10_000, 'Confirmar')
+    const restored = restoreSession(saved(changed), 100_000)
+    expect(playback(restored)).toMatchObject({ exercise: chairExercise, set: { coached: 3, target: 10 } })
+    const running = say(restored, 101_000, 'Continuar')
+    expect(tick(running, 104_000).counts).toMatchObject([{ exercise: chairExercise, rep: 4 }])
+    expect(say(restored, 101_000, 'Cambiar ejercicio').mode)
+      .toEqual({ type: 'confirm-change', alternative: 'Media sentadilla' })
+    expect(planSession(workout, withChair, { location: 'Gimnasio' }).chairAlternative).toBeUndefined()
+    expect(planSession(workout, withChair, { focus: 'piernas', equipment: ['Sin equipo'] }).chairAlternative).toBeUndefined()
   })
 
   it.each([0, 999])('acepta %i repeticiones y conserva esa corrección ante valores inválidos', reps => {

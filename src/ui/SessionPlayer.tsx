@@ -6,7 +6,7 @@ import {
   playback, sessionSummary, voiceCommand, type Command, type Feedback, type Session, type SessionSummary,
   type SetRecord,
 } from '../training'
-import { alternativeFor } from '../training/plan'
+import { sessionAlternative } from '../training/plan'
 import { Brand, Modal } from './Shared'
 import { SquatSequence, squatExercise } from './SquatSequence'
 import './session-player.css'
@@ -358,7 +358,7 @@ function Playing({ session, command, device, notice, error, current }: Omit<Prop
             <button className="row" disabled={mode.type === 'demo'} onClick={() => command({ type: 'demo' })}>
               Repetir demostración
             </button>
-            {exercise && alternativeFor(exercise, plan) && (
+            {exercise && sessionAlternative(exercise, plan) && (
               <button className="row" onClick={() => command({ type: 'change' })}>Cambiar ejercicio</button>
             )}
             {skipSeries && <button className="row" onClick={() => command(skipSeries)}>Omitir serie</button>}

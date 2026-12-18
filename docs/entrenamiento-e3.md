@@ -13,6 +13,8 @@ Las referencias de media sentadilla y movilidad de hombros son imágenes fijas d
 
 ## Ciclo de vida
 
+En la versión familiar, declara **Silla estable** en la pregunta sobre objetos en casa. La biblioteca muestra la guía **Sentarse y levantarse de una silla**. Durante una media sentadilla en una sesión habitual en casa, abre **Cambiar ejercicio** y confirma la alternativa. Usa una silla estable, sin ruedas y que no se deslice. El cambio se aplica al bloque actual. [Ejercicios de fuerza del NHS](https://www.nhs.uk/live-well/exercise/strength-exercises/).
+
 - En la demostración, `openWorkout` de `src/integration/workout.ts` recibe la instantánea, perfil, fecha local, identificador de dispositivo, funciones de presentación y aviso de error. Para la web autenticada usar `openAccountWorkout` con la vista verificada de E2. Los cambios de lugar, equipo y duración se pasan en `today`. El plan semanal permanece intacto.
 - Usar `beginDeviceWorkout` de `src/integration/device-workout.ts` desde el gesto de inicio. Este adaptador abre el audio, delega según el modo `demo` o `account` y lo libera al cerrar o fallar la apertura. En equipos sin Web Audio se omite la música. Los recuentos hablados requieren voces locales en español latino. Los niveles de voz y música se conservan por perfil y dispositivo.
 - El controlador serializa operaciones, persiste en IndexedDB y entrega la sesión a `render`. Consultar `playback(session)` para obtener la fase, posición y velocidad. Con Web Locks se evita abrir dos entrenamientos en el mismo origen. En navegadores sin esa API solo se bloquean aperturas duplicadas en la misma pestaña.

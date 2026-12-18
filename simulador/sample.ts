@@ -11,6 +11,7 @@ const answers: Answers = {
   minutes: 20,
   location: 'Casa',
   equipment: ['Sin equipo'],
+  homeObjects: ['Silla estable'],
   limitations: ['Sin restricciones'],
   diet: 'Variada',
   allergies: ['Ninguna'],

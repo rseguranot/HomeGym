@@ -1,6 +1,6 @@
 import type { Coach } from '../contracts'
 import type { Command, Feedback, SessionEvent } from './commands'
-import { alternativeFor, repMs, type SessionPlan } from './plan'
+import { repMs, sessionAlternative, type SessionPlan } from './plan'
 
 export type Mode =
   | { readonly type: 'running' | 'demo' }
@@ -198,7 +198,7 @@ function command(state: Session, action: Command, atMs: number): Session {
       break
     case 'change':
       if (block.kind === 'work' || block.kind === 'hold') {
-        const alternative = set && alternativeFor(currentExercise(set), plan)
+        const alternative = set && sessionAlternative(currentExercise(set), plan)
         if (alternative) return { ...state, mode: { type: 'confirm-change', alternative } }
         if (mode.type !== 'paused') return { ...state, mode: { type: 'paused', reason: 'manual' } }
       }

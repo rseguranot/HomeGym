@@ -70,6 +70,17 @@ describe('Catálogo de entrenamiento', () => {
     expect(names({ ...profile, location: 'Gimnasio' }, 'remo')).toEqual(['Remo con banda elástica', 'Remo en máquina'])
     expect(names({ equipment: ['Sin equipo'], homeObjects: ['Botellas de agua'] }, 'remo')).toEqual([])
   })
+
+  it('describe la variante de silla solo si el perfil la declaró y entrena en casa', () => {
+    const home = { location: 'Casa', equipment: ['Sin equipo'], limitations: ['Sin ejercicios de piso', 'Sin saltos'] }
+    const withChair = { ...home, homeObjects: ['Silla estable'] }
+    expect(libraryExercises(withChair, { query: 'silla' })).toEqual([
+      expect.objectContaining({ name: 'Sentarse y levantarse de una silla', equipment: 'Silla estable',
+        cue: expect.stringContaining('sin ruedas') }),
+    ])
+    expect(names(home, 'silla')).toEqual([])
+    expect(names({ ...withChair, location: 'Gimnasio' }, 'silla')).toEqual([])
+  })
 })
 
 const dialog = HTMLDialogElement.prototype
