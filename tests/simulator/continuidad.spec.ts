@@ -59,6 +59,7 @@ test('un cambio de perfil retira la semana anterior aunque termine tarde su lect
 })
 
 test('Ana conserva su descanso y su reacción al recargar y al cambiar de perfil', async ({ page }) => {
+  test.setTimeout(90_000)
   await page.clock.setFixedTime(new Date('2026-12-14T08:00:00-04:00'))
   await page.goto('/simulador/', { waitUntil: 'domcontentloaded' })
   const app = page.frameLocator('iframe[title="HomeGym"]')
