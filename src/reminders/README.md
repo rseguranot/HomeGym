@@ -41,7 +41,7 @@ Las comidas quedan desactivadas si se omite `mealTimes`. Las claves de esa opci�
 
 Las fechas usan `YYYY-MM-DD` y las horas `HH:mm` locales. Resolver la zona horaria del perfil y los cambios de horario de verano al convertir los avisos en instantes de entrega.
 
-`quietHours` guarda un solo intervalo local por perfil. El silencio empieza en `start` y termina justo antes de `end`. Puede cruzar medianoche y requiere horas distintas. El planificador omite los avisos dentro del intervalo, incluidos los avisos de entrenamiento que caen el día anterior. Al guardar otro intervalo, la conciliación retira los pendientes que queden dentro del silencio. Sin este campo se conservan los horarios habituales. Está pendiente el control de edición en Mis recordatorios y la protección contra entregas de Android retrasadas hasta entrar en el intervalo.
+`quietHours` guarda un solo intervalo local por perfil. El silencio empieza en `start` y termina justo antes de `end`. Puede cruzar medianoche y requiere horas distintas. El planificador omite los avisos dentro del intervalo, incluidos los avisos de entrenamiento que caen el día anterior. Al guardar otro intervalo, la conciliación retira los pendientes que queden dentro del silencio. Sin este campo se conservan los horarios habituales. Está pendiente el control de edición en Mis recordatorios.
 
 Para probar desde la raíz del proyecto, ejecutar `npx.cmd vitest run tests/reminders`.
 
@@ -50,5 +50,7 @@ Para probar desde la raíz del proyecto, ejecutar `npx.cmd vitest run tests/remi
 La demo nativa ofrece «Avisos con la app cerrada» al guardar Mis recordatorios. El permiso se solicita por acción explícita. Sin permiso se mantienen los avisos internos. El simulador web usa solo los avisos internos. El [adaptador](android.ts) usa [Capacitor Local Notifications](https://capacitorjs.com/docs/apis/local-notifications) con alarmas inexactas y reserva los identificadores 41000 a 41999. Evita incluir nombres, platos o datos corporales en los avisos del sistema. El reloj del teléfono define la hora y Android puede retrasar la entrega. No se solicita acceso a alarmas exactas.
 
 El alcance es el plan activo descargado en el teléfono. Al guardar cambios, confirmar una comida o regresar se concilian los próximos avisos. Al salir se retiran los programados y visibles de este rango. El cambio de zona horaria sin volver a abrir la app, el reinicio, las restricciones de batería, el cierre forzado y los permisos revocados requieren prueba física.
+
+La programación nativa incluye los límites del silencio en minutos locales. Cuando cambia el intervalo, HomeGym reemplaza los avisos pendientes que conserven el anterior. El receptor comprueba la hora local al entregar, también si Android retrasa el aviso. La sincronización de Android prepara esta comprobación para la versión fijada de Capacitor Local Notifications. Solo se aplica al rango de HomeGym y no añade permisos. Queda verificar en el emulador la entrega de un aviso retrasado hasta el silencio.
 
 Prueba con un perfil ficticio. Programa una comida unos minutos más tarde, acepta el permiso, vuelve al inicio del teléfono y espera el aviso sin conexión. Repite con una comida confirmada antes de su hora y con cierre de sesión. Comprueba que esos dos últimos avisos no se entregan. Rechaza el permiso y verifica que siguen disponibles los recordatorios internos.

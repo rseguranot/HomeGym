@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core'
 import { LocalNotifications as device } from '@capacitor/local-notifications'
 import type { Reminder } from './index'
 import { nativePlan } from './native-plan'
+import { quietHours, type QuietHours } from './local'
 
 export const isAndroid = () => Capacitor.getPlatform() === 'android'
 type Status = 'off' | 'ready' | 'denied' | 'error'
@@ -37,7 +38,7 @@ export function clearAndroid(): Promise<void> {
   return isAndroid() ? enqueue(clear) : Promise.resolve()
 }
 
-export function syncAndroid(profileId: string, reminders: readonly Reminder[], request = false): Promise<Status> {
+export function syncAndroid(profileId: string, reminders: readonly Reminder[], request = false, hours?: QuietHours): Promise<Status> {
   if (!isAndroid()) return Promise.resolve('off')
   return enqueue(async (): Promise<Status> => {
     try {
@@ -50,12 +51,16 @@ export function syncAndroid(profileId: string, reminders: readonly Reminder[], r
         return 'denied'
       }
       const pending = (await device.getPending()).notifications.filter(owned)
+      const quiet = quietHours(hours)
+      const minute = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
+      const quietExtra = quiet ? { homegymQuietStart: minute(quiet.start), homegymQuietEnd: minute(quiet.end) } : {}
       const wanted = nativePlan(profileId, reminders, Date.now()).map(item => ({
-        ...item, isExactNotification: false, foreground: false, extra: { at: item.schedule.at.getTime() },
+        ...item, isExactNotification: false, foreground: false, extra: { at: item.schedule.at.getTime(), ...quietExtra },
       }))
       const keep = new Set(pending.filter(old => wanted.some(item =>
         old.id === item.id && old.extra?.at === item.extra.at && old.title === item.title &&
-        old.body === item.body)).map(item => item.id))
+        old.body === item.body && old.extra?.homegymQuietStart === item.extra.homegymQuietStart &&
+        old.extra?.homegymQuietEnd === item.extra.homegymQuietEnd)).map(item => item.id))
       const cancel = pending.filter(item => !keep.has(item.id)).map(({ id }) => ({ id }))
       if (cancel.length) await device.cancel({ notifications: cancel })
       const notifications = wanted.filter(item => !keep.has(item.id) && item.extra.at > Date.now())

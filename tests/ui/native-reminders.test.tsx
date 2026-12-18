@@ -154,6 +154,16 @@ describe('Preferencias duraderas de la demo de Android', () => {
 })
 
 describe('Avisos con la app cerrada en Mis recordatorios', () => {
+  it('retira del plan los avisos en silencio y envía el intervalo al adaptador de Android', () => {
+    const quietHours = { start: '07:00', end: '08:00' }
+    savePreferences('ana', { workout: true, mealTimes: {}, background: true, quietHours })
+    render(<ReminderPanel snapshot={week()} home />)
+    expect(sync).toHaveBeenCalledWith('ana', expect.arrayContaining([
+      expect.objectContaining({ kind: 'weekly', time: '17:00' }),
+    ]), false, quietHours)
+    expect(sync.mock.lastCall![1].some(reminder => reminder.kind === 'workout')).toBe(false)
+  })
+
   it('conserva la revisión del borrador al volver de otro equipo y separa permisos de horarios', async () => {
     const { panel, initial, remote } = account()
     const changed = { view: initial.view, reminders: { revision: 2, preferences: { workout: false, mealTimes: {} } } }
@@ -182,7 +192,7 @@ describe('Avisos con la app cerrada en Mis recordatorios', () => {
     await act(async () => { approve() })
     expect(sync).toHaveBeenCalledWith('ana', expect.arrayContaining([
       expect.objectContaining({ profileId: 'ana', kind: 'workout', time: '07:15' }),
-    ]), true)
+    ]), true, undefined)
     expect(sync.mock.lastCall![1].some(row => row.kind === 'weekly')).toBe(false)
     expect(sync.mock.calls.filter(([, , request]) => request)).toHaveLength(1)
     sync.mockClear()
@@ -193,7 +203,7 @@ describe('Avisos con la app cerrada en Mis recordatorios', () => {
     expect(checkbox(background)).not.toBeChecked()
     expect(sync).not.toHaveBeenCalled()
     await act(async () => { app.rerender(panel) })
-    expect(sync).toHaveBeenCalledWith('ana', expect.any(Array), false)
+    expect(sync).toHaveBeenCalledWith('ana', expect.any(Array), false, undefined)
     expect(sync.mock.calls.some(([, , request]) => request)).toBe(false)
     open()
     expect(checkbox(background)).toBeChecked()
@@ -276,7 +286,7 @@ describe('Avisos con la app cerrada en Mis recordatorios', () => {
     fireEvent.click(checkbox(background))
     expect(sync).not.toHaveBeenCalled()
     await save()
-    expect(sync).toHaveBeenCalledWith('ana', expect.any(Array), true)
+    expect(sync).toHaveBeenCalledWith('ana', expect.any(Array), true, undefined)
     const initial = sync.mock.lastCall![1]
     expect(initial).toEqual(expect.arrayContaining([
       expect.objectContaining({ profileId: 'ana', date: monday, kind: 'workout', time: '07:15' }),
@@ -290,12 +300,12 @@ describe('Avisos con la app cerrada en Mis recordatorios', () => {
     const recorded = await food.confirm(review, true)
     view.rerender(<ReminderPanel snapshot={snapshot} food={recorded} home={false} />)
     const remaining = initial.filter(item => item.date !== monday || item.title !== 'Desayuno')
-    expect(sync).toHaveBeenLastCalledWith('ana', remaining, false)
+    expect(sync).toHaveBeenLastCalledWith('ana', remaining, false, undefined)
 
     const paused = changeBreak(snapshot, { type: 'trainingBreak', from: monday, through: monday, paused: true })
     view.rerender(<ReminderPanel snapshot={paused} food={recorded} home={false} />)
     const afterBreak = remaining.filter(item => item.date !== monday || item.kind !== 'workout')
-    expect(sync).toHaveBeenLastCalledWith('ana', afterBreak, false)
+    expect(sync).toHaveBeenLastCalledWith('ana', afterBreak, false, undefined)
     expect(sync.mock.calls.filter(([, , request]) => request)).toHaveLength(1)
   })
 
@@ -311,7 +321,7 @@ describe('Avisos con la app cerrada en Mis recordatorios', () => {
     expect(checkbox(background)).not.toBeChecked()
     expect(sync).not.toHaveBeenCalled()
     view.rerender(<ReminderPanel key="ana" snapshot={ana} home />)
-    expect(sync).toHaveBeenCalledWith('ana', expect.any(Array), false)
+    expect(sync).toHaveBeenCalledWith('ana', expect.any(Array), false, undefined)
     open()
     expect(checkbox(background)).toBeChecked()
     vi.clearAllMocks()
@@ -345,10 +355,10 @@ describe('Avisos con la app cerrada en Mis recordatorios', () => {
     open()
     fireEvent.click(checkbox(background))
     await save()
-    expect(sync).toHaveBeenCalledWith('ana', expect.any(Array), true)
+    expect(sync).toHaveBeenCalledWith('ana', expect.any(Array), true, undefined)
     expect(screen.getByRole('alert')).toHaveTextContent(message)
     await act(async () => { fireEvent(document, new Event('visibilitychange')) })
-    expect(sync).toHaveBeenLastCalledWith('ana', expect.any(Array), false)
+    expect(sync).toHaveBeenLastCalledWith('ana', expect.any(Array), false, undefined)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

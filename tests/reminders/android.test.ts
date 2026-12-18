@@ -57,6 +57,26 @@ it('no duplica el aviso al reabrir y cancela solo el propio al confirmar la comi
   expect(device.cancel).toHaveBeenCalledWith({ notifications: [{ id: created.id }] })
 })
 
+it('actualiza el filtro de entrega en alarmas pendientes sin incluir datos del perfil', async () => {
+  const quiet = { start: '22:00', end: '07:00' }
+  expect(await syncAndroid('persona', [meal], false, quiet)).toBe('ready')
+  const [first] = device.schedule.mock.calls[0][0].notifications
+  expect(first.extra).toEqual({ at: expect.any(Number), homegymQuietStart: 1320, homegymQuietEnd: 420 })
+  expect(JSON.stringify(first)).not.toMatch(/persona|fruta|de prueba/i)
+  device.getPending.mockResolvedValue({ notifications: [first] })
+  await syncAndroid('persona', [meal], false, quiet)
+  expect(device.schedule).toHaveBeenCalledTimes(1)
+
+  await syncAndroid('persona', [meal], false, { start: '21:00', end: '07:00' })
+  expect(device.cancel).toHaveBeenLastCalledWith({ notifications: [{ id: first.id }] })
+  const [second] = device.schedule.mock.calls[1][0].notifications
+  expect(second.extra.homegymQuietStart).toBe(1260)
+  device.getPending.mockResolvedValue({ notifications: [second] })
+  await syncAndroid('persona', [meal])
+  expect(device.cancel).toHaveBeenCalledTimes(2)
+  expect(device.schedule.mock.calls[2][0].notifications[0].extra).toEqual({ at: first.extra.at })
+})
+
 it('al salir espera la programación pendiente y retira solo las notificaciones de HomeGym', async () => {
   device.schedule.mockImplementationOnce(async batch => {
     device.getPending.mockResolvedValue(batch)

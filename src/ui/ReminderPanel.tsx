@@ -231,7 +231,7 @@ function Panel({ snapshot, food, home, account, readPhotoDates }: Props & { acco
     let active = true
     const request = ask.current
     ask.current = false
-    const update = prefs.background ? syncAndroid(id, upcoming, request)
+    const update = prefs.background ? syncAndroid(id, upcoming, request, prefs.quietHours)
       : clearAndroid().then(() => 'off', () => 'error')
     void update.then(status => {
       if (!active) return
