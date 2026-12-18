@@ -13,6 +13,7 @@ const entry = scope + 'index.html'
 const worker = scope + 'sw.js'
 const cachePrefix = installable ? 'homegym-instalar-' : 'homegym-'
 let cachedEntry = entry
+let entryIntegrity
 
 if (installable) {
   const manifest = JSON.parse(await readFile(join(root, 'manifest.webmanifest'), 'utf8'))
@@ -20,7 +21,9 @@ if (installable) {
   const link = 'href="/manifest.webmanifest"'
   if (!html.includes(link)) throw new Error('Falta el manifiesto en el HTML de la demo.')
   const installHtml = html.replace(link, 'href="/instalar/manifest.webmanifest"')
-  cachedEntry = scope + 'app-' + createHash('sha256').update(installHtml).digest('hex') + '.html'
+  const digest = createHash('sha256').update(installHtml).digest()
+  cachedEntry = scope + 'app-' + digest.toString('hex') + '.html'
+  entryIntegrity = 'sha256-' + digest.toString('base64')
   await mkdir(join(root, 'instalar'), { recursive: true })
   await writeFile(join(root, entry), installHtml)
   await writeFile(join(root, cachedEntry), installHtml)
@@ -38,13 +41,23 @@ const paths = files.filter(file => file.isFile())
 const hash = createHash('sha256')
 for (const path of paths) hash.update(path).update(await readFile(join(root, path)))
 const cache = cachePrefix + hash.digest('hex').slice(0, 18)
+const precache = entryIntegrity ? ` const existed=await caches.has(CACHE)
+ const cache=await caches.open(CACHE)
+ try {
+  await cache.addAll(FILES.map(path=>new Request(path,path===${JSON.stringify(cachedEntry)}
+   ?{cache:'reload',integrity:${JSON.stringify(entryIntegrity)}}:{cache:'reload'})))
+ } catch(error) {
+  if(!existed) await caches.delete(CACHE)
+  throw error
+ }
+` : ` const cache=await caches.open(CACHE)
+ await cache.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))
+`
 await writeFile(
   join(root, worker),
   `const CACHE=${JSON.stringify(cache)}, FILES=${JSON.stringify(paths)}
 self.addEventListener('install',event=>event.waitUntil((async()=>{
- const cache=await caches.open(CACHE)
- await cache.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))
-})()))
+${precache}})()))
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
  for(const k of await caches.keys()) if(${installable ? "k.startsWith('homegym-instalar-')" : "/^homegym-(?!instalar-)/.test(k)"}&&k!==CACHE) await caches.delete(k)
  await self.clients.claim()
