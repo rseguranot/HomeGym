@@ -480,7 +480,12 @@ function Invoke-FixtureReminders([switch]$ProbarEntrega) {
         Read-PostedReminder (Invoke-EmulatorAdb @('shell','dumpsys','notification','--noredact','--package',$packageId) 10) $packageId $appUid $Id
     }
 
-    function Assert-FixtureReminderDelivery([string]$Reminder) {
+    function Test-SuppressedReminder([int]$Id) {
+        $logs = Invoke-EmulatorAdb @('logcat','-d','-s','HomeGymQuietHours:I','*:S') 8
+        $logs -cmatch "(?m)HomeGymQuietHours\s*:\s*Scheduled reminder suppressed \($Id\)\r?$"
+    }
+
+    function Assert-FixtureReminderDelivery([string]$Reminder, [int]$SuppressedId = 0) {
         if ($Reminder -notmatch '^(41\d{3}):(\d{13})$') { throw 'El aviso de entrega no tiene ID y fecha confirmados.' }
         $id = [int]$Matches[1]
         $when = [long]$Matches[2]
@@ -495,6 +500,9 @@ function Invoke-FixtureReminders([switch]$ProbarEntrega) {
         $network = Invoke-EmulatorAdb @('shell','dumpsys','connectivity') 8
         if ($network -notmatch '(?m)^[ \t]*Active default network: none\r?$') { throw 'La entrega de ensayo requiere un AVD sin red predeterminada.' }
         if (Test-PostedReminder $id) { throw 'El aviso ya estaba publicado antes de su hora.' }
+        if ($SuppressedId -and ((Test-PostedReminder $SuppressedId) -or (Test-SuppressedReminder $SuppressedId))) {
+            throw 'El ensayo de silencio necesita un aviso sin evidencia anterior.'
+        }
         $null = Invoke-EmulatorAdb @('shell','input','keyevent','KEYCODE_HOME') 5
         $backgroundDeadline = [Diagnostics.Stopwatch]::StartNew()
         do {
@@ -519,9 +527,15 @@ function Invoke-FixtureReminders([switch]$ProbarEntrega) {
             }
             $wait = [Diagnostics.Stopwatch]::StartNew()
             do {
-                if (Test-PostedReminder $id) {
+                if ($SuppressedId -and (Test-PostedReminder $SuppressedId)) {
+                    throw 'Android publicó la alarma que llegó durante el intervalo de silencio.'
+                }
+                if ((Test-PostedReminder $id) -and (!$SuppressedId -or (Test-SuppressedReminder $SuppressedId))) {
                     $null = Wait-ReminderAlarmState $false -Original @($Reminder)
-                    Write-Host 'Android entregó el aviso dominical en segundo plano con contenido genérico.'
+                    if ($SuppressedId) {
+                        if (Test-PostedReminder $SuppressedId) { throw 'La alarma silenciada apareció activa después de suprimirla.' }
+                        Write-Host 'Horas de silencio: Android despachó ambas alarmas. HomeGym publicó el control y suprimió la que llegó durante el silencio.'
+                    } else { Write-Host 'Android entregó el aviso dominical en segundo plano con contenido genérico.' }
                     return
                 }
                 Start-Sleep -Milliseconds 500
@@ -540,6 +554,28 @@ function Invoke-FixtureReminders([switch]$ProbarEntrega) {
             } finally {
                 $null = Invoke-EmulatorAdb @('shell','settings','put','global','auto_time',$autoTime) 4
             }
+        }
+    }
+
+    function Assert-FixtureQuietHoursDelivery {
+        $output = & node "$PSScriptRoot/fixtures/android-reminders/schedule-quiet-hours.mjs" $Adb $Serial
+        if ($LASTEXITCODE -ne 0) { throw 'Falló la programación de las dos alarmas del ensayo de silencio.' }
+        $pair = $output | ConvertFrom-Json
+        if ($pair.control -ne 41998 -or $pair.silent -ne 41999 -or "$($pair.when)" -notmatch '^\d{13}$') {
+            throw 'El ensayo no devolvió los dos IDs y la hora previstos.'
+        }
+        $control = "$($pair.control):$($pair.when)"
+        $silent = "$($pair.silent):$($pair.when)"
+        $pending = Wait-ReminderAlarmState $true
+        if ($pending.Reminders.Count -ne 2 -or $control -cnotin $pending.Reminders -or $silent -cnotin $pending.Reminders) {
+            throw 'AlarmManager no confirmó ambas alarmas para la misma hora.'
+        }
+        Assert-FixtureReminderDelivery $control $pair.silent
+        Start-FixtureApp
+        $deadline = [Diagnostics.Stopwatch]::StartNew()
+        while (Test-PostedReminder $pair.control) {
+            if ($deadline.Elapsed.TotalSeconds -ge 12) { throw 'La notificación de control permaneció activa al regresar.' }
+            Start-Sleep -Milliseconds 400
         }
     }
 
@@ -636,6 +672,10 @@ function Invoke-FixtureReminders([switch]$ProbarEntrega) {
         $null = Wait-ReminderAlarmState $false -ConfirmAfterReload -Original $scheduled.Reminders
         if (!(Test-NotificationGrant)) { throw 'El permiso de Android cambió después de reabrir HomeGym.' }
         Write-Host 'Avisos nativos: alarmas retiradas, cero avisos del publicador al reabrir y permiso de Android conservado.'
+        if ($ProbarEntrega) {
+            $phase = 'entrega retrasada al entrar en horas de silencio'
+            Assert-FixtureQuietHoursDelivery
+        }
     } catch {
         throw "Ensayo de avisos ($phase). $($_.Exception.Message)"
     }

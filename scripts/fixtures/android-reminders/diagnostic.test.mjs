@@ -4,10 +4,31 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { JSDOM } from 'jsdom'
 import { checkBackgroundPreference, inspectBackgroundPreference } from './save-cdp.mjs'
+import { quietHoursFixture } from './schedule-quiet-hours.mjs'
 
 const page = markup => new JSDOM(markup, { url: 'https://localhost/', runScripts: 'outside-only' }).window
 const inspect = (window, field) =>
   window.eval('(' + inspectBackgroundPreference.toString() + ')(' + JSON.stringify(field) + ')')
+
+test('programa simultáneamente el control y el aviso que será tardío durante el silencio', () => {
+  for (const hour of [9, 22]) {
+    const now = new Date(2026, 11, 20, hour, 45, 0).getTime()
+    const fixture = quietHoursFixture(now)
+    const { control, silent, notifications, when } = fixture
+    assert.equal(when - now, 10 * 60_000)
+    assert.deepEqual(notifications.map(notification => notification.id), [control, silent])
+    const [positive, suppressed] = notifications
+    assert.equal(positive.schedule.at, suppressed.schedule.at)
+    assert.equal(positive.extra, undefined)
+    assert.equal(suppressed.isExactNotification, false)
+    const { homegymQuietStart: start, homegymQuietEnd: end } = suppressed.extra
+    const minute = instant => new Date(instant).getHours() * 60 + new Date(instant).getMinutes()
+    const withinQuiet = m => start < end ? m >= start && m < end : m >= start || m < end
+    assert.equal(withinQuiet(minute(when)), false)
+    assert.equal(withinQuiet(minute(when + 65 * 60_000)), true)
+    if (hour === 22) assert(start > end, 'El ensayo nocturno debe cruzar medianoche.')
+  }
+})
 
 test('distingue el toque, el guardado nativo y el estado tras reabrir', async () => {
   const dialog = '<dialog open aria-label="Mis recordatorios"><label><input type="checkbox" checked> Avisos con la app cerrada</label></dialog>'
