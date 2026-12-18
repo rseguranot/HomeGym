@@ -270,6 +270,24 @@ function legacyWarningState(screen) {
   return { warning, positive, negative, row: settings.some(node => labels(node, unknownSources)) }
 }
 
+function legacyPermissionDiagnostics(screen) {
+  const title = screen.find(node => node.pkg === settingsPackage && labels(node, unknownSources))
+  const row = legacyListRow(screen, title)
+  const rowControls = row ? screen.filter(node => legacyListRow(screen, node) === row &&
+    (node === row || isNativeSwitch(node) || node.checkable)) : []
+  const restrictions = device(['shell', 'dumpsys', 'user'])
+  const diagnostic = value => /^[\w.$:/-]{1,120}$/.test(value) ? value : undefined
+  return {
+    screen: rowControls.slice(0, 6).map(node => ({ className: diagnostic(node.className), id: diagnostic(node.id),
+      enabled: node.enabled, focused: node.focused, selected: node.selected, checked: nativeChecked(node),
+      clickable: node.clickable, bounds: bounds(node)?.[0] })),
+    dialogWindows: screen.filter(node => node.pkg === settingsPackage && /:id\/(?:parentPanel|buttonPanel|alertTitle)$/.test(node.id)).length,
+    installRestrictions: ['no_install_unknown_sources', 'no_install_apps']
+      .filter(key => new RegExp('(?:^|[\\s{,])' + key + '(?:\\s*[=:]\\s*true|(?=\\s*[,}\\r\\n]|$))', 'm').test(restrictions)),
+    policyReported: /(?:Base|Effective|Device policy|Local|Global) restrictions\b/i.test(restrictions),
+  }
+}
+
 async function setLegacyPermission(enabled) {
   assert.notEqual(legacyPermission(), enabled, 'El ajuste general de instalación ya está en ese estado.')
   device(['shell', 'am', 'start', '-W', '-a', 'android.settings.SECURITY_SETTINGS', '-p', settingsPackage])
@@ -281,9 +299,11 @@ async function setLegacyPermission(enabled) {
       state = legacyWarningState(capture())
       return state.warning && state.positive.length === 1 && state.negative.length === 1 ? state.positive[0] : null
     }).catch(error => {
+      let diagnostic
+      try { diagnostic = legacyPermissionDiagnostics(capture()) } catch { diagnostic = { unavailable: true } }
       throw new Error(error.message + ' Estado de Ajustes: ' + JSON.stringify({
         warning: state?.warning, positive: state?.positive.length, negative: state?.negative.length,
-        row: state?.row, permission: legacyPermission(), foreground: foreground() === settingsPackage,
+        row: state?.row, permission: legacyPermission(), foreground: foreground() === settingsPackage, diagnostic,
       }), { cause: error })
     })
     assert.equal(foreground(), settingsPackage)
