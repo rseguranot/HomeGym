@@ -98,7 +98,7 @@ it('revalida la pertenencia al grupo antes de autorizar la transacción', async 
   expect(await usage()).toMatchObject({ global: { spent: 0 }, family: { spent: 0 } })
 })
 
-it('reserva la lectura y edición de límites al propietario, sin aceptar otra familia ni filtrar saldos', async () => {
+it('reserva la lectura y edición de límites al propietario y exige que la familia exista', async () => {
   const { store, coach, usage } = await setup()
   const { guest: member } = await invite(store, 'member')
   const { guest: admin, familyId: other } = await invite(store, 'admin')
@@ -111,16 +111,62 @@ it('reserva la lectura y edición de límites al propietario, sin aceptar otra f
   for (const actor of [member, admin]) {
     expect(await coach(status, actor)).not.toHaveProperty('budget')
     await expect(coach(change, actor)).rejects.toMatchObject({ status: 403 })
+    await expect(coach({ ...change, familyId: other }, actor)).rejects.toMatchObject({ status: 403 })
+    await expect(coach({ type: 'budgetStatus', familyId: other }, actor)).rejects.toMatchObject({ status: 403 })
     // La cuenta propietaria ya está asociada al laboratorio. Cambiar la configuración entra en conflicto.
     await expect(coach(change, { ...actor, ownerSub: actor.identity.sub })).rejects.toMatchObject({ status: 409 })
   }
-  await expect(labCoach(store, access, JSON.stringify({ ...change, familyId: other }), () => true))
-    .rejects.toMatchObject({ status: 400 })
+  const missing = '00000000-0000-4000-8000-000000000001'
+  await expect(coach({ ...change, familyId: missing })).rejects.toMatchObject({ status: 404 })
+  await expect(coach({ type: 'budgetStatus', familyId: missing })).rejects.toMatchObject({ status: 404 })
   expect(await usage()).toMatchObject({ global: { limit: 2000 }, family: { limit: 1000 } })
   await coach(change)
   expect((await coachBudget(store, () => now).usage(access, other)).family.limit).toBe(1000)
   expect(await coach({ type: 'ask', id: 'miembro_1', text: '¿Qué toca hoy?' }, member)).not.toHaveProperty('budget')
   expect((await coach(status)).budget?.family.spent).toBe(100)
+})
+
+it('el propietario ajusta otra familia y las consultas simultáneas respetan ambos límites', async () => {
+  const { store, coach, familyId, usage } = await setup()
+  const { guest: member } = await invite(store, 'member')
+  const { guest: admin, familyId: other } = await invite(store, 'admin')
+  const read = (id: string) => coach({ type: 'budgetStatus', familyId: id })
+  const ask = (actor: Access, id: string) => coach({ type: 'ask', id, text: '¿Qué toca hoy?' }, actor)
+
+  const before = await read(other)
+  expect(before.budgetFamilyId).toBe(other)
+  expect(before.budgetFamilies).toEqual([{ id: familyId, name: 'Demo' }, { id: other, name: 'Otro' }])
+  expect(before.budget).toMatchObject({ global: { limit: 2000, spent: 0 }, family: { limit: 1000, spent: 0 } })
+  await coach({ ...change, family: 100, global: 300 })
+  await coach({ ...change, familyId: other, family: 200, global: 300, expectedGlobal: 300 })
+  expect((await read(familyId)).budget?.family.limit).toBe(100)
+  expect((await read(other)).budget?.family.limit).toBe(200)
+
+  const [own, sameFamily, otherFamily] = await Promise.allSettled([
+    ask(access, 'cuota_propietario'), ask(member, 'cuota_integrante'), ask(admin, 'cuota_otra_familia'),
+  ])
+  expect([own.status, sameFamily.status].sort()).toEqual(['fulfilled', 'rejected'])
+  const denied = own.status === 'rejected' ? own : sameFamily
+  expect(denied).toMatchObject({ status: 'rejected', reason: { status: 429 } })
+  expect(otherFamily.status).toBe('fulfilled')
+  if (otherFamily.status === 'fulfilled') {
+    expect(otherFamily.value).not.toHaveProperty('budget')
+    expect(otherFamily.value).not.toHaveProperty('budgetFamilies')
+  }
+  expect(await usage()).toMatchObject({ global: { spent: 200, held: 0 }, family: { spent: 100, held: 0, available: 0 } })
+  const otherStatus = await read(other)
+  expect(otherStatus.available).toBe(false)
+  expect(otherStatus.budget?.family).toMatchObject({ spent: 100, held: 0, available: 100 })
+  expect((await ask(admin, 'ultima_otra_familia')).available).toBe(false)
+  expect((await read(other)).budget).toMatchObject({ global: { spent: 300, threshold: 100 }, family: { spent: 200, threshold: 100 } })
+  await expect(ask(admin, 'global_agotado')).rejects.toMatchObject({ status: 429 })
+
+  const view = await store.run(tx => labExecute(tx, member, { type: 'view' }))
+  expect(view.view.snapshot?.active).toBeDefined()
+
+  await store.run(tx => labExecute(tx, admin, { type: 'delete', confirm: true }))
+  expect((await read(familyId)).budgetFamilies).toEqual([{ id: familyId, name: 'Demo' }])
+  await expect(read(other)).rejects.toMatchObject({ status: 404 })
 })
 
 it('el 80 % avisa, el 100 % pausa en su ámbito y ampliar el límite conserva los cargos', async () => {

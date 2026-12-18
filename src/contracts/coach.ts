@@ -17,11 +17,15 @@ export interface LabBudget {
   family: LabBalance
 }
 
+export type LabBudgetFamily = { id: string; name: string }
+
 /** Operaciones del laboratorio de texto. El servidor resuelve la identidad y el costo. */
 export type CoachCommand =
   | { type: 'status' }
+  | { type: 'budgetStatus'; familyId?: string }
   | {
       type: 'setBudget'
+      familyId?: string
       period: string
       global: number
       family: number
@@ -40,8 +44,10 @@ export interface CoachResult {
     entries: { id: number; text: string; scope: 'today' | 'profile' }[]
   }
   available: boolean
-  /** Solo para la cuenta propietaria. Sin identificadores ni avisos internos. */
+  /** Solo para la cuenta propietaria. Sin avisos internos. */
   budget?: LabBudget
+  budgetFamilyId?: string
+  budgetFamilies?: LabBudgetFamily[]
   reply?: string
   /** Vista previa vinculada a la revisión de la cuenta y su calendario. */
   routine?: { date: string; workoutId: string; revision: number; options: Today }

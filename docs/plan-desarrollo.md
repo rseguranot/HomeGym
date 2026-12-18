@@ -472,6 +472,8 @@ Las reservas inciertas mantienen su efecto sobre el saldo global y familiar al c
 
 Converse recibe el identificador opaco de intento que se guardó en la reserva. El extractor local ya compara el ámbito, la referencia de intento, la ventana temporal y los contadores de un registro ficticio con la solicitud esperada. Queda autenticar el origen en el piloto aislado y comprobar que los registros lleguen sin contenido familiar. Los informes de facturación se comparan por totales. Una solicitud sin comprobante válido mantiene el saldo retenido. [Contrato del proveedor](../server/providers/README.md).
 
+El servidor del laboratorio permite que el propietario consulte y ajuste el límite de otra familia. Una prueba con consultas concurrentes confirmó que una familia agotada conserva su plan y que la segunda puede seguir hasta consumir el límite general. Los demás roles reciben su disponibilidad y no pueden consultar el listado ni ajustar los límites. Queda conectar la selección de familia al panel del propietario. No se habilitó IA de pago. [Contrato y pruebas del presupuesto](../src/coach/README.md#probar-el-presupuesto-del-propietario).
+
 ### Recuperación entre cuentas de Google
 
 La API del piloto rechaza solicitudes y aprobaciones de transferencia a otro correo por defecto. Mi cuenta muestra esos controles únicamente si el servidor habilita la recuperación. El laboratorio conserva el ensayo con datos ficticios. El ingreso con el mismo Google y las invitaciones normales siguen disponibles. [Pruebas y alcance de cuentas](cuentas.md).

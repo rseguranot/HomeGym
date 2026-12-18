@@ -15,8 +15,10 @@ const forget = { type: 'forget', revision: 2, id: 1 } as const
 const budget = {
   type: 'setBudget', period: '2026-12', global: 2500, family: 0, expectedGlobal: 2000, expectedFamily: 1000,
 } as const
+const familyId = '00000000-0000-4000-8000-000000000001'
 const valid: CoachCommand[] = [
   { type: 'status' },
+  { type: 'budgetStatus' },
   budget,
   ask,
   remember,
@@ -42,10 +44,21 @@ function reject(value: unknown) {
 }
 
 describe('parseCoachCommand', () => {
-  it('admite las seis operaciones y ambos alcances de memoria', () => {
+  it('admite las operaciones de laboratorio y ambos alcances de memoria', () => {
     for (const command of valid) {
       expect(parseCoachCommand(JSON.stringify(command, null, 2))).toEqual(command)
     }
+  })
+
+  it('solo admite un UUID de familia en las operaciones administrativas', () => {
+    for (const command of [budget, { type: 'budgetStatus' } as const]) {
+      expect(parseCoachCommand(JSON.stringify({ ...command, familyId }))).toEqual({ ...command, familyId })
+      for (const invalid of [null, 'otra', '00000000-0000-4000-8000-00000000000A', ' ' + familyId]) {
+        reject({ ...command, familyId: invalid })
+      }
+    }
+    reject({ ...ask, familyId })
+    reject({ type: 'status', familyId })
   })
 
   it('solo recibe límites enteros en consultas completas y el período que se revisó', () => {

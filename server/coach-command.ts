@@ -16,10 +16,13 @@ const text = z
 const revision = z.number().int().nonnegative()
 const memoryId = z.number().int().positive()
 const limit = z.number().int().nonnegative().multipleOf(labBudgetStep)
+const familyId = z.uuidv4().refine(value => value === value.toLowerCase()).optional()
 const commands = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('status') }),
+  z.strictObject({ type: z.literal('budgetStatus'), familyId }),
   z.strictObject({
     type: z.literal('setBudget'),
+    familyId,
     period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
     global: limit,
     family: limit,
@@ -40,7 +43,7 @@ const commands = z.discriminatedUnion('type', [
 
 const invalid = () => new Denied('Revisa la solicitud del coach.', 400)
 
-/** El cliente no elige el perfil, la familia, el costo ni los permisos. */
+/** Solo las operaciones administrativas aceptan una familia para el presupuesto. */
 export function parseCoachCommand(body: string): CoachCommand {
   if (typeof body !== 'string') throw invalid()
   let value: unknown

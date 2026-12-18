@@ -1,10 +1,10 @@
 // Solo el laboratorio local usa este proveedor y estas tarifas ficticias.
 import { coachBudget } from '../src/coach'
-import type { CoachResult, LabBalance, LabBudget } from '../src/contracts/coach'
+import type { CoachResult, LabBalance, LabBudget, LabBudgetFamily } from '../src/contracts/coach'
 import { labProfiles } from '../src/contracts/lab'
 import { buildFoodPlan } from '../src/integration/food-plan'
 import { execute } from './accounts'
-import { familyOf, identify } from './accounts/model'
+import { familyKey, familyOf, identify, type Family } from './accounts/model'
 import { routinePreview } from './accounts/routine-preview'
 import type { Execute } from './api'
 import { parseCoachCommand } from './coach-command'
@@ -13,6 +13,17 @@ import { Denied, type Access, type Store, type Tx } from './port'
 
 export const labOwner = labProfiles[0]
 const limits = { global: 2000, family: 1000 }
+const budgetFamilyIndex = 'lab:budget-families'
+
+async function budgetFamilies(tx: Tx): Promise<LabBudgetFamily[]> {
+  const ids = await tx.get<string[]>(budgetFamilyIndex) ?? []
+  const families: LabBudgetFamily[] = []
+  for (const id of ids) {
+    const family = await tx.get<Family>(familyKey(id))
+    if (family?.id === id) families.push({ id, name: family.name })
+  }
+  return families
+}
 
 // El aviso visible refleja el límite vigente. No retirar los avisos de entrega
 // única ni exponer sus identificadores al abrir el panel.
@@ -40,6 +51,8 @@ export const labExecute: Execute = async (tx, access, cmd) => {
       tx.put('lab:coach-configured', true)
     }
     await budget.setLimit(operator, { familyId: result.view.family.id }, limits.family)
+    const families = await budgetFamilies(tx)
+    tx.put(budgetFamilyIndex, [...families.map(family => family.id), result.view.family.id])
   }
   return result
 }
@@ -79,21 +92,26 @@ export async function labCoach(store: Store, access: Access, body: string, alive
   }
   const guarded: Store = { run: guard }
   let result: CoachResult
-  if (command.type === 'setBudget') {
-    if (!owner) throw new Denied('Solo el propietario puede cambiar los límites del laboratorio.')
+  if (command.type === 'setBudget' || command.type === 'budgetStatus') {
+    if (!owner) throw new Denied('Solo el propietario puede administrar los límites del laboratorio.')
     result = await guarded.run(async (tx) => {
-      // Una sola transacción para comprobar la versión y guardar ambos límites.
+      // Resolver la familia y guardar ambos límites junto con la comprobación de revisión.
+      const selected = command.familyId ?? account.familyId
+      const families = await budgetFamilies(tx)
+      if (!families.some(family => family.id === selected)) throw new Denied('No se encontró esa familia.', 404)
       const scoped: Store = { run: (fn) => fn(tx) }
-      const budget = coachBudget(scoped, () => access.now)
-      const current = await budget.usage(access, account.familyId)
-      if (command.period !== current.period || command.expectedGlobal !== current.global.limit ||
-          command.expectedFamily !== current.family.limit) {
-        throw new Denied('El presupuesto cambió. Actualiza antes de guardar.', 409)
+      if (command.type === 'setBudget') {
+        const budget = coachBudget(scoped, () => access.now)
+        const current = await budget.usage(access, selected)
+        if (command.period !== current.period || command.expectedGlobal !== current.global.limit ||
+            command.expectedFamily !== current.family.limit) {
+          throw new Denied('El presupuesto cambió. Actualiza antes de guardar.', 409)
+        }
+        await budget.setLimit(access, 'global', command.global)
+        await budget.setLimit(access, { familyId: selected }, command.family)
       }
-      await budget.setLimit(access, 'global', command.global)
-      await budget.setLimit(access, { familyId: account.familyId }, command.family)
       const status = await demoCoach(scoped, account, { type: 'status' }, access.now)
-      return { ...status, budget: await panel(scoped, access, account.familyId) }
+      return { ...status, budget: await panel(scoped, access, selected), budgetFamilyId: selected, budgetFamilies: families }
     })
   } else if (command.type === 'previewRoutine') {
     result = await guard(async (tx, current) => {
