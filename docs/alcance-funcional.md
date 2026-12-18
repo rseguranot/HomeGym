@@ -68,6 +68,8 @@ En el laboratorio, `npm.cmd run test:accounts` cubre estos tramos con datos fict
 
 El domingo, un segundo navegador del titular lee el resumen antes y después del último cierre sincronizado. El texto visible y el enviado a la síntesis local pasan de 2 a 3 sesiones completadas y conservan 2 comidas registradas. El ensayo comprueba que la lectura se detiene al cambiar de sección, y que el resumen narrado omite notas y calorías del diario. El sonido y la voz instalada siguen pendientes de escucha en dispositivos.
 
+El laboratorio comprueba el descuento exacto de 25 g guardados en la despensa del titular y que ese registro se conserva al pasar de semana. En la semana siguiente, la lista conjunta vuelve a aparecer después de que ambos integrantes aceptan sus planes y renuevan por separado el permiso de compra. Ni el otro hogar del grupo ni la familia independiente reciben esa lista.
+
 ### Comprobaciones en los dispositivos
 
 | Prueba | Evidencia de aprobación |

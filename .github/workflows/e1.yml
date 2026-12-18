@@ -271,3 +271,10 @@ jobs:
       - run: node scripts/check-android-compat.mjs
       - run: npm run test:e2e
       - run: npm run test:simulator
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: HomeGym-traza-simulador
+          path: test-results/phone-test/*/trace.zip
+          retention-days: 3
+          if-no-files-found: ignore

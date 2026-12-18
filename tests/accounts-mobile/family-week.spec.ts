@@ -205,7 +205,7 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
     const initialEva = (await accounts.eva.send({ type: 'view' })).view.snapshot
     const initialLuis = (await accounts.luis.send({ type: 'view' })).view.snapshot
 
-    await test.step('Lunes: entrenamiento sin red, reacción y compras por hogar', async () => {
+    const northPantry = await test.step('Lunes: entrenamiento sin red, reacción y compras por hogar', async () => {
       await closeWorkout(mar, privateNote, true)
       await expect.poll(async () => (await accounts.mar.send({ type: 'workoutHistory' })).workouts)
         .toMatchObject([{ scheduledDate: monday, complete: true }])
@@ -260,6 +260,24 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
         await expect(ownKitchen.getByRole('region', { name: 'Lista conjunta' })).toHaveCount(0)
       }
       await button(northMar, 'Cerrar').click()
+
+      const stocked = north!.combined!.shopping.general.find(row => row.unit === 'g' && row.toBuy > 25)!
+      const pantry = [{ ingredient: stocked.ingredient, unit: stocked.unit, quantity: 25 }]
+      await button(mar, 'Compras').click()
+      const shop = mar.getByRole('dialog', { name: 'Compras', exact: true })
+      const amounts = shop.getByRole('group', { name: 'Cantidades por ingrediente' })
+      await amounts.locator('summary').filter({ has: mar.getByText(stocked.ingredient, { exact: true }) }).click()
+      await shop.getByLabel(`Despensa de ${stocked.ingredient} (g)`, { exact: true }).fill('25')
+      await button(shop, 'Guardar y recalcular').click()
+      await expect(shop.getByRole('status')).toHaveText('Compras guardadas y lista recalculada.')
+      await button(shop, 'Cerrar').click()
+      const { kitchen: discounted } = await accounts.mar.send({ type: 'kitchen', pantry })
+      expect(discounted?.combined?.shopping.general.find(row => row.ingredient === stocked.ingredient))
+        .toMatchObject({ quantity: stocked.quantity, covered: 25, toBuy: stocked.toBuy - 25 })
+      for (const actor of [accounts.ana, accounts.eva, accounts.luis]) {
+        expect((await actor.send({ type: 'readFood' })).food?.stock.pantry ?? []).toEqual([])
+      }
+      return pantry
     })
 
     const mondayEntry = await test.step('Lunes: confirmar y corregir una comida visible solo para Mar', async () => {
@@ -387,6 +405,37 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       for (const [actor, previous] of [[accounts.ana, initialAna], [accounts.eva, initialEva], [accounts.luis, initialLuis]] as const) {
         expect((await actor.send({ type: 'view' })).view.snapshot).toEqual(previous)
         expect((await actor.send({ type: 'workoutHistory' })).workouts).toEqual([])
+      }
+    })
+
+    await test.step('Lunes siguiente: conservar la despensa y pedir dos permisos nuevos en Norte', async () => {
+      const { food } = await accounts.mar.send({ type: 'readFood' })
+      expect(food).toMatchObject({ monday: nextMonday, stock: { pantry: northPantry } })
+      const nextAna = await open('ana', nextMonday)
+      await button(nextAna, 'Progreso').click()
+      await button(nextAna, 'Preparar próxima semana').click()
+      await button(nextAna, 'Activar próxima semana').click()
+      await expect(nextAna.locator('.calendar').getByRole('button', { name: /^lunes\D+21\b/i, pressed: true })).toBeVisible()
+
+      const northMar = await openKitchen(mar, 1)
+      const northAna = await openKitchen(nextAna, 1.5)
+      const joint = (panel: Locator) => panel.getByRole('region', { name: 'Lista conjunta' })
+      await expect(joint(northMar)).toHaveCount(0)
+      await expect(joint(northAna)).toHaveCount(0)
+      await shareDinner(northMar, 'Ana')
+      await expect(northMar.getByText(/La lista aparecerá cuando todos confirmen/)).toBeVisible()
+      await expect(joint(northMar)).toHaveCount(0)
+      await shareDinner(northAna, 'Mar')
+      await button(northMar, 'Actualizar lista').click()
+      for (const panel of [northMar, northAna]) {
+        const list = joint(panel)
+        await list.getByText(/Preparaciones de tus turnos/).click()
+        await expect(list).toContainText(/2[.,]5 porciones/)
+      }
+      expect((await accounts.mar.send({ type: 'kitchen' })).kitchen?.combined).toMatchObject({ monday: nextMonday })
+      expect((await accounts.ana.send({ type: 'readFood' })).food?.stock.pantry ?? []).toEqual([])
+      for (const actor of [accounts.eva, accounts.luis]) {
+        expect((await actor.send({ type: 'kitchen' })).kitchen?.combined).toBeUndefined()
       }
     })
   } finally {
