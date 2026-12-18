@@ -12,7 +12,7 @@ export type Entry =
 
 // Desde cuentas en el servidor. adultSince es el primer día en que se puede
 // acreditar la mayoría de edad. No calcularlo restando años a la fecha actual.
-export type AgeEvidence = Scope & Readonly<{ age: number; adultSince?: ISODate }>
+export type AgeEvidence = Scope & Readonly<{ age: number; adultSince?: ISODate; ageObservedOn?: ISODate }>
 
 // Una fila por Workout del plan aceptado, con la última fecha confirmada.
 export type Scheduled = Scope & Readonly<{ date: ISODate; workoutId: Workout['id'] }>

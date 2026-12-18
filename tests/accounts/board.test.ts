@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { execute } from '../../server/accounts'
 import { board, publishWorkout } from '../../server/accounts/board'
+import { accountKey, type Account } from '../../server/accounts/model'
 import { recordWorkout } from '../../server/accounts/workouts'
 import { parseCommand } from '../../server/commands'
 import { memoryStore } from '../../server/store'
@@ -96,7 +97,7 @@ describe('Tablón privado de cuentas', () => {
     if (count) expect(sessions[0].date).toBe(monday)
   })
 
-  it('publica solo cierres completos nuevos, con el tiempo validado y sin información corporal o privada', async () => {
+  it('publica solo cierres completos nuevos y omite las respuestas y los datos privados del plan', async () => {
     const { store, join, send, activate, family, at } = await setup()
     await join(member, 17)
     const adult = await activate(owner)
@@ -114,7 +115,9 @@ describe('Tablón privado de cuentas', () => {
     expect(result.leaders).toEqual({ sessions: ids, minutes: ids })
     expect(result).toEqual(await family())
     const raw = await store.run(tx => tx.get('board:' + adult.family!.id))
-    expect(JSON.stringify([raw, result])).not.toMatch(/weight|height|feedback|feeling|privado|equipment|location|age"|email|sets"|startedAtMs|endedAtMs/i)
+    expect(result.members[0].weight).toMatchObject({ initial: 'Sin registro', current: 'Sin registro' })
+    expect(result.members[1]).not.toHaveProperty('weight')
+    expect(JSON.stringify([raw, result])).not.toMatch(/71\.5|height|feedback|feeling|privado|equipment|location|age"|email|sets"|startedAtMs|endedAtMs/i)
     expect((await send(member, { type: 'workoutHistory' })).workouts).toHaveLength(2)
   })
 
@@ -138,6 +141,64 @@ describe('Tablón privado de cuentas', () => {
       expect(body).not.toContain('167.5')
       expect(body).not.toContain('81.25')
     }
+  })
+
+  it('proyecta solo los pesos elegibles en libras para ambos hogares y los retira al salir', async () => {
+    const { send, join, activate, family, at } = await setup()
+    await activate(owner)
+    const { view } = await send(owner, { type: 'addHousehold', name: 'Sur' })
+    const south = view.family!.households.find(home => home.name === 'Sur')!
+    const { invitationToken } = await send(owner, { type: 'invite', role: 'member', email: member.email, householdId: south.id })
+    const { view: relative } = await send(member, { type: 'acceptInvite', token: invitationToken, age: 18 })
+    await join(admin, 25, 'admin')
+    await send(admin, { type: 'createFamily', name: 'Familia aparte', household: 'Casa aparte' })
+
+    await send(member, { type: 'saveJournal', revision: 0,
+      day: { date: monday, weight: { unit: 'kg', value: 45.359237 }, measures: { waist: 89.25 } } })
+    at(time(wednesday))
+    await send(member, { type: 'saveJournal', revision: 1, day: { date: wednesday, weight: { unit: 'lb', value: 98 } } })
+    const profile = relative.snapshot!.profile.id
+    const expected = { unit: 'lb', initial: { date: monday, value: 100 }, current: { date: wednesday, value: 98 },
+      thisWeek: { from: monday, to: wednesday, delta: -2, direction: 'Bajó' },
+      sinceStart: { from: monday, to: wednesday, delta: -2, direction: 'Bajó' } }
+    for (const viewer of [owner, member]) {
+      const result = await family(viewer)
+      expect(result.members.find(row => row.id === profile)?.weight).toEqual(expected)
+      expect(JSON.stringify(result)).not.toMatch(/89\.25|45\.359237|adultObservedOn|ageObservedOn/)
+    }
+    expect((await family(admin)).members.some(row => row.id === profile)).toBe(false)
+
+    // La edad es la observada en la fecha de ingreso, aunque se lea en otro año.
+    at(time('2028-01-31'))
+    const result = (await family()).members.find(row => row.id === profile)
+    expect(result?.weight).toEqual({ ...expected, thisWeek: 'Sin registro' })
+    await send(member, { type: 'leave', confirm: true })
+    expect((await family()).members.some(row => row.id === profile)).toBe(false)
+    await expect(family(member)).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('conserva el diario previo de una cuenta antigua y acredita la edad a partir de un nuevo guardado', async () => {
+    const { store, send, activate, family, at } = await setup()
+    const view = await activate(owner)
+    const key = accountKey(view.snapshot!.profile.id)
+    const past = { date: monday, weight: { unit: 'lb', value: 174 } }
+    await send(owner, { type: 'saveJournal', revision: 0, day: past })
+    await store.run(async tx => {
+      const account = (await tx.get<Account>(key))!
+      delete account.adultObservedOn
+      tx.put(key, account)
+    })
+    expect((await family()).members[0].weight).toMatchObject({ initial: 'Sin registro', current: 'Sin registro' })
+
+    at(time(wednesday))
+    const current = { date: wednesday, weight: { unit: 'lb', value: 173 } }
+    await expect(send(owner, { type: 'saveJournal', revision: 0, day: current })).rejects.toMatchObject({ status: 409 })
+    expect(await store.run(tx => tx.get<Account>(key))).not.toHaveProperty('adultObservedOn')
+    await send(owner, { type: 'saveJournal', revision: 1, day: current })
+    expect((await send(owner, { type: 'readJournal' })).journal?.records).toHaveLength(2)
+    expect((await family()).members[0].weight).toEqual({ unit: 'lb',
+      initial: { date: wednesday, value: 173 }, current: { date: wednesday, value: 173 },
+      thisWeek: 'Sin registro', sinceStart: 'Sin registro' })
   })
 
   it('impide ver o reaccionar fuera del grupo, incluso con un destino real copiado o una vista adulterada', async () => {

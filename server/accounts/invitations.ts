@@ -3,7 +3,7 @@ import type { AccountCommand, AccountView } from '../../src/contracts/accounts'
 import { Denied, type Access, type Tx } from '../port'
 import {
   accountKey, createAccount, emailKey, familyOf, findAccount, hash, joinFamily, linkAccount,
-  loginKey, normalize, requireManager, validateAge, type Account,
+  loginKey, normalize, observeAdult, requireManager, validateAge, type Account,
 } from './model'
 
 type Invitation = NonNullable<AccountView['invitations']>[number] & {
@@ -135,6 +135,7 @@ export async function acceptInvite(
       joinFamily(tx, account, family, family.households[0].id)
     }
   }
+  observeAdult(account, access.now)
   linkAccount(tx, account)
   tx.put(outbox(issuer), rows.filter(other => other.id !== row.id))
   tx.remove(recipient(email))

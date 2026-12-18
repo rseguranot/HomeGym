@@ -5,6 +5,7 @@ import { Denied, type Access, type Tx } from '../port'
 
 export type Family = NonNullable<AccountView['family']>
 export interface Account {
+  adultObservedOn?: string
   reminders?: import('../../src/contracts/accounts').ReminderSettings
   // Solo identificadores de la semana activa. No conservar el dispositivo después del relevo.
   startedWorkouts?: string[]
@@ -23,6 +24,20 @@ export const loginKey = (sub: string) => 'login:' + hash(sub)
 export const emailKey = (email: string) => 'email:' + hash(normalize(email))
 export const accountKey = (id: string) => 'account:' + id
 export const familyKey = (id: string) => 'family:' + id
+
+const familyCalendar = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'America/Santo_Domingo', year: 'numeric', month: '2-digit', day: '2-digit',
+})
+
+export const familyDate = (now: number) => familyCalendar.format(now)
+
+export function observeAdult(account: Account, now: number) {
+  const age = account.snapshot.answers.age
+  if (account.adultObservedOn !== undefined || age === undefined || !Number.isInteger(age) || age < 18 || age > 110)
+    return false
+  account.adultObservedOn = familyDate(now)
+  return true
+}
 
 export function createAccount(identity: Identity, role: Role, age?: number): Account {
   const profile = { id: randomUUID(), email: normalize(identity.email), name: identity.name }

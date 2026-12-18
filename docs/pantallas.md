@@ -18,6 +18,18 @@ La vista de acceso y la de familia reutilizan los controles y la identidad depor
 
 Conservar el monograma HG B1-A, grafito, lima y tipografía deportiva. La elección de la distribución de la sesión es independiente del personaje realista con músculos resaltados, que ya se aprobó. Para cada nueva decisión visual se muestran tres opciones comparables y se espera la elección antes de implementarla.
 
+## Métricas en Actividad familiar
+
+Tres bocetos de 390 × 745 CSS px con perfiles ficticios y dos hogares. Las tres vistas conservan las cuatro cifras acordadas en libras. El perfil adolescente conserva su actividad sin celdas de peso. La elección sigue pendiente.
+
+| Opción | Distribución | Archivo privado |
+| --- | --- | --- |
+| A | Peso, actividad y medallas en la ficha de cada integrante. | `tablon-familiar-peso-a-v1.png` |
+| B | Resumen de peso arriba y actividad semanal abajo en la misma vista. | `tablon-familiar-peso-b-v1.png` |
+| C | Pestañas Actividad y Peso, con comparación por columnas en Peso. | `tablon-familiar-peso-c-v1.png` |
+
+Los tres archivos se guardan en `diseno/pantallas/` del bucket privado de medios. Para recuperarlos y verificar sus huellas, ejecutar `./scripts/recuperar-medios.ps1 -Verificar`. [Inventario SHA-256](medios-e1.sha256).
+
 ## Primer recorrido con Sofía
 
 Primera maqueta estática para revisar antes del desarrollo. Los datos de Ana son ficticios. Esta propuesta usa verde petróleo en los controles y coral para señalar el progreso y el área muscular. Esta versión histórica precede a la elección de la identidad B y de las cinco secciones.

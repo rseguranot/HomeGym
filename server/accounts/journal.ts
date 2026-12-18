@@ -1,11 +1,9 @@
 import type { AccountCommand, AccountView } from '../../src/contracts/accounts'
 import { deleteJournalDay, editJournal, type Journal } from '../../src/progress/journal'
 import { Denied, type Tx } from '../port'
+import { familyDate } from './model'
 
 type Command = Extract<AccountCommand, { type: 'readJournal' | 'saveJournal' | 'removeJournal' }>
-const calendar = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'America/Santo_Domingo', year: 'numeric', month: '2-digit', day: '2-digit',
-})
 const key = (id: string) => 'journal:' + id
 
 export async function loadJournal(tx: Tx, id: string): Promise<Journal> {
@@ -29,7 +27,7 @@ export async function accountJournal(tx: Tx, view: AccountView, now: number, cmd
   try {
     next = cmd.type === 'removeJournal'
       ? deleteJournalDay(current, cmd.date)
-      : editJournal(current, cmd.day, age, calendar.format(now), cmd.originalDate)
+      : editJournal(current, cmd.day, age, familyDate(now), cmd.originalDate)
   } catch (error) {
     throw new Denied(error instanceof Error ? error.message : 'Revisa el registro.', 400)
   }

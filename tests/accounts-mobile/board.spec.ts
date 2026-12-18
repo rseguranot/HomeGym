@@ -111,9 +111,17 @@ test('el tablón comparte el ánimo y protege los registros de una adolescente',
       { adult: false, weight: { unit: 'lb', value: 132.6 }, measures: { waist: 74.8 } },
     ])
     expect((await accounts.mar.send({ type: 'readJournal' })).journal?.records).toEqual([])
-    const { board: familyActivity } = await accounts.mar.send({ type: 'familyBoard' })
+    const { board: before } = await accounts.mar.send({ type: 'familyBoard' })
+    await accounts.mar.send({ type: 'saveJournal', revision: 0,
+      day: { date: before!.today, weight: { unit: 'lb', value: 161.2 }, measures: { waist: 81.3 } } })
+    const { board: familyActivity } = await accounts.eva.send({ type: 'familyBoard' })
     expect(familyActivity?.members.find(row => row.name === 'Eva')?.sessions).toHaveLength(1)
-    expect(JSON.stringify(familyActivity)).not.toMatch(/weight|measures|73\.4|74\.8|\b131\.7\b|\b132\.6\b/i)
+    expect(familyActivity?.members.find(row => row.name === 'Eva')).not.toHaveProperty('weight')
+    expect(familyActivity?.members.find(row => row.name === 'Mar')?.weight).toMatchObject({
+      unit: 'lb', initial: { value: 161.2 }, current: { value: 161.2 },
+    })
+    expect((await accounts.luis.send({ type: 'familyBoard' })).board?.members.map(row => row.name)).toEqual(['Luis'])
+    expect(JSON.stringify(familyActivity)).not.toMatch(/measures|81\.3|73\.4|74\.8|\b131\.7\b|\b132\.6\b/i)
     await showBoard(eva, 'Familia')
 
     await page.goto('/')
@@ -122,7 +130,8 @@ test('el tablón comparte el ánimo y protege los registros de una adolescente',
     await expect(activity.getByText('1 sesión · 2 min')).toBeVisible()
     await expect(member(page, 'Mar')).toContainText('Sin sesiones esta semana.')
     await expect(board(page)).not.toContainText(feeling)
-    await expect(board(page)).not.toContainText(/@example\.test|peso|\blb\b|\bkg\b/i)
+    await expect(board(page)).not.toContainText(/@example\.test/i)
+    await expect(activity).not.toContainText(/peso|\blb\b|\bkg\b/i)
     await expect(board(page)).not.toContainText(/13[12][.,][67]|7[34][.,][48]|\bcm\b/i)
     await activity.getByText(/2 min · Reacciones \(0\)$/).click()
     const applause = activity.getByRole('button', { name: 'Aplausos', exact: true })

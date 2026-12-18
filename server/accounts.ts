@@ -17,7 +17,7 @@ import { transition } from '../src/domain/actions'
 import { PlannerError } from '../src/domain/questionnaire'
 import { Denied, type Access, type Tx } from './port'
 import {
-  accountKey, familyKey, familyOf, hash, identify, joinFamily, normalize, requireManager,
+  accountKey, familyKey, familyOf, hash, identify, joinFamily, normalize, observeAdult, requireManager,
   unlinkAccount, validateAge, type Account, type Family,
 } from './accounts/model'
 import {
@@ -200,8 +200,10 @@ async function updatePlanner(tx: Tx, access: Access, actor: Account, cmd: Extrac
         }
       }
     }
-    if (next !== actor.snapshot) {
-      actor.snapshot = next
+    const changed = next !== actor.snapshot
+    actor.snapshot = next
+    const observed = (action.type === 'save' || action.type === 'generate') && observeAdult(actor, access.now)
+    if (changed || observed) {
       tx.put(accountKey(next.profile.id), actor)
     }
   } catch (error) {
@@ -359,7 +361,9 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
     case 'saveJournal':
     case 'removeJournal': {
       const own = await view(tx, access, actor)
-      return { view: own, journal: await accountJournal(tx, own, access.now, cmd) }
+      const journal = await accountJournal(tx, own, access.now, cmd)
+      if (cmd.type === 'saveJournal' && observeAdult(actor, access.now)) tx.put(accountKey(actor.snapshot.profile.id), actor)
+      return { view: own, journal }
     }
     case 'advanceWeek': {
       if (actor.status !== 'active') throw new Denied('Se requiere una membresía activa.')

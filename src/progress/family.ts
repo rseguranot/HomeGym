@@ -23,13 +23,14 @@ function adultWeight(view: AccountView, data: ProgressData, today: ISODate,
   scope: Scope, evidence: readonly AgeEvidence[]) {
   const matches = evidence.filter(item => belongs(item, scope))
   if (matches.length !== 1) return
-  const { age, adultSince } = matches[0]
+  const { age, adultSince, ageObservedOn = today } = matches[0]
   if (!Number.isInteger(age) || age < 18 || age > 110) return
   if (scope.profileId === view.snapshot?.profile.id &&
       [view.age, view.snapshot.answers.age].some(value => value !== undefined && value !== age)) return
 
   // Primero excluir todo el período privado, incluso antes de elegir el primer peso.
-  const points = adultSince && validAdultSince(age, adultSince, today)
+  const points = adultSince && validDate(ageObservedOn) && ageObservedOn <= today &&
+    validAdultSince(age, adultSince, ageObservedOn)
     ? weights(entriesOf(data, scope, today).filter(item => item.date >= adultSince), 'lb')
     : []
   const initial = points.at(0)

@@ -84,7 +84,7 @@ describe('Bitácora privada de cada cuenta', () => {
     expect(await download(teen)).not.toHaveProperty('weightUnit')
   })
 
-  it('aísla lecturas y exportaciones, marca la adolescencia y mantiene intacto el tablón', async () => {
+  it('aísla bitácoras y exportaciones y proyecta únicamente el peso adulto en el tablón', async () => {
     const { send, read, download, board } = await setup()
     const before = await send(owner, { type: 'familyBoard' })
     const stored = await board()
@@ -98,7 +98,11 @@ describe('Bitácora privada de cada cuenta', () => {
     expect(await read(teen)).toEqual(privateTeen)
     expect(await download(owner)).toHaveProperty('journal', personal)
     expect(await download(teen)).toHaveProperty('journal', privateTeen)
-    expect(await send(owner, { type: 'familyBoard' })).toEqual(before)
+    const shared = await send(teen, { type: 'familyBoard' })
+    expect(shared.board).toEqual({ ...before.board, members: before.board!.members.map(row => row.name === owner.name
+      ? { ...row, weight: { ...row.weight, initial: { date: day.date, value: 154.5 }, current: { date: day.date, value: 154.5 } } }
+      : row) })
+    expect(JSON.stringify(shared.board)).not.toMatch(/waist|arms|legs|adultObservedOn/)
     expect(await board()).toEqual(stored)
   })
 
