@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve, extname } from 'node:path'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import sharp from 'sharp'
 import { createOAuthFixture } from './oauth-fixture.ts'
 
 const base = 'https://app.example.test'
@@ -23,6 +24,8 @@ const photoEndpoint = testConfig.VITE_ACCOUNT_API + '/progress-photos'
 // PNG sintético de un píxel, sin datos de cámara.
 const testPhoto = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC'
 const peerPhoto = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWNQnu4KAAHgAQBmI39OAAAAAElFTkSuQmCC'
+const cameraPhoto = await sharp({ create: { width: 60, height: 40, channels: 3, background: '#284678' } })
+  .withMetadata({ orientation: 6 }).jpeg().toBuffer()
 const outDir = 'private/check-oauth'
 Object.assign(process.env, testConfig)
 await build({
@@ -213,6 +216,29 @@ async function photoRequest(session, command, expectedStatus = 200) {
   return response.body
 }
 
+async function verifyOwnerCannotAccessPhoto(browser, fixture, photoId) {
+  await fixture.acceptPlan('owner')
+  const owner = await authenticate(browser, fixture, 'owner')
+  try {
+    const { view } = owner.requests[0].result
+    assert.equal(view.status, 'active')
+    assert.equal(view.role, 'owner')
+    assert.equal(view.family?.id, fixture.familyId)
+    await owner.page.getByRole('button', { name: 'Progreso', exact: true }).click()
+    await owner.page.getByRole('button', { name: 'Fotos de Progreso', exact: true }).click()
+    const dialog = owner.page.getByRole('dialog', { name: 'Fotos de Progreso', exact: true })
+    await expect(dialog.getByText('Aún no tienes fotos de progreso.', { exact: true })).toBeVisible()
+    await expect(dialog.getByRole('img')).toHaveCount(0)
+    for (const type of ['read', 'remove', 'exportFile']) {
+      const error = await photoRequest(owner, { type, photoId }, 404)
+      assert.deepEqual(Object.keys(error), ['error'])
+    }
+    verifyTransport(owner)
+  } finally {
+    await owner.page.close()
+  }
+}
+
 async function verifyProgressPhotos(browser, fixture, ana, anaProfileId) {
   const peer = await authenticate(browser, fixture, 'outsider', { invite: await fixture.invitePeer() })
   try {
@@ -245,6 +271,9 @@ async function verifyProgressPhotos(browser, fixture, ana, anaProfileId) {
     }, decoded.file.base64)
     assert.deepEqual(dimensions, [1, 1])
     assert.equal(fixture.photoObjectCount(), 1)
+    await verifyOwnerCannotAccessPhoto(browser, fixture, own.photoId)
+    assert.equal(fixture.photoObjectCount(), 1)
+    assert.deepEqual(await list(ana), [own])
 
     assert.deepEqual(await list(peer), [])
     for (const type of ['read', 'remove']) {
@@ -304,24 +333,27 @@ async function verifyProgressPhotoPanel(fixture, ana, peer, ownPeer) {
   const first = dialog.getByRole('combobox', { name: 'Primera fecha' })
   const second = dialog.getByRole('combobox', { name: 'Segunda fecha' })
   const img = side => dialog.getByRole('img', { name: new RegExp('^' + side + ' foto de progreso del ') })
-  async function loadImage(side) {
+  async function loadImage(side, width = 1, height = 1) {
     const image = img(side)
     await expect(image).toBeVisible()
-    return image.evaluate(async element => {
+    return image.evaluate(async (element, { width, height }) => {
       await element.decode()
-      if (element.naturalWidth !== 1 || element.naturalHeight !== 1 || !element.src.startsWith('blob:')) {
-        throw new Error('La vista no muestra el PNG privado de prueba.')
+      if (element.naturalWidth !== width || element.naturalHeight !== height || !element.src.startsWith('blob:')) {
+        throw new Error('La vista no muestra la foto privada con la orientación esperada.')
       }
       return element.src
-    })
+    }, { width, height })
   }
-  async function upload(date) {
-    const since = ana.requests.length
+  const pngInput = { name: 'progreso-ficticio.png', mimeType: 'image/png', buffer: Buffer.from(testPhoto, 'base64') }
+  const jpegInput = { name: 'camara-ficticia.jpg', mimeType: 'image/jpeg', buffer: cameraPhoto }
+  async function selectPhoto(date, file) {
     await dialog.getByRole('button', { name: 'Agregar foto', exact: true }).click()
     await dialog.getByLabel('Fecha de la foto', { exact: true }).fill(date)
-    await dialog.getByLabel('Archivo de foto', { exact: true }).setInputFiles({
-      name: 'progreso-ficticio.png', mimeType: 'image/png', buffer: Buffer.from(testPhoto, 'base64'),
-    })
+    await dialog.getByLabel('Archivo de foto', { exact: true }).setInputFiles(file)
+  }
+  async function upload(date, file) {
+    const since = ana.requests.length
+    await selectPhoto(date, file)
     await dialog.getByRole('button', { name: 'Guardar foto', exact: true }).click()
     await expect(dialog.getByText('Foto guardada.', { exact: true })).toBeVisible()
     const added = ana.requests.slice(since).find(({ type, status }) => type === 'confirm' && status === 200)?.result
@@ -333,12 +365,24 @@ async function verifyProgressPhotoPanel(fixture, ana, peer, ownPeer) {
 
   await openButton(ana).click()
   await expect(dialog.getByText('Aún no tienes fotos de progreso.', { exact: true })).toBeVisible()
-  const older = await upload('2026-01-03')
+  const beforeCancel = ana.requests.length
+  await selectPhoto('2026-01-17', jpegInput)
+  await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click()
+  await expect(dialog.getByLabel('Archivo de foto', { exact: true })).toHaveCount(0)
+  assert(!ana.requests.slice(beforeCancel).some(({ type }) => type === 'reserve' || type === 'confirm'))
+
+  const older = await upload('2026-01-03', pngInput)
   await first.selectOption(older)
   const olderUrl = await loadImage('Primera')
-  const newer = await upload('2026-01-17')
+  const newer = await upload('2026-01-17', jpegInput)
   await second.selectOption(newer)
-  const newerUrl = await loadImage('Segunda')
+  const newerUrl = await loadImage('Segunda', 40, 60)
+  const stored = await photoRequest(ana, { type: 'read', photoId: newer })
+  assert.equal(stored.file.format, 'jpeg')
+  const metadata = await sharp(Buffer.from(stored.file.base64, 'base64')).metadata()
+  assert.equal(metadata.orientation, undefined)
+  assert.equal(metadata.exif, undefined)
+  assert.deepEqual([metadata.width, metadata.height], [40, 60])
   assert.notEqual(older, newer)
   await dialog.getByRole('button', { name: 'Comparar', exact: true }).click()
   await expect(dialog.getByText(/Comparas las fotos del 3 de enero de 2026 y del 17 de enero de 2026/)).toBeVisible()
@@ -371,7 +415,7 @@ async function verifyProgressPhotoPanel(fixture, ana, peer, ownPeer) {
   await first.selectOption(older)
   await loadImage('Primera')
   await second.selectOption(newer)
-  const toRemove = await loadImage('Segunda')
+  const toRemove = await loadImage('Segunda', 40, 60)
   const priorRemovals = ana.requests.filter(({ type }) => type === 'remove').length
   await dialog.getByRole('button', { name: 'Eliminar segunda foto' }).click()
   const confirm = dialog.getByRole('button', { name: 'Confirmar eliminación', exact: true })

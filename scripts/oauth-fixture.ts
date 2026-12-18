@@ -92,12 +92,14 @@ export async function createOAuthFixture({ origin, userPoolId, clientId }: {
     return token
   }
 
-  async function acceptPlan(account: 'invitee' | 'outsider') {
+  async function acceptPlan(account: keyof typeof identities) {
     const current = (await seed({ type: 'view' }, account)).view.snapshot
-    if (!current?.answers.age) throw new Error('El perfil de prueba todavía no aceptó su invitación.')
+    if (!current || (account !== 'owner' && !current.answers.age)) {
+      throw new Error('El perfil de prueba todavía no aceptó su invitación.')
+    }
     const { view } = await seed({
       type: 'planner', revision: current.revision, timeZone: 'America/Santo_Domingo',
-      action: { type: 'generate', answers: { ...example, age: current.answers.age } },
+      action: { type: 'generate', answers: { ...example, age: current.answers.age ?? example.age } },
     }, account)
     if (!view.snapshot?.draft) throw new Error('No se pudo preparar el plan ficticio.')
     await seed({ type: 'planner', revision: view.snapshot.revision, action: { type: 'accept' } }, account)
