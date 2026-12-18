@@ -32,6 +32,21 @@ function amount({ unit, quantity }: Amount, value = quantity) {
   return numbers.format(value) + ' ' + (unit === 'unidad' && value !== 1 ? 'unidades' : unit)
 }
 
+export function ShoppingPreview({ items }: { items: readonly ShoppingItem[] }) {
+  const pending = items.filter(item => item.toBuy > 0).sort(alphabetical)
+  return <details>
+    <summary className="row">Compras previstas <ChevronDown size={18} aria-hidden="true" /></summary>
+    <section aria-label="Compras previstas">
+      <p>Estimación para el menú de la próxima semana según las porciones confirmadas y los sobrantes previstos.</p>
+      {pending.map(item => <div key={item.ingredient} className="row">
+        <strong>{item.ingredient}</strong>
+        <span>{amount(item, item.toBuy)}</span>
+      </div>)}
+      {!pending.length && <p>No hay compras pendientes para este menú.</p>}
+    </section>
+  </details>
+}
+
 function available(entries: readonly Amount[] = [], ingredient: string) {
   const quantity = entries.reduce(
     (total, item) => (key(item.ingredient) === ingredient ? total + item.quantity : total),

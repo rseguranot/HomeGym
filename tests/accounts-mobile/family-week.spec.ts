@@ -372,8 +372,18 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       await expect(preview.getByRole('heading', { name: /lunes\D+21\b/i })).toBeVisible()
       await expect(preview.locator('details p')).toHaveCount(35)
       await button(preview, 'Cerrar').click()
+      const { food: beforeShopping } = await accounts.mar.send({ type: 'readFood' })
+      await button(mar, 'Alimentación').click()
+      await button(mar, 'Ver próxima semana').click()
+      await expect(preview.getByText(/^lunes\D+21/i)).toBeVisible()
+      await preview.getByText('Compras previstas', { exact: true }).click()
+      await expect(preview.getByRole('region', { name: 'Compras previstas', exact: true }).locator('.row').first())
+        .toContainText(/\d+(?:[.,]\d+)* (?:g|ml|unidades?)\b/)
+      await button(preview, 'Cerrar').click()
+      expect((await accounts.mar.send({ type: 'readFood' })).food).toEqual(beforeShopping)
       expect((await accounts.mar.send({ type: 'view' })).view.snapshot!.active!.monday).toBe(monday)
       expect((await accounts.mar.send({ type: 'kitchen' })).kitchen?.combined).toBeDefined()
+      await button(mar, 'Progreso').click()
     })
 
     await test.step('Lunes siguiente: semana nueva, historial propio y cuentas intactas', async () => {

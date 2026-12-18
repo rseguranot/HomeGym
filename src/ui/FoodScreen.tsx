@@ -20,7 +20,7 @@ import { Modal, label, iso, local } from './Shared'
 import { FoodDay } from './FoodDay'
 import { DishPhoto } from './DishPhoto'
 import { MealEditor } from './MealEditor'
-import { FoodShopping } from './FoodShopping'
+import { FoodShopping, ShoppingPreview } from './FoodShopping'
 import { HouseholdKitchen } from './HouseholdKitchen'
 import './food-screen.css'
 
@@ -481,6 +481,7 @@ function NextWeek({ food, close }: { food: ReadyFood; close: () => void }) {
           ))}
         </details>
       ))}
+      <ShoppingPreview items={next.purchases.general} />
     </Modal>
   )
 }

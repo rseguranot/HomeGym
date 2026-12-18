@@ -70,6 +70,8 @@ El domingo, un segundo navegador del titular lee el resumen antes y después del
 
 El laboratorio comprueba el descuento exacto de 25 g guardados en la despensa del titular y que ese registro se conserva al pasar de semana. En la semana siguiente, la lista conjunta vuelve a aparecer después de que ambos integrantes aceptan sus planes y renuevan por separado el permiso de compra. Ni el otro hogar del grupo ni la familia independiente reciben esa lista.
 
+En Alimentación → Ver próxima semana, «Compras previstas» muestra las cantidades que faltaría comprar para el menú de siete días, según las porciones confirmadas y los sobrantes estimados del período actual. Consultar esta lista conserva el menú, las existencias y los acuerdos vigentes.
+
 ### Comprobaciones en los dispositivos
 
 | Prueba | Evidencia de aprobación |
