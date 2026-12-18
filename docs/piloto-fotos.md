@@ -90,6 +90,8 @@ Para la operación se recomienda habilitar [registros de acceso, eventos de dato
 
 El [transporte con cliente inyectado](../server/photos/transport.ts) valida rol, etiquetas por operación, propietario, cifrado, clave y plazo. Las [pruebas sintéticas](../tests/photos/transport.test.ts) no crean sesiones reales. La verificación pendiente en AWS debe cubrir interrupción del proceso, finalización tardía del PUT y borrado posterior por el limpiador.
 
+El ensayo de [DynamoDB Local](cuentas.md#verificación-con-dynamodb-local) comprueba la persistencia de esa recuperación con el adaptador de transacciones y un almacén ficticio de objetos. La confirmación queda sin recibo. Una nueva instancia del limpiador conserva el trabajo si la clave sigue ausente. El ensayo hace aparecer la única escritura con retraso y vuelve a abrir el almacén de cuentas. La galería y la exportación siguen excluyendo esa foto. El siguiente borrado condicional retira el objeto y vacía la cola. La foto de otro titular del mismo grupo conserva sus bytes. La prueba de IAM, los plazos y las respuestas de S3 administrado siguen pendientes en el laboratorio aislado.
+
 ## Pantalla privada y prueba de navegador
 
 La comparación C del simulador usa un recurso ficticio. En la compilación del piloto, `VITE_PROGRESS_PHOTOS=enabled` es el interruptor de la interfaz privada. Su valor ausente o `disabled` conserva la interfaz apagada. El interruptor de la interfaz se usa en pruebas aisladas. La publicación de la ruta, los permisos y la habilitación de la función requieren su propia configuración.

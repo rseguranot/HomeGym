@@ -16,7 +16,7 @@ import {
 } from '../server/accounts/cognito-erasure'
 import { runCognitoErasure, type CognitoErasureTransport } from '../server/accounts/cognito-erasure-worker'
 import { createCognitoSignupGuard } from '../server/accounts/cognito-signup-guard'
-import { progressPhotos } from '../server/photos'
+import { progressPhotos, type PhotoCleanupTransport, type PhotoFile } from '../server/photos'
 import { load as photoIndex, pendingProfiles } from '../server/photos/records'
 import { parseCommand } from '../server/commands'
 import { example } from '../tests/domain/example'
@@ -32,6 +32,10 @@ assert(
   process.argv[2] && existsSync(join(home, 'DynamoDBLocal.jar')),
   'Indica la carpeta de DynamoDB Local.',
 )
+const syntheticPng: PhotoFile = { format: 'png', bytes: Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC',
+  'base64',
+) }
 const listener = createServer()
 await new Promise<void>((ok, fail) => listener.once('error', fail).listen(0, '127.0.0.1', ok))
 const address = listener.address()
@@ -152,11 +156,7 @@ async function verifyAccountErasure() {
   const access = { identity: identities[1], ownerSub, allowTeens: false, now: Date.now() }
   const date = new Date(access.now).toISOString().slice(0, 10)
   const photo = await photos.reserve(access, date, 'UTC')
-  const bytes = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4//8/AAX+Av5Y8msOAAAAAElFTkSuQmCC',
-    'base64',
-  )
-  await photos.confirm(access, photo.photoId, { format: 'png', bytes })
+  await photos.confirm(access, photo.photoId, syntheticPng)
   assert.deepEqual(await accountStore.run(pendingProfiles), [])
 
   const erase = { type: 'delete', confirm: true } as const
@@ -311,6 +311,77 @@ async function verifyBoardDuringDeparture() {
   console.log('Tablón adulto entre hogares, privacidad adolescente y retiro en una lectura concurrente verificados.')
 }
 
+async function verifyPhotoCleanup() {
+  let now = Date.parse('2026-12-16T12:00:00-04:00')
+  const date = '2026-12-16'
+  const access = (i: number) => ({ identity: labProfiles[i], ownerSub: labProfiles[0].sub, allowTeens: false, now })
+  const objects = new Map<string, PhotoFile>()
+  const deleted: string[] = []
+  const transport: PhotoCleanupTransport = {
+    async put({ key, file }) {
+      assert(!objects.has(key))
+      objects.set(key, file)
+    },
+    async get({ key }) {
+      const file = objects.get(key)
+      assert(file)
+      return file
+    },
+    async delete() { assert.fail('Una carga incierta requiere un borrado condicional.') },
+    async deleteIfPresent({ key }) {
+      deleted.push(key)
+      return objects.delete(key) ? 'deleted' : 'absent'
+    },
+  }
+  const restart = () => progressPhotos(openStore(table), transport, () => now, { cleanup: 'deferred' })
+  const control = await restart().reserve(access(2), date)
+  await restart().confirm(access(2), control.photoId, syntheticPng)
+
+  type Upload = Parameters<PhotoCleanupTransport['put']>[0]
+  let captured!: (upload: Upload) => void
+  const sending = new Promise<Upload>(resolve => { captured = resolve })
+  const producer = progressPhotos(openStore(table), {
+    ...transport,
+    put(upload) {
+      captured(upload)
+      // Al perder la respuesta, el limpiador solo puede usar lo que quedó en DynamoDB.
+      return new Promise<void>(() => {})
+    },
+  }, () => now, { cleanup: 'deferred' })
+  const pending = await producer.reserve(access(1), date)
+  const confirmation = producer.confirm(access(1), pending.photoId, syntheticPng)
+  const { key, file } = await Promise.race([sending,
+    confirmation.then(() => assert.fail('La confirmación respondió sin recibo de escritura.'))])
+
+  const queue = () => openStore(table).run(pendingProfiles)
+  const index = () => openStore(table).run(tx => photoIndex(tx, pending.profileId))
+  assert.equal((await index())?.rows[0]?.state, 'uploading')
+  assert.deepEqual(await queue(), [pending.profileId])
+  assert.deepEqual(await restart().retryPending(), { pendingProfiles: 1 })
+  assert.deepEqual(deleted, [])
+
+  now += 60_000
+  assert.deepEqual(await restart().retryPending(), { pendingProfiles: 1 })
+  assert.deepEqual(deleted, [key])
+  assert.equal((await index())?.rows[0]?.lastDelete, 'absent')
+  assert.equal((await index())?.rows[0]?.putUncertain, true)
+  objects.set(key, file)
+
+  const reader = restart()
+  assert.deepEqual(await reader.list(access(1)), [])
+  await assert.rejects(reader.read(access(1), pending.photoId), { status: 404 })
+  assert.deepEqual(await reader.exportPage(access(1)), { entries: [] })
+  assert.deepEqual(await restart().retryPending(), { pendingProfiles: 0 })
+  assert.deepEqual(await queue(), [])
+  assert.deepEqual(deleted, [key, key])
+  assert(!objects.has(key))
+  assert.deepEqual(await restart().list(access(2)), [control])
+  const { file: preserved } = await restart().read(access(2), control.photoId)
+  assert.equal(preserved.format, syntheticPng.format)
+  assert.deepEqual(Buffer.from(preserved.bytes), Buffer.from(syntheticPng.bytes))
+  console.log('La cola de fotos sobrevivió a un PUT incierto y solo retiró el objeto tras confirmar el borrado.')
+}
+
 try {
   for (let i = 0; ; i++) {
     try {
@@ -380,6 +451,7 @@ try {
   )
   await verifyAccountErasure()
   await verifyBoardDuringDeparture()
+  await verifyPhotoCleanup()
 } finally {
   db.destroy()
   emulator.kill()
