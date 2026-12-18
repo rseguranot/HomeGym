@@ -9,8 +9,9 @@ import { createServer } from 'node:net'
 import { DynamoDBClient, CreateTableCommand, ListTablesCommand } from '@aws-sdk/client-dynamodb'
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb'
 import { execute } from '../server/accounts'
-import { createApi } from '../server/api'
+import { createAndroidDownloadApi, createApi } from '../server/api'
 import { accountKey } from '../server/accounts/model'
+import { createAndroidRelease } from '../server/android-release'
 import {
   cognitoSignupBlockKey, isCognitoSubRevoked, isCognitoSignupBlocked, pendingCognitoErasures, type CognitoErasureJob,
 } from '../server/accounts/cognito-erasure'
@@ -239,6 +240,63 @@ async function verifyAccountErasure() {
   console.log('Baja con y sin Cognito, cola de fotos, reclamo único y revocación persistente verificados.')
 }
 
+async function verifyDownloadDuringDeparture() {
+  const name = 'HomeGymDownloadTest-' + randomUUID()
+  await createTable(name)
+  const issuing = openStore(name)
+  const membership = openStore(name)
+  const ownerSub = labProfiles[0].sub
+  const origin = 'https://piloto.example.test'
+  const guest = labProfiles[1]
+  const send = (i: number, command: AccountCommand) => membership.run(tx => execute(tx, {
+    identity: labProfiles[i], ownerSub, allowTeens: false, now: Date.now(),
+  }, command))
+  const { view } = await send(0, { type: 'createFamily', name: 'Acacias', household: 'Centro' })
+  const joinFamily = async () => {
+    const invite = await send(0, { type: 'invite', role: 'member', email: guest.email })
+    await send(1, { type: 'acceptInvite', token: invite.invitationToken!, age: 27 })
+  }
+  await joinFamily()
+
+  let signatures = 0
+  const url = 'https://homegym-fixture.s3.us-east-1.amazonaws.com/releases/fixture.apk?' +
+    'X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=' + '0'.repeat(64)
+  const issue = createAndroidRelease({
+    ANDROID_APK_BUCKET: 'homegym-fixture', ANDROID_APK_KEY: 'releases/fixture.apk',
+    ANDROID_APK_VERSION_ID: 'fixture-15', ANDROID_APK_VERSION: '0.15.0', ANDROID_APK_VERSION_CODE: '15',
+    ANDROID_APK_SHA256: 'a'.repeat(64), ANDROID_APK_FAMILIES: JSON.stringify([view.family!.id]),
+  }, async () => {
+    signatures++
+    if (signatures === 1) {
+      const left = await send(1, { type: 'leave', confirm: true })
+      assert.equal(left.view.status, 'inactive')
+    }
+    return url
+  })
+  const api = createAndroidDownloadApi({
+    store: issuing, origin, ownerSub, allowTeens: false,
+    async authenticate(token) {
+      assert.equal(token, guest.sub)
+      return guest
+    },
+  }, issue)
+  const download = () => api({ method: 'POST', headers: {
+    origin, 'content-type': 'application/json', authorization: 'Bearer ' + guest.sub,
+  }, body: '{}' })
+  const denied = await download()
+  assert.equal(denied.statusCode, 403)
+  assert.deepEqual(JSON.parse(denied.body), { error: 'La descarga de Android no está disponible para esta cuenta.' })
+  assert.equal((await download()).statusCode, 403)
+  assert.equal(signatures, 1)
+
+  await joinFamily()
+  const permitted = await download()
+  assert.equal(permitted.statusCode, 200)
+  assert.equal(JSON.parse(permitted.body).url, url)
+  assert.equal(signatures, 2)
+  console.log('Descarga Android: salida durante la firma rechazada sin enlace y reingreso con permiso nuevo.')
+}
+
 async function verifyBoardDuringDeparture() {
   const name = 'HomeGymBoardTest-' + randomUUID()
   await createTable(name)
@@ -450,6 +508,7 @@ try {
     'DynamoDB Local · dos hogares, último cupo, conflicto 409, salida, reintento y enlace usado verificados.',
   )
   await verifyAccountErasure()
+  await verifyDownloadDuringDeparture()
   await verifyBoardDuringDeparture()
   await verifyPhotoCleanup()
 } finally {

@@ -64,6 +64,8 @@ El ensayo arranca un proceso temporal en memoria con telemetría desactivada, us
 
 El mismo ensayo comprueba una lectura concurrente del tablón en una tabla ficticia separada. El titular adulto y una integrante adolescente pertenecen a hogares distintos del mismo grupo. Una cuenta de otra familia sirve como control. Después de calcular el peso adulto y antes de confirmar la lectura, otra sesión confirma la salida del titular. DynamoDB Local obliga a reintentar la transacción. El tablón devuelto ya omite al titular y sus cifras. La exportación privada conserva los dos registros del titular. El peso adolescente y las medidas permanecen fuera del tablón. [Prueba reproducible](../scripts/test-local-db.ts).
 
+Otra tabla del ensayo comprueba la descarga de Android. Mientras la ruta prepara el enlace ficticio, una segunda instancia de almacenamiento confirma la salida del integrante. La primera petición devuelve 403 sin enlace y la siguiente devuelve 403 antes de volver a firmar. Tras aceptar una invitación nueva, el mismo integrante obtiene el enlace de prueba. La ruta usa el emisor del piloto con un firmante inyectado. Queda probar las credenciales y el objeto versionado de S3 en el piloto aislado. [Prueba reproducible](../scripts/test-local-db.ts).
+
 ## Controles y límites
 
 - Solo el propietario autoriza nuevos administradores. Cada administrador invita a su propia familia, con cinco lugares en total entre todos sus hogares. Los miembros no pueden crear otras familias. Al salir se libera el lugar y para regresar se necesita una nueva invitación.
