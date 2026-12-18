@@ -43,6 +43,8 @@ Solo después de verificar, **Instalar actualización** abre el instalador del s
 
 El anuncio apunta a la raíz del piloto por HTTPS. Después de entrar con Google y completar la invitación, abre **Mi perfil** y elige **Preparar APK de Android**. La API vuelve a comprobar la membresía en una de las familias habilitadas. El enlace permite descargar una versión exacta del objeto durante dos minutos. La baja de una cuenta impide emitir enlaces nuevos. Un enlace ya emitido sigue funcionando hasta vencer si se comparte. [Vigencia y acceso mediante enlaces prefirmados de S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html)
 
+La API comprueba el permiso antes de firmar y otra vez antes de responder. Si el integrante sale de la familia durante la firma, recibe un rechazo sin enlace. El laboratorio verifica la firma de una versión exacta con el SDK y credenciales ficticias, e intercepta la descarga en el navegador. [Prueba de salida durante la firma](../tests/accounts/android-release.test.ts) · [Ensayo del portal](../scripts/check-oauth.mjs).
+
 Para preparar el bucket sin abrir la ruta de descarga, indica a CDK un archivo JSON local mediante `HOMEGYM_ANDROID_RELEASE_CONFIG` con el contenido `"prepare"`. El bucket privado aparece como `AndroidReleaseBucketName`. Al configurar la entrega, sustituye el contenido por este formato con los datos de la APK firmada y las familias autorizadas.
 
 ```json

@@ -128,6 +128,21 @@ describe('Emisión de descarga de Android', () => {
     await expect(release(store, { ...teenAccess, allowTeens: true })).resolves.toMatchObject({ versionCode: 14 })
   })
 
+  it('retiene el enlace si el titular sale mientras se prepara la firma', async () => {
+    const { store, env, send } = await setup()
+    const identity = { sub: 'mar', name: 'Mar', email: 'mar@example.test' }
+    const access = { ...operator, identity }
+    const invite = await send({ type: 'invite', role: 'member', email: identity.email })
+    await send({ type: 'acceptInvite', age: 31, token: invite.invitationToken! }, access)
+    const signer = vi.fn(async () => {
+      await send({ type: 'leave', confirm: true }, access)
+      return https
+    })
+
+    await expect(createAndroidRelease(env, signer)!(store, access)).rejects.toMatchObject({ status: 403 })
+    expect(signer).toHaveBeenCalledOnce()
+  })
+
   it.each([https.replace('https:', 'http:'), https.replace('https://', 'https://user:pass@'),
     https + '#unexpected', 'https://downloads.example.test/file.apk', 'malformed'])('deniega un destino inválido, caso %#', async url => {
     const { store, env } = await setup()

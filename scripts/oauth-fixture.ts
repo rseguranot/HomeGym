@@ -1,6 +1,8 @@
 import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto'
+import { S3Client } from '@aws-sdk/client-s3'
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { execute } from '../server/accounts'
-import { authorizeAndroidDownload } from '../server/accounts/android-download'
+import { createAndroidRelease } from '../server/android-release'
 import { createAndroidDownloadApi, createApi } from '../server/api'
 import { accountVerifier, googleIdentity } from '../server/identity'
 import { progressPhotos, type PhotoFile } from '../server/photos'
@@ -8,11 +10,9 @@ import { createProgressPhotoApi } from '../server/photos/api'
 import { normalizeProgressPhoto } from '../server/photos/normalize'
 import { memoryStore } from '../server/store'
 import type { AccountCommand, AccountResult, Identity } from '../src/contracts/accounts'
-import type { AndroidDownload } from '../src/contracts/android-download'
 import { example } from '../tests/domain/example'
 
 const tokenExpiresInSeconds = 300
-const downloadExpiresInSeconds = 120
 const keyId = 'oauth-fixture'
 
 function encode(value: object) {
@@ -142,25 +142,29 @@ export async function createOAuthFixture({ origin, userPoolId, clientId }: {
   const sha256 = createHash('sha256').update(bytes).digest('hex')
   const androidArtifact = {
     bytes,
-    filename: 'HomeGym-0.15.0-fixture.apk',
+    filename: 'HomeGym-0.15.0.apk',
     origin: 'https://homegym-fixture.s3.us-east-1.amazonaws.com',
     path: '/privado/HomeGym-0.15.0-fixture.apk',
+    versionId: 'fixture-apk-v15',
   }
-  const allowedFamilies = new Set([familyId])
-  const downloadApi = createAndroidDownloadApi(settings, async (store, access): Promise<AndroidDownload> => {
-    await store.run(tx => authorizeAndroidDownload(tx, access, allowedFamilies))
-    const url = new URL(androidArtifact.path, androidArtifact.origin)
-    const utc = new Date(access.now).toISOString().replace(/[-:]|\.\d{3}/g, '')
-    url.search = new URLSearchParams({
-      'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
-      'X-Amz-Credential': 'FIXTURE/' + utc.slice(0, 8) + '/us-east-1/s3/aws4_request',
-      'X-Amz-Date': utc,
-      'X-Amz-Expires': String(downloadExpiresInSeconds),
-      'X-Amz-SignedHeaders': 'host',
-      'X-Amz-Signature': '0'.repeat(64),
-    }).toString()
-    return { version, versionCode: 15, sha256, url: url.href, expiresAt: access.now + downloadExpiresInSeconds * 1000 }
+  const issueDownload = createAndroidRelease({
+    ANDROID_APK_BUCKET: 'homegym-fixture',
+    ANDROID_APK_KEY: androidArtifact.path.slice(1),
+    ANDROID_APK_VERSION_ID: androidArtifact.versionId,
+    ANDROID_APK_VERSION: version,
+    ANDROID_APK_VERSION_CODE: '15',
+    ANDROID_APK_SHA256: sha256,
+    ANDROID_APK_FAMILIES: JSON.stringify([familyId]),
+  }, async (command, options) => {
+    const client = new S3Client({ region: 'us-east-1', ignoreConfiguredEndpointUrls: true,
+      credentials: { accessKeyId: 'FIXTURE', secretAccessKey: 'fixture-not-a-secret' } })
+    try {
+      return await getSignedUrl(client, command, options)
+    } finally {
+      client.destroy()
+    }
   })
+  const downloadApi = createAndroidDownloadApi(settings, issueDownload)
 
   return {
     api, issueIdToken, tokenExpiresInSeconds, identities, invitationToken, familyId, householdId,

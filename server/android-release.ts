@@ -15,6 +15,8 @@ type SignDownload = (command: GetObjectCommand, options: {
 const durationSeconds = 120
 const familyId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const invalid = (name: string) => new Error('Configuración inválida para ' + name + '.')
+const unavailable = () => new Denied('La descarga de Android no está disponible para esta cuenta.')
+const signingFailed = () => new Denied('No pudimos preparar la descarga de Android. Intenta de nuevo.', 503)
 
 function families(value: string): ReadonlySet<string> {
   const error = invalid('ANDROID_APK_FAMILIES')
@@ -66,17 +68,20 @@ export function createAndroidRelease(
   const signDownload = sign ?? s3Signer()
 
   return async (store, access) => {
-    await store.run(async tx => {
-      const { profileId } = await authorizeAndroidDownload(tx, access, allowedFamilyIds)
-      const actor = await tx.get<Account>(accountKey(profileId))
-      if (!actor) throw new Denied('La descarga de Android no está disponible para esta cuenta.')
+    const checkAccess = () => store.run(async tx => {
+      const grant = await authorizeAndroidDownload(tx, access, allowedFamilyIds)
+      const actor = await tx.get<Account>(accountKey(grant.profileId))
+      if (!actor) throw unavailable()
       const age = actor.snapshot.answers.age
       // El propietario designado por el servidor puede tener una familia activa antes del cuestionario.
       if (actor.role !== 'owner' || age !== undefined) validateAge(age ?? 0, actor.role, access.allowTeens)
+      return grant
     })
+    const grant = await checkAccess()
 
     // SigV4 usa segundos enteros. Medir la vigencia después de confirmar la autorización.
     const signedAt = Math.floor(Date.now() / 1000) * 1000
+    let release: AndroidDownload
     try {
       const command = new GetObjectCommand({
         Bucket: bucket,
@@ -87,9 +92,13 @@ export function createAndroidRelease(
         ResponseCacheControl: 'private, no-store',
       })
       const url = await signDownload(command, { expiresIn: durationSeconds, signingDate: new Date(signedAt) })
-      return readAndroidDownload({ url, version, versionCode, sha256, expiresAt: signedAt + durationSeconds * 1000 })
+      release = readAndroidDownload({ url, version, versionCode, sha256, expiresAt: signedAt + durationSeconds * 1000 })
     } catch {
-      throw new Denied('No pudimos preparar la descarga de Android. Intenta de nuevo.', 503)
+      throw signingFailed()
     }
+    const current = await checkAccess()
+    if (current.profileId !== grant.profileId || current.familyId !== grant.familyId) throw unavailable()
+    if (release.expiresAt <= Date.now()) throw signingFailed()
+    return release
   }
 }

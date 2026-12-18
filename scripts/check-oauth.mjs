@@ -79,8 +79,9 @@ async function authenticate(browser, fixture, account, { invite = false, invalid
       return route.fulfill({
         headers: {
           'access-control-allow-origin': base,
-          'content-type': 'application/octet-stream',
-          'content-disposition': 'attachment; filename="' + fixture.androidArtifact.filename + '"',
+          'content-type': url.searchParams.get('response-content-type'),
+          'content-disposition': url.searchParams.get('response-content-disposition'),
+          'cache-control': url.searchParams.get('response-cache-control'),
         },
         body: fixture.androidArtifact.bytes,
       })
@@ -557,10 +558,14 @@ async function verifyAndroidPortal(session, fixture) {
   assert.equal(version, '0.15.0')
   assert.equal(versionCode, 15)
   assert.equal(sha256, createHash('sha256').update(fixture.androidArtifact.bytes).digest('hex'))
-  assert(expiresAt >= startedAt + 120000 && expiresAt <= Date.now() + 120000)
+  assert(expiresAt >= Math.floor(startedAt / 1000) * 1000 + 120000 && expiresAt <= Date.now() + 120000)
   const signed = new URL(url)
   assert.equal(signed.origin, fixture.androidArtifact.origin)
   assert.equal(signed.pathname, fixture.androidArtifact.path)
+  assert.equal(signed.searchParams.get('versionId'), fixture.androidArtifact.versionId)
+  assert.equal(signed.searchParams.get('response-content-type'), 'application/vnd.android.package-archive')
+  assert.equal(signed.searchParams.get('response-content-disposition'), 'attachment; filename="' + fixture.androidArtifact.filename + '"')
+  assert.equal(signed.searchParams.get('response-cache-control'), 'private, no-store')
   assert.equal(signed.searchParams.get('X-Amz-Expires'), '120')
   assert.equal(signed.searchParams.get('X-Amz-Algorithm'), 'AWS4-HMAC-SHA256')
   assert.match(signed.searchParams.get('X-Amz-Signature') ?? '', /^[0-9a-f]{64}$/)
