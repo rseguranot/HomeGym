@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
+
+const appId = 'com.rseguranot.homegym'
+const pageUrl = 'https://localhost/'
+
+// Se ejecuta dentro de la WebView del fixture. El resultado solo contiene
+// estados, geometría y medidas de desplazamiento del diálogo.
+export function inspectSaveButton(reveal) {
+  const dialogs = document.querySelectorAll('dialog[open][aria-label="Mis recordatorios"]')
+  if (dialogs.length !== 1) return { state: 'dialog', count: dialogs.length }
+  const dialog = dialogs[0]
+  const buttons = [...dialog.querySelectorAll('button')].filter(button =>
+    button.textContent.replace(/\s+/g, ' ').trim() === 'Guardar avisos' && button.type === 'submit' &&
+    button.form && dialog.contains(button.form))
+  if (buttons.length !== 1) return { state: 'button', count: buttons.length }
+  const button = buttons[0]
+  if (button.matches(':disabled') || button.getAttribute('aria-disabled') === 'true') return { state: 'disabled' }
+  if (window.visualViewport && Math.abs(window.visualViewport.scale - 1) > 0.01) return { state: 'zoom' }
+  if (reveal) button.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+  const bounds = button.getBoundingClientRect()
+  const panel = dialog.getBoundingClientRect()
+  const left = Math.max(0, bounds.left, panel.left)
+  const right = Math.min(window.innerWidth, bounds.right, panel.right)
+  const top = Math.max(0, bounds.top, panel.top)
+  const bottom = Math.min(window.innerHeight, bounds.bottom, panel.bottom)
+  const geometry = {
+    bounds: [bounds.left, bounds.top, bounds.right, bounds.bottom].map(Math.round),
+    panel: [panel.left, panel.top, panel.right, panel.bottom].map(Math.round),
+    scroll: [dialog.scrollTop, dialog.clientHeight, dialog.scrollHeight].map(Math.round),
+  }
+  if (right - left < 8 || bottom - top < 8) return { state: 'out-of-view', ...geometry }
+  const x = Math.floor((left + right) / 2)
+  for (const fraction of [0.5, 0.3, 0.7]) {
+    const y = Math.floor(top + (bottom - top) * fraction)
+    if (button.contains(document.elementFromPoint(x, y))) return { state: 'ready', x, y, ...geometry }
+  }
+  return { state: 'occluded', ...geometry }
+}
+
+export async function touchSaveButton(command, report = console.log) {
+  const inspect = async reveal => {
+    const { result, exceptionDetails } = await command('Runtime.evaluate', {
+      expression: '(' + inspectSaveButton.toString() + ')(' + reveal + ')',
+      returnByValue: true,
+    })
+    assert(!exceptionDetails && result?.type === 'object' && result.value, 'Falló la sonda del diálogo de avisos.')
+    return result.value
+  }
+  const before = await inspect(false)
+  const current = ['occluded', 'out-of-view'].includes(before.state) ? await inspect(true) : before
+  report('Geometría de Guardar avisos (CDP): ' + JSON.stringify({ before, current }))
+  assert(current.state === 'ready' && Number.isSafeInteger(current.x) && Number.isSafeInteger(current.y),
+    'CDP no encontró un punto visible y único para Guardar avisos.')
+  await command('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: current.x, y: current.y }] })
+  await command('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+
+function waitForSocket(socket) {
+  return new Promise((resolve, reject) => {
+    const deadline = setTimeout(() => finish(new Error('Expiró la conexión CDP del fixture.')), 5000)
+    const opened = () => finish()
+    const failed = () => finish(new Error('No se pudo conectar a la WebView del fixture.'))
+    function finish(error) {
+      clearTimeout(deadline)
+      socket.removeEventListener('open', opened)
+      socket.removeEventListener('error', failed)
+      socket.removeEventListener('close', failed)
+      if (error) reject(error)
+      else resolve()
+    }
+    socket.addEventListener('open', opened)
+    socket.addEventListener('error', failed)
+    socket.addEventListener('close', failed)
+  })
+}
+
+function cdpCommand(socket) {
+  let nextId = 0
+  return (method, params) => new Promise((resolve, reject) => {
+    const id = ++nextId
+    const deadline = setTimeout(() => finish(new Error('Expiró el comando CDP ' + method + '.')), 5000)
+    function finish(error, result) {
+      clearTimeout(deadline)
+      socket.removeEventListener('message', receive)
+      socket.removeEventListener('error', failed)
+      socket.removeEventListener('close', failed)
+      if (error) reject(error)
+      else resolve(result)
+    }
+    const failed = () => finish(new Error('Se cerró el canal CDP del fixture.'))
+    function receive(event) {
+      let message
+      try { message = JSON.parse(event.data) } catch { return }
+      if (message.id !== id) return
+      finish(message.error ? new Error('Falló el comando CDP ' + method + '.') : null, message.result)
+    }
+    socket.addEventListener('message', receive)
+    socket.addEventListener('error', failed)
+    socket.addEventListener('close', failed)
+    try { socket.send(JSON.stringify({ id, method, params })) } catch { failed() }
+  })
+}
+
+async function run(adb, serial) {
+  assert(adb && /^emulator-\d+$/.test(serial ?? ''), 'Se requiere un AVD de ensayo.')
+  const device = args => execFileSync(adb, ['-s', serial, ...args], {
+    encoding: 'utf8', timeout: 7000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim()
+  assert.equal(device(['shell', 'getprop', 'ro.kernel.qemu']), '1')
+  assert.equal(device(['shell', 'getprop', 'ro.build.version.sdk']), '36')
+  const activities = device(['shell', 'dumpsys', 'activity', 'activities'])
+  const top = activities.match(/^\s*topResumedActivity\s*[:=][^\r\n]*\bu(\d+)\s+([\w.]+)\//m) ??
+    activities.match(/^\s*mResumedActivity\s*[:=][^\r\n]*\bu(\d+)\s+([\w.]+)\//m)
+  assert(top?.[1] === '0' && top[2] === appId, 'HomeGym debe estar en primer plano antes de usar CDP.')
+  const pid = device(['shell', 'pidof', '-s', appId])
+  assert(/^\d{1,10}$/.test(pid), 'No se pudo identificar el proceso del fixture.')
+  const allocated = device(['forward', 'tcp:0', 'localabstract:webview_devtools_remote_' + pid])
+  const port = Number(allocated)
+  assert(/^\d{1,5}$/.test(allocated) && port > 0 && port < 65536, 'ADB no asignó un puerto de ensayo.')
+  let socket
+  try {
+    const origin = '127.0.0.1:' + port
+    const response = await fetch('http://' + origin + '/json/list', {
+      signal: AbortSignal.timeout(5000), redirect: 'error',
+    })
+    assert(response.ok, 'La WebView posterior no expone CDP para el fixture.')
+    const pages = (await response.json()).filter(page => page.type === 'page' && page.url === pageUrl)
+    assert(pages.length === 1 && typeof pages[0].webSocketDebuggerUrl === 'string', 'CDP no identificó una única página local de HomeGym.')
+    const endpoint = new URL(pages[0].webSocketDebuggerUrl)
+    assert(/^\/devtools\/page\/[\w.-]+$/.test(endpoint.pathname), 'CDP devolvió un destino inesperado.')
+    socket = new WebSocket('ws://' + origin + endpoint.pathname)
+    await waitForSocket(socket)
+    await touchSaveButton(cdpCommand(socket))
+  } finally {
+    try { socket?.close() } finally { device(['forward', '--remove', 'tcp:' + port]) }
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [adb, serial] = process.argv.slice(2)
+  try {
+    await run(adb, serial)
+  } catch (error) {
+    // execFileSync puede adjuntar stdout/stderr y URL o rutas del host.
+    console.error(error instanceof assert.AssertionError ? error.message : 'Falló el canal CDP local del fixture.')
+    process.exitCode = 1
+  }
+}

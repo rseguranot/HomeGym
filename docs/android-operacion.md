@@ -261,6 +261,8 @@ La búsqueda por teclado tampoco confirmó el foco en «Guardar avisos». El ens
 
 El ensayo de Android 16 del 18 de diciembre UTC volvió a validar el selector, el permiso de instalación por origen, el instalador y la conservación del plan al pasar de 0.13.0 a 0.14.0. Los gestos movieron el formulario de avisos hasta «Próximos avisos», pero el árbol de UI Automator siguió sin exponer «Guardar avisos» al final del desplazamiento. El ensayo se detuvo antes de solicitar el permiso de notificaciones. [Migración y diagnóstico de avisos](https://github.com/rseguranot/HomeGym/actions/runs/50187227786/job/154775015430).
 
+Si UI Automator omite el botón, `verificar-release-ci.ps1 -ProbarAvisos` prepara una APK efímera cuya WebView permite inspección local. El guion exige un emulador Android 16, comprueba que HomeGym está en primer plano, localiza el botón único y visible dentro de «Mis recordatorios» y envía el toque a ese punto. El permiso, la programación y el retiro siguen comprobándose en Android. El ensayo restaura la configuración habitual, comprueba ambas APK y cierra el túnel de inspección al terminar. La APK de distribución normal no habilita la inspección.
+
 ```powershell
 git push origin HEAD:refs/heads/codex/verificacion-android-api34
 git push origin HEAD:refs/heads/codex/verificacion-android-api24

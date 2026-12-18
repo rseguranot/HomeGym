@@ -47,6 +47,20 @@ function Build-HomeGymFixtureRelease([string]$OutputFile) {
     Invoke-HomeGymFixtureTool $zipalign @('-c', '-P', '16', '4', $OutputFile)
 }
 
+function Assert-FixtureWebViewDebugging([string]$Apk, [bool]$Expected) {
+    $archive = [IO.Compression.ZipFile]::OpenRead($Apk)
+    try {
+        $entry = $archive.GetEntry('assets/capacitor.config.json')
+        if ($null -eq $entry) { throw 'El APK del ensayo no contiene capacitor.config.json.' }
+        $reader = [IO.StreamReader]::new($entry.Open())
+        try { $config = $reader.ReadToEnd() | ConvertFrom-Json -AsHashtable }
+        finally { $reader.Dispose() }
+        $android = $config['android']
+        $enabled = $null -ne $android -and $android['webContentsDebuggingEnabled'] -ceq $true
+        if ($enabled -ne $Expected) { throw 'La depuración WebView del APK de ensayo no coincide con el alcance previsto.' }
+    } finally { $archive.Dispose() }
+}
+
 $fixture = Join-Path $root ('private/ensayo-release-' + [guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($fixture)
 $keyStore = Join-Path $fixture 'firma-efimera.p12'
@@ -89,7 +103,26 @@ try {
         $env:VITE_ANDROID_UPDATE_URL = ''
         Invoke-HomeGymFixtureTool $npm @('run', 'android:sync:release')
     }
-    Build-HomeGymFixtureRelease $currentApk
+    if ($ProbarAvisos) {
+        # Solo el APK posterior con la firma efímera puede exponer la WebView.
+        # Cap sync ya generó este asset y volverá a regenerarlo para la APK previa.
+        $fixtureCapacitor = Join-Path $root 'android/app/src/main/assets/capacitor.config.json'
+        $originalCapacitor = [IO.File]::ReadAllBytes($fixtureCapacitor)
+        try {
+            $config = [Text.Encoding]::UTF8.GetString($originalCapacitor) | ConvertFrom-Json -AsHashtable
+            if ($null -eq $config['android']) { $config['android'] = @{} }
+            if ($config['android']['webContentsDebuggingEnabled'] -ceq $true) {
+                throw 'La configuración normal de Android ya expone depuración WebView.'
+            }
+            $config['android']['webContentsDebuggingEnabled'] = $true
+            [IO.File]::WriteAllText($fixtureCapacitor, ($config | ConvertTo-Json -Depth 20))
+            Build-HomeGymFixtureRelease $currentApk
+        } finally {
+            [IO.File]::WriteAllBytes($fixtureCapacitor, $originalCapacitor)
+        }
+    } else {
+        Build-HomeGymFixtureRelease $currentApk
+    }
     $priorConfig = $original -replace '(?m)^(\s*versionCode\s+)[0-9]+', { $_.Groups[1].Value + ($code - 1) }
     $priorConfig = $priorConfig -replace '(?m)^(\s*versionName\s+)"[^"]+"', { $_.Groups[1].Value + '"' + $previous + '"' }
     try {
@@ -112,6 +145,10 @@ try {
     } finally {
         [IO.File]::WriteAllText($gradle, $original)
         if ($SerialEmulador) { [IO.File]::WriteAllText($manifest, $originalManifest) }
+    }
+    if ($ProbarAvisos) {
+        Assert-FixtureWebViewDebugging $currentApk $true
+        Assert-FixtureWebViewDebugging $priorApk $false
     }
     if ($SerialEmulador) {
         $env:VITE_ANDROID_UPDATE_URL = ''
