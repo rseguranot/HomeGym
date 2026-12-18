@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
+import type { AccountCommand, AccountResult } from '../../src/contracts/accounts'
+import { membershipKey } from '../../src/integration/account-scope'
 const press = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click()
 async function login(p: Page, sub: string) {
   await p.getByLabel('Cuenta simulada').selectOption('lab-' + sub)
@@ -74,6 +76,7 @@ test('solo el invitado entra, comparte hogar y recupera sus propias respuestas d
   await admin.getByLabel('Nombre de la familia').fill('Pinos')
   await admin.getByLabel('Nombre del primer hogar').fill('Sur')
   await press(admin, 'Crear familia')
+  await expect(admin.getByRole('form', { name: 'Cuestionario inicial' })).toBeVisible()
   await press(admin, 'Mi perfil')
   const adult = await invite(admin, 'familiar', 'sol')
   await expect(adult.getByRole('radio', { name: 'Femenino' })).toBeVisible()
@@ -106,4 +109,65 @@ test('solo el invitado entra, comparte hogar y recupera sus propias respuestas d
   await anotherTab.close()
   await adult.context().close()
   await admin.context().close()
+})
+
+test('La transferencia de administración actualiza las ventanas de los dos titulares', async ({
+  page, context, request, browserName,
+}) => {
+  test.slow()
+  // Estos perfiles están libres en los servidores de recuperación.
+  const origin = 'http://127.0.0.1:' + (browserName === 'webkit' ? 4202 : 4201)
+  async function account(sub: string) {
+    const session = await request.post(origin + '/session', { headers: { origin }, data: { sub: 'lab-' + sub } })
+    await expect(session).toBeOK()
+    const headers = { origin, authorization: 'Bearer ' + (await session.json()).key }
+    return async (data: AccountCommand): Promise<AccountResult> => {
+      const response = await request.post(origin + '/account', { headers, data })
+      await expect(response).toBeOK()
+      return response.json()
+    }
+  }
+  const owner = await account('alex')
+  const diego = await account('diego')
+  const ana = await account('ana')
+  const adminInvite = await owner({ type: 'invite', role: 'admin', email: 'diego@example.test' })
+  await diego({ type: 'acceptInvite', token: adminInvite.invitationToken!, age: 25 })
+  const family = await diego({ type: 'createFamily', name: 'Robles de prueba', household: 'Casa Este' })
+  const memberInvite = await diego({ type: 'invite', role: 'member', email: 'ana@example.test' })
+  const member = await ana({ type: 'acceptInvite', token: memberInvite.invitationToken!, age: 30 })
+  const oldAdmin = await context.newPage()
+  const newAdmin = await context.newPage()
+  for (const [tab, profileId] of [
+    [oldAdmin, family.view.snapshot!.profile.id],
+    [newAdmin, member.view.snapshot!.profile.id],
+  ] as const) {
+    await tab.addInitScript((key) => {
+      // Ventanas visibles sin depender de un cambio de foco del controlador.
+      Object.defineProperty(document, 'hidden', { get: () => false })
+      window.addEventListener('storage', event => {
+        if (event.key === key) document.documentElement.dataset.membershipChanged = 'yes'
+      })
+    }, membershipKey(profileId))
+  }
+  for (const [tab, sub] of [[page, 'diego'], [oldAdmin, 'diego'], [newAdmin, 'ana']] as const) {
+    await tab.goto(origin)
+    await login(tab, sub)
+    await press(tab, 'Mi perfil')
+    await expect(tab.getByRole('heading', { name: 'Robles de prueba', exact: true })).toBeVisible()
+  }
+  const invite = (tab: Page) => tab.getByRole('button', { name: 'Invitar familiar', exact: true })
+  await expect(invite(oldAdmin)).toBeVisible()
+  await expect(invite(newAdmin)).toHaveCount(0)
+  await press(page, 'Transferir administración a Ana')
+  await page.getByLabel(/Quiero transferir/).check()
+  await press(page, 'Confirmar transferencia')
+
+  for (const tab of [oldAdmin, newAdmin]) {
+    await expect(tab.locator('html')).toHaveAttribute('data-membership-changed', 'yes')
+    await expect(tab.getByRole('dialog', { name: 'Mi perfil' })).toHaveCount(0)
+    await press(tab, 'Mi perfil')
+  }
+  await expect(invite(oldAdmin)).toHaveCount(0)
+  await expect(invite(newAdmin)).toBeVisible()
+  await expect(oldAdmin.getByRole('button', { name: 'Salir de la familia', exact: true })).toBeEnabled()
 })

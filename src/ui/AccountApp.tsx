@@ -372,15 +372,13 @@ export default function AccountApp() {
       const response = command.type === 'planner' && snapshot
         ? await withBreakCheck(snapshot, command.action, submit)
         : await submit()
-      const affected =
-        command.type === 'move'
-          ? command.memberId
-          : command.type === 'leave' || command.type === 'delete'
-            ? holder
-            : undefined
-      if (affected) {
+      const affected: string[] = []
+      if (command.type === 'move' || command.type === 'transferAdmin') affected.push(command.memberId)
+      if (holder && (command.type === 'leave' || command.type === 'delete' || command.type === 'transferAdmin'))
+        affected.push(holder)
+      for (const profileId of affected) {
         try {
-          notifyMembershipChange(affected)
+          notifyMembershipChange(profileId)
         } catch {
           report('Cierra las otras pestañas de HomeGym para actualizar el acceso.')
         }

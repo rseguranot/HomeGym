@@ -231,6 +231,8 @@ En Android 16, CI completó la selección en Descargas, el permiso por origen co
 
 El ensayo de Android 16 de `a737ec1` probó también la APK firmada de la versión anterior bajo el nombre de la descarga anunciada. El selector real conservó la versión instalada y el plugin rechazó el archivo en la etapa de SHA-256. Al seleccionar la APK correcta se habilitó el instalador y pasó la actualización y la recuperación del plan ficticio. [Trabajo de Android 16 en CI](https://github.com/rseguranot/HomeGym/actions/runs/50326170459/job/155241526504).
 
+Android 16 volvió a completar el ensayo de distribución con la revisión `051435b`, que espera la confirmación del micrófono local antes de anunciar la escucha. Esta ejecución verifica el instalador y los datos ficticios tras actualizar. Sigue pendiente escuchar y grabar voz en un teléfono físico. [Verificación de la actualización](https://github.com/rseguranot/HomeGym/actions/runs/50329900288/job/155254508959).
+
 ### Compatibilidad en Android 14 y Android 7
 
 En las ramas `codex/verificacion-android-api34` y `codex/verificacion-android-api24` se ejecuta solo el ensayo de distribución. Las demás ramas conservan API 36. Las pruebas de API 34 y API 24 usan el selector y verifican la persistencia tras reemplazar la APK por ADB. El permiso por origen se comprueba en el recorrido de API 36. Cada ejecución registra la API efectiva y el proveedor de WebView.
