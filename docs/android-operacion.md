@@ -283,6 +283,8 @@ Si UI Automator omite el botón, `verificar-release-ci.ps1 -ProbarAvisos` prepar
 
 Con el toque de respaldo, el emulador concedió `POST_NOTIFICATIONS` por el diálogo del sistema y registró una alarma activa de HomeGym vinculada a `TimedNotificationPublisher`. Tras guardar la desactivación, la primera comprobación observó cero alarmas. Después de relanzar la app, el guion detectó una alarma y detuvo el ensayo. Falta identificar si la nueva alarma sigue activa y qué preferencia recuperó la app. [Resultado de permiso y programación](https://github.com/rseguranot/HomeGym/actions/runs/50190781395/job/154787256299).
 
+El ensayo comprueba ahora la casilla de la WebView y el estado guardado antes y después de relanzar. Para confirmar que una alarma pertenece a los avisos, cruza la cola activa con el UID, el `PendingIntent`, el código de solicitud y el receptor. Un registro de otro receptor identificado se cuenta por separado. Si falta evidencia para atribuir una alarma, el ensayo queda inconcluso. [Formato de AlarmManager en Android 16](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-16.0.0_r1/apex/jobscheduler/service/java/com/android/server/alarm/Alarm.java#L231).
+
 ```powershell
 git push origin HEAD:refs/heads/codex/verificacion-android-api34
 git push origin HEAD:refs/heads/codex/verificacion-android-api24

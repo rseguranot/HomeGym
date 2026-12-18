@@ -39,6 +39,45 @@ export function inspectSaveButton(reveal) {
   return { state: 'occluded', ...geometry }
 }
 
+export function inspectBackgroundPreference() {
+  const dialogs = [...document.querySelectorAll('dialog[open][aria-label="Mis recordatorios"]')]
+  const boxes = dialogs.length === 1 ? [...dialogs[0].querySelectorAll('input[type="checkbox"]')].filter(input =>
+    [...input.labels].some(label => label.textContent.replace(/\s+/g, ' ').trim() === 'Avisos con la app cerrada')) : []
+  let stored = null
+  try {
+    const raw = localStorage.getItem('hg-demo-reminders:preferences:ana')
+    const preference = raw === null ? null : JSON.parse(raw)
+    if (preference && typeof preference === 'object' && !Array.isArray(preference) &&
+        (preference.background === undefined || typeof preference.background === 'boolean')) {
+      stored = preference.background === true
+    }
+  } catch { /* La sonda solo devuelve estados seguros. */ }
+  return { dialogs: dialogs.length, checked: boxes.length === 1 ? boxes[0].checked : null, stored }
+}
+
+export function checkBackgroundPreference(probe, field, expected) {
+  if (field === 'checkbox') {
+    assert(probe.dialogs === 1 && typeof probe.checked === 'boolean',
+      'CDP no identificó la casilla única dentro de Mis recordatorios.')
+    assert(probe.checked === expected, 'La casilla HTML no está en el estado esperado.')
+  } else {
+    assert(probe.dialogs === 0, 'Mis recordatorios sigue abierto después de guardar.')
+    assert(typeof probe.stored === 'boolean', 'La preferencia guardada del fixture está ausente o es ilegible.')
+    assert(probe.stored === expected, 'La preferencia guardada difiere del estado esperado.')
+  }
+}
+
+async function verifyBackground(command, field, expected) {
+  const { result, exceptionDetails } = await command('Runtime.evaluate', {
+    expression: '(' + inspectBackgroundPreference.toString() + ')()',
+    returnByValue: true,
+  })
+  assert(!exceptionDetails && result?.type === 'object' && result.value,
+    'Falló la lectura CDP del estado de avisos.')
+  checkBackgroundPreference(result.value, field, expected)
+  console.log('Avisos nativos (CDP): ' + field + '=' + expected)
+}
+
 export async function touchSaveButton(command, report = console.log) {
   const inspect = async reveal => {
     const { result, exceptionDetails } = await command('Runtime.evaluate', {
@@ -103,8 +142,11 @@ function cdpCommand(socket) {
   })
 }
 
-async function run(adb, serial) {
+async function run(adb, serial, action = 'save', expectation) {
   assert(adb && /^emulator-\d+$/.test(serial ?? ''), 'Se requiere un AVD de ensayo.')
+  assert((action === 'save' && expectation === undefined) ||
+    (['checkbox', 'saved'].includes(action) && ['on', 'off'].includes(expectation)),
+  'Se requiere una acción CDP de ensayo válida.')
   const device = args => execFileSync(adb, ['-s', serial, ...args], {
     encoding: 'utf8', timeout: 7000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
   }).trim()
@@ -132,16 +174,17 @@ async function run(adb, serial) {
     assert(/^\/devtools\/page\/[\w.-]+$/.test(endpoint.pathname), 'CDP devolvió un destino inesperado.')
     socket = new WebSocket('ws://' + origin + endpoint.pathname)
     await waitForSocket(socket)
-    await touchSaveButton(cdpCommand(socket))
+    const command = cdpCommand(socket)
+    if (action === 'save') await touchSaveButton(command)
+    else await verifyBackground(command, action, expectation === 'on')
   } finally {
     try { socket?.close() } finally { device(['forward', '--remove', 'tcp:' + port]) }
   }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [adb, serial] = process.argv.slice(2)
   try {
-    await run(adb, serial)
+    await run(...process.argv.slice(2))
   } catch (error) {
     // execFileSync puede adjuntar stdout/stderr y URL o rutas del host.
     console.error(error instanceof assert.AssertionError ? error.message : 'Falló el canal CDP local del fixture.')

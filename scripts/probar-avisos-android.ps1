@@ -10,7 +10,7 @@ function Invoke-FixtureReminders {
     function Get-ActiveReminderAlarms([string]$Report, [string]$Package, [int]$AppUid) {
         # AOSP 16: LazyAlarmStore.dump imprime solo su cola activa. AlarmManagerService
         # imprime por separado las alarmas bloqueadas, el historial y los conteos por UID.
-        $store = [regex]::Match($Report, '(?ms)^([ \t]*)\d+ pending alarms:[ \t]*\r?\n(.*?)(?=^[ \t]*Pending user blocked background alarms:|\z)')
+        $store = [regex]::Match($Report, '(?ms)^[ \t]*(\d+) pending alarms:[ \t]*\r?\n(.*?)(?=^[ \t]*Pending user blocked background alarms:)')
         $counts = [regex]::Match($Report, '(?m)^[ \t]*Pending alarms per uid: \[([^\r\n]*)\]')
         if (!$counts.Success -or $Report -notmatch '(?m)^[ \t]*Pending user blocked background alarms:') {
             throw 'AlarmManager no presentó el formato esperado de Android 16.'
@@ -18,7 +18,10 @@ function Invoke-FixtureReminders {
         $uidLabel = 'u0a' + ($AppUid - 10000)
         $uidPattern = '(?:^|,\s*)(?:' + [regex]::Escape($uidLabel) + '|' + $AppUid + '):(\d+)(?:,|$)'
         $uidCount = [int][regex]::Match($counts.Groups[1].Value, $uidPattern).Groups[1].Value
-        if (!$store.Success) { return [pscustomobject]@{ Records = @(); UidCount = $uidCount } }
+        if (!$store.Success) {
+            $hasUnparsedStore = $Report -match '(?m)^[ \t]*\d+ pending alarms:'
+            return [pscustomobject]@{ Records = @(); UidCount = $uidCount; Complete = !$hasUnparsedStore }
+        }
 
         $packagePattern = [regex]::Escape($Package)
         $blocks = [regex]::Matches($store.Groups[2].Value, '(?ms)^[ \t]*[^:\r\n]+ #\d+: Alarm\{[^\r\n]*\}[ \t]*\r?$(.*?)(?=^[ \t]*[^:\r\n]+ #\d+: Alarm\{|\z)')
@@ -28,27 +31,43 @@ function Invoke-FixtureReminders {
                 $record = [regex]::Match($block.Groups[1].Value,
                     ('(?m)^[ \t]*operation=PendingIntent\{[^\r\n]*PendingIntentRecord\{([a-f0-9]+) ' +
                         $packagePattern + '(?:/[^\s}]+)? broadcastIntent(?:[ \t]|\})'))
-                if ($record.Success) { $record.Groups[1].Value }
+                $when = [regex]::Match($block.Value, ' origWhen (\d+) whenElapsed ')
+                [pscustomobject]@{ Token = $record.Groups[1].Value; When = $when.Groups[1].Value }
             }
         )
-        [pscustomobject]@{ Records = $records; UidCount = $uidCount }
+        [pscustomobject]@{ Records = $records; UidCount = $uidCount
+            Complete = $blocks.Count -eq [int]$store.Groups[1].Value }
     }
 
-    function Get-ReminderBroadcasts([string]$Report, [string]$Package, [int]$AppUid, [string[]]$AlarmRecords) {
-        # El id de PendingIntentRecord es el mismo en ambos dumps. El dump detallado
-        # del ActivityManager puede mostrar UID, requestCode y destino del Intent.
+    function Classify-ReminderAlarms($State, [string]$Report, [string]$Package, [int]$AppUid) {
+        # Correlacionar el token solo dentro de la muestra. El código y la hora
+        # permiten comparar un aviso entre procesos sin imprimir identificadores.
         $blocks = [regex]::Matches($Report, '(?ms)^[ \t]*#\d+: PendingIntentRecord\{([a-f0-9]+) [^\r\n]+\}\r?$(.*?)(?=^[ \t]*#\d+: PendingIntentRecord\{|\z)')
-        foreach ($block in $blocks) {
-            if ($block.Groups[1].Value -cnotin $AlarmRecords) { continue }
-            $detail = $block.Groups[2].Value
-            if ($detail -notmatch "(?m)^[ \t]*uid=$AppUid\b") { continue }
-            $code = [regex]::Match($detail, '\brequestCode=(41\d{3})\b')
-            $component = 'cmp=' + [regex]::Escape($Package) +
-                '/(?:\.|com\.capacitorjs\.plugins\.localnotifications\.)TimedNotificationPublisher\b'
-            if ($code.Success -and $detail -match ('(?m)^[ \t]*requestIntent=[^\r\n]*\b' + $component)) {
-                $block.Groups[1].Value
+        $publisher = '^(?:' + [regex]::Escape($Package) +
+            ')/(?:\.|com\.capacitorjs\.plugins\.localnotifications\.)TimedNotificationPublisher$'
+        $other = 0
+        $matched = @(
+            foreach ($record in $State.Records) {
+                if (!$record.Token) { continue }
+                $entries = @($blocks | Where-Object { $_.Groups[1].Value -ceq $record.Token })
+                if ($entries.Count -ne 1) { continue }
+                $detail = $entries[0].Groups[2].Value
+                if ($detail -notmatch "(?m)^[ \t]*uid=$AppUid\b") { continue }
+                $component = [regex]::Match($detail, '(?m)^[ \t]*requestIntent=[^\r\n]*\bcmp=([\w.]+/[\w.$]+)(?=[\s}])')
+                if (!$component.Success) { continue }
+                $code = [regex]::Match($detail, '(?m)^[ \t]*requestCode=(-?\d+)\b')
+                if ($component.Groups[1].Value -cnotmatch $publisher -or
+                    ($code.Success -and $code.Groups[1].Value -notmatch '^41\d{3}$')) {
+                    $other++
+                    continue
+                }
+                if ($code.Success -and $record.When) { $code.Groups[1].Value + ':' + $record.When }
             }
-        }
+        )
+        $complete = $State.Complete -and $State.Records.Count -eq $State.UidCount -and
+            ($matched.Count + $other) -eq $State.UidCount
+        [pscustomobject]@{ Complete = $complete; Reminders = $matched; Other = $other
+            Candidates = $State.Records.Count; UidCount = $State.UidCount }
     }
 
     function Resolve-ReminderCheckbox($Tree, [string]$Label) {
@@ -384,23 +403,48 @@ function Invoke-FixtureReminders {
             ($Checkbox.GetAttribute('checked') -ceq 'true') -ne $Expected) { throw $Failure }
     }
 
-    function Get-ReminderAlarmState {
-        Get-ActiveReminderAlarms (Invoke-EmulatorAdb @('shell','dumpsys','alarm') 10) $packageId $appUid
+    function Assert-ReminderPreference([string]$Field, [bool]$Expected) {
+        $expectation = if ($Expected) { 'on' } else { 'off' }
+        & node "$PSScriptRoot/fixtures/android-reminders/save-cdp.mjs" $Adb $Serial $Field $expectation
+        if ($LASTEXITCODE -ne 0) { throw "CDP no confirmó el estado de avisos ($Field=$expectation)." }
     }
 
-    function Wait-ReminderAlarmState([bool]$Present, [switch]$ConfirmAfterReload) {
+    function Get-ReminderAlarmState {
+        $active = Get-ActiveReminderAlarms (Invoke-EmulatorAdb @('shell','dumpsys','alarm') 10) $packageId $appUid
+        $intents = ''
+        if ($active.Records.Count) {
+            try { $intents = Invoke-EmulatorAdb @('shell','dumpsys','activity','-a','intents',$packageId) 10 }
+            catch { } # Sin correlación, la espera debe tratar la muestra como incompleta.
+        }
+        Classify-ReminderAlarms $active $intents $packageId $appUid
+    }
+
+    function Wait-ReminderAlarmState([bool]$Present, [switch]$ConfirmAfterReload, [string[]]$Original = @()) {
         $deadline = [Diagnostics.Stopwatch]::StartNew()
+        $stable = [Diagnostics.Stopwatch]::new()
+        $previousDiagnostic = ''
         do {
             $state = Get-ReminderAlarmState
-            if ($Present -and $state.Records.Count -gt 0 -and $state.UidCount -ge $state.Records.Count) { return $state }
-            if (!$Present -and $state.Records.Count -eq 0 -and $state.UidCount -eq 0) {
-                if (!$ConfirmAfterReload -or $deadline.Elapsed.TotalSeconds -ge 3) { return $state }
-            } elseif ($ConfirmAfterReload) {
-                throw 'HomeGym volvió a programar alarmas después de guardar la desactivación y reabrir.'
+            $same = @($state.Reminders | Where-Object { $_ -cin $Original }).Count
+            $diagnostic = "completa=$($state.Complete), UID=$($state.UidCount), candidatas=$($state.Candidates), avisos=$($state.Reminders.Count), ajenas=$($state.Other), coinciden con la activación=$same"
+            if ($diagnostic -cne $previousDiagnostic) {
+                Write-Host "Muestra AlarmManager: $diagnostic."
+                $previousDiagnostic = $diagnostic
+            }
+            if ($state.Complete -and $Present -and $state.Reminders.Count -gt 0) { return $state }
+            if ($state.Complete -and !$Present -and $state.Reminders.Count -eq 0) {
+                if (!$stable.IsRunning) { $stable.Start() }
+                if (!$ConfirmAfterReload -or $stable.Elapsed.TotalSeconds -ge 3) { return $state }
+            } else {
+                $stable.Reset()
+                if ($ConfirmAfterReload -and $state.Complete -and $state.Reminders.Count -gt 0) {
+                    throw "HomeGym volvió a programar avisos del publicador después de reabrir. $diagnostic."
+                }
             }
             Start-Sleep -Milliseconds 500
         } while ($deadline.Elapsed.TotalSeconds -lt 18)
-        throw "AlarmManager no confirmó el estado esperado ($Present). Cola activa del paquete: $($state.Records.Count). Total para su UID: $($state.UidCount)."
+        if (!$state.Complete) { throw "Lectura de AlarmManager inconclusa. $diagnostic." }
+        throw "AlarmManager no confirmó durante el plazo el estado esperado ($Present). $diagnostic."
     }
 
     function Accept-NotificationDialog {
@@ -435,8 +479,10 @@ function Invoke-FixtureReminders {
         }
         $checkbox = Get-ReminderCheckbox $background
         Assert-ReminderCheckboxState $checkbox $false 'Los avisos con la app cerrada ya estaban activos.'
+        Assert-ReminderPreference checkbox $false
         Send-UiTap $checkbox
         Assert-ReminderCheckboxState (Get-ReminderCheckbox $background) $true 'La casilla no se activó.'
+        Assert-ReminderPreference checkbox $true
         $phase = 'guardar la activación'
         if (Test-NotificationGrant) { throw 'El permiso cambió antes de guardar la preferencia.' }
         Save-ReminderPreferences
@@ -449,40 +495,43 @@ function Invoke-FixtureReminders {
             Start-Sleep -Milliseconds 300
         } while ($permissionDeadline.Elapsed.TotalSeconds -lt 8)
         if (!$granted) { throw 'Android no concedió el permiso tras tocar Permitir.' }
+        $phase = 'verificar el guardado de la activación'
+        Assert-ReminderPreference saved $true
         $phase = 'comprobar la programación en AlarmManager'
         $scheduled = Wait-ReminderAlarmState $true
-        $broadcasts = @()
-        try {
-            $intents = Invoke-EmulatorAdb @('shell','dumpsys','activity','-a','intents',$packageId) 10
-            $broadcasts = @(Get-ReminderBroadcasts $intents $packageId $appUid $scheduled.Records)
-        } catch { }
-        Write-Host "Avisos nativos: POST_NOTIFICATIONS concedido. Alarmas activas de HomeGym: $($scheduled.Records.Count). Correlaciones con TimedNotificationPublisher: $($broadcasts.Count)."
+        Write-Host "Avisos nativos: POST_NOTIFICATIONS concedido. Alarmas correlacionadas con TimedNotificationPublisher: $($scheduled.Reminders.Count)."
 
         $phase = 'reabrir Mis recordatorios y desactivar la casilla'
         Send-UiTap (Find-ReminderControl 'Mis recordatorios' -Scroll Down)
         $checkbox = Get-ReminderCheckbox $background
         Assert-ReminderCheckboxState $checkbox $true 'La activación guardada no se conservó.'
+        Assert-ReminderPreference checkbox $true
         Send-UiTap $checkbox
         Assert-ReminderCheckboxState (Get-ReminderCheckbox $background) $false 'La casilla no se desactivó.'
+        Assert-ReminderPreference checkbox $false
         $phase = 'guardar la desactivación'
         Save-ReminderPreferences
+        Assert-ReminderPreference saved $false
         $phase = 'comprobar la retirada en AlarmManager'
-        $null = Wait-ReminderAlarmState $false
+        $null = Wait-ReminderAlarmState $false -Original $scheduled.Reminders
         if (!(Test-NotificationGrant)) { throw 'Al desactivar los avisos también se perdió el permiso de Android.' }
         # La cancelación ya se comprobó con la app en ejecución. Relanzar obliga a
         # leer la preferencia guardada y permite detectar una nueva programación.
         $phase = 'relanzar HomeGym y volver a Inicio'
         Start-FixtureApp -Restart
         Send-UiTap (Find-ReminderControl 'Inicio')
+        $phase = 'verificar la preferencia guardada después de relanzar'
+        Assert-ReminderPreference saved $false
         $phase = 'reabrir y cerrar Mis recordatorios sin guardar'
         Send-UiTap (Find-ReminderControl 'Mis recordatorios' -Scroll Down)
         Assert-ReminderCheckboxState (Get-ReminderCheckbox $background) $false 'La desactivación guardada no se conservó.'
+        Assert-ReminderPreference checkbox $false
         $null = Find-ReminderControl 'Tu semana está lista' -InDialog -Scroll Down -Announcement
         Send-UiTap (Find-ReminderControl 'Cerrar' -InDialog -Scroll Up)
         $phase = 'comprobar que las alarmas no reaparecen'
-        $null = Wait-ReminderAlarmState $false -ConfirmAfterReload
+        $null = Wait-ReminderAlarmState $false -ConfirmAfterReload -Original $scheduled.Reminders
         if (!(Test-NotificationGrant)) { throw 'El permiso de Android cambió después de reabrir HomeGym.' }
-        Write-Host 'Avisos nativos: alarmas retiradas, cero al reabrir y permiso de Android conservado.'
+        Write-Host 'Avisos nativos: alarmas retiradas, cero avisos del publicador al reabrir y permiso de Android conservado.'
     } catch {
         throw "Ensayo de avisos ($phase). $($_.Exception.Message)"
     }
