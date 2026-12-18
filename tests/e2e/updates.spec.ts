@@ -98,6 +98,38 @@ test('abre la PWA sin conexión después de la primera carga y retoma el cuestio
   page,
 }) => {
   await install(page, site)
+  const installAssets = await page.evaluate(async () => {
+    const manifest = document.querySelector<HTMLLinkElement>('link[rel="manifest"]')!
+    const touchIcon = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')!
+    const response = await fetch(manifest.href)
+    if (!response.ok) throw new Error('No se pudo cargar el manifiesto de instalación.')
+    const { start_url: start, display, icons } = await response.json() as {
+      start_url: string
+      display: string
+      icons: { src: string; sizes: string; type: string }[]
+    }
+    async function decodeIcon(url: string) {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      return `${image.naturalWidth}x${image.naturalHeight}`
+    }
+    return {
+      start: new URL(start, manifest.href).href,
+      display,
+      icons: await Promise.all(icons.map(async ({ src, sizes, type }) => ({
+        sizes, type, decoded: await decodeIcon(new URL(src, manifest.href).href),
+      }))),
+      touchIcon: await decodeIcon(touchIcon.href),
+    }
+  })
+  expect(installAssets.start).toBe(site.origin + '/')
+  expect(installAssets.display).toBe('standalone')
+  expect(installAssets.icons).toEqual(expect.arrayContaining([
+    { sizes: '192x192', type: 'image/png', decoded: '192x192' },
+    { sizes: '512x512', type: 'image/png', decoded: '512x512' },
+  ]))
+  expect(installAssets.touchIcon).toBe('192x192')
   await start(page)
   await page.getByRole('button', { name: 'Continuar' }).click()
   await expect(page.getByRole('radio', { name: 'Femenino' })).toBeVisible()
@@ -106,7 +138,7 @@ test('abre la PWA sin conexión después de la primera carga y retoma el cuestio
   site.disconnect()
   await context.setOffline(true)
   const reopened = await context.newPage()
-  const response = await reopened.goto(site.origin)
+  const response = await reopened.goto(installAssets.start)
   expect(response?.ok()).toBe(true)
   await expect(reopened.getByRole('radio', { name: 'Femenino' })).toBeVisible()
   await reopened.getByRole('button', { name: 'Atrás' }).click()

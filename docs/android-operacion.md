@@ -235,6 +235,8 @@ El ensayo siguiente abrió el menú, activó «Mostrar almacenamiento interno» 
 
 El guion identifica ahora la fila visible de la raíz dentro del árbol por el nombre exacto. Admite que Android 7 delegue el toque a la lista, aunque el título y su fila no aparezcan como pulsables en el XML. La secuencia se comprobó con capturas sintéticas y se vuelve a ensayar en el emulador. [Diseño de la fila en Android 7](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-7.0.0_r1/packages/DocumentsUI/res/layout/item_root.xml).
 
+El emulador confirmó que el guion abrió la raíz interna y vio la carpeta `Download`. El ensayo se detuvo al buscar la APK. Las capturas disponibles muestran el contenido de la raíz y no permiten confirmar que el toque abrió `Download`. [Ensayo de almacenamiento interno](https://github.com/rseguranot/HomeGym/actions/runs/50188747344/job/154780280874).
+
 El trabajo web de CI comprueba el arranque y el cuestionario a partir de `dist` generado por `android:sync`. Antes de cargar la app, la prueba retira las API que faltan en Chrome 69. Comprueba la clonación de datos, las operaciones de listas y la generación de UUID. El recorrido nativo sigue en el emulador. [Prueba de compatibilidad](../scripts/check-android-compat.mjs).
 
 Para compilar los recursos de una APK Release, `npm run android:sync:release` usa el modo `android-release`. El canal de actualizaciones queda apagado cuando falta `VITE_ANDROID_UPDATE_URL`. El ensayo verifica que una URL de prueba explícita llegue a la APK y que el canal de depuración quede fuera de los recursos Release. [Validación de compilaciones](../scripts/check-build-isolation.mjs).
