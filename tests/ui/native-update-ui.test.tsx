@@ -15,7 +15,7 @@ const { check, available, select, install } = vi.hoisted(() => ({
 vi.mock('@capacitor/core', () => ({
   Capacitor: { isNativePlatform: () => true, getPlatform: () => 'android' },
 }))
-vi.mock('../../src/updates/android', () => ({ checkAndroidUpdate: check }))
+vi.mock('../../src/updates/android', () => ({ pollAndroidUpdate: check }))
 vi.mock('../../src/updates/native', () => ({
   nativeAndroidUpdateAvailable: available,
   selectAndroidUpdate: select,
@@ -35,7 +35,7 @@ function expectBlocked(name: string) {
 
 beforeEach(() => {
   vi.stubGlobal('__VERSION__', '0.13.0')
-  check.mockResolvedValue(release)
+  check.mockResolvedValue({ status: 'available', release })
   available.mockReturnValue(true)
   select.mockResolvedValue(verified)
   install.mockResolvedValue({ status: 'opened' })
@@ -98,6 +98,31 @@ it('pide una acción explícita si falta el permiso para instalar', async () => 
   await act(async () => { fireEvent.click(button(installLabel)) })
   expect(install).toHaveBeenCalledTimes(2)
   expect(install).toHaveBeenLastCalledWith(verified.ticket)
+})
+
+it('permite retomar la instalación verificada sin red al volver de Ajustes', async () => {
+  install.mockResolvedValueOnce({ status: 'permission-required' })
+  render(<Updates busy={false} />)
+  await verifyFile()
+  fireEvent.click(button(installLabel))
+  await screen.findByText(/autoriza.*instalar/i)
+  check.mockResolvedValue({ status: 'unreachable' })
+  await act(async () => { fireEvent.focus(window) })
+  expect(check).toHaveBeenCalledTimes(2)
+  expect(install).toHaveBeenCalledTimes(1)
+  await act(async () => { fireEvent.click(button(installLabel)) })
+  expect(install).toHaveBeenLastCalledWith(verified.ticket)
+  expect(install).toHaveBeenCalledTimes(2)
+})
+
+it('retira el botón de una APK verificada si el anuncio deja de estar disponible', async () => {
+  render(<Updates busy={false} />)
+  await verifyFile()
+  check.mockResolvedValue({ status: 'absent' })
+  await act(async () => { fireEvent.focus(window) })
+  missingButton(verifyLabel)
+  missingButton(installLabel)
+  expect(install).not.toHaveBeenCalled()
 })
 
 it('bloquea las acciones durante el guardado, el entrenamiento y una selección pendiente', async () => {

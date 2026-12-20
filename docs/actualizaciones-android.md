@@ -30,10 +30,12 @@ Usar rutas absolutas sin usuario, contraseña, parámetros de consulta ni fragme
 
 Importar `checkAndroidUpdate` desde [src/updates/android.ts](../src/updates/android.ts). Invocar `await checkAndroidUpdate(endpoint, __VERSION__)` únicamente en la variante Android correspondiente, con el endpoint configurado. El módulo no consulta la red al importarlo.
 
-La consulta omite credenciales, evita la caché HTTP y rechaza redirecciones. El plazo de ocho segundos incluye la lectura del JSON. Si la WebView y el manifiesto tienen orígenes distintos, configurar el servidor para permitir la lectura del manifiesto desde el origen de la app. Excluir esta ruta de cualquier caché de la aplicación.
+La consulta omite credenciales, evita la caché HTTP y rechaza redirecciones sin seguirlas. El plazo de ocho segundos incluye la lectura del JSON. Si la WebView y el manifiesto tienen orígenes distintos, configurar el servidor para permitir la lectura del manifiesto desde el origen de la app. Excluir esta ruta de cualquier caché de la aplicación.
 
 - Con un resultado válido, ofrecer la versión y el SHA-256. Abrir la página únicamente si la persona lo solicita.
 - Con `null`, conservar la pantalla y el plan actuales. Puede tratarse de una versión igual o anterior, una configuración inválida, una respuesta incorrecta o una consulta fallida. Evitar afirmar que la versión instalada es la última.
+
+En Android, `Updates` distingue un fallo temporal de la retirada del anuncio. Si se corta la red al volver de Ajustes, una APK ya verificada sigue disponible mientras dure la misma sesión de la app y el permiso del comprobante nativo siga vigente. La persona debe pulsar de nuevo **Instalar actualización**. Una respuesta sin versión posterior, un 404 o un manifiesto inválido retiran la oferta.
 
 La consulta valida los metadatos. En los paquetes Android con el complemento instalado, la pantalla ofrece **Verificar APK descargada** después de anunciar una versión. Descarga el archivo desde el portal autorizado y elígelo en el [selector de documentos de Android](https://developer.android.com/guide/topics/providers/document-provider). La aplicación compara el SHA-256, el paquete, la versión y los firmantes actuales con los de la app instalada. La comparación de firmas usa la información del [administrador de paquetes de Android](https://developer.android.com/reference/android/content/pm/PackageManager#GET_SIGNING_CERTIFICATES).
 

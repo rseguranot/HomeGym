@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { checkAndroidUpdate } from '../../src/updates/android'
+import { checkAndroidUpdate, pollAndroidUpdate } from '../../src/updates/android'
 
 const endpoint = 'https://actualizaciones.example.test/android/version.json'
 const manifest = {
@@ -27,7 +27,7 @@ describe('Consulta opcional de actualizaciones Android', () => {
     await expect(checkAndroidUpdate(endpoint, '0.1.0')).resolves.toEqual(manifest)
     expect(request).toHaveBeenCalledExactlyOnceWith(endpoint, {
       signal: expect.any(AbortSignal), cache: 'no-store', credentials: 'omit',
-      redirect: 'error', referrerPolicy: 'no-referrer',
+      redirect: 'manual', referrerPolicy: 'no-referrer',
     })
     expect(vi.getTimerCount()).toBe(0)
   })
@@ -98,6 +98,21 @@ describe('Consulta opcional de actualizaciones Android', () => {
     }
   })
 
+  it('distingue una consulta interrumpida de un anuncio retirado o inválido', async () => {
+    const interrupted = Response.json(manifest)
+    vi.spyOn(interrupted, 'json').mockRejectedValue(new TypeError('Conexión interrumpida'))
+    request.mockRejectedValueOnce(new TypeError('Sin conexión'))
+      .mockResolvedValueOnce(interrupted).mockResolvedValueOnce(new Response(null, { status: 503 }))
+    for (const status of ['unreachable', 'unreachable', 'unreachable']) {
+      await expect(pollAndroidUpdate(endpoint, '0.1.0')).resolves.toEqual({ status })
+    }
+    for (const response of [new Response(null, { status: 404 }), new Response(null, { status: 410 }),
+      Response.redirect(manifest.url), new Response('JSON ilegible'), Response.json({ ...manifest, version: '0.1.0' })]) {
+      request.mockResolvedValueOnce(response)
+      await expect(pollAndroidUpdate(endpoint, '0.1.0')).resolves.toEqual({ status: 'absent' })
+    }
+  })
+
   it.each(['conexión', 'lectura del JSON'])('cancela a los ocho segundos durante la %s', async phase => {
     vi.useFakeTimers()
     // La promesa simulada no responde al aborto. La consulta debe terminar igualmente.
@@ -108,13 +123,13 @@ describe('Consulta opcional de actualizaciones Android', () => {
       vi.spyOn(response, 'json').mockReturnValue(new Promise(() => {}))
       request.mockResolvedValue(response)
     }
-    const result = checkAndroidUpdate(endpoint, '0.1.0')
+    const result = pollAndroidUpdate(endpoint, '0.1.0')
     const signal = request.mock.calls[0]![1]!.signal!
     await vi.advanceTimersByTimeAsync(7999)
     expect(signal.aborted).toBe(false)
     await vi.advanceTimersByTimeAsync(1)
     expect(signal.aborted).toBe(true)
-    await expect(result).resolves.toBeNull()
+    await expect(result).resolves.toEqual({ status: 'unreachable' })
     expect(vi.getTimerCount()).toBe(0)
   })
 })

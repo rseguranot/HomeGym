@@ -2,12 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { Capacitor } from '@capacitor/core'
 import { observeTraining, trainingBusy } from './guard'
 import { watchSimulator } from './simulator'
-import { checkAndroidUpdate } from './android'
+import { pollAndroidUpdate, type AndroidRelease } from './android'
 import { nativeAndroidUpdateAvailable, openAndroidInstaller, selectAndroidUpdate } from './native'
 
-type Release = NonNullable<Awaited<ReturnType<typeof checkAndroidUpdate>>>
-
-function AndroidOffer({ release, blocked }: { release: Release; blocked: () => boolean }) {
+function AndroidOffer({ release, blocked }: { release: AndroidRelease; blocked: () => boolean }) {
   const [ticket, setTicket] = useState<string>()
   const [working, setWorking] = useState(false)
   const [notice, setNotice] = useState('')
@@ -80,7 +78,7 @@ export function Updates({ busy }: { busy: boolean }) {
   const training = useSyncExternalStore(observeTraining, trainingBusy)
   const saving = useRef(busy)
   useLayoutEffect(() => { saving.current = busy }, [busy])
-  const [release, offer] = useState<Release | null>(null)
+  const [release, offer] = useState<AndroidRelease | null>(null)
   const [waiting, ready] = useState<ServiceWorker>()
   useEffect(() => {
     const endpoint = import.meta.env.VITE_ANDROID_UPDATE_URL
@@ -89,9 +87,10 @@ export function Updates({ busy }: { busy: boolean }) {
       let sequence = 0
       const poll = () => {
         const request = ++sequence
-        void checkAndroidUpdate(endpoint, __VERSION__).then(result => {
-          if (request === sequence) offer(result)
-        }).catch(() => {})
+        void pollAndroidUpdate(endpoint, __VERSION__).then(result => {
+          if (request !== sequence || result.status === 'unreachable') return
+          offer(result.status === 'available' ? result.release : null)
+        })
       }
       poll()
       window.addEventListener('focus', poll)

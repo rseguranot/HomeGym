@@ -21,47 +21,66 @@ function publicHttpsUrl(value: unknown): URL | null {
   }
 }
 
-async function readManifest(source: URL, signal: AbortSignal): Promise<unknown> {
+export type AndroidRelease = { version: string; url: string; sha256: string }
+type Observation = { status: 'available'; release: AndroidRelease } | { status: 'absent' } | { status: 'unreachable' }
+const absent = { status: 'absent' } as const
+const unreachable = { status: 'unreachable' } as const
+
+async function readManifest(source: URL, currentVersion: string, signal: AbortSignal): Promise<Observation> {
   const response = await fetch(source.href, {
     signal,
-    redirect: 'error',
+    redirect: 'manual',
     credentials: 'omit',
     cache: 'no-store',
     referrerPolicy: 'no-referrer',
   })
-  if (!response.ok || response.redirected || (response.url && new URL(response.url).origin !== source.origin)) {
-    return null
+  if (response.type === 'opaqueredirect' || response.redirected ||
+      (response.url && new URL(response.url).origin !== source.origin)) return absent
+  if (response.status === 429 || response.status >= 500) return unreachable
+  if (!response.ok) return absent
+
+  let data: unknown
+  try {
+    data = await response.json()
+  } catch (error) {
+    return error instanceof SyntaxError ? absent : unreachable
   }
-  return response.json()
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return absent
+  const { version, url, sha256 } = data as Record<string, unknown>
+  if (typeof version !== 'string' || !versionPattern.test(version) || !isNewer(version, currentVersion)) return absent
+  if (typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(sha256)) return absent
+  const page = publicHttpsUrl(url)
+  // decodeURIComponent rechaza secuencias inválidas que URL puede conservar.
+  try {
+    if (!page || page.origin !== source.origin || /\.apk\/?$/i.test(decodeURIComponent(page.pathname))) return absent
+  } catch {
+    return absent
+  }
+  return { status: 'available', release: { version, url: page.href, sha256 } }
 }
 
-export async function checkAndroidUpdate(
-  endpoint: string,
-  currentVersion: string,
-): Promise<{ version: string; url: string; sha256: string } | null> {
+export async function pollAndroidUpdate(endpoint: string, currentVersion: string): Promise<Observation> {
   const source = publicHttpsUrl(endpoint)
-  if (!source || typeof currentVersion !== 'string' || !versionPattern.test(currentVersion)) return null
+  if (!source || typeof currentVersion !== 'string' || !versionPattern.test(currentVersion)) return absent
 
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<null>(resolve => {
+  const timeout = new Promise<Observation>(resolve => {
     timer = setTimeout(() => {
       controller.abort()
-      resolve(null)
+      resolve(unreachable)
     }, 8000)
   })
   try {
-    const data = await Promise.race([readManifest(source, controller.signal), timeout])
-    if (!data || typeof data !== 'object' || Array.isArray(data)) return null
-    const { version, url, sha256 } = data as Record<string, unknown>
-    if (typeof version !== 'string' || !versionPattern.test(version) || !isNewer(version, currentVersion)) return null
-    if (typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(sha256)) return null
-    const page = publicHttpsUrl(url)
-    if (!page || page.origin !== source.origin || /\.apk\/?$/i.test(decodeURIComponent(page.pathname))) return null
-    return { version, url: page.href, sha256 }
+    return await Promise.race([readManifest(source, currentVersion, controller.signal), timeout])
   } catch {
-    return null
+    return unreachable
   } finally {
     clearTimeout(timer)
   }
+}
+
+export async function checkAndroidUpdate(endpoint: string, currentVersion: string): Promise<AndroidRelease | null> {
+  const result = await pollAndroidUpdate(endpoint, currentVersion)
+  return result.status === 'available' ? result.release : null
 }
