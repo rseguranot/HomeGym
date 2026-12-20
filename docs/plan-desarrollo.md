@@ -98,6 +98,8 @@ El servidor registra el primer día en que recibe una declaración válida de ed
 
 Queda pendiente elegir una de las tres vistas y conectarla al tablón con verificación en ambos motores y en el piloto. [Comparativa privada A, B y C](pantallas.md#métricas-en-actividad-familiar).
 
+La comprobación con DynamoDB Local exige que el tablón entregue las cifras y omita las fechas de medición antes de simular la salida de un integrante. Tras la salida concurrente, la lectura se recalcula y retira su fila. La exportación del titular conserva ambas fechas. [Ensayo de concurrencia](../scripts/test-local-db.ts).
+
 ## Revisión del modelo para las proyecciones de peso
 
 El Body Weight Planner del NIDDK se dirige a personas adultas y excluye el embarazo y la lactancia. Parte del peso, sexo, edad, estatura y actividad física, y simula un escenario de cambios en ingesta y actividad. Los intervalos del modelo dependen de los supuestos iniciales. La estimación de un escenario y la evolución observada en la bitácora responden a preguntas distintas. [Planificador del NIDDK](https://www.niddk.nih.gov/bwp) · [Modelo de Hall y colaboradores](https://pubmed.ncbi.nlm.nih.gov/21872751/).

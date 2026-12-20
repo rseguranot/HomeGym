@@ -343,10 +343,8 @@ async function verifyBoardDuringDeparture() {
     if (++reads === 1) {
       const visible = result.board!
       const weight = visible.members.find(row => row.id === adult)?.weight
-      assert.deepEqual(weight, { unit: 'lb', initial: { date: monday, value: 100 },
-        current: { date: wednesday, value: 98 },
-        thisWeek: { from: monday, to: wednesday, delta: -2, direction: 'Bajó' },
-        sinceStart: { from: monday, to: wednesday, delta: -2, direction: 'Bajó' } })
+      assert.deepEqual(weight, { unit: 'lb', initial: { value: 100 }, current: { value: 98 },
+        thisWeek: { delta: -2, direction: 'Bajó' }, sinceStart: { delta: -2, direction: 'Bajó' } })
       assert.equal(visible.members.find(row => row.id === teen)?.weight, undefined)
       assert.doesNotMatch(JSON.stringify(visible), /81\.25|131\.7|adultObservedOn/)
       projected()
@@ -365,8 +363,9 @@ async function verifyBoardDuringDeparture() {
   assert(reads >= 2, 'El adaptador debe revalidar la transacción después de la salida.')
   assert(!settled.members.some(row => row.id === adult))
   await assert.rejects(send(1, cmd), { status: 403 })
-  assert.equal((await send(1, { type: 'export' })).exported?.journal?.records.length, 2)
-  console.log('Tablón adulto entre hogares, privacidad adolescente y retiro en una lectura concurrente verificados.')
+  const privateDates = (await send(1, { type: 'export' })).exported?.journal?.records.map(row => row.date)
+  assert.deepEqual(privateDates, [monday, wednesday])
+  console.log('Tablón adulto entre hogares sin fechas de peso, exportación privada y retiro concurrente verificados.')
 }
 
 async function verifyPhotoCleanup() {

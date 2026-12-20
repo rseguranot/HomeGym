@@ -100,7 +100,7 @@ describe('Bitácora privada de cada cuenta', () => {
     expect(await download(teen)).toHaveProperty('journal', privateTeen)
     const shared = await send(teen, { type: 'familyBoard' })
     expect(shared.board).toEqual({ ...before.board, members: before.board!.members.map(row => row.name === owner.name
-      ? { ...row, weight: { ...row.weight, initial: { date: day.date, value: 154.5 }, current: { date: day.date, value: 154.5 } } }
+      ? { ...row, weight: { ...row.weight, initial: { value: 154.5 }, current: { value: 154.5 } } }
       : row) })
     expect(JSON.stringify(shared.board)).not.toMatch(/waist|arms|legs|adultObservedOn/)
     expect(await board()).toEqual(stored)
