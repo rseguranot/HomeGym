@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { verifyPilotLive, verifyPilotOutputs } from '../../scripts/pilot-outputs.mjs'
 
-const pilotOrigin = 'https://piloto.example.test'
+const pilotOrigin = 'https://d123piloto.cloudfront.net'
 const demoOrigin = 'https://demo.example.test'
 const environment = {
   VITE_ACCOUNT_API: 'https://abcdefghij.execute-api.us-east-1.amazonaws.com/account',
@@ -155,5 +155,69 @@ describe('Comprobación en vivo del piloto sin sesión', () => {
   it('oculta los detalles crudos de un fallo de transporte', async () => {
     const transport = vi.fn<typeof fetch>().mockRejectedValue(new Error('secreto-ficticio'))
     await expect(verifyPilotLive(fixture, transport)).rejects.toThrow('no respondió directamente')
+  })
+})
+
+describe('Comprobación del anuncio Android y de la descarga sin sesión', () => {
+  const manifest = { version: '0.15.0', url: pilotOrigin + '/', sha256: 'ab'.repeat(32) }
+  const path = '/updates/android.json'
+  type AndroidReply = (url: string, source: string | null) => Response | undefined
+
+  function transport(announced: boolean, reply?: AndroidReply) {
+    const baseline = simulatedPilot()
+    return vi.fn<typeof fetch>(async (url, options) => {
+      const address = String(url)
+      if (!address.endsWith(path) && !address.endsWith('/android-download')) return baseline(url, options)
+      const headers = new Headers(options?.headers)
+      const source = headers.get('origin')
+      expect(headers.has('authorization')).toBe(false)
+      expect(options?.redirect).toBe('error')
+      expect(options?.credentials).toBe('omit')
+      if (address.endsWith(path)) {
+        expect([pilotOrigin + path, demoOrigin + path]).toContain(address)
+        expect(source).toBe('https://localhost')
+        expect(options?.cache).toBe('no-store')
+        return reply?.(address, source) ?? (announced && address === pilotOrigin + path
+          ? Response.json(manifest, { headers: { 'cache-control': 'no-store', 'access-control-allow-origin': 'https://localhost' } })
+          : new Response(null, { status: 404 }))
+      }
+      expect(address).toBe(environment.VITE_ACCOUNT_API + '/android-download')
+      expect([pilotOrigin, demoOrigin]).toContain(source)
+      expect(options?.method).toBe('POST')
+      expect(options?.body).toBe('{}')
+      return reply?.(address, source) ?? Response.json({ error: 'Acceso denegado.' }, {
+        status: source === pilotOrigin ? 401 : 403,
+        headers: { 'cache-control': 'private, no-store', ...(source === pilotOrigin && { 'access-control-allow-origin': pilotOrigin }) },
+      })
+    })
+  }
+
+  it.each([false, true])('comprueba el canal antes y después de publicar el anuncio (%s)', async announced => {
+    const request = transport(announced)
+    await expect(verifyPilotLive({ ...fixture, androidManifest: announced ? manifest : null }, request)).resolves.toBeUndefined()
+    expect(request).toHaveBeenCalledTimes(9)
+  })
+
+  it('rechaza un manifiesto local para otro host antes de consultar la red', async () => {
+    const request = transport(true)
+    await expect(verifyPilotLive({ ...fixture, androidManifest: { ...manifest, url: 'https://d456otro.cloudfront.net/' } },
+      request)).rejects.toThrow('otro origen')
+    expect(request).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['anuncio visible en la demo', demoOrigin + path, null, () => Response.json(manifest), 'ausente en la demo'],
+    ['anuncio sin CORS', pilotOrigin + path, null, () => Response.json(manifest), 'contrato de lectura'],
+    ['SHA ajeno', pilotOrigin + path, null, () => Response.json({ ...manifest, sha256: 'cd'.repeat(32) }, {
+      headers: { 'cache-control': 'no-store', 'access-control-allow-origin': 'https://localhost' },
+    }), 'difiere de la entrega'],
+    ['descarga accesible desde la demo', environment.VITE_ACCOUNT_API + '/android-download', demoOrigin,
+      () => Response.json({ url: 'https://ficticio.example.test/' }), 'desde la demo'],
+    ['enlace filtrado en una denegación', environment.VITE_ACCOUNT_API + '/android-download', pilotOrigin,
+      () => Response.json({ error: 'Acceso denegado.', url: 'https://ficticio.example.test/' }, { status: 401,
+        headers: { 'cache-control': 'no-store', 'access-control-allow-origin': pilotOrigin } }), 'datos inesperados'],
+  ] as const)('detecta %s', async (_name, target, source, reply, message) => {
+    const request = transport(true, (url, origin) => url === target && (!source || source === origin) ? reply() : undefined)
+    await expect(verifyPilotLive({ ...fixture, androidManifest: manifest }, request)).rejects.toThrow(message)
   })
 })

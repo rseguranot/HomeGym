@@ -3,31 +3,22 @@ import {
   aws_cloudfront as cloudfront, aws_iam as iam, aws_s3 as s3, region_info as regions,
 } from 'aws-cdk-lib'
 import type { Construct } from 'constructs'
-import { pilotStaticPath } from '../scripts/pilot-static.mjs'
+import { androidAppOrigin, pilotAndroidUpdatePath, pilotStaticPath, readPilotAndroidManifest } from '../scripts/pilot-static.mjs'
 
 const stackName = 'HomeGymPilotWeb'
-const androidUpdatePath = '/updates/android.json'
-
 function androidAnnouncement(value: unknown) {
   if (value === undefined) return ''
-  const error = () => new Error('El anuncio de Android debe contener solo versión, URL raíz del piloto y SHA-256.')
-  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 3) throw error()
-  const { version, url, sha256 } = value as Record<string, unknown>
-  if (typeof version !== 'string' || version.length > 32 || version !== version.trim() ||
-      !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version) ||
-      typeof sha256 !== 'string' || sha256.length !== 64 || !/^[a-f0-9]{64}$/i.test(sha256) ||
-      typeof url !== 'string' || !/^https:\/\/[a-z0-9]+\.cloudfront\.net\/$/.test(url)) throw error()
-  const origin = new URL(url)
-  if (origin.href !== url) throw error()
-  const body = JSON.stringify({ version, url, sha256: sha256.toLowerCase() })
+  const manifest = readPilotAndroidManifest(value)
+  const origin = new URL(manifest.url)
+  const body = JSON.stringify(manifest)
   return `
-  if (request.uri === ${JSON.stringify(androidUpdatePath)}) {
+  if (request.uri === ${JSON.stringify(pilotAndroidUpdatePath)}) {
     if (!request.headers.host || request.headers.host.value !== ${JSON.stringify(origin.host)}) return { statusCode: 404 };
     var response = { statusCode: 200, headers: {
       'content-type': { value: 'application/json; charset=utf-8' },
       'cache-control': { value: 'no-store' },
       'x-content-type-options': { value: 'nosniff' },
-      'access-control-allow-origin': { value: 'https://localhost' }
+      'access-control-allow-origin': { value: ${JSON.stringify(androidAppOrigin)} }
     } };
     if (request.method === 'GET') response.body = ${JSON.stringify(body)};
     return response;

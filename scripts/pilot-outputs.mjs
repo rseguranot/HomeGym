@@ -1,4 +1,5 @@
 import { buildEnvironment } from './build-target.mjs'
+import { androidAppOrigin, pilotAndroidUpdatePath, readPilotAndroidManifest } from './pilot-static.mjs'
 
 const frontendOutputs = {
   VITE_ACCOUNT_API: 'AccountEndpoint',
@@ -74,13 +75,15 @@ function headerTokens(response, name) {
 }
 
 /**
- * Inspección previa sin sesión. Solo consulta los dos destinos que ya cotejó la configuración local.
- * @param {Parameters<typeof verifyPilotOutputs>[0]} settings
+ * Inspección sin sesión de los destinos cotejados por la configuración local.
+ * @param {Parameters<typeof verifyPilotOutputs>[0] & { androidManifest?: unknown }} settings
  * @param {typeof fetch} [request]
  */
 export async function verifyPilotLive(settings, request = fetch) {
   const selected = verifyPilotOutputs(settings)
   const { pilotOrigin, demoOrigin } = settings
+  const announcement = settings.androidManifest == null ? settings.androidManifest : readPilotAndroidManifest(settings.androidManifest)
+  if (announcement && announcement.url !== pilotOrigin + '/') throw new Error('El anuncio de Android apunta a otro origen.')
   const endpoint = selected.VITE_ACCOUNT_API
   const issuer = selected.VITE_COGNITO_ISSUER
   const domain = selected.VITE_COGNITO_DOMAIN
@@ -121,19 +124,45 @@ export async function verifyPilotLive(settings, request = fetch) {
   }
 
   /** @param {string} source */
-  async function guestView(source) {
-    const response = await send(endpoint, { method: 'POST', headers: {
+  async function rejectGuest(source, android = false) {
+    const label = android ? 'La descarga de Android' : 'La consulta de cuenta'
+    const response = await send(endpoint + (android ? '/android-download' : ''), { method: 'POST', headers: {
       origin: source, 'content-type': 'application/json',
-    }, body: JSON.stringify({ type: 'view' }) }, 'La consulta de cuenta sin sesión')
-    await response.body?.cancel().catch(() => {})
+    }, body: android ? '{}' : JSON.stringify({ type: 'view' }) }, label)
     const allowed = source === pilotOrigin
     const origin = allowed ? pilotOrigin : null
     if (response.status !== (allowed ? 401 : 403) || response.headers.get('access-control-allow-origin') !== origin ||
         ![null, 'false'].includes(response.headers.get('access-control-allow-credentials')) ||
         !headerTokens(response, 'cache-control').has('no-store') ||
         response.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') {
-      throw new Error(allowed ? 'La API no rechazó la consulta sin sesión según el contrato.'
-        : 'La API no rechazó la consulta desde la demo según el contrato.')
+      await response.body?.cancel().catch(() => {})
+      throw new Error(label + (allowed ? ' no rechazó el acceso sin sesión según el contrato.'
+        : ' no rechazó el acceso desde la demo según el contrato.'))
+    }
+    if (android) {
+      const data = await response.json().catch(() => null)
+      if (typeof data?.error !== 'string' || Object.keys(data).some(key => key !== 'error')) {
+        throw new Error('La descarga de Android devolvió datos inesperados al visitante.')
+      }
+    } else await response.body?.cancel().catch(() => {})
+  }
+
+  /** @param {string} target */
+  async function checkAnnouncement(target) {
+    const response = await send(target + pilotAndroidUpdatePath, { method: 'GET', headers: { origin: androidAppOrigin },
+      cache: 'no-store' }, 'El anuncio de Android')
+    if (target === demoOrigin || !announcement) {
+      await response.body?.cancel().catch(() => {})
+      if (response.status !== 404) throw new Error('El anuncio de Android debe estar ausente en ' +
+        (target === demoOrigin ? 'la demo.' : 'el piloto en preparación.'))
+      return
+    }
+    const published = await response.json().then(readPilotAndroidManifest).catch(() => null)
+    if (response.status !== 200 || response.headers.get('access-control-allow-origin') !== androidAppOrigin ||
+        response.headers.has('access-control-allow-credentials') || !headerTokens(response, 'cache-control').has('no-store') ||
+        response.headers.get('content-type')?.split(';')[0].trim() !== 'application/json' ||
+        published?.version !== announcement.version || published.url !== announcement.url || published.sha256 !== announcement.sha256) {
+      throw new Error('El anuncio de Android publicado difiere de la entrega o del contrato de lectura.')
     }
   }
 
@@ -146,5 +175,8 @@ export async function verifyPilotLive(settings, request = fetch) {
     }
   }
 
-  await Promise.all([cognito(), preflight(pilotOrigin), preflight(demoOrigin), guestView(pilotOrigin), guestView(demoOrigin)])
+  const checks = [cognito(), preflight(pilotOrigin), preflight(demoOrigin), rejectGuest(pilotOrigin), rejectGuest(demoOrigin)]
+  if (announcement !== undefined) checks.push(rejectGuest(pilotOrigin, true), rejectGuest(demoOrigin, true),
+    checkAnnouncement(pilotOrigin), checkAnnouncement(demoOrigin))
+  await Promise.all(checks)
 }

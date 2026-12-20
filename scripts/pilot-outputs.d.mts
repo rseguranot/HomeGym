@@ -6,4 +6,4 @@ type PilotSettings = {
 }
 
 export function verifyPilotOutputs(settings: PilotSettings): Record<string, string>
-export function verifyPilotLive(settings: PilotSettings, request?: typeof fetch): Promise<void>
+export function verifyPilotLive(settings: PilotSettings & { androidManifest?: unknown }, request?: typeof fetch): Promise<void>

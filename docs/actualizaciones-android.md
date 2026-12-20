@@ -93,6 +93,13 @@ Después de comprobar la descarga autorizada y rechazar la descarga de una cuent
 
 Revisa el diff de esa pila antes de publicar. Solo debe cambiar el código de su función. Tras la publicación comprueba el JSON sin credenciales y desde la APK de prueba. Para retirar el anuncio, quita `HOMEGYM_PILOT_ANDROID_MANIFEST` y vuelve a aplicar la plantilla del sitio. Sin ese parámetro la ruta responde 404. El publicador del frontend excluye el manifiesto y la APK.
 
+Una vez habilitada la descarga privada, verifica el entorno antes y después de publicar el anuncio. Usa el JSON de salidas de `HomeGymAccounts` y los orígenes de las dos distribuciones. La primera comprobación exige que el anuncio aún no esté publicado. La segunda coteja la versión, la URL y el SHA-256, además del permiso de lectura de la WebView de Android. Ambas verifican que la ruta de descarga rechace accesos sin sesión y desde la demo, y que la demo carezca de anuncio. Después de la primera comprobación, la prueba con una cuenta ficticia invitada sigue siendo necesaria para confirmar los bytes y la firma de la APK.
+
+```powershell
+npm.cmd run pilot:check -- $salidas $origenPiloto $origenDemo --en-vivo --android apagado
+npm.cmd run pilot:check -- $salidas $origenPiloto $origenDemo --en-vivo --android $rutaManifiesto
+```
+
 Durante la publicación privada, añade los tres parámetros del bucket preparado. Usa `AndroidReleaseBucketName` de la pila aislada y su cuenta y región. Con estos parámetros el script comprueba la cuenta del perfil `personal`, descarga la versión exacta bajo el propietario indicado y compara su longitud y SHA-256 con la APK local ya verificada. Solo genera los JSON si coincide y retira el archivo temporal al terminar. Sin estos parámetros, el mismo comando sirve para preparar metadatos sin conexión a AWS.
 
 ```powershell
