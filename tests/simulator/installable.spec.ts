@@ -1,5 +1,6 @@
 import { devices, expect, test, type Page } from '@playwright/test'
 
+const publicInstallable = process.env.HG_INSTALLABLE_PUBLIC === '1'
 test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
 
 async function waitForInstallableWorker(page: Page) {
@@ -9,15 +10,17 @@ async function waitForInstallableWorker(page: Page) {
 }
 
 test('la entrada instalable recupera el borrador sin red y deja el marco fuera de su caché', async ({ page, context }) => {
-  // Simula que el HTML público ya cambió y el worker todavía es de la publicación anterior.
-  await context.route('**/instalar/', async route => {
-    const response = await route.fetch()
-    const html = await response.text()
-    await route.fulfill({ response, body: html.replace('<html ', '<html data-publicacion="posterior" ') })
-  }, { times: 1 })
+  if (!publicInstallable) {
+    // Simula que el HTML público ya cambió y el worker todavía es de la publicación anterior.
+    await context.route('**/instalar/', async route => {
+      const response = await route.fetch()
+      const html = await response.text()
+      await route.fulfill({ response, body: html.replace('<html ', '<html data-publicacion="posterior" ') })
+    }, { times: 1 })
+  }
   const response = await page.goto('/instalar/')
   expect(response?.ok()).toBe(true)
-  await expect(page.locator('html')).toHaveAttribute('data-publicacion', 'posterior')
+  if (!publicInstallable) await expect(page.locator('html')).toHaveAttribute('data-publicacion', 'posterior')
   const manifest = await page.locator('link[rel="manifest"]').getAttribute('href')
   expect(manifest).toBe('/instalar/manifest.webmanifest')
   expect(await (await context.request.get(manifest!)).json()).toMatchObject({
@@ -39,7 +42,7 @@ test('la entrada instalable recupera el borrador sin red y deja el marco fuera d
   const reopened = await context.newPage()
   await context.setOffline(true)
   try {
-    await reopened.goto('/instalar/')
+    expect((await reopened.goto('/instalar/'))?.fromServiceWorker()).toBe(true)
     expect(await reopened.locator('html').getAttribute('data-publicacion')).toBeNull()
     await expect(reopened.getByRole('radio', { name: 'Femenino', exact: true })).toBeVisible()
     await reopened.getByRole('button', { name: 'Atrás', exact: true }).click()
@@ -99,7 +102,8 @@ test('el cuestionario conserva el borrado de una medida opcional al volver sin r
 test('la entrada instalable recupera una serie sin red y conserva la corrección anterior al reiniciarla', async ({ context, page }) => {
   test.setTimeout(90_000)
   const monday = new Date('2026-12-14T08:00:00-04:00')
-  await page.setViewportSize(devices['iPhone 14'].viewport)
+  const viewport = publicInstallable ? page.viewportSize() ?? devices['iPhone 14'].viewport : devices['iPhone 14'].viewport
+  await page.setViewportSize(viewport)
   await context.addInitScript(() => {
     for (const key of ['AudioContext', 'webkitAudioContext', 'speechSynthesis', 'SpeechSynthesisUtterance']) {
       Object.defineProperty(window, key, { value: undefined })
@@ -159,7 +163,7 @@ test('la entrada instalable recupera una serie sin red y conserva la corrección
     await page.close()
 
     const reopened = await context.newPage()
-    await reopened.setViewportSize(devices['iPhone 14'].viewport)
+    await reopened.setViewportSize(viewport)
     const later = new Date(monday.getTime() + 600_000)
     await reopened.clock.install({ time: later })
     await reopened.clock.pauseAt(new Date(later.getTime() + 1000))

@@ -13,6 +13,22 @@ on:
 permissions:
   contents: read
 jobs:
+  public-installable:
+    if: ${{ github.repository == 'rseguranot/HomeGym' && github.ref == 'refs/heads/codex/version-familiar' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Reabrir la demo publicada sin conexión
+        env:
+          HG_INSTALLABLE_PUBLIC: '1'
+        run: npx playwright test -c playwright.simulator.config.ts
   accounts:
     if: ${{ github.ref != 'refs/heads/codex/verificacion-android-api34' && github.ref != 'refs/heads/codex/verificacion-android-api24' && github.ref != 'refs/heads/codex/verificacion-android-api24-aosp' && github.ref != 'refs/heads/codex/verificacion-android-entrega-aviso' && github.ref != 'refs/heads/codex/verificacion-android-entrenamiento' }}
     runs-on: ubuntu-latest

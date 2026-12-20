@@ -49,6 +49,16 @@ Para cada avance integrado, ejecutar las pruebas de las funciones modificadas y 
 
 La verificación remota revisa también la demo instalable. Descarga los archivos del inventario del service worker y recalcula su huella. Comprueba que el HTML visible coincida con su copia inmutable, que el manifiesto incluya ambos iconos y que las rutas privadas respondan 404. Para repetir solo esta comprobación sin credenciales de AWS, ejecutar `node scripts/verificar-instalable.mjs d21tf1ky39nnuh.cloudfront.net`.
 
+Para repetir la prueba de reapertura directamente en CloudFront desde PowerShell, usar Chromium y WebKit instalados por Playwright. El comando abre perfiles ficticios nuevos, corta la red en cada navegador y verifica el borrador, el borrado de un dato opcional y el conteo de una sesión pausada. Comprueba además que el marco del simulador queda fuera del control del service worker de instalación. En un iPhone físico, el acceso desde el icono se comprueba con el recorrido manual de esta guía.
+
+```powershell
+$env:HG_INSTALLABLE_PUBLIC = '1'
+try { npm.cmd exec -- playwright test -c playwright.simulator.config.ts }
+finally { Remove-Item Env:HG_INSTALLABLE_PUBLIC }
+```
+
+El trabajo `public-installable` verifica la versión ya publicada desde Linux en las ejecuciones de la rama `codex/version-familiar`. Las pruebas del bundle del commit se ejecutan por separado.
+
 La guía por fases de Media sentadilla se encuentra en Entrenamiento → Biblioteca de ejercicios. CloudFront admite los seis WebP de Leo y Sofía derivados de la opción B. La verificación remota abre la guía en Chromium y WebKit, comprueba las fases manuales con movimiento reducido y exige que la URL de la lámina original y una fase fuera de rango respondan 404. Las imágenes originales se recuperan desde el bucket privado de medios. [Guía y archivos de referencia](demostraciones.md#probar-la-guía-de-media-sentadilla).
 
 ## Uso local
