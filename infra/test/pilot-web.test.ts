@@ -93,9 +93,54 @@ test('la función sirve la raíz del retorno OAuth sin enviar sus valores al buc
     assert.equal(handler(request(file, 'HEAD')).uri, file)
   }
   for (const file of ['/simulador/', '/instalar/', '/sw.js', '/account', '/account/progress-photos',
-    '/coach', '/updates/android-debug.json', '/private/a.js', '/site/index.html', '/assets/a.js.map',
+    '/coach', '/updates/android.json', '/updates/android-debug.json', '/private/a.js', '/site/index.html', '/assets/a.js.map',
     '/assets/../index.html', '/%69ndex.html', '//index.html', '/media/foto-real.webp']) {
     assert.equal(handler(request(file)).statusCode, 404, file)
   }
   assert.equal(handler(request('/', 'POST')).statusCode, 405)
+})
+
+const announcement = { version: '0.15.0', url: 'https://d123pilot.cloudfront.net/', sha256: 'AB'.repeat(32) }
+
+test('el anuncio habilitado responde solo en la ruta y el dominio del piloto', () => {
+  const enabled = Template.fromStack(new PilotWebStack(new App(), account, 'us-east-1', announcement))
+  const id = resourceId('CloudFront::Function')
+  const before = template.toJSON().Resources
+  const after = enabled.toJSON().Resources
+  const code = after[id].Properties.FunctionCode
+  after[id].Properties.FunctionCode = before[id].Properties.FunctionCode
+  assert.deepEqual(after, before)
+
+  const handler = runInNewContext(code + '\nhandler')
+  const request = { method: 'GET', uri: '/updates/android.json',
+    headers: { host: { value: 'd123pilot.cloudfront.net' }, origin: { value: 'https://localhost' } } }
+  const response = handler({ request })
+  assert.equal(response.statusCode, 200)
+  assert.deepEqual(JSON.parse(response.body), { ...announcement, sha256: announcement.sha256.toLowerCase() })
+  assert.equal(response.headers['content-type'].value, 'application/json; charset=utf-8')
+  assert.equal(response.headers['cache-control'].value, 'no-store')
+  assert.equal(response.headers['access-control-allow-origin'].value, 'https://localhost')
+  assert.equal(response.headers['access-control-allow-credentials'], undefined)
+  const head = handler({ request: { ...request, method: 'HEAD' } })
+  assert.equal(head.statusCode, 200)
+  assert.equal(head.body, undefined)
+  assert.equal(handler({ request: { ...request, method: 'POST' } }).statusCode, 405)
+  assert.equal(handler({ request: { ...request, headers: {} } }).statusCode, 404)
+  assert.equal(handler({ request: { ...request, headers: { host: { value: 'd456other.cloudfront.net' } } } }).statusCode, 404)
+  for (const uri of ['/updates/android-debug.json', '/updates/android.json/', '/updates/%61ndroid.json',
+    '/account/android-download', '/releases/HomeGym-0.15.0.apk']) {
+    assert.equal(handler({ request: { ...request, uri } }).statusCode, 404, uri)
+  }
+})
+
+test('rechaza anuncios con direcciones ajenas al portal o datos adicionales de la entrega', () => {
+  for (const value of [null, {}, { ...announcement, token: 'ficticio' }, { ...announcement, version: '0.015.0' },
+    { ...announcement, version: '0.15.0\n' }, { ...announcement, sha256: 'AB'.repeat(32) + '\n' },
+    { ...announcement, sha256: 'AB'.repeat(31) }, ...[
+      'http://d123pilot.cloudfront.net/', 'https://d123pilot.cloudfront.net', 'https://d123pilot.cloudfront.net/?token=ficticio',
+      'https://d123pilot.cloudfront.net/#ficticio', 'https://d123pilot.cloudfront.net/HomeGym.apk',
+      'https://d123pilot.cloudfront.net:443/', 'https://usuario@d123pilot.cloudfront.net/', 'https://docs.example.test/',
+    ].map(url => ({ ...announcement, url }))]) {
+    assert.throws(() => new PilotWebStack(new App(), account, 'us-east-1', value), /anuncio de Android/)
+  }
 })

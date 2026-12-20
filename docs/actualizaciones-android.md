@@ -89,6 +89,10 @@ $release = @{
 
 El script escribe `manifest.json` y `release-config.json` en una carpeta nueva bajo `private`. Usa el segundo como entrada de `HOMEGYM_ANDROID_RELEASE_CONFIG` y reserva el primero hasta que la descarga autorizada funcione. Si es la primera APK de distribución, sustituye `Anterior` por `PrimeraDistribucion = $true`. Esta opción sigue exigiendo una firma válida con el certificado esperado.
 
+Después de comprobar la descarga autorizada y rechazar la descarga de una cuenta ajena, sintetiza `HomeGymPilotWeb` con `HOMEGYM_PILOT_ANDROID_MANIFEST` apuntando al `manifest.json` de esa misma entrega. Usa la salida `PilotOrigin` con la barra final como `Portal` y ese mismo origen con `/updates/android.json` como `EndpointManifiesto`. La función del sitio devuelve únicamente el anuncio desde la ruta exacta y desde el dominio configurado, con `Cache-Control: no-store` y permiso de lectura para el origen `https://localhost` de la APK. Las solicitudes del anuncio se resuelven en CloudFront. [Respuestas desde una función de CloudFront](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/function-code-choose-purpose.html).
+
+Revisa el diff de esa pila antes de publicar. Solo debe cambiar el código de su función. Tras la publicación comprueba el JSON sin credenciales y desde la APK de prueba. Para retirar el anuncio, quita `HOMEGYM_PILOT_ANDROID_MANIFEST` y vuelve a aplicar la plantilla del sitio. Sin ese parámetro la ruta responde 404. El publicador del frontend excluye el manifiesto y la APK.
+
 Durante la publicación privada, añade los tres parámetros del bucket preparado. Usa `AndroidReleaseBucketName` de la pila aislada y su cuenta y región. Con estos parámetros el script comprueba la cuenta del perfil `personal`, descarga la versión exacta bajo el propietario indicado y compara su longitud y SHA-256 con la APK local ya verificada. Solo genera los JSON si coincide y retira el archivo temporal al terminar. Sin estos parámetros, el mismo comando sirve para preparar metadatos sin conexión a AWS.
 
 ```powershell

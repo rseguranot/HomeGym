@@ -6,12 +6,40 @@ import type { Construct } from 'constructs'
 import { pilotStaticPath } from '../scripts/pilot-static.mjs'
 
 const stackName = 'HomeGymPilotWeb'
+const androidUpdatePath = '/updates/android.json'
+
+function androidAnnouncement(value: unknown) {
+  if (value === undefined) return ''
+  const error = () => new Error('El anuncio de Android debe contener solo versión, URL raíz del piloto y SHA-256.')
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 3) throw error()
+  const { version, url, sha256 } = value as Record<string, unknown>
+  if (typeof version !== 'string' || version.length > 32 || version !== version.trim() ||
+      !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version) ||
+      typeof sha256 !== 'string' || sha256.length !== 64 || !/^[a-f0-9]{64}$/i.test(sha256) ||
+      typeof url !== 'string' || !/^https:\/\/[a-z0-9]+\.cloudfront\.net\/$/.test(url)) throw error()
+  const origin = new URL(url)
+  if (origin.href !== url) throw error()
+  const body = JSON.stringify({ version, url, sha256: sha256.toLowerCase() })
+  return `
+  if (request.uri === ${JSON.stringify(androidUpdatePath)}) {
+    if (!request.headers.host || request.headers.host.value !== ${JSON.stringify(origin.host)}) return { statusCode: 404 };
+    var response = { statusCode: 200, headers: {
+      'content-type': { value: 'application/json; charset=utf-8' },
+      'cache-control': { value: 'no-store' },
+      'x-content-type-options': { value: 'nosniff' },
+      'access-control-allow-origin': { value: 'https://localhost' }
+    } };
+    if (request.method === 'GET') response.body = ${JSON.stringify(body)};
+    return response;
+  }`
+}
 
 export class PilotWebStack extends Stack {
-  constructor(scope: Construct, account: string | undefined, region: string | undefined) {
+  constructor(scope: Construct, account: string | undefined, region: string | undefined, androidManifest?: unknown) {
     if (!account || !/^\d{12}$/.test(account) || !region || regions.RegionInfo.get(region).partition !== 'aws') {
       throw new Error('Indica la cuenta y región comerciales de AWS para el sitio del piloto.')
     }
+    const announcement = androidAnnouncement(androidManifest)
     super(scope, stackName, { stackName, env: { account, region }, terminationProtection: true,
       synthesizer: new BootstraplessSynthesizer(),
       description: 'HomeGym - frontend HTTPS del piloto de cuentas, separado de la demo y la API' })
@@ -34,7 +62,7 @@ export class PilotWebStack extends Stack {
       runtime: cloudfront.FunctionRuntime.JS_2_0,
       code: cloudfront.FunctionCode.fromInline(`function handler(event) {
   var request = event.request;
-  if (request.method !== 'GET' && request.method !== 'HEAD') return { statusCode: 405 };
+  if (request.method !== 'GET' && request.method !== 'HEAD') return { statusCode: 405 };${announcement}
   if (request.uri === '/') request.uri = '/index.html';
   if (!${pilotStaticPath}.test(request.uri)) return { statusCode: 404 };
   delete request.headers.authorization;

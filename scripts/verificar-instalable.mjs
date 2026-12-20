@@ -67,7 +67,8 @@ export async function verifyInstallable(domain) {
   assert.equal(redirect.status, 308)
   assert.equal(redirect.headers.get('location'), scope)
   await redirect.body?.cancel()
-  for (const path of ['/sw.js', '/private/simulador.txt', '/account', '/account/progress-photos', '/account/android-download', '/coach']) {
+  for (const path of ['/sw.js', '/private/simulador.txt', '/account', '/account/progress-photos',
+    '/account/android-download', '/updates/android.json', '/coach']) {
     const response = await fetchPath(path)
     assert.equal(response.status, 404, path)
     await response.body?.cancel()
