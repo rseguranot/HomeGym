@@ -133,6 +133,35 @@ describe('Topes de conversaciones de IA', () => {
     expect((await budget.takeAlerts(owner, 'norte')).map(a => a.period)).toEqual(['2027-02', '2027-02'])
   })
 
+  it('conserva avisos del mes anterior hasta el acuse de cada entrega', async () => {
+    const { budget, store, nextMonth } = await setup()
+    await budget.reserve(ana, request('r1', 100))
+    nextMonth()
+    await budget.settle('r1', 80)
+    expect(await budget.pendingAlerts(owner, 'norte')).toEqual([])
+    const period = '2027-01'
+    const alerts = await budget.pendingAlerts(owner, 'norte', period)
+    expect(alerts.map(alert => alert.scope)).toEqual(['global', { familyId: 'norte' }])
+    const [global, family] = alerts
+    const restarted = coachBudget(store, () => Date.UTC(2027, 1, 1))
+    expect(await restarted.pendingAlerts(owner, 'norte', period)).toEqual(alerts)
+    expect(await restarted.pendingAlerts(owner, 'sur', period)).toEqual([global])
+    expect(() => restarted.acknowledgeAlert(owner, 'sur', period, family.id)).toThrow(/ámbito/)
+    expect(() => restarted.acknowledgeAlert(owner, 'norte', '2027-02', family.id)).toThrow(/mes/)
+    expect(await restarted.acknowledgeAlert(owner, 'norte', period, family.id)).toEqual({ changed: true })
+    expect(await restarted.pendingAlerts(owner, 'norte', period)).toEqual([global])
+    const attempts = await Promise.all([
+      restarted.acknowledgeAlert(owner, 'norte', period, global.id),
+      budget.acknowledgeAlert(owner, 'sur', period, global.id),
+    ])
+    expect(attempts.filter(receipt => receipt.changed)).toHaveLength(1)
+    expect(await budget.takeAlerts(owner, 'norte', period)).toEqual([])
+    expect(await restarted.acknowledgeAlert(owner, 'norte', period, family.id)).toEqual({ changed: false })
+    const other = { ...owner, identity: { ...owner.identity, sub: 'admin' } }
+    expect(() => budget.pendingAlerts(other, 'norte', period)).toThrow(/propietario/)
+    expect(() => budget.acknowledgeAlert(other, 'norte', period, global.id)).toThrow(/propietario/)
+  })
+
   it('descuenta la retención al cambiar el mes y liquida en el mes original', async () => {
     const { store, budget, nextMonth } = await setup()
     await budget.reserve(ana, request('ene', 96))

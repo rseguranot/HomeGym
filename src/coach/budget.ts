@@ -113,6 +113,11 @@ const pendingKey = (scope: BudgetScope) => 'coach:pending:' + scopeKey(scope)
 const ticketKey = (id: string) => 'coach:request:' + validId(id)
 const attemptKey = (id: string) => 'coach:attempt:' + validId(id)
 
+function alertKeys(familyId: string, period: string) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new RangeError('Mes inválido.')
+  return [usageKey('global', period), usageKey({ familyId }, period)]
+}
+
 type Balance = { usage: Usage; pending: number }
 
 function available({ usage, pending }: Balance) {
@@ -165,6 +170,22 @@ function adjust(tx: Tx, scope: BudgetScope, period: string, balance: Balance, he
 /** Todos los importes son microdólares enteros. Solo el servidor liquida o libera solicitudes. */
 export function coachBudget(store: Store, clock: () => number = Date.now) {
   const current = (now = clock()) => new Date(now).toISOString().slice(0, 7)
+
+  function alertsFor(access: Owner, familyId: string, period: string, acknowledge: boolean) {
+    requireOwner(access)
+    const keys = alertKeys(familyId, period)
+    return store.run(async tx => {
+      const alerts: BudgetAlert[] = []
+      for (const key of keys) {
+        const usage = await tx.get<Usage>(key)
+        if (usage?.alert && !usage.delivered) {
+          alerts.push(usage.alert)
+          if (acknowledge) tx.put(key, { ...usage, delivered: true })
+        }
+      }
+      return alerts
+    })
+  }
 
   async function checked<T>(fn: (tx: Tx) => Promise<T | null>): Promise<T> {
     // Store debe validar las revisiones antes de confirmar un descuadre.
@@ -226,20 +247,23 @@ export function coachBudget(store: Store, clock: () => number = Date.now) {
       })
     },
 
-    takeAlerts(access: Owner, familyId: string, period = current()) {
+    pendingAlerts(access: Owner, familyId: string, period = current()) {
+      return alertsFor(access, familyId, period, false)
+    },
+
+    acknowledgeAlert(access: Owner, familyId: string, period: string, alertId: string) {
       requireOwner(access)
-      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new RangeError('Mes inválido.')
+      if (!alertKeys(familyId, period).includes(alertId)) throw new Error('El aviso no pertenece al ámbito y mes indicados.')
       return store.run(async tx => {
-        const alerts: BudgetAlert[] = []
-        for (const scope of ['global', { familyId }] as const) {
-          const usage = await tx.get<Usage>(usageKey(scope, period))
-          if (usage?.alert && !usage.delivered) {
-            alerts.push(usage.alert)
-            tx.put(usageKey(scope, period), { ...usage, delivered: true })
-          }
-        }
-        return alerts
+        const usage = await tx.get<Usage>(alertId)
+        if (usage?.alert?.id !== alertId || usage.delivered) return { changed: false }
+        tx.put(alertId, { ...usage, delivered: true })
+        return { changed: true }
       })
+    },
+
+    takeAlerts(access: Owner, familyId: string, period = current()) {
+      return alertsFor(access, familyId, period, true)
     },
 
     availability(account: CoachAccount) {
