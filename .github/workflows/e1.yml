@@ -89,7 +89,14 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:accounts
       - run: node scripts/check-build-isolation.mjs
-      - run: node --import tsx scripts/check-oauth.mjs
+      - name: Probar OAuth con las rutas del frontend aislado
+        env:
+          HOMEGYM_PILOT_AWS_ACCOUNT: '000000000000'
+          HOMEGYM_PILOT_AWS_REGION: us-east-1
+        run: |
+          export HOMEGYM_PILOT_WEB_OUTDIR="$RUNNER_TEMP/homegym-pilot-web"
+          npm --prefix infra run synth:pilot-web
+          node --import tsx scripts/check-oauth.mjs "$HOMEGYM_PILOT_WEB_OUTDIR/HomeGymPilotWeb.template.json"
   photo-package:
     if: ${{ github.ref != 'refs/heads/codex/verificacion-android-api34' && github.ref != 'refs/heads/codex/verificacion-android-api24' && github.ref != 'refs/heads/codex/verificacion-android-api24-aosp' && github.ref != 'refs/heads/codex/verificacion-android-entrega-aviso' && github.ref != 'refs/heads/codex/verificacion-android-entrenamiento' }}
     runs-on: ubuntu-latest

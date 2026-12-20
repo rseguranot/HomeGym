@@ -1,6 +1,6 @@
 # HomeGym E2 · Cuentas en AWS
 
-**Estado.** La infraestructura está preparada para síntesis local. No se ha desplegado ni se han probado inicios de sesión reales. La plantilla usa una región comercial de AWS que se elegirá al activar el entorno. No incluye alojamiento web, dominio del frontend, distribución de APK ni recursos de IA.
+**Estado.** La infraestructura está preparada para síntesis local. Sigue pendiente el despliegue y el inicio de sesión con Google real. El frontend HTTPS y la API de cuentas se sintetizan en pilas independientes. La síntesis no crea recursos de IA.
 
 ## Reproducir la síntesis sin credenciales
 
@@ -38,6 +38,20 @@ La ruta no lleva un segundo autorizador. [El servidor](../server/api.ts) valida 
 3. Disponer del frontend en la raíz de un origen HTTPS controlado. Comparar su `location.origin` con `AppOrigin`. El frontend debe poder atender la devolución del código y limpiar los parámetros de la URL. Evitar registrar tokens, invitaciones, cuerpos de solicitudes, identificadores personales o códigos OAuth.
 4. Crear previamente el cliente OAuth web de Google, configurar su pantalla de consentimiento y limitar la prueba a las cuentas previstas. Registrar como [retorno en Google](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-social-idp-google.html) la URL `https://<prefijo>.auth.<region>.amazoncognito.com/oauth2/idpresponse`. Verificar después que coincida con `GoogleCallback`.
 5. Preparar un secreto externo de Secrets Manager en la cuenta y región elegidas con la propiedad JSON `client_secret`. El rol de CloudFormation necesita leer ese secreto y poder descifrarlo si se usa una clave administrada por el cliente. La plantilla contiene una [referencia dinámica](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/dynamic-references-secretsmanager.html), nunca el valor. Restringir también quién puede consultar el proveedor en Cognito. Tras una rotación, actualizar el recurso proveedor y probar de nuevo el acceso. Cambiar únicamente el secreto no fuerza su relectura por CloudFormation.
+
+### Origen HTTPS independiente del piloto
+
+`HomeGymPilotWeb` prepara un bucket propio con bloqueo público, cifrado, versionado y acceso directo reservado a los operadores autorizados. La distribución usa [OAC](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html) para leer solo `site/*` y sirve la raíz y los recursos estáticos del frontend. La función del borde elimina el código de retorno, el estado y las credenciales antes de la lectura de S3, mientras la aplicación sigue leyendo la URL original del navegador. La política [desactiva la caché en CloudFront](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-cache-policies.html#managed-cache-policy-caching-disabled) y el frontend no registra un service worker. El punto de entrada de Google es directamente accesible por HTTPS y las operaciones de cuenta requieren autenticación en la API. La pila carece de rutas de cuentas, APK, fotos privadas, laboratorio o demo. El versionado conserva copias anteriores de los archivos y afecta al [costo de almacenamiento](https://aws.amazon.com/s3/pricing/). Las solicitudes y transferencias del sitio se contabilizan según las [tarifas de CloudFront](https://aws.amazon.com/cloudfront/pricing/).
+
+Para comprobar la plantilla sin credenciales, usa una cuenta ficticia y una región comercial.
+
+```powershell
+$env:HOMEGYM_PILOT_AWS_ACCOUNT = '000000000000'
+$env:HOMEGYM_PILOT_AWS_REGION = 'us-east-1'
+npm.cmd --prefix infra run synth:pilot-web
+```
+
+La síntesis genera `infra/cdk.out-pilot-web/HomeGymPilotWeb.template.json` y no depende del bootstrap de CDK. Cuando se autorice la activación, vuelve a sintetizar con la cuenta verificada del perfil `personal` y la región elegida. Revisa la creación de `HomeGymPilotWeb` en CloudFormation. Usa `PilotOrigin` como `AppOrigin` en `HomeGymAccounts` y conserva separado ese despliegue del simulador. Cuando Cognito esté configurado y `pilot:check` apruebe las salidas, compila con `pilot:build` y sirve solo los archivos aprobados de `private/pilot` desde `PilotSiteBucket/site/`. Publica primero los archivos de `assets/`, los medios y el manifiesto, y después `index.html` con `Cache-Control: no-store`. Antes del primer inicio real comprueba la página de acceso y ejecuta `pilot:check --en-vivo` desde un ambiente con la configuración cotejada. CI ejecuta el recorrido OAuth sintético a través de la función sintetizada.
 
 ## Parámetros de activación
 

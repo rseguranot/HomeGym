@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve, extname } from 'node:path'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { runInNewContext } from 'node:vm'
 import sharp from 'sharp'
 import { createOAuthFixture } from './oauth-fixture.ts'
 
@@ -27,6 +28,16 @@ const peerPhoto = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoA
 const cameraPhoto = await sharp({ create: { width: 60, height: 40, channels: 3, background: '#284678' } })
   .withMetadata({ orientation: 6 }).jpeg().toBuffer()
 const outDir = 'private/check-oauth'
+const templateFile = process.argv[2]
+let pilotGate
+if (templateFile) {
+  const template = JSON.parse(await readFile(templateFile, 'utf8'))
+  const functions = Object.values(template.Resources).filter(item => item.Type === 'AWS::CloudFront::Function')
+  assert.equal(functions.length, 1, 'La plantilla debe contener una única función de rutas del piloto.')
+  assert.equal(typeof functions[0].Properties.FunctionCode, 'string')
+  pilotGate = runInNewContext(functions[0].Properties.FunctionCode + '\nhandler')
+  console.log('El ensayo OAuth aplicará las rutas de la plantilla del frontend del piloto.')
+}
 Object.assign(process.env, testConfig)
 await build({
   mode: 'pilot',
@@ -43,6 +54,7 @@ const mediaTypes = {
   '.css': 'text/css',
   '.html': 'text/html',
   '.js': 'text/javascript',
+  '.webmanifest': 'application/manifest+json',
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
   '.png': 'image/png',
@@ -125,7 +137,21 @@ async function authenticate(browser, fixture, account, { invite = false, invalid
       unexpected.push(url.origin)
       return route.abort()
     }
-    const filename = url.pathname === '/' ? 'index.html' : url.pathname.slice(1)
+    let path = url.pathname === '/' ? '/index.html' : url.pathname
+    if (pilotGate) {
+      const routed = pilotGate({ request: {
+        method: request.method(), uri: url.pathname,
+        headers: Object.fromEntries(Object.entries(await request.allHeaders()).map(([key, value]) => [key, { value }])),
+        querystring: Object.fromEntries([...url.searchParams].map(([key, value]) => [key, { value }])),
+        cookies: {},
+      } })
+      if (routed.statusCode) return route.fulfill({ status: routed.statusCode })
+      assert.equal(Object.keys(routed.querystring).length, 0)
+      assert.equal(routed.headers.authorization, undefined)
+      assert.equal(routed.headers.referer, undefined)
+      path = routed.uri
+    }
+    const filename = path.slice(1)
     if (!/^[\w./-]+$/.test(filename) || filename.includes('..')) return route.abort()
     try {
       return await route.fulfill({
