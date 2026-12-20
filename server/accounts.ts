@@ -1,7 +1,7 @@
 import { board, detachBoard, publishSchedule, publishWorkout } from './accounts/board'
 import { advanceAccount } from './accounts/advance'
 import { exportWeeks, eraseWeeks } from './accounts/archive'
-import { accountFood, eraseFood, exportFood } from './accounts/food'
+import { accountFood, eraseFood, exportFood, invalidateFoodEdits } from './accounts/food'
 import { accountDiary, eraseDiary, loadDiary } from './accounts/diary'
 import { accountJournal, eraseJournal, loadJournal } from './accounts/journal'
 import { accountTimeline } from '../src/progress/timeline'
@@ -127,7 +127,10 @@ async function changeFamily(tx: Tx, actor: Account, cmd: Extract<AccountCommand,
     if (!member || !family.households.some(item => item.id === cmd.householdId)) {
       throw new Denied('El integrante y el hogar deben pertenecer a tu grupo.')
     }
-    if (member.householdId !== cmd.householdId) await detachKitchen(tx, family, member.id)
+    if (member.householdId !== cmd.householdId) {
+      await detachKitchen(tx, family, member.id)
+      await invalidateFoodEdits(tx, member.id)
+    }
     member.householdId = cmd.householdId
   }
   tx.put(familyKey(family.id), family)

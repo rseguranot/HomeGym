@@ -136,6 +136,40 @@ describe('Menú y despensa privados de la cuenta', () => {
     expect(await food(member)).toEqual(current)
   })
 
+  it.each([false, true])('una mudanza de ida y vuelta invalida las ediciones previas (menú guardado: %s)', async saved => {
+    const { send, food, download } = await setup()
+    const first = await food(member)
+    let original = first
+    if (saved) {
+      const base = await food(member, change(first, portions))
+      const extended = await food(member, change(base, { type: 'period', period: { start: base.monday, days: 14 } }))
+      const adjusted = await food(member, change(extended, {
+        type: 'portion', mealId: `${base.profileId}-${nextMonday}-m0`, portions: 2,
+      }))
+      original = await food(member, stock(adjusted))
+    }
+    const { view } = await send(owner, { type: 'addHousehold', name: 'Sur' })
+    const otherHome = view.family!.households.find(home => home.name === 'Sur')!.id
+    const move = (householdId: string) => send(owner, { type: 'move', memberId: original.profileId, householdId })
+    await move(otherHome)
+    const moved = await food(member)
+    expect(moved.stock).toEqual({ householdId: otherHome })
+    expect(moved.settings.changes).toEqual({})
+    await move(original.householdId)
+
+    await expect(send(member, change(original, portions))).rejects.toMatchObject({ status: 409 })
+    await expect(send(member, stock(original))).rejects.toMatchObject({ status: 409 })
+    const returned = await food(member)
+    expect(returned.revision).toBe(original.revision + 2)
+    expect(returned.stock).toEqual(original.stock)
+    expect(returned.settings).toEqual(original.settings)
+    if (!saved) expect(await download(member)).not.toHaveProperty('food')
+
+    await move(original.householdId)
+    expect(await food(member)).toEqual(returned)
+    expect((await food(member, change(returned, portions))).revision).toBe(returned.revision + 1)
+  })
+
   it('rechaza otro hogar y campos ajenos al comando, al cambio o a la lista de compras', async () => {
     const { send, food, second } = await setup()
     const base = await food(owner, change(await food(owner), portions))

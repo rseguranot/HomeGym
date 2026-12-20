@@ -6,17 +6,32 @@ import { Denied, type Tx } from '../port'
 
 const foodKey = (id: string) => 'food:' + id
 const conflict = () => new Denied('Cambió el menú o la despensa. Actualiza la página antes de guardar.', 409)
+type FoodRecord = AccountFood | { profileId: string; revision: number; revisionOnly: true }
 
 export function eraseFood(tx: Tx, id: string): void {
   tx.remove(foodKey(id))
 }
 
-// Exportar el último estado guardado, sin crear preferencias al consultar la semana.
-export async function exportFood(tx: Tx, id: string): Promise<AccountFood | undefined> {
-  const saved = await tx.get<AccountFood>(foodKey(id))
-  if (saved !== undefined && (saved?.profileId !== id || saved.stock?.householdId !== saved.householdId ||
-      !Number.isSafeInteger(saved.revision) || saved.revision < 0)) throw conflict()
+async function readFoodRecord(tx: Tx, id: string): Promise<FoodRecord | undefined> {
+  const saved = await tx.get<FoodRecord>(foodKey(id))
+  if (saved !== undefined && (saved?.profileId !== id || !Number.isSafeInteger(saved.revision) || saved.revision < 0 ||
+      ('revisionOnly' in saved ? saved.revisionOnly !== true :
+        !saved.householdId || saved.stock?.householdId !== saved.householdId))) throw conflict()
   return saved
+}
+
+// El marcador permite rechazar escrituras previas incluso si no se había guardado un menú.
+export async function invalidateFoodEdits(tx: Tx, profileId: string) {
+  const record = await readFoodRecord(tx, profileId)
+  const revision = (record?.revision ?? 0) + 1
+  if (!Number.isSafeInteger(revision)) throw conflict()
+  tx.put(foodKey(profileId), record ? { ...record, revision } : { profileId, revision, revisionOnly: true })
+}
+
+// La exportación contiene datos del titular y omite el marcador de concurrencia.
+export async function exportFood(tx: Tx, id: string): Promise<AccountFood | undefined> {
+  const record = await readFoodRecord(tx, id)
+  if (record && !('revisionOnly' in record)) return record
 }
 
 // Puede haber sobrantes de una semana anterior. Validar contra el catálogo completo.
@@ -41,12 +56,13 @@ export async function accountFood(tx: Tx, view: AccountView, cmd: FoodCommand): 
     throw new Denied('Necesitas una cuenta activa y un plan semanal aceptado para usar Alimentación.')
   }
   const { profileId, householdId, monday, revision: planRevision } = agenda
-  const saved = await exportFood(tx, profileId)
+  const record = await readFoodRecord(tx, profileId)
+  const saved = record && !('revisionOnly' in record) ? record : undefined
   const sameHome = saved?.householdId === householdId
   const samePlan = sameHome && saved.monday === monday && saved.planRevision === planRevision
   const current: AccountFood = {
     profileId, householdId, monday, planRevision,
-    revision: saved?.revision ?? 0,
+    revision: record?.revision ?? 0,
     settings: samePlan ? saved.settings : carryMenu(agenda, sameHome && saved.monday < monday ? saved.settings : undefined),
     exclusions: saved?.exclusions ?? [],
     stock: sameHome ? saved.stock : { householdId },
