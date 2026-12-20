@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createNovaLite, type ConverseTransport, type NovaQuestion } from '../../server/providers/nova-lite'
+import { createNovaLite, type ConverseInput, type ConverseTransport, type NovaQuestion } from '../../server/providers/nova-lite'
 import { reconcileNovaUsageLog } from '../../server/providers/nova-usage-evidence'
 import { memoryStore } from '../../server/store'
 import { coachBudget } from '../../src/coach'
@@ -18,7 +18,7 @@ async function setup(global = 5000, family = 5000) {
   await budget.setLimit(owner, 'global', global)
   await budget.setLimit(owner, { familyId: 'norte' }, family)
   const converse = vi.fn<ConverseTransport>().mockResolvedValue(answer)
-  const options = { enabled: true, converse, budget, microsPerMillion }
+  const options = { enabled: true, converse, budget, microsPerMillion, inputTokenBound: () => 4096 }
   const { ask } = createNovaLite(options)
   const totals = () => budget.usage(owner, 'norte')
   return { ask, budget, converse, options, store, totals }
@@ -88,6 +88,7 @@ describe('Nova 2 Lite en el servidor privado', () => {
     await expect(createNovaLite().ask(ana, question)).rejects.toMatchObject({ status: 503 })
     for (const change of [
       { enabled: undefined }, { enabled: false }, { enabled: 'true' as unknown as boolean },
+      { inputTokenBound: undefined as unknown as () => number },
       { timeoutMs: 0 }, { timeoutMs: 0.5 }, { timeoutMs: 30_001 },
       { microsPerMillion: { input: 0, output: 1 } },
       { microsPerMillion: { input: 1, output: Number.NaN } },
@@ -98,6 +99,50 @@ describe('Nova 2 Lite en el servidor privado', () => {
     }
     expect(reserve).not.toHaveBeenCalled()
     expect(converse).not.toHaveBeenCalled()
+  })
+
+  it.each([undefined, -1, 0, 2.5, Number.NaN, Number.POSITIVE_INFINITY, 4097])(
+    'rechaza un límite de entrada ausente, inválido o excedido antes de reservar (%s)', async value => {
+      const { budget, converse, options } = await setup()
+      const reserve = vi.spyOn(budget, 'reserve')
+      const { ask } = createNovaLite({ ...options, inputTokenBound: () => value })
+      await expect(ask(ana, question)).rejects.toMatchObject({ status: value === 4097 ? 413 : 503 })
+      expect(reserve).not.toHaveBeenCalled()
+      expect(converse).not.toHaveBeenCalled()
+    },
+  )
+
+  it('oculta los detalles de un fallo al comprobar el límite de entrada', async () => {
+    const { budget, converse, options } = await setup()
+    const reserve = vi.spyOn(budget, 'reserve')
+    const { ask } = createNovaLite({ ...options, inputTokenBound: () => { throw new Error('contenido ficticio privado') } })
+    await expect(ask(ana, question)).rejects.toMatchObject({ status: 503, message: 'No se pudo comprobar el límite de entrada del coach.' })
+    expect(reserve).not.toHaveBeenCalled()
+    expect(converse).not.toHaveBeenCalled()
+  })
+
+  it('liquida el consumo comprobado y retira la respuesta si el límite local fue insuficiente', async () => {
+    const { options, totals } = await setup()
+    const { ask } = createNovaLite({ ...options, inputTokenBound: () => usage.inputTokens - 1 })
+    await expect(ask(ana, question)).rejects.toMatchObject({ status: 502 })
+    const { global, family } = await totals()
+    expect(global).toMatchObject({ spent: 30, held: 0 })
+    expect(family).toEqual(global)
+  })
+
+  it('comprueba el envío completo antes de reservar y lo aísla de cambios del comprobador', async () => {
+    const { budget, options, converse } = await setup()
+    const reserve = vi.spyOn(budget, 'reserve')
+    let captured: ConverseInput | undefined
+    const { ask } = createNovaLite({ ...options, inputTokenBound: request => {
+      expect(reserve).not.toHaveBeenCalled()
+      captured = structuredClone(request)
+      request.system[0].text = 'edición ficticia'
+      return usage.inputTokens
+    } })
+    await expect(ask(ana, question)).resolves.toMatchObject({ costMicros: 30 })
+    expect(converse.mock.calls[0][0]).toEqual(captured)
+    expect(captured?.messages[0].content).toEqual([{ text: question.text }])
   })
 
   it('reserva en ambos ámbitos antes de llamar y liquida el consumo una vez, sin enviar la cuenta', async () => {

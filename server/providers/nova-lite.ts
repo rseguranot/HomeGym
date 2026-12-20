@@ -34,6 +34,8 @@ export interface NovaOptions {
   enabled?: boolean
   budget: Pick<ReturnType<typeof coachBudget>, 'reserve' | 'reconcile'>
   converse: ConverseTransport
+  /** Límite superior verificado localmente para la solicitud completa, sin invocar al proveedor. */
+  inputTokenBound: (request: ConverseInput) => number | undefined
   microsPerMillion: { input: number; output: number }
   timeoutMs?: number
 }
@@ -137,11 +139,11 @@ function readReply(response: unknown) {
 
 /** Usar solo en el servidor, con la membresía verificada y fuera de Store.run. */
 export function createNovaLite(options?: NovaOptions) {
-  const { enabled, budget, converse, timeoutMs = 15_000 } = options ?? {}
+  const { enabled, budget, converse, inputTokenBound, timeoutMs = 15_000 } = options ?? {}
   const { input, output } = options?.microsPerMillion ?? {}
 
   async function ask(account: CoachAccount, question: NovaQuestion) {
-    if (enabled !== true || typeof converse !== 'function' || typeof budget?.reserve !== 'function' ||
+    if (enabled !== true || typeof converse !== 'function' || typeof inputTokenBound !== 'function' || typeof budget?.reserve !== 'function' ||
         typeof budget.reconcile !== 'function' || !Number.isInteger(timeoutMs) || timeoutMs < 1 ||
         timeoutMs > 30_000 || !input || !output || !Number.isSafeInteger(input) ||
         !Number.isSafeInteger(output) || input < 0 || output < 0) {
@@ -153,9 +155,20 @@ export function createNovaLite(options?: NovaOptions) {
     } catch {
       throw new Denied('Se requiere una membresía activa para usar el coach.')
     }
-    const request = prepare(question)
+    const prepared = prepare(question)
     const id = hash(JSON.stringify(['nova-2-lite', profile.profileId, profile.familyId, question.id]))
     const attemptId = hash(JSON.stringify(['nova-lite-attempt-v1', modelId, id]))
+    const request: ConverseInput = { ...prepared, requestMetadata: { hgAttempt: attemptId } }
+    let inputBound
+    try {
+      inputBound = inputTokenBound(structuredClone(request))
+    } catch {
+      throw new Denied('No se pudo comprobar el límite de entrada del coach.', 503)
+    }
+    if (!inputBound || !Number.isSafeInteger(inputBound) || inputBound < 1) {
+      throw new Denied('No se pudo comprobar el límite de entrada del coach.', 503)
+    }
+    if (inputBound > maxInputTokens) throw new Denied('La consulta supera el límite de entrada del coach.', 413)
     const rateVersion = hash(JSON.stringify(['nova-lite-rate-v1', modelId, input, output]))
     const provider = { attemptId, rateVersion }
     const rate = { modelId, inputMicrosPerMillion: input, outputMicrosPerMillion: output,
@@ -168,11 +181,12 @@ export function createNovaLite(options?: NovaOptions) {
 
     // Una interrupción no demuestra que el proveedor no haya cobrado. Si el uso
     // es verificable se liquida incluso cuando el contenido sea inválido.
-    const response = await invoke(converse, { ...request, requestMetadata: { hgAttempt: attemptId } }, timeoutMs)
+    const response = await invoke(converse, request, timeoutMs)
     const usage = readUsage(response)
     const costMicros = providerCost(rate, usage.inputTokens, usage.outputTokens)
     await budget.reconcile(id, novaUsageReceipt({ ...provider, ...usage,
       requestId: transportRequestId(response), actual: costMicros }))
+    if (usage.inputTokens > inputBound) throw new Denied('No se pudo verificar el límite de entrada del coach.', 502)
     if (!usage.outputTokens) throw new Denied('El coach no devolvió una respuesta.', 502)
     return { reply: readReply(response), usage, costMicros }
   }

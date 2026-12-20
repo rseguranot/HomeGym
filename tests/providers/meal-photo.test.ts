@@ -1,6 +1,6 @@
 import { crc32 } from 'node:zlib'
 import { describe, expect, it, vi } from 'vitest'
-import { createNovaLite, type ConverseTransport, type NovaQuestion } from '../../server/providers/nova-lite'
+import { createNovaLite, type ConverseInput, type ConverseTransport, type NovaQuestion } from '../../server/providers/nova-lite'
 import { memoryStore } from '../../server/store'
 import { coachBudget } from '../../src/coach'
 import { ana, owner } from '../coach/fixtures'
@@ -40,17 +40,19 @@ async function setup(limit = 5000) {
     output: { message: { role: 'assistant', content: [{ text: '¿Qué cantidad preparaste?' }] } },
     usage: { inputTokens: 300, outputTokens: 10, totalTokens: 310 },
   })
+  const inputTokenBound = vi.fn<(request: ConverseInput) => number>().mockReturnValue(4096)
   const { ask } = createNovaLite({
     enabled: true, budget, converse, microsPerMillion: { input: 1_000_000, output: 1_000_000 },
+    inputTokenBound,
   })
-  return { ask, converse, budget }
+  return { ask, converse, budget, inputTokenBound }
 }
 
 describe('Foto de comida', () => {
   it.each([
     ['png', png], ['jpeg', jpeg], ['jpeg', progressive],
   ] as const)('envía solo los bytes validados de una vista %s y un texto, caso %#', async (format, expected) => {
-    const { ask, converse, budget } = await setup()
+    const { ask, converse, budget, inputTokenBound } = await setup()
     const bytes = Buffer.concat([Buffer.from('antes'), expected, Buffer.from('después')]).subarray(5, 5 + expected.length)
     const id = 'foto_ejemplo'
     const text = format === 'png' ? '¿Ves arroz?' : undefined
@@ -58,6 +60,7 @@ describe('Foto de comida', () => {
     bytes.fill(0)
     expect(await result).toMatchObject({ costMicros: 310, reply: '¿Qué cantidad preparaste?' })
     const [request] = converse.mock.calls[0]
+    expect(inputTokenBound).toHaveBeenCalledExactlyOnceWith(request)
     expect(request.messages).toEqual([{ role: 'user', content: [
       { image: { format, source: { bytes: new Uint8Array(expected) } } },
       { text: text ?? '¿Qué alimentos ves en el plato?' },
