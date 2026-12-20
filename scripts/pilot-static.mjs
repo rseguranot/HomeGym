@@ -1,0 +1,2 @@
+// Compartida por el filtro de CloudFront y el publicador del piloto.
+export const pilotStaticPath = /^\/(?:index\.html|hg\.svg|manifest\.webmanifest|assets\/[\w-]+\.(?:js|css|woff2?)|media\/(?:icon-(?:192|512)\.png|(?:plato-\d+|q-(?:zonas|objetos|frutas|viveres|otros)-\d{1,2}|desayunos|progreso-ejemplo|(?:leo|sofia)-hg|(?:plancha|sentadilla|hombros)-(?:leo|sofia)|sentadilla-secuencia-(?:leo|sofia)-[0-2])\.webp))$/

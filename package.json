@@ -8,6 +8,7 @@
     "prepilot:build": "node scripts/media.mjs",
     "pilot:build": "vite build --mode pilot",
     "pilot:check": "node scripts/check-pilot-outputs.mjs",
+    "pilot:publish": "node scripts/publish-pilot.mjs",
     "lab:build": "vite build --config vite.simulator.config.ts --mode lab --outDir private/lab",
     "lab": "npm run prebuild && npm run lab:build && tsx server/lab.ts",
     "test:accounts": "npm run lab:build && playwright test -c playwright.accounts.config.ts",

@@ -3,9 +3,9 @@ import {
   aws_cloudfront as cloudfront, aws_iam as iam, aws_s3 as s3, region_info as regions,
 } from 'aws-cdk-lib'
 import type { Construct } from 'constructs'
+import { pilotStaticPath } from '../scripts/pilot-static.mjs'
 
 const stackName = 'HomeGymPilotWeb'
-const staticPath = /^\/(?:index\.html|hg\.svg|manifest\.webmanifest|assets\/[\w-]+\.(?:js|css|woff2?)|media\/(?:icon-(?:192|512)\.png|(?:plato-\d+|q-(?:zonas|objetos|frutas|viveres|otros)-\d{1,2}|desayunos|progreso-ejemplo|(?:leo|sofia)-hg|(?:plancha|sentadilla|hombros)-(?:leo|sofia)|sentadilla-secuencia-(?:leo|sofia)-[0-2])\.webp))$/
 
 export class PilotWebStack extends Stack {
   constructor(scope: Construct, account: string | undefined, region: string | undefined) {
@@ -36,7 +36,7 @@ export class PilotWebStack extends Stack {
   var request = event.request;
   if (request.method !== 'GET' && request.method !== 'HEAD') return { statusCode: 405 };
   if (request.uri === '/') request.uri = '/index.html';
-  if (!${staticPath}.test(request.uri)) return { statusCode: 404 };
+  if (!${pilotStaticPath}.test(request.uri)) return { statusCode: 404 };
   delete request.headers.authorization;
   delete request.headers.referer;
   request.cookies = {};

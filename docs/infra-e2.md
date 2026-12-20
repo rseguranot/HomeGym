@@ -51,7 +51,17 @@ $env:HOMEGYM_PILOT_AWS_REGION = 'us-east-1'
 npm.cmd --prefix infra run synth:pilot-web
 ```
 
-La síntesis genera `infra/cdk.out-pilot-web/HomeGymPilotWeb.template.json` y no depende del bootstrap de CDK. Cuando se autorice la activación, vuelve a sintetizar con la cuenta verificada del perfil `personal` y la región elegida. Revisa la creación de `HomeGymPilotWeb` en CloudFormation. Usa `PilotOrigin` como `AppOrigin` en `HomeGymAccounts` y conserva separado ese despliegue del simulador. Cuando Cognito esté configurado y `pilot:check` apruebe las salidas, compila con `pilot:build` y sirve solo los archivos aprobados de `private/pilot` desde `PilotSiteBucket/site/`. Publica primero los archivos de `assets/`, los medios y el manifiesto, y después `index.html` con `Cache-Control: no-store`. Antes del primer inicio real comprueba la página de acceso y ejecuta `pilot:check --en-vivo` desde un ambiente con la configuración cotejada. CI ejecuta el recorrido OAuth sintético a través de la función sintetizada.
+La síntesis genera `infra/cdk.out-pilot-web/HomeGymPilotWeb.template.json` y no depende del bootstrap de CDK. Cuando se autorice la activación, vuelve a sintetizar con la cuenta verificada del perfil `personal` y la región elegida. Revisa la creación de `HomeGymPilotWeb` en CloudFormation. Usa `PilotOrigin` como `AppOrigin` en `HomeGymAccounts` y conserva separado ese despliegue del simulador. CI ejecuta el recorrido OAuth sintético a través de la función sintetizada.
+
+### Preparar y publicar el frontend del piloto
+
+Con ambas pilas desplegadas y las variables de Vite del piloto configuradas, vuelve a establecer `HOMEGYM_PILOT_AWS_ACCOUNT` y `HOMEGYM_PILOT_AWS_REGION` con los valores de ese entorno. Ejecuta primero la comprobación sin escritura, pasando el origen de la demo pública. El comando verifica la identidad del perfil `personal`, las salidas de las dos pilas, el bucket privado, el origen de CloudFront y el contrato de la API sin sesión. Luego construye el frontend en una carpeta temporal y comprueba cada archivo con el mismo filtro de rutas de la distribución.
+
+```powershell
+npm.cmd run pilot:publish -- https://d21tf1ky39nnuh.cloudfront.net
+```
+
+Añade `--publicar` solo para escribir en la distribución comprobada. El publicador exige el propietario esperado y el SHA-256 de cada objeto. Sube los recursos primero y deja `index.html` para el final. Tras subirlo, compara la página y el módulo de entrada servidos por `PilotOrigin` con el build local. Las escrituras se limitan a `site/` y el versionado del bucket conserva la copia previa. [Verificación de propietario y checksum en S3](https://docs.aws.amazon.com/cli/latest/reference/s3api/put-object.html).
 
 ## Parámetros de activación
 

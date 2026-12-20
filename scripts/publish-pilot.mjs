@@ -1,0 +1,162 @@
+import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, extname, join, relative, resolve, sep } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
+import { build, loadEnv } from 'vite'
+import { verifyPilotLive } from './pilot-outputs.mjs'
+import { pilotStaticPath } from './pilot-static.mjs'
+
+const execute = promisify(execFile)
+const siteStack = 'HomeGymPilotWeb'
+const accountsStack = 'HomeGymAccounts'
+const supported = new Set(['CREATE_COMPLETE', 'UPDATE_COMPLETE', 'UPDATE_ROLLBACK_COMPLETE'])
+const contentType = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff',
+  '.webmanifest': 'application/manifest+json',
+}
+const sha = bytes => createHash('sha256').update(bytes).digest('base64')
+
+export async function pilotDestination(aws, account, region) {
+  if (!/^\d{12}$/.test(account ?? '') || !/^[a-z]{2}-[a-z]+-\d+$/.test(region ?? '')) {
+    throw new Error('Indica la cuenta y región del piloto en HOMEGYM_PILOT_AWS_ACCOUNT y HOMEGYM_PILOT_AWS_REGION.')
+  }
+  const identity = await aws('sts', 'get-caller-identity')
+  if (identity.Account !== account) throw new Error('El perfil personal no corresponde a la cuenta prevista del piloto.')
+
+  async function stack(name) {
+    const { Stacks } = await aws('cloudformation', 'describe-stacks', '--stack-name', name).catch(() => {
+      throw new Error('No se pudo consultar ' + name + ' con el perfil personal en la región indicada.')
+    })
+    const [row, extra] = Stacks ?? []
+    const prefix = `arn:aws:cloudformation:${region}:${account}:stack/${name}/`
+    if (!row || extra || row.StackName !== name || !row.StackId?.startsWith(prefix) || !supported.has(row.StackStatus)) {
+      throw new Error('No se pudo comprobar la pila ' + name + ' en el destino previsto.')
+    }
+    return row
+  }
+  const [site, accounts] = await Promise.all([stack(siteStack), stack(accountsStack)])
+  const output = key => {
+    const [match, extra] = (site.Outputs ?? []).filter(row => row.OutputKey === key)
+    if (!match || extra || typeof match.OutputValue !== 'string') throw new Error('Salida inválida del sitio del piloto.')
+    return match.OutputValue
+  }
+  const bucket = output('PilotSiteBucket')
+  const pilotOrigin = output('PilotOrigin')
+  const { StackResourceSummaries: resources = [] } = await aws('cloudformation', 'list-stack-resources', '--stack-name', site.StackId)
+  const buckets = resources.filter(row => row.ResourceType === 'AWS::S3::Bucket')
+  const distributions = resources.filter(row => row.ResourceType === 'AWS::CloudFront::Distribution')
+  const id = distributions[0]?.PhysicalResourceId
+  if (!/^homegympilotweb-[a-z0-9-]+$/.test(bucket) || buckets.length !== 1 || buckets[0].PhysicalResourceId !== bucket ||
+      distributions.length !== 1 || !/^[A-Z0-9]+$/.test(id ?? '') || !/^https:\/\/[a-z0-9]+\.cloudfront\.net$/.test(pilotOrigin)) {
+    throw new Error('Las salidas del sitio deben corresponder a sus propios recursos.')
+  }
+  const [{ Distribution: edge }, { PublicAccessBlockConfiguration: block }] = await Promise.all([
+    aws('cloudfront', 'get-distribution', '--id', id),
+    aws('s3api', 'get-public-access-block', '--bucket', bucket, '--expected-bucket-owner', account),
+  ])
+  const config = edge?.DistributionConfig
+  const [origin, other] = config?.Origins?.Items ?? []
+  const behavior = config?.DefaultCacheBehavior
+  if (edge?.ARN !== `arn:aws:cloudfront::${account}:distribution/${id}` || edge?.Status !== 'Deployed' ||
+      'https://' + edge.DomainName !== pilotOrigin || config?.Enabled !== true || other ||
+      origin?.DomainName !== `${bucket}.s3.${region}.amazonaws.com` || origin.OriginPath !== '/site' ||
+      !origin.OriginAccessControlId || behavior?.TargetOriginId !== origin.Id || behavior.ViewerProtocolPolicy !== 'https-only' ||
+      behavior.AllowedMethods?.Items?.length !== 2 || !behavior.AllowedMethods.Items.includes('GET') ||
+      !behavior.AllowedMethods.Items.includes('HEAD') || config.CacheBehaviors?.Quantity !== 0 ||
+      !['BlockPublicAcls', 'IgnorePublicAcls', 'BlockPublicPolicy', 'RestrictPublicBuckets'].every(key => block?.[key] === true)) {
+    throw new Error('La distribución o el bloqueo público del bucket no corresponden al sitio del piloto.')
+  }
+  return { bucket, pilotOrigin, rows: accounts.Outputs }
+}
+
+export async function pilotFiles(directory) {
+  const files = new Map()
+  for (const item of await readdir(directory, { recursive: true, withFileTypes: true })) {
+    if (item.isDirectory()) continue
+    const file = join(item.parentPath, item.name)
+    const key = relative(directory, file).split(sep).join('/')
+    if (!item.isFile() || !pilotStaticPath.test('/' + key)) throw new Error('El build del piloto contiene un archivo fuera del sitio.')
+    files.set(key, { file, type: contentType[extname(key)], checksum: sha(await readFile(file)) })
+  }
+  const page = files.get('index.html')
+  const html = page && await readFile(page.file, 'utf8')
+  const entry = html && /<script\b[^>]*\btype="module"[^>]*\bsrc="\/(assets\/[\w-]+\.js)"/.exec(html)?.[1]
+  if (!entry || !files.has(entry)) throw new Error('El HTML del piloto no incluye un módulo de entrada válido.')
+  return { files, entry }
+}
+
+export async function uploadPilot(aws, { bucket, account }, files) {
+  const page = files.get('index.html')
+  if (!page) throw new Error('Falta el HTML de entrada del piloto.')
+  async function upload(key, artifact) {
+    const result = await aws('s3api', 'put-object', '--bucket', bucket, '--expected-bucket-owner', account,
+      '--key', 'site/' + key, '--body', artifact.file, '--content-type', artifact.type, '--cache-control', 'no-store',
+      '--checksum-sha256', artifact.checksum)
+    if (result.ChecksumSHA256 !== artifact.checksum) throw new Error('S3 devolvió una huella distinta para el sitio del piloto.')
+  }
+  const assets = [...files].filter(([key]) => key !== 'index.html')
+  for (let from = 0; from < assets.length; from += 8) {
+    const batch = await Promise.allSettled(assets.slice(from, from + 8).map(([key, artifact]) => upload(key, artifact)))
+    const failure = batch.find(result => result.status === 'rejected')
+    if (failure) throw failure.reason
+  }
+  await upload('index.html', page)
+}
+
+async function main() {
+  const [demoOrigin, mode, ...extra] = process.argv.slice(2)
+  if (!demoOrigin || (mode !== undefined && mode !== '--publicar') || extra.length) {
+    throw new Error('Uso: npm run pilot:publish -- <origen-demo> [--publicar]')
+  }
+  const { HOMEGYM_PILOT_AWS_ACCOUNT: account, HOMEGYM_PILOT_AWS_REGION: region } = process.env
+  async function aws(service, command, ...args) {
+    try {
+      const { stdout } = await execute('aws', [service, command, ...args, '--profile', 'personal', '--region', region,
+        '--output', 'json', '--no-cli-pager', '--no-cli-auto-prompt'], {
+        env: { ...process.env, AWS_IGNORE_CONFIGURED_ENDPOINT_URLS: 'true' }, timeout: 45_000, windowsHide: true,
+      })
+      return JSON.parse(stdout)
+    } catch {
+      throw new Error('Falló AWS CLI al ejecutar ' + service + ' ' + command + ' con el perfil personal.')
+    }
+  }
+  const { bucket, ...destination } = await pilotDestination(aws, account, region)
+  const settings = { ...destination, demoOrigin, environment: loadEnv('pilot', process.cwd(), 'VITE_') }
+  await verifyPilotLive(settings)
+  const temp = resolve(tmpdir())
+  const directory = await mkdtemp(join(temp, 'homegym-pilot-publish-'))
+  try {
+    await import('./media.mjs')
+    await build({ mode: 'pilot', logLevel: 'error', build: { outDir: directory } })
+    const { files, entry } = await pilotFiles(directory)
+    if (mode !== '--publicar') {
+      console.log('Sitio del piloto comprobado sin escritura en AWS. Archivos válidos', files.size)
+      return
+    }
+    await uploadPilot(aws, { bucket, account }, files)
+    for (const [path, key] of [['/', 'index.html'], ['/' + entry, entry]]) {
+      const response = await fetch(destination.pilotOrigin + path, { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(15_000) })
+      const artifact = files.get(key)
+      if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== artifact.type.split(';')[0] ||
+          artifact.checksum !== sha(Buffer.from(await response.arrayBuffer()))) {
+        throw new Error('La copia servida por el piloto difiere de lo publicado.')
+      }
+    }
+    console.log('Frontend del piloto publicado y cotejado en', destination.pilotOrigin)
+  } finally {
+    if (dirname(directory) === temp) await rm(directory, { recursive: true, force: true })
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    await main()
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : 'No se pudo preparar la publicación del piloto.')
+    process.exitCode = 1
+  }
+}
