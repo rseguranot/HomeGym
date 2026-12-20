@@ -117,8 +117,9 @@ test('el tablón comparte el ánimo y protege los registros de una adolescente',
     const { board: familyActivity } = await accounts.eva.send({ type: 'familyBoard' })
     expect(familyActivity?.members.find(row => row.name === 'Eva')?.sessions).toHaveLength(1)
     expect(familyActivity?.members.find(row => row.name === 'Eva')).not.toHaveProperty('weight')
-    expect(familyActivity?.members.find(row => row.name === 'Mar')?.weight).toMatchObject({
+    expect(familyActivity?.members.find(row => row.name === 'Mar')?.weight).toEqual({
       unit: 'lb', initial: { value: 161.2 }, current: { value: 161.2 },
+      thisWeek: 'Sin registro', sinceStart: 'Sin registro',
     })
     expect((await accounts.luis.send({ type: 'familyBoard' })).board?.members.map(row => row.name)).toEqual(['Luis'])
     expect(JSON.stringify(familyActivity)).not.toMatch(/measures|81\.3|73\.4|74\.8|\b131\.7\b|\b132\.6\b/i)

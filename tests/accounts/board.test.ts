@@ -158,15 +158,16 @@ describe('Tablón privado de cuentas', () => {
     at(time(wednesday))
     await send(member, { type: 'saveJournal', revision: 1, day: { date: wednesday, weight: { unit: 'lb', value: 98 } } })
     const profile = relative.snapshot!.profile.id
-    const expected = { unit: 'lb', initial: { date: monday, value: 100 }, current: { date: wednesday, value: 98 },
-      thisWeek: { from: monday, to: wednesday, delta: -2, direction: 'Bajó' },
-      sinceStart: { from: monday, to: wednesday, delta: -2, direction: 'Bajó' } }
+    const expected = { unit: 'lb', initial: { value: 100 }, current: { value: 98 },
+      thisWeek: { delta: -2, direction: 'Bajó' }, sinceStart: { delta: -2, direction: 'Bajó' } }
     for (const viewer of [owner, member]) {
       const result = await family(viewer)
       expect(result.members.find(row => row.id === profile)?.weight).toEqual(expected)
       expect(JSON.stringify(result)).not.toMatch(/89\.25|45\.359237|adultObservedOn|ageObservedOn/)
     }
     expect((await family(admin)).members.some(row => row.id === profile)).toBe(false)
+    expect((await send(member, { type: 'readJournal' })).journal?.records.map(row => row.date))
+      .toEqual([monday, wednesday])
 
     // La edad es la observada en la fecha de ingreso, aunque se lea en otro año.
     at(time('2028-01-31'))
@@ -197,7 +198,7 @@ describe('Tablón privado de cuentas', () => {
     await send(owner, { type: 'saveJournal', revision: 1, day: current })
     expect((await send(owner, { type: 'readJournal' })).journal?.records).toHaveLength(2)
     expect((await family()).members[0].weight).toEqual({ unit: 'lb',
-      initial: { date: wednesday, value: 173 }, current: { date: wednesday, value: 173 },
+      initial: { value: 173 }, current: { value: 173 },
       thisWeek: 'Sin registro', sinceStart: 'Sin registro' })
   })
 

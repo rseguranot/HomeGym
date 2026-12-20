@@ -37,10 +37,14 @@ function adultWeight(view: AccountView, data: ProgressData, today: ISODate,
   const current = points.at(-1)
   const monday = start(today, 'week')
   const baseline = points.find(item => item.date === monday)
+  function change(from: typeof initial) {
+    const comparison = variation(from, current)
+    return comparison ? { delta: comparison.delta, direction: comparison.direction } : missing
+  }
   return {
-    unit: 'lb', initial: initial ?? missing, current: current ?? missing,
-    thisWeek: variation(baseline, current) ?? missing,
-    sinceStart: variation(initial, current) ?? missing,
+    unit: 'lb', initial: initial ? { value: initial.value } : missing,
+    current: current ? { value: current.value } : missing,
+    thisWeek: change(baseline), sinceStart: change(initial),
   } as const
 }
 

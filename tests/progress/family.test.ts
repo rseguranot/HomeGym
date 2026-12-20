@@ -73,8 +73,8 @@ describe('Tablón dentro de la familia de confianza', () => {
     const confirmed = { ...c, age: 18, adultSince: '2026-12-15' }
     const board = familyBoard(account(), data, today, [confirmed])
     expect(board.members[2].weight).toEqual({
-      unit: 'lb', initial: { date: '2026-12-15', value: 102 }, current: { date: today, value: 100 },
-      thisWeek: missing, sinceStart: { from: '2026-12-15', to: today, delta: -2, direction: 'Bajó' },
+      unit: 'lb', initial: { value: 102 }, current: { value: 100 },
+      thisWeek: missing, sinceStart: { delta: -2, direction: 'Bajó' },
     })
     expect(board).toEqual(familyBoard(account(), { entries: data.entries!.slice(2) }, today, [confirmed]))
     // El perfil del propio lector aún figura con 17. La evidencia contradictoria no autoriza.
@@ -89,7 +89,7 @@ describe('Tablón dentro de la familia de confianza', () => {
     }
   })
 
-  it('normaliza en libras antes de comparar y conserva únicamente los dos extremos y variaciones fechadas', () => {
+  it('normaliza en libras y comparte los extremos y variaciones sin fechas de medición', () => {
     const entries = [
       weight(a, monday, 45.359237, 'kg'), weight(a, today, 105),
       weight(a, '2026-10-01', 105), weight(a, '2026-11-01', 122), weight(a, today, NaN),
@@ -97,9 +97,9 @@ describe('Tablón dentro de la familia de confianza', () => {
     ]
     const row = familyBoard(account(c), { entries }, today, ages).members[0]
     expect(row.weight).toEqual({
-      unit: 'lb', initial: { date: '2026-10-01', value: 105 }, current: { date: today, value: 105 },
-      thisWeek: { from: monday, to: today, delta: 5, direction: 'Subió' },
-      sinceStart: { from: '2026-10-01', to: today, delta: 0, direction: 'Se mantuvo' },
+      unit: 'lb', initial: { value: 105 }, current: { value: 105 },
+      thisWeek: { delta: 5, direction: 'Subió' },
+      sinceStart: { delta: 0, direction: 'Se mantuvo' },
     })
   })
 
