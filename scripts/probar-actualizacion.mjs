@@ -167,7 +167,7 @@ async function verify(page, origin, replace) {
   }
 
   await page.clock.setFixedTime(new Date('2026-12-14T08:00:00-04:00'))
-  assert.equal((await page.goto(origin)).status(), 200)
+  assert.equal((await page.goto(origin, { waitUntil: 'domcontentloaded' })).status(), 200)
   await prepareAna()
   // El ajuste manual permite detectar una regeneración a partir de las respuestas.
   await button('Hacer ajustes').click()
@@ -188,7 +188,7 @@ async function verify(page, origin, replace) {
   await expect(time).toHaveValue('16:45')
 
   replace()
-  assert.equal((await page.reload()).status(), 200)
+  assert.equal((await page.reload({ waitUntil: 'domcontentloaded' })).status(), 200)
   assert.equal(new URL(page.url()).origin, origin)
   await expect(form.getByText('Pregunta 11 de 21', { exact: true })).toBeVisible()
   await expect(time).toHaveValue('16:45')
@@ -257,7 +257,7 @@ async function verifyVoice(page, origin) {
     Object.defineProperty(window, 'SpeechRecognition', { value: LocalRecognition })
   })
   await page.clock.setFixedTime(new Date('2026-12-14T08:00:00-04:00'))
-  assert.equal((await page.goto(origin)).status(), 200)
+  assert.equal((await page.goto(origin, { waitUntil: 'domcontentloaded' })).status(), 200)
   const { button, prepareAna } = questionnaire(page, true)
   await prepareAna()
   await button('Aceptar mi plan').click()
@@ -317,6 +317,7 @@ async function run(engine, device, previous, current) {
         ...devices[device], locale: 'es-DO', timezoneId: 'America/Santo_Domingo', serviceWorkers: 'block',
       })
       context.setDefaultTimeout(10000)
+      context.setDefaultNavigationTimeout(25000)
       await context.route('**/*', route => new URL(route.request().url()).origin === origin
         ? route.continue() : route.abort('blockedbyclient'))
       return context

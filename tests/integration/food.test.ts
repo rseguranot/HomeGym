@@ -77,14 +77,23 @@ describe('Alimentación desde el plan aceptado', () => {
     const previous = two.day(monday).planned[0]
     const breakfast = two.day(next).planned[0]
     const proposal = nextWeek(source.snapshot)
-    const original = proposal.days[0].meals[0].title
-    const title = two.alternatives(breakfast.id).find(recipe => recipe.title !== original)!.title
+    const original = proposal.days[0].meals[0]
+    const { title } = two.alternatives(breakfast.id).find(recipe => recipe.title !== original.title)!
     const edited = ready(await two.change({ type: 'replace', mealId: breakfast.id, title }))
-    await edited.change({ type: 'portion', mealId: breakfast.id, portions: 0.75 })
+    const adjusted = ready(await edited.change({ type: 'portion', mealId: breakfast.id, portions: 0.75 }))
     const upcoming = { mode: 'demo' as const, snapshot: { ...source.snapshot, active: proposal, revision: proposal.revision } }
     const preview = await loadFood(upcoming, undefined, true)
     expect(preview.status).toBe('review')
     expect(preview.plan.agenda.days[0].meals[0]).toMatchObject({ id: breakfast.id, title })
+    const baseline = two.proposedWeekPurchases(upcoming, []).general
+    const forecast = adjusted.proposedWeekPurchases(upcoming, []).general
+    const oldAmounts = recipeAmounts(original, 1)
+    const newAmounts = recipeAmounts(adjusted.day(next).planned[0], 0.75)
+    for (const { ingredient } of [...oldAmounts, ...newAmounts]) {
+      const amount = (items: readonly { ingredient: string; quantity: number }[]) =>
+        items.find(item => item.ingredient === ingredient)?.quantity ?? 0
+      expect(amount(forecast)).toBeCloseTo(amount(baseline) - amount(oldAmounts) + amount(newAmounts))
+    }
     expect(ready(await loadFood(source)).day(monday).planned[0]).toEqual(previous)
     const active = ready(await (await loadFood(upcoming)).change({ type: 'portions', portions: 1.5 }))
     expect(active.day(next).planned[0]).toMatchObject({ id: breakfast.id, title, portions: 0.75 })
