@@ -98,7 +98,7 @@ El servidor registra el primer día en que recibe una declaración válida de ed
 
 Queda pendiente elegir una de las tres vistas y conectarla al tablón con verificación en ambos motores y en el piloto. [Comparativa privada A, B y C](pantallas.md#métricas-en-actividad-familiar).
 
-La comprobación con DynamoDB Local exige que el tablón entregue las cifras y omita las fechas de medición antes de simular la salida de un integrante. Tras la salida concurrente, la lectura se recalcula y retira su fila. La exportación del titular conserva ambas fechas. [Ensayo de concurrencia](../scripts/test-local-db.ts).
+La comprobación con DynamoDB Local exige que el tablón entregue las cifras y omita las fechas de medición antes de simular la salida de un integrante. Tras la salida concurrente, la lectura se recalcula y retira su fila. La exportación del titular conserva ambas fechas. CI aprobó este ensayo y las 24 pruebas de cuentas en Chromium y WebKit. [Ensayo de concurrencia](../scripts/test-local-db.ts) · [Verificación de cuentas](https://github.com/rseguranot/HomeGym/actions/runs/50691005666/job/156418023825).
 
 ## Revisión del modelo para las proyecciones de peso
 
@@ -543,7 +543,7 @@ La API del piloto rechaza solicitudes y aprobaciones de transferencia a otro cor
 
 ### Estado del entorno de ensayo en AWS
 
-La consulta del 17 de diciembre de 2026 al perfil `personal` en `us-east-1` encontró activa la pila `HomeGym-Simulador`. La lista de pilas de HomeGym no mostró `HomeGymAccounts` ni `HomeGymPhotoIamLab`, y la consulta de Cognito no devolvió pools con nombre HomeGym en esa región. El simulador público se verificó por separado. Las pruebas reales de autenticación y fotos quedan pendientes de un entorno de ensayo con un pool y un cliente de Google dedicados.
+Las consultas del 17 y el 20 de diciembre de 2026 al perfil `personal` en `us-east-1` encontraron activa la pila `HomeGym-Simulador`. La lista de pilas de HomeGym no mostró `HomeGymAccounts` ni `HomeGymPhotoIamLab`, y la consulta de Cognito no devolvió pools con nombre HomeGym en esa región. El simulador público se verificó por separado. Las pruebas reales de autenticación y fotos quedan pendientes de un entorno de ensayo con un pool y un cliente de Google dedicados.
 
 El 18 de diciembre de 2026 UTC, en `us-east-1`, `HomeGym-Simulador` seguía siendo la única pila activa con nombre HomeGym. Sus recursos desplegados son de CloudFront y S3. Las listas regionales devolvieron cero API HTTP y funciones con nombre HomeGym. Una consulta externa confirmó acceso a la demo y respuesta 404 en las rutas de fotos privadas, descarga Android y coach. La verificación de compilaciones desde el repositorio volvió a confirmar el aislamiento entre demo, Android, laboratorio, simulador y piloto.
 
