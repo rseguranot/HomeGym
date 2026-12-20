@@ -1,6 +1,6 @@
 import { openDB, type DBSchema } from 'idb'
 import type { AccountFood, AccountResult, DiaryCommand, FoodCommand } from '../contracts/accounts'
-import { activeAgenda, buildFoodPlan, initialMenu, type FoodSource } from './food-plan'
+import { activeAgenda, buildFoodPlan, carryMenu, type FoodSource } from './food-plan'
 
 export type FoodSend = (cmd: FoodCommand | DiaryCommand) => Promise<AccountResult>
 interface Cache extends DBSchema {
@@ -50,7 +50,7 @@ export async function readAccountFood(input: FoodSource, send: FoodSend, check: 
     if (food.profileId !== profileId || food.householdId !== householdId || food.stock.householdId !== householdId ||
         (!preview && (food.monday !== monday || food.planRevision !== planRevision))) throw stale()
     const { revision, exclusions, stock } = food
-    const settings = preview ? initialMenu(agenda) : food.settings
+    const settings = preview ? carryMenu(agenda, food.monday <= monday ? food.settings : undefined) : food.settings
     const plan = buildFoodPlan(input, settings, exclusions)
     if (!offline && !preview) {
       const tx = db.transaction('plans', 'readwrite')

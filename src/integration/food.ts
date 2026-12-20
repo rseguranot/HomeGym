@@ -23,8 +23,8 @@ import { watchAccountRevision } from './account-scope'
 import {
   activeAgenda,
   buildFoodPlan,
+  carryMenu,
   editFoodPlan,
-  initialMenu,
   type MenuSettings,
   type FoodSource,
   type FoodChange,
@@ -67,7 +67,13 @@ async function menuFor(source: FoodSource, change?: { revision: number; action: 
       const profiles = tx.objectStore('profiles')
       const menus = tx.objectStore('menus')
       const profile = (await profiles.get(agenda.profileId)) ?? { revision: 0, exclusions: [] }
-      const settings = (await menus.get(row)) ?? initialMenu(agenda)
+      let settings = await menus.get(row)
+      if (!settings) {
+        const earlier = await menus.openCursor(IDBKeyRange.bound(
+          [agenda.profileId, agenda.householdId, ''], [agenda.profileId, agenda.householdId, agenda.monday],
+        ), 'prev')
+        settings = carryMenu(agenda, earlier?.value)
+      }
       if (!change) {
         await tx.done
         return {
@@ -233,7 +239,7 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
       const agenda = activeAgenda(source)
       if (agenda.profileId !== id || agenda.householdId !== householdId || agenda.monday <= plan.agenda.monday)
         throw new Error('La compra prevista no corresponde al plan de este perfil.')
-      const proposed = buildFoodPlan(source, { ...initialMenu(agenda), portions: profile.portions }, exclusions)
+      const proposed = buildFoodPlan(source, { ...carryMenu(agenda, settings), portions: profile.portions }, exclusions)
       if (proposed.status !== 'ready') throw new Error('No se pudo calcular la compra prevista de este menú.')
       return shoppingList(proposed.menu, projectedStock(menu, inventory.stock, agenda.monday))
     },

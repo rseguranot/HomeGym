@@ -78,6 +78,20 @@ export function initialMenu(agenda: FoodAgenda): MenuSettings {
   return { period: { start: agenda.monday, days: 7 }, changes: {} }
 }
 
+/** Al renovar el calendario se vuelven a confirmar las porciones generales.
+ * Las elecciones de turnos futuros siguen perteneciendo a sus fechas. */
+export function carryMenu(agenda: FoodAgenda, previous?: MenuSettings): MenuSettings {
+  const settings = initialMenu(agenda)
+  if (!previous) return settings
+  const prefix = agenda.profileId + '-'
+  for (const [mealId, choice] of Object.entries(previous.changes)) {
+    if (!mealId.startsWith(prefix)) continue
+    const turn = /^([0-9]{4}-[0-9]{2}-[0-9]{2})-m[0-4]$/.exec(mealId.slice(prefix.length))
+    if (turn && turn[1] >= agenda.monday) settings.changes[mealId] = choice
+  }
+  return settings
+}
+
 function validatePeriod(period: MenuPeriod, agenda: FoodAgenda) {
   const dates = menuDates(period)
   if (
@@ -91,18 +105,20 @@ function validatePeriod(period: MenuPeriod, agenda: FoodAgenda) {
 
 // Las reglas adicionales se aplican incluso cuando todavía no hay porciones.
 // El plan aceptado conserva sus identificadores y solo cambian platos incompatibles.
-function compatibleAgenda(agenda: FoodAgenda, preferences: Omit<FoodProfile, 'portions'>): FoodAgenda {
+function compatibleAgenda(agenda: FoodAgenda, preferences: Omit<FoodProfile, 'portions'>,
+  changes: MenuSettings['changes']): FoodAgenda {
   if (
     !preferences.intolerances?.length &&
     !preferences.professionalAvoid?.length &&
-    !preferences.exclusions?.length
+    !preferences.exclusions?.length && !Object.keys(changes).length
   ) return agenda
   const rules = dietaryRules(preferences)
   const days = agenda.days.map(({ date, meals }, index) => {
     const chosen = new Set<string>()
     const compatible = meals.map((meal, slot) => {
       const options = rules.options(slot, date, index)
-      const recipe = options.find(item => item.title === meal.title) ??
+      const recipe = options.find(item => item.title === changes[meal.id]?.title) ??
+        options.find(item => item.title === meal.title) ??
         options.find(item => !chosen.has(item.title)) ?? options[0]
       if (!recipe) throw new Error(`Sin opciones compatibles para ${meal.slot} del ${date}.`)
       chosen.add(recipe.title)
@@ -157,7 +173,7 @@ export function buildFoodPlan(
     professionalAvoid: source.restrictions?.professionalAvoid,
     exclusions,
   }
-  const agenda = compatibleAgenda(accepted, preferences)
+  const agenda = compatibleAgenda(accepted, preferences, portions === undefined ? changes : {})
   if (agenda.status === 'review' || portions === undefined)
     return { status: 'review', agenda, period, exclusions }
   const profile: FoodProfile = { ...preferences, portions }

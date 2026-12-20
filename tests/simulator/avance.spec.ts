@@ -105,6 +105,48 @@ test('la vista de la siguiente semana respeta los platos excluidos permanentemen
   await expect(dialog.locator('details > p').filter({ hasText: meal })).toHaveCount(0)
 })
 
+test('un desayuno elegido en el menú de 14 días se conserva al activar la próxima semana', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.clock.setFixedTime(new Date('2026-12-14T08:00:00-04:00'))
+  await page.goto('/simulador/', { waitUntil: 'domcontentloaded' })
+  const app = page.frameLocator('iframe[title="HomeGym"]')
+  const button = (name: string) => app.getByRole('button', { name, exact: true })
+  const preview = app.getByRole('dialog', { name: 'Próxima semana', exact: true })
+  const breakfast = app.getByRole('list', { name: 'Comidas del día', exact: true }).getByRole('button', { name: /^Desayuno ·/ })
+  await page.getByRole('button', { name: 'Abrir ejemplo con Ana', exact: true }).click()
+  await button('Aceptar mi plan').click()
+  await button('Progreso').click()
+  await button('Preparar próxima semana').click()
+  const monday = preview.locator('details').filter({ has: app.locator('summary').filter({ hasText: /^lunes\D+21\b/i }) })
+  await expect(monday.locator('p')).toHaveCount(5)
+  const original = (await monday.locator('p').first().innerText()).split(' · ')[1]
+  await preview.getByRole('button', { name: 'Cerrar', exact: true }).click()
+
+  await button('Alimentación').click()
+  await button('Confirmar porciones').click()
+  await app.getByLabel('Período del menú').selectOption('14')
+  await expect(app.getByLabel('Período del menú')).toHaveValue('14')
+  await app.locator('.calendar').getByRole('button', { name: 'Siguiente', exact: true }).click()
+  await breakfast.click()
+  const recipe = app.getByRole('dialog')
+  await recipe.getByRole('button', { name: 'Cambiar plato', exact: true }).click()
+  const options = recipe.getByLabel('Nuevo plato')
+  const choice = (await options.locator('option:not([value=""])').allTextContents()).find(title => title !== original)!
+  await options.selectOption({ label: choice })
+  await recipe.getByRole('button', { name: 'Guardar cambio', exact: true }).click()
+  await expect(breakfast).toContainText(choice)
+
+  await button('Progreso').click()
+  await button('Preparar próxima semana').click()
+  await expect(monday.locator('p').first()).toHaveText(`Desayuno · ${choice}`)
+  await button('Activar próxima semana').click()
+  await expect(preview).toHaveCount(0)
+  await page.reload()
+  await button('Alimentación').click()
+  await button('Confirmar porciones').click()
+  await expect(breakfast).toContainText(choice)
+})
+
 test('la pausa del huevo cubre el miércoles y el domingo y termina antes del lunes siguiente', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-16T08:00:00-04:00'))
   await page.goto('/simulador/')

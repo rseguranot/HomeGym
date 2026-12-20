@@ -69,6 +69,30 @@ async function start(source: FoodSource = demo()) {
 const monday = '2026-12-28'
 const next = '2027-01-04'
 describe('Alimentación desde el plan aceptado', () => {
+  it('conserva el plato y la porción elegidos para el próximo lunes al revisar y activar la semana', async () => {
+    const source = demo()
+    if (source.mode !== 'demo') throw new Error('Se esperaba la demo')
+    const state = await start(source)
+    const two = ready(await state.change({ type: 'period', period: { start: monday, days: 14 } }))
+    const previous = two.day(monday).planned[0]
+    const breakfast = two.day(next).planned[0]
+    const proposal = nextWeek(source.snapshot)
+    const original = proposal.days[0].meals[0].title
+    const title = two.alternatives(breakfast.id).find(recipe => recipe.title !== original)!.title
+    const edited = ready(await two.change({ type: 'replace', mealId: breakfast.id, title }))
+    await edited.change({ type: 'portion', mealId: breakfast.id, portions: 0.75 })
+    const upcoming = { mode: 'demo' as const, snapshot: { ...source.snapshot, active: proposal, revision: proposal.revision } }
+    const preview = await loadFood(upcoming, undefined, true)
+    expect(preview.status).toBe('review')
+    expect(preview.plan.agenda.days[0].meals[0]).toMatchObject({ id: breakfast.id, title })
+    expect(ready(await loadFood(source)).day(monday).planned[0]).toEqual(previous)
+    const active = ready(await (await loadFood(upcoming)).change({ type: 'portions', portions: 1.5 }))
+    expect(active.day(next).planned[0]).toMatchObject({ id: breakfast.id, title, portions: 0.75 })
+    expect(active.day(next).planned[1].portions).toBe(1.5)
+    expect(active.day(next).entries).toEqual([])
+    expect(ready(await loadFood(upcoming)).day(next).planned[0]).toEqual(active.day(next).planned[0])
+  })
+
   it.each([membershipKey('m1'), endKey])(
     'invalida una vista abierta al cambiar %s en otra pestaña',
     async (signal) => {

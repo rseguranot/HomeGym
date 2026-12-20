@@ -8,6 +8,7 @@ import type { AccountCommand } from '../../src/contracts/accounts'
 import { deleteFoodProfile, loadFood, type FoodState } from '../../src/integration/food'
 import { readAccountFood } from '../../src/integration/account-food'
 import { example } from '../domain/example'
+import { nextWeek } from '../../src/domain/next-week'
 
 beforeEach(() => vi.stubGlobal('indexedDB', new IDBFactory()))
 afterEach(() => vi.unstubAllGlobals())
@@ -31,6 +32,32 @@ function ready(food: FoodState) {
   return food
 }
 const offline = async () => { throw new TypeError('Sin red') }
+
+it('lleva elecciones del menú extendido al plan nuevo y revalida sus restricciones', async () => {
+  const { source, send, food } = await setup()
+  const snapshot = source.view.snapshot!
+  const plan = nextWeek(snapshot)
+  const two = ready(await food.change({ type: 'period', period: { start: snapshot.active!.monday, days: 14 } }))
+  const breakfast = two.day(plan.monday).planned[0]
+  const standard = plan.days[0].meals[0].title
+  const chosen = two.alternatives(breakfast.id).find(recipe => recipe.title !== standard)!
+  const edited = ready(await two.change({ type: 'replace', mealId: breakfast.id, title: chosen.title }))
+  await edited.change({ type: 'portion', mealId: breakfast.id, portions: 2 })
+  const preview = await loadFood({ ...source, view: { ...source.view,
+    snapshot: { ...snapshot, active: plan, revision: plan.revision } } }, send, true)
+  expect(preview.status).toBe('review')
+  expect(preview.plan.agenda.days[0].meals[0].title).toBe(chosen.title)
+  expect((await send({ type: 'readFood' })).food?.monday).toBe(snapshot.active!.monday)
+  const { view } = await send({ type: 'advanceWeek', revision: snapshot.revision, monday: plan.monday,
+    answers: { ...example, dislikedFoods: [chosen.ingredients[0]] } })
+  const newSource = { mode: 'account', view } as const
+  const current = await loadFood(newSource, send)
+  expect(current.status).toBe('review')
+  const active = ready(await current.change({ type: 'portions', portions: 1.5 }))
+  expect(active.day(plan.monday).planned[0]).toMatchObject({ id: breakfast.id, portions: 2 })
+  expect(active.day(plan.monday).planned[0].ingredients).not.toContain(chosen.ingredients[0])
+  expect(active.day(plan.monday).entries).toEqual([])
+})
 
 it('un cambio de plato en otro navegador invalida la confirmación pendiente en el servidor', async () => {
   const { source, send, food } = await setup()

@@ -1,7 +1,7 @@
 import type { AccountFood, AccountView, FoodCommand } from '../../src/contracts/accounts'
 import { key } from '../../src/food/catalog'
 import { recipeAmounts, type Amount } from '../../src/food/shopping'
-import { activeAgenda, editFoodPlan, initialMenu } from '../../src/integration/food-plan'
+import { activeAgenda, editFoodPlan, carryMenu } from '../../src/integration/food-plan'
 import { Denied, type Tx } from '../port'
 
 const foodKey = (id: string) => 'food:' + id
@@ -47,7 +47,7 @@ export async function accountFood(tx: Tx, view: AccountView, cmd: FoodCommand): 
   const current: AccountFood = {
     profileId, householdId, monday, planRevision,
     revision: saved?.revision ?? 0,
-    settings: samePlan ? saved.settings : initialMenu(agenda),
+    settings: samePlan ? saved.settings : carryMenu(agenda, sameHome && saved.monday < monday ? saved.settings : undefined),
     exclusions: saved?.exclusions ?? [],
     stock: sameHome ? saved.stock : { householdId },
   }
