@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
 export const endpoint = 'https://android-selector.example.test/updates/version.json'
+export const offlineRetryLabel = 'Instalar actualización · consulta sin red'
 const portal = 'https://android-selector.example.test/'
 
 export function renderFixtureIndex(html, apk, version) {
@@ -31,6 +32,20 @@ export function renderFixtureIndex(html, apk, version) {
     "  if (url !== endpoint || method.toUpperCase() !== 'GET') return fetchFromNetwork(input, options)",
     '  const signal = options && options.signal != null ? options.signal : (request && request.signal)',
     '  if (signal && signal.aborted) return Promise.reject(signal.reason)',
+    '  const permission = Array.from(document.querySelectorAll(\'aside [role="status"]\')).find(node =>',
+    "    node.textContent.startsWith('Autoriza a HomeGym a instalar aplicaciones desde esta fuente en Ajustes de Android.'))",
+    '  if (permission) {',
+    // El estado permanece visible al volver de Ajustes. Marcar el control solo
+    // después de que el fallo haya podido llegar al componente de React.
+    '    const panel = permission.closest("aside")',
+    '    window.setTimeout(() => {',
+    '      if (!panel.isConnected) return',
+    '      const button = Array.from(panel.querySelectorAll("button")).find(node =>',
+    '        node.textContent === "Instalar actualización")',
+    '      if (button) button.textContent = ' + JSON.stringify(offlineRetryLabel),
+    '    }, 0)',
+    "    return Promise.reject(new TypeError('Sin red en el anuncio de ensayo.'))",
+    '  }',
     "  return Promise.resolve(new Response(manifest, { headers: { 'Content-Type': 'application/json' } }))",
     '}',
     '}',

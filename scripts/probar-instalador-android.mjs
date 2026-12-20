@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { JSDOM } from 'jsdom'
+import { offlineRetryLabel } from './fixtures/android-selector/manifest.mjs'
 
 const { values } = parseArgs({ options: {
   serial: { type: 'string' },
@@ -404,7 +405,9 @@ try {
     device(['shell', 'input', 'keyevent', 'KEYCODE_BACK'])
     await find('vuelta a HomeGym sin reiniciar la app', () => foreground() === appId)
   }
-  tap(await find('instalar con la misma verificación', () => capture().find(install)))
+  const retry = legacy ? install : node => node.enabled && node.pkg === appId && node.labels.includes(offlineRetryLabel)
+  tap(await find(legacy ? 'instalar con la misma verificación' : 'instalar con la misma verificación tras una consulta sin red',
+    () => capture().find(retry)))
 
   await find('confirmación del instalador del sistema', () => installer.test(foreground() ?? ''))
   const confirm = await find('confirmación de actualización de HomeGym', () => {
@@ -425,7 +428,7 @@ try {
     console.log('Instalador Android 7: actualización confirmada a ' + actual.version +
       ' y orígenes desconocidos desactivado de nuevo.')
   } else {
-    console.log('Instalador Android: permiso requerido, ajuste explícito, reintento y actualización a ' + actual.version + '.')
+    console.log('Instalador Android: permiso requerido, ajuste explícito, reintento tras fallo de red y actualización a ' + actual.version + '.')
   }
 } finally {
   try {
