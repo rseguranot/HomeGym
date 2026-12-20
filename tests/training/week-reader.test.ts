@@ -33,7 +33,10 @@ function read(text = summary) {
   return { done, error, stop }
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 describe('Lectura local del resumen semanal', () => {
   it.each(['es-DO', 'es-419', 'es_MX', 'es-US'])('prefiere la voz local %s y avisa una sola vez', lang => {
@@ -137,5 +140,54 @@ describe('Lectura local del resumen semanal', () => {
     speech.speak.mock.calls[0][0].onend?.()
     expect(speech.cancel).not.toHaveBeenCalled()
     expect(done).not.toHaveBeenCalled()
+  })
+
+  it('recupera una lectura pendiente sin señal de inicio y permite un intento nuevo', () => {
+    vi.useFakeTimers()
+    const speech = speaker()
+    speech.speak.mockImplementationOnce(() => { speech.pending = true })
+    speech.cancel.mockImplementation(() => { speech.pending = false })
+    const first = read()
+    try {
+      const lateStart = speech.speak.mock.calls[0][0].onstart
+      const lateEnd = speech.speak.mock.calls[0][0].onend
+      vi.advanceTimersByTime(11_999)
+      expect(first.error).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(first.error).toHaveBeenCalledOnce()
+      expect(speech.cancel).toHaveBeenCalledOnce()
+      lateStart?.()
+      lateEnd?.()
+      expect(first.done).not.toHaveBeenCalled()
+      const next = read()
+      expect(speech.speak).toHaveBeenCalledTimes(2)
+      speech.speak.mock.calls[1][0].onend?.()
+      expect(next.done).toHaveBeenCalledOnce()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      first.stop()
+    }
+  })
+
+  it('recupera el control si el motor queda inactivo sin avisar que terminó', () => {
+    vi.useFakeTimers()
+    const speech = speaker()
+    speech.speak.mockImplementationOnce(() => { speech.speaking = true })
+    const { error, done, stop } = read()
+    try {
+      vi.advanceTimersByTime(20_000)
+      expect(done).not.toHaveBeenCalled()
+      expect(error).not.toHaveBeenCalled()
+      speech.speaking = false
+      vi.advanceTimersByTime(1_000)
+      expect(done).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(2_000)
+      expect(done).toHaveBeenCalledOnce()
+      expect(error).not.toHaveBeenCalled()
+      expect(speech.cancel).not.toHaveBeenCalled()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      stop()
+    }
   })
 })

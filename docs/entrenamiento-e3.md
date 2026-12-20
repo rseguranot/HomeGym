@@ -51,6 +51,8 @@ Cuando falla una prueba web de CI, el artefacto `HomeGym-traza-web` conserva has
 
 El ensayo de música con red desactivada usa la fuente y el control de ganancia de Web Audio. Comprueba que se genera una señal, que la voz simulada del conteo atenúa la música y que pausar detiene la fuente y congela las repeticiones. En WebKit, la sonda conserva el `AudioParam` instrumentado durante toda la sesión. El paso web pasó en el perfil iPhone de CI después de ese ajuste. Queda comprobar el sonido y la voz instalada en un teléfono. [Prueba de audio en WebKit](https://github.com/rseguranot/HomeGym/actions/runs/50285945037/job/155103819203).
 
+La lectura local del resumen, las preguntas y las guías libera el control si el motor sigue sin comenzar tras 12 segundos. Si la voz comenzó y el motor queda inactivo sin emitir el evento de fin, la lectura vuelve al estado inicial tras observar dos segundos de inactividad. El resumen escrito permanece disponible y la lectura se puede volver a solicitar con un toque. La prueba del simulador mantiene la red cortada y usa un motor local simulado, incluido un primer intento que queda pendiente. [Prueba de lectura sin red](../tests/simulator/lectura.spec.ts).
+
 La [primera compilación verificada](https://github.com/rseguranot/HomeGym/actions/runs/49956152155) usa el sitio temporal de pruebas. Se comprobó también la pausa con el reloj real de Chromium y WebKit sin audio. Los casos de regresión cubren el reloj del dispositivo atrasado una hora al recuperar la sesión, la pulsación de pausa mientras IndexedDB guarda una repetición y el uso de órdenes táctiles sin depender de `crypto.randomUUID`. Al pausar se invalidan las salidas visuales y de voz que aún no se habían entregado.
 
 ```powershell

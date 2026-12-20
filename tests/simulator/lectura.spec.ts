@@ -46,3 +46,47 @@ for (const local of [true, false]) {
     await expect(body).not.toHaveAttribute('data-speech')
   })
 }
+
+test('sin red, el resumen vuelve a escuchar tras un motor que se queda pendiente', async ({ page, context }) => {
+  await page.addInitScript(() => {
+    let attempts = 0
+    let pending = false
+    let speaking = false
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class {
+      constructor(public text: string) {}
+    } })
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      get pending() { return pending },
+      get speaking() { return speaking },
+      getVoices: () => [{ localService: true, lang: 'es-DO' }],
+      speak: (utterance: SpeechSynthesisUtterance) => {
+        if (++attempts === 1) pending = true
+        else {
+          speaking = true
+          document.body.dataset.speech = utterance.text
+        }
+      },
+      cancel: () => {
+        pending = speaking = false
+        delete document.body.dataset.speech
+      },
+    } })
+  })
+  await page.goto('/simulador/')
+  const app = page.frameLocator('iframe[title="HomeGym"]')
+  const button = (name: string) => app.getByRole('button', { name, exact: true })
+  await page.getByRole('button', { name: 'Abrir ejemplo con Ana' }).click()
+  await button('Aceptar mi plan').click()
+  await button('Progreso').click()
+  await page.clock.install()
+  await context.setOffline(true)
+  await button('Escuchar resumen').click()
+  await expect(button('Detener lectura')).toBeVisible()
+  await page.clock.runFor(12_100)
+  await expect(app.getByText(/No se pudo leer el resumen/)).toBeVisible()
+  await expect(app.getByText('0 de 35 comidas registradas')).toBeVisible()
+  await button('Escuchar resumen').click()
+  await expect(app.locator('body')).toHaveAttribute('data-speech', /0 de 35 comidas registradas/)
+  await button('Detener lectura').click()
+  await expect(app.locator('body')).not.toHaveAttribute('data-speech')
+})

@@ -1,4 +1,6 @@
 const latinSpanish = /^es(?:[-_]Latn)?[-_](419|AR|BO|CL|CO|CR|CU|DO|EC|GT|HN|MX|NI|PA|PE|PR|PY|SV|US|UY|VE)(?:[-_]|$)/i
+const startTimeoutMs = 12_000
+const idleGraceMs = 2_000
 let active: SpeechSynthesisUtterance | undefined
 
 function prepare(text: string) {
@@ -28,16 +30,42 @@ export function readWeek(text: string, onDone: () => void, onError: () => void):
   }
 
   const { speech, message } = request
+  const deadline = performance.now() + startTimeoutMs
   let started = false
+  let idleSince: number | undefined
   function release() {
     if (active !== message) return false
     active = undefined
+    clearInterval(watch)
     message.onstart = message.onend = message.onerror = null
     return true
   }
 
+  function stop() {
+    if (!release()) return false
+    // cancel() vacía la cola completa. Si ya hay otra locución esperando, respetarla.
+    try {
+      if (!speech.pending || (!started && !speech.speaking)) speech.cancel()
+    } catch { /* La síntesis dejó de estar disponible. */ }
+    return true
+  }
+
   active = message
-  message.onstart = () => { started = true }
+  const watch = setInterval(() => {
+    const now = performance.now()
+    if (speech.speaking) started = true
+    if (!started) {
+      if (now >= deadline && stop()) onError()
+      return
+    }
+    // Algunos motores pierden el evento de fin al quedar inactivos.
+    if (speech.speaking || speech.pending || speech.paused) idleSince = undefined
+    else {
+      idleSince ??= now
+      if (now - idleSince >= idleGraceMs && release()) onDone()
+    }
+  }, 1_000)
+  message.onstart = () => { if (active === message) started = true }
   message.onend = () => { if (release()) onDone() }
   message.onerror = () => { if (release()) onError() }
   try {
@@ -46,11 +74,5 @@ export function readWeek(text: string, onDone: () => void, onError: () => void):
     if (release()) onError()
   }
 
-  return () => {
-    if (!release()) return
-    // cancel() vacía la cola completa. Si ya hay otra locución esperando, respetarla.
-    try {
-      if (!speech.pending || (!started && !speech.speaking)) speech.cancel()
-    } catch { /* La síntesis dejó de estar disponible. */ }
-  }
+  return stop
 }
