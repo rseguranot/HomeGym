@@ -58,6 +58,7 @@ finally { Remove-Item Env:HG_INSTALLABLE_PUBLIC }
 ```
 
 El trabajo `public-installable` verifica la versión ya publicada desde Linux en las ejecuciones de la rama `codex/version-familiar`. Las pruebas del bundle del commit se ejecutan por separado.
+La primera ejecución aprobó los seis recorridos de CloudFront en Chromium y WebKit con los perfiles Pixel 7 e iPhone 14. [Resultado del trabajo](https://github.com/rseguranot/HomeGym/actions/runs/50695505794/job/156432239536).
 
 La guía por fases de Media sentadilla se encuentra en Entrenamiento → Biblioteca de ejercicios. CloudFront admite los seis WebP de Leo y Sofía derivados de la opción B. La verificación remota abre la guía en Chromium y WebKit, comprueba las fases manuales con movimiento reducido y exige que la URL de la lámina original y una fase fuera de rango respondan 404. Las imágenes originales se recuperan desde el bucket privado de medios. [Guía y archivos de referencia](demostraciones.md#probar-la-guía-de-media-sentadilla).
 
