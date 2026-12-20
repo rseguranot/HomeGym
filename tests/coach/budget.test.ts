@@ -272,7 +272,7 @@ describe('Conciliación de solicitudes del proveedor', () => {
     priced.provider.rate.inputMicrosPerMillion = 10
     nextMonth()
     const restarted = coachBudget(store, () => Date.UTC(2027, 1, 1))
-    const expected = { id: reserved.id, ...provider, rate, period: '2027-01', maximum: 100 }
+    const expected = { id: reserved.id, ...provider, rate, period: '2027-01', maximum: 100, reservedAtMs: january }
     await expect(restarted.providerReservation(provider.attemptId)).resolves.toEqual({ ...expected, state: 'held' })
     await expect(restarted.reserve(ana, { ...reserved, provider: { ...provider, rate } }))
       .resolves.toMatchObject({ start: false, period: '2027-01' })

@@ -21,13 +21,15 @@ export function novaUsageReceipt({ attemptId, rateVersion, inputTokens, outputTo
 
 /** El origen del registro y el ámbito esperado se verifican fuera del estimador. */
 export async function estimateNovaUsage(budget: Reservations, scope: UsageScope, record: unknown) {
-  if (!/^[a-f0-9]{64}$/.test(scope.attemptId)) return
+  if (!/^[a-f0-9]{64}$/.test(scope.attemptId) ||
+      !Number.isSafeInteger(scope.windowStartMs) || scope.windowStartMs < 0) return
   const reservation = await budget.providerReservation(scope.attemptId)
-  if (!reservation) return
-  const { rate, id, attemptId, rateVersion, period, state } = reservation
+  if (!reservation || reservation.reservedAtMs === undefined) return
+  const { rate, id, attemptId, rateVersion, period, state, reservedAtMs } = reservation
   const usage = extractBedrockUsageLog(record, {
     ...scope,
     attemptId,
+    windowStartMs: Math.max(scope.windowStartMs, reservedAtMs),
     modelId: rate.modelId,
     maxInputTokens: rate.maxInputTokens,
     maxOutputTokens: rate.maxOutputTokens,

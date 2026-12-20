@@ -32,6 +32,7 @@ type Ticket = Conversation & {
   familyId: string
   profileId: string
   period: string
+  reservedAtMs?: number
   state: 'held' | 'denied' | 'settled' | 'released'
   actual?: number
   receipt?: ProviderEvidence
@@ -163,7 +164,7 @@ function adjust(tx: Tx, scope: BudgetScope, period: string, balance: Balance, he
 
 /** Todos los importes son microdólares enteros. Solo el servidor liquida o libera solicitudes. */
 export function coachBudget(store: Store, clock: () => number = Date.now) {
-  const current = () => new Date(clock()).toISOString().slice(0, 7)
+  const current = (now = clock()) => new Date(now).toISOString().slice(0, 7)
 
   async function checked<T>(fn: (tx: Tx) => Promise<T | null>): Promise<T> {
     // Store debe validar las revisiones antes de confirmar un descuadre.
@@ -265,7 +266,9 @@ export function coachBudget(store: Store, clock: () => number = Date.now) {
       if (rate && maximum !== providerCost(rate, rate.maxInputTokens, rate.maxOutputTokens)) {
         throw new RangeError('El máximo reservado no coincide con la tarifa del intento.')
       }
-      const period = current()
+      const reservedAtMs = clock()
+      if (rate && !validAmount(reservedAtMs)) throw new RangeError('Fecha de reserva inválida.')
+      const period = current(reservedAtMs)
       return checked<Reservation>(async tx => {
         const prior = await tx.get<Ticket>(key)
         if (prior) {
@@ -291,7 +294,7 @@ export function coachBudget(store: Store, clock: () => number = Date.now) {
         }
         const state = start ? 'held' : 'denied'
         tx.put(key, { id, profileId, familyId, channel, maximum, period, state,
-          ...(provider && { provider }) } satisfies Ticket)
+          ...(provider && { provider }), ...(start && rate && { reservedAtMs }) } satisfies Ticket)
         return { start, state, period }
       })
     },
@@ -309,8 +312,13 @@ export function coachBudget(store: Store, clock: () => number = Date.now) {
         if (providerCost(rate, rate.maxInputTokens, rate.maxOutputTokens) !== ticket.maximum) {
           throw new Error('La tarifa guardada no coincide con la reserva.')
         }
+        const { reservedAtMs } = ticket
+        if (reservedAtMs !== undefined && (!validAmount(reservedAtMs) ||
+            !Number.isFinite(new Date(reservedAtMs).getTime()) || current(reservedAtMs) !== ticket.period)) {
+          throw new Error('La fecha guardada no coincide con el período de la reserva.')
+        }
         return { id, ...providerAttempt(ticket.provider), rate, maximum: ticket.maximum, period: ticket.period,
-          state: ticket.state }
+          state: ticket.state, ...(reservedAtMs !== undefined && { reservedAtMs }) }
       })
     },
 
