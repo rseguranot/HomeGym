@@ -2,6 +2,8 @@
 
 [createNovaLite](nova-lite.ts) está deshabilitado por defecto. No hay transporte real, ruta HTTP, acceso desde la demo pública ni dependencia del SDK de Bedrock. Las pruebas usan un doble de Converse, imágenes sintéticas y el presupuesto de HomeGym en memoria.
 
+El empaquetador de cuentas y de los procesos auxiliares comprueba el grafo de importaciones antes de escribir cada paquete. Rechaza el adaptador de Nova y los clientes de Bedrock cubiertos por el control. El laboratorio de pruebas se ejecuta por separado.
+
 ## Contrato del servidor
 
 El integrador resuelve la identidad, la membresía y el permiso para la consulta. Entrega un `CoachAccount` del servidor y un [coachBudget](../../src/coach/README.md) que compruebe la vigencia de la membresía al reservar. Ejecutar `ask` fuera de `Store.run` porque una transacción puede repetirse. Antes de entregar una respuesta privada, el servidor debe comprobar que el acceso sigue vigente.
