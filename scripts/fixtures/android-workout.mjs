@@ -5,10 +5,12 @@ import { pathToFileURL } from 'node:url'
 import { withFixtureWebView } from './android-reminders/save-cdp.mjs'
 
 // La sonda de ensayo interactúa con la interfaz y solo devuelve estados y coordenadas.
-function workoutProbe(action, selector, label) {
+export function workoutProbe(action, selector, label) {
   const player = document.querySelector('dialog[open][aria-label="Entrenamiento guiado"]')
   const normalize = value => (value || '').replace(/\s+/g, ' ').trim()
   const text = node => normalize(node.getAttribute('aria-label') || node.textContent)
+  const mondayWorkouts = () => [...document.querySelectorAll('.calendar > .week button.has[aria-pressed]')]
+    .filter(node => /^lunes\b/i.test(text(node)))
   const count = player?.querySelector('[role="progressbar"][aria-label="Repeticiones guiadas"]')
   const correction = player?.querySelector('#session-reps')
   if (action === 'state') {
@@ -17,14 +19,15 @@ function workoutProbe(action, selector, label) {
       correction: !!correction && correction.value === '10',
       corrected: [...(player?.querySelectorAll('[role="status"]') ?? [])].some(node => text(node).includes('Registradas 8')),
       second: /^Serie 2 de \d+$/.test(normalize(player?.querySelector('.session-phase')?.textContent)),
-      monday: [...document.querySelectorAll('.calendar button[aria-pressed="true"]')].some(node => /^lunes\b/i.test(text(node))),
+      monday: mondayWorkouts().some(node => node.getAttribute('aria-pressed') === 'true'),
       training: !!document.querySelector('nav button[aria-label="Entrenamiento"][aria-current="page"]'),
     }
   }
   const root = action === 'player' ? player : document
-  const matches = [...(root?.querySelectorAll(selector) ?? [])].filter(node =>
-    (label === 'lunes' ? /^lunes\b/i.test(text(node)) : text(node) === label) &&
-    node.getClientRects().length && !node.matches(':disabled,[aria-disabled="true"]'))
+  const candidates = label === 'lunes'
+    ? mondayWorkouts()
+    : [...(root?.querySelectorAll(selector) ?? [])].filter(node => text(node) === label)
+  const matches = candidates.filter(node => node.getClientRects().length && !node.matches(':disabled,[aria-disabled="true"]'))
   if (matches.length !== 1) return null
   const element = matches[0]
   element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
