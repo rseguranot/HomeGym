@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 import type { Snapshot } from '../../src/contracts'
 import type { AccountCommand, AccountResult, ReminderSettings } from '../../src/contracts/accounts'
 import { generatePlan } from '../../src/domain/plan'
+import type { Journal } from '../../src/progress/journal'
 import { setBackground } from '../../src/reminders/account-device'
 import { clearAndroid } from '../../src/reminders/android'
 import { ReminderPanel, type ReadPhotoDates } from '../../src/ui/ReminderPanel'
@@ -78,23 +79,29 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-function account(id: string, { age = 25, photos = false }: { age?: number; photos?: boolean } = {}) {
+function account(id: string, { age = 25, photos = false, metrics = false, weekly = false }: {
+  age?: number; photos?: boolean; metrics?: boolean; weekly?: boolean
+} = {}) {
   const profile = { id, name: 'Perfil ficticio de fotos', email: id + '@example.test' }
   const answers = { ...example, age }
   const active = generatePlan(id, answers, 1, morning)
   const snapshot: Snapshot = { profile, answers, active, revision: 2, step: 0 }
   const view = { status: 'active' as const, name: profile.name, email: profile.email, snapshot }
-  let reminders: ReminderSettings = { revision: 0, preferences: { workout: false, weekly: false, photos, mealTimes: {} } }
-  const remote = vi.fn(async (command: AccountCommand): Promise<AccountResult> => {
+  let reminders: ReminderSettings = { revision: 0, preferences: { workout: false, weekly, photos, mealTimes: {},
+    ...(metrics && { weight: true, measures: true }) } }
+  const journal = vi.fn<(signal?: AbortSignal) => Promise<Journal>>().mockResolvedValue({ revision: 0, records: [] })
+  const remote = vi.fn(async (command: AccountCommand, signal?: AbortSignal): Promise<AccountResult> => {
     if (command.type === 'saveReminders') {
       reminders = { revision: reminders.revision + 1, preferences: command.preferences }
+    } else if (command.type === 'readJournal' && metrics) {
+      return { view, journal: await journal(signal) }
     } else if (command.type !== 'readReminders') {
       throw new Error('Comando inesperado en los recordatorios de prueba.')
     }
     return { view, reminders }
   })
   const panel = (reader?: ReadPhotoDates) => <ReminderPanel snapshot={snapshot} home remote={remote} readPhotoDates={reader} />
-  return { remote, panel }
+  return { remote, panel, journal }
 }
 
 function pendingDates() {
@@ -174,6 +181,42 @@ it.each(['rechazo', 'fecha inválida'] as const)('omite el aviso si la lectura d
   expect(reader).toHaveBeenCalledOnce()
   expect(screen.queryByText(preview)).not.toBeInTheDocument()
   expect(notifications.schedule).not.toHaveBeenCalled()
+})
+
+it('al recuperar red retira los avisos ya atendidos de fotos, peso y medidas sin perder el cierre semanal', async () => {
+  setBackground('ana', true)
+  const owner = account('ana', { photos: true, metrics: true, weekly: true })
+  const stalePhotos = pendingDates()
+  const reader = vi.fn<ReadPhotoDates>().mockResolvedValueOnce([]).mockImplementationOnce(stalePhotos.read)
+    .mockResolvedValue([photoDate])
+  let finishJournal!: (value: Journal) => void
+  owner.journal.mockResolvedValueOnce({ revision: 0, records: [] })
+    .mockImplementationOnce(() => new Promise(resolve => { finishJournal = resolve }))
+    .mockResolvedValue({ revision: 1, records: [{
+      date: photoDate, adult: true, weight: { value: 140, unit: 'lb' }, measures: { waist: 75 },
+    }] })
+
+  await act(async () => { render(owner.panel(reader)) })
+  await waitFor(() => expect(pending).toHaveLength(4))
+  const weekly = pending.find(item => item.title === 'Nueva semana disponible')!
+  expect(weekly).toBeDefined()
+  await act(async () => { window.dispatchEvent(new Event('focus')) })
+  const staleJournalSignal = owner.journal.mock.calls[1][0]
+  await act(async () => {
+    window.dispatchEvent(new Event('online'))
+    window.dispatchEvent(new Event('online'))
+  })
+  expect(stalePhotos.read.mock.calls[0][0].aborted).toBe(true)
+  expect(staleJournalSignal?.aborted).toBe(true)
+  expect(reader).toHaveBeenCalledTimes(3)
+  expect(owner.journal).toHaveBeenCalledTimes(3)
+  await waitFor(() => expect(pending).toEqual([weekly]))
+  await act(async () => {
+    stalePhotos.resolve([])
+    finishJournal({ revision: 0, records: [] })
+  })
+  expect(pending).toEqual([weekly])
+  expect(notifications.requestPermissions).not.toHaveBeenCalled()
 })
 
 it.each(['menor', 'sin acceso a fotos'] as const)('una cuenta %s no puede consultar fechas ni anunciar fotos', async scope => {

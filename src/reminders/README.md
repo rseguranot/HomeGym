@@ -55,6 +55,8 @@ Si una cuenta pierde la respuesta de un guardado de horarios, HomeGym consulta l
 
 Cuando vuelve la red con HomeGym abierto, se consultan los horarios vigentes del titular. Una lectura iniciada antes de reconectar se cancela y sus resultados se descartan. Los eventos repetidos comparten la lectura pendiente. El formulario abierto conserva su borrador y su revisión original. Al volver a abrirlo se muestran los horarios comprobados.
 
+Al reconectar se vuelven a consultar también las fechas de las fotos y la bitácora si el titular tiene activados esos avisos. Mientras se comprueban los datos, se suspenden los avisos correspondientes a esas lecturas. Con los datos vigentes se retiran los avisos ya atendidos y se conservan los que siguen pendientes. El cierre semanal conserva su programación.
+
 La programación nativa incluye los límites del silencio en minutos locales. Cuando cambia el intervalo, HomeGym reemplaza los avisos pendientes que conserven el anterior. El receptor comprueba la hora local al entregar, también si Android retrasa el aviso. La sincronización de Android prepara esta comprobación para la versión fijada de Capacitor Local Notifications. Solo se aplica al rango de HomeGym y no añade permisos. Queda verificar en el emulador la entrega de un aviso retrasado hasta el silencio.
 
 Prueba con un perfil ficticio. Programa una comida unos minutos más tarde, acepta el permiso, vuelve al inicio del teléfono y espera el aviso sin conexión. Repite con una comida confirmada antes de su hora y con cierre de sesión. Comprueba que esos dos últimos avisos no se entregan. Rechaza el permiso y verifica que siguen disponibles los recordatorios internos.

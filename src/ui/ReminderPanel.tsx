@@ -42,6 +42,34 @@ function preferenceSnapshot(preferences: AccountPreferences) {
   })
 }
 
+function watchReminderHistory<T>(read: (signal: AbortSignal) => Promise<T>, publish: (data?: T) => void,
+  events: readonly string[]) {
+  let pending: { controller: AbortController; reconnected: boolean; loading: boolean } | undefined
+  function refresh(event?: Event) {
+    const changed = !!event && events.includes(event.type)
+    if (event && document.hidden && !changed) return
+    const reconnected = event?.type === 'online'
+    if (pending?.loading && !changed && (!reconnected || pending.reconnected)) return
+    pending?.controller.abort()
+    const request = { controller: new AbortController(), reconnected, loading: true }
+    pending = request
+    const { signal } = request.controller
+    publish()
+    void read(signal).then(data => {
+      if (!signal.aborted) publish(data)
+    }, () => { /* Sin datos verificados, los avisos de ese registro quedan suspendidos. */ })
+      .finally(() => { request.loading = false })
+  }
+  refresh()
+  const stop = onPageResume(refresh)
+  for (const event of events) window.addEventListener(event, refresh)
+  return () => {
+    pending?.controller.abort()
+    stop()
+    for (const event of events) window.removeEventListener(event, refresh)
+  }
+}
+
 function AccountPanel({ remote, ...props }: Props & { remote: Remote }) {
   const [settings, set] = useState<Settings>()
   const latest = useRef<Settings>(undefined)
@@ -186,60 +214,30 @@ function Panel({ snapshot, food, home, account, readPhotoDates }: Props & { acco
     id: string; reader?: ReadPhotoDates; dates: readonly string[]
   }>()
   useEffect(() => {
-    setVerifiedPhotos(undefined)
-    if (!trackPhotos) return
-    let pending: AbortController | undefined
-    async function refresh() {
-      pending?.abort()
-      const controller = new AbortController()
-      pending = controller
+    if (!trackPhotos) {
       setVerifiedPhotos(undefined)
-      try {
-        const dates = readPhotoDates ? await readPhotoDates(controller.signal) : demoPhotoDates(id)
-        if (!controller.signal.aborted && dates.every(validDate)) {
-          setVerifiedPhotos({ id, reader: readPhotoDates, dates: [...dates] })
-        }
-      } catch {
-        if (!controller.signal.aborted) setVerifiedPhotos(undefined)
-      }
+      return
     }
-    void refresh()
-    window.addEventListener('focus', refresh)
-    window.addEventListener(photoDatesChanged, refresh)
-    if (!readPhotoDates) window.addEventListener('storage', refresh)
-    return () => {
-      pending?.abort()
-      window.removeEventListener('focus', refresh)
-      window.removeEventListener(photoDatesChanged, refresh)
-      if (!readPhotoDates) window.removeEventListener('storage', refresh)
-    }
+    return watchReminderHistory(async signal => {
+      const dates = readPhotoDates ? await readPhotoDates(signal) : demoPhotoDates(id)
+      return dates.every(validDate) ? [...dates] : undefined
+    }, dates => setVerifiedPhotos(dates && { id, reader: readPhotoDates, dates }),
+    readPhotoDates ? [photoDatesChanged] : [photoDatesChanged, 'storage'])
   }, [trackPhotos, id, readPhotoDates])
-  const track = age >= 18 && !!(prefs.weight || prefs.measures)
-  const [history, setHistory] = useState<{ id: string; journal: Journal }>()
+  const track = Number.isInteger(age) && age >= 18 && age <= 110 && !!(prefs.weight || prefs.measures)
+  const [history, setHistory] = useState<{ id: string; remote?: Remote; journal: Journal }>()
   useEffect(() => {
-    if (!track) return
-    let revision = 0
-    function reload() {
-      const current = ++revision
-      const request = remote ? remote({ type: 'readJournal' }).then(({ journal, view }) => {
-        if (!journal || view.snapshot?.profile.id !== id) throw new Error('Revisa tu sesión.')
-        return journal
-      }) : readJournal(id)
-      request.then(journal => {
-        if (current === revision) setHistory({ id, journal })
-      }, () => {
-        if (current === revision) setHistory(undefined)
-      })
+    if (!track) {
+      setHistory(undefined)
+      return
     }
-    reload()
-    const event = remote ? 'homegym:account-journal' : 'homegym:journal'
-    window.addEventListener(event, reload)
-    window.addEventListener('focus', reload)
-    return () => {
-      revision++
-      window.removeEventListener(event, reload)
-      window.removeEventListener('focus', reload)
-    }
+    return watchReminderHistory(async signal => {
+      if (!remote) return readJournal(id)
+      const { journal, view } = await remote({ type: 'readJournal' }, signal)
+      if (!journal || view.status !== 'active' || view.snapshot?.profile.id !== id) throw new Error('Revisa tu sesión.')
+      return journal
+    }, journal => setHistory(journal && { id, remote, journal }),
+    [remote ? 'homegym:account-journal' : 'homegym:journal'])
   }, [track, id, remote])
   useEffect(() => {
     const refresh = () => {
@@ -272,13 +270,13 @@ function Panel({ snapshot, food, home, account, readPhotoDates }: Props & { acco
         day.meals.every(meal => meal.issues.every(issue => issue === 'missing-portions')))
       if (safe) input = { ...base, mealTimes: prefs.mealTimes, confirmedMeals: food.confirmedMeals }
     }
-    const journal = track && history?.id === id ? { profileId: id, age, records: history.journal.records,
+    const journal = track && history?.id === id && history.remote === remote ? { profileId: id, age, records: history.journal.records,
       weight: prefs.weight, measures: prefs.measures } : undefined
     const photos = trackPhotos && verifiedPhotos?.id === id && verifiedPhotos.reader === readPhotoDates
       ? { profileId: id, age, dates: verifiedPhotos.dates } : undefined
     return planReminders({ ...input, journal, ...(photos && { photos }), nextWeekReady: !!next })
       .filter(r => r.kind !== 'workout' || prefs.workout)
-  }, [snapshot, food, prefs, now, id, next, track, history, age, trackPhotos, verifiedPhotos, readPhotoDates])
+  }, [snapshot, food, prefs, now, id, next, track, history, age, remote, trackPhotos, verifiedPhotos, readPhotoDates])
 
   useEffect(() => {
     if (!native || !nativeLoaded) return
