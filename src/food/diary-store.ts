@@ -6,7 +6,8 @@ import {
 } from './diary'
 
 // Tras borrar un perfil solo se conserva la revisión, sin comidas ni datos del cuestionario.
-type Saved = FoodDiary | number
+type AccountCopy = { generation: number; server: FoodDiary }
+type Saved = FoodDiary | AccountCopy | number
 interface DiaryDB extends DBSchema {
   diaries: { key: string; value: Saved }
 }
@@ -79,7 +80,14 @@ function load(profileId: string, saved: Saved | undefined): FoodDiary {
     checkRevision(saved)
     return { ...emptyDiary(profileId), revision: saved }
   }
+  if ('server' in saved) return copyDiary(profileId, saved.server)
   return copyDiary(profileId, saved)
+}
+
+function cacheGeneration(saved: Saved | undefined) {
+  const generation = typeof saved === 'number' ? saved : saved && 'server' in saved ? saved.generation : 0
+  checkRevision(generation)
+  return generation
 }
 
 // Capturar lo revisado antes de esperar a IndexedDB.
@@ -158,6 +166,35 @@ export const diaryStore = {
     })
   },
 
+  async readAccountCopy(profileId: string) {
+    checkProfile(profileId)
+    const saved = await transact('readonly', tx => tx.store.get(profileId))
+    return { generation: cacheGeneration(saved), diary: load(profileId, saved) }
+  },
+
+  async saveAccountCopy(remote: FoodDiary, generation: number): Promise<FoodDiary> {
+    const profileId = remote?.profileId
+    checkProfile(profileId)
+    checkRevision(generation)
+    const server = copyDiary(profileId, remote)
+    return transact('readwrite', async tx => {
+      const saved = await tx.store.get(profileId)
+      const conflict = () => new DiaryError('El diario cambió. Vuelve a cargarlo antes de sincronizar.')
+      if (cacheGeneration(saved) !== generation) throw conflict()
+      if (saved && typeof saved === 'object' && 'server' in saved) {
+        const current = copyDiary(profileId, saved.server)
+        if (current.revision > server.revision) return current
+        if (current.revision === server.revision) {
+          if (JSON.stringify(current.entries) !== JSON.stringify(server.entries)) throw conflict()
+          return current
+        }
+      }
+      // Las copias anteriores solo tenían una revisión local y se actualizan al consultar el servidor.
+      await tx.store.put({ generation, server }, profileId)
+      return server
+    })
+  },
+
   async confirm(profile: FoodProfile, review: MealReview, confirmed: boolean): Promise<FoodDiary> {
     checkProfile(profile?.id)
     if (typeof confirmed !== 'boolean') throw new DiaryError('Confirma expresamente la comida.')
@@ -192,7 +229,8 @@ export const diaryStore = {
     checkProfile(profileId)
     await transact('readwrite', async tx => {
       const saved = await tx.store.get(profileId)
-      const revision = typeof saved === 'number' ? saved : saved?.revision ?? 0
+      const revision = saved && typeof saved === 'object' && 'server' in saved
+        ? cacheGeneration(saved) : typeof saved === 'number' ? saved : saved?.revision ?? 0
       checkRevision(revision)
       checkRevision(revision + 1)
       await tx.store.put(revision + 1, profileId)

@@ -52,3 +52,45 @@ it('una baja mientras se espera la respuesta impide reponer datos locales', asyn
   }, check)).rejects.toThrow('cambió')
   expect((await diaryStore.read(cacheKey(profile.id))).entries).toEqual([])
 })
+
+it('una respuesta tardía conserva la corrección y su revisión del servidor', async () => {
+  const newer = { ...diary, revision: 9, entries: [{ ...diary.entries[0], title: 'Huevo con tomate' }] }
+  await accountDiary(profile.id, async () => ({ view, diary }), check)
+  const late = await accountDiary(profile.id, async () => {
+    await accountDiary(profile.id, async () => ({ view, diary: newer }), check)
+    return { view, diary }
+  }, check)
+  expect(late.diary).toEqual(newer)
+  expect((await accountDiary(profile.id, offline, check)).diary).toEqual(newer)
+  expect((await accountDiary(profile.id, async () => ({ view, diary }), check)).diary).toEqual(newer)
+})
+
+it('una lectura anterior a la baja se descarta aunque otra pestaña haya vuelto a cargar la copia', async () => {
+  await accountDiary(profile.id, async () => ({ view, diary }), check)
+  const empty = { ...diary, revision: diary.revision + 1, entries: [] }
+  await expect(accountDiary(profile.id, async () => {
+    await deleteFoodProfile(profile.id)
+    await accountDiary(profile.id, async () => ({ view, diary: empty }), check)
+    return { view, diary }
+  }, check)).rejects.toThrow('cambió')
+  expect((await accountDiary(profile.id, offline, check)).diary).toEqual(empty)
+})
+
+it('consulta una copia antigua sin red y adopta la revisión del servidor al reconectar', async () => {
+  const id = cacheKey(profile.id)
+  const previous = await diaryStore.read(id)
+  await diaryStore.reconcile(previous, { ...diary, profileId: id,
+    entries: diary.entries.map(entry => ({ ...entry, profileId: id })) })
+  expect((await accountDiary(profile.id, offline, check)).diary.entries).toEqual(diary.entries)
+  expect((await accountDiary(profile.id, async () => ({ view, diary }), check)).diary).toEqual(diary)
+  expect((await accountDiary(profile.id, offline, check)).diary).toEqual(diary)
+})
+
+it('no muestra la copia de una cuenta dada de baja mientras falla la conexión', async () => {
+  await accountDiary(profile.id, async () => ({ view, diary }), check)
+  await expect(accountDiary(profile.id, async () => {
+    await deleteFoodProfile(profile.id)
+    return offline()
+  }, check)).rejects.toThrow('cambió')
+  expect((await accountDiary(profile.id, offline, check)).diary.entries).toEqual([])
+})
