@@ -67,6 +67,7 @@ async function authenticate(browser, fixture, account, { invite = false, invalid
   const requests = []
   const unexpected = []
   const downloads = []
+  const signOuts = []
   let issuedDownload
   let authorization
   let exchanges = 0
@@ -81,6 +82,16 @@ async function authenticate(browser, fixture, account, { invite = false, invalid
     if (url.origin === cognito && url.pathname === '/oauth2/authorize' && request.method() === 'GET') {
       authorization = url
       return route.fulfill({ body: 'Acceso de prueba', contentType: 'text/html' })
+    }
+    if (url.origin === cognito && url.pathname === '/logout' && request.method() === 'GET') {
+      assert.deepEqual([...url.searchParams], [
+        ['client_id', testConfig.VITE_COGNITO_CLIENT_ID], ['logout_uri', base + '/'],
+      ])
+      const headers = await request.allHeaders()
+      assert.equal(headers.authorization, undefined)
+      assert.equal(headers.cookie, undefined)
+      signOuts.push(url.pathname)
+      return route.fulfill({ body: 'Cierre de sesión de prueba', contentType: 'text/html' })
     }
     if (url.origin === fixture.androidArtifact.origin && url.pathname === fixture.androidArtifact.path) {
       if (request.method() !== 'GET' || url.href !== issuedDownload) {
@@ -195,7 +206,7 @@ async function authenticate(browser, fixture, account, { invite = false, invalid
   await page.goto(base + '/?code=prueba&state=' + encodeURIComponent(args.get('state')))
   await expect.poll(() => requests.find(record => record.type === 'view')?.status).toBe(200)
   assert.equal(exchanges, 1)
-  return { page, login, requests, unexpected, downloads, identityToken }
+  return { page, login, requests, unexpected, downloads, signOuts, identityToken }
 }
 
 function verifyMembership(view, fixture, profileId) {
@@ -376,6 +387,7 @@ async function verifyProgressPhotos(browser, fixture, ana, anaProfileId) {
     const remaining = await verifyProgressPhotoPanel(fixture, ana, peer, ownPeer)
     await verifyPhotoExportAfterLeaving(peer, ana, peerRead, remaining.photoId)
     assert.equal(fixture.photoObjectCount(), 2)
+    await verifyPhotoRejoinAndErasure(browser, fixture, ana, peerRead, remaining.photoId)
     return remaining.url
   } finally {
     try { verifyTransport(peer) } finally { await peer.page.close() }
@@ -579,6 +591,69 @@ async function verifyPhotoExportAfterLeaving(peer, ana, peerRead, anaPhotoId) {
   assert.deepEqual(anaPhotos.map(({ photoId: id }) => id), [anaPhotoId])
   const anaPhoto = await photoRequest(ana, { type: 'read', photoId: anaPhotoId })
   assert.notEqual(anaPhoto.file.base64, peerRead.file.base64)
+}
+
+async function verifyPhotoRejoinAndErasure(browser, fixture, ana, peerRead, anaPhotoId) {
+  const returning = await authenticate(browser, fixture, 'outsider', { invite: await fixture.invitePeer() })
+  const { page, requests } = returning
+  try {
+    assert.equal(requests[0].result.view.status, 'inactive')
+    await photoRequest(returning, { type: 'list' }, 403)
+    const age = page.getByLabel('Edad en años cumplidos')
+    await expect(age).toHaveValue('25')
+    await expect(age).not.toBeEditable()
+    await page.getByRole('button', { name: 'Aceptar invitación' }).click()
+    await page.getByRole('button', { name: 'Progreso', exact: true }).click()
+    const rejoined = requests.find(({ type }) => type === 'acceptInvite')
+    assert.equal(rejoined?.status, 200)
+    verifyMembership(rejoined.result.view, fixture, peerRead.entry.profileId)
+
+    await page.getByRole('button', { name: 'Fotos de Progreso', exact: true }).click()
+    const gallery = page.getByRole('dialog', { name: 'Fotos de Progreso', exact: true })
+    const firstPhoto = gallery.getByRole('combobox', { name: 'Primera fecha' })
+    await expect(firstPhoto).toBeEnabled()
+    assert.deepEqual(await firstPhoto.locator('option').evaluateAll(options => options.map(option => option.value)),
+      ['', peerRead.entry.photoId])
+    await firstPhoto.selectOption(peerRead.entry.photoId)
+    await expect(gallery.getByRole('img', { name: /^Primera foto de progreso del / })).toBeVisible()
+    assert.deepEqual(await photoRequest(returning, { type: 'read', photoId: peerRead.entry.photoId }), peerRead)
+    await expectPrivatePhotoDenied(returning, anaPhotoId)
+    await gallery.getByRole('button', { name: 'Cerrar', exact: true }).click()
+
+    await page.getByRole('button', { name: 'Mi perfil', exact: true }).click()
+    await page.getByRole('dialog', { name: 'Mi perfil', exact: true })
+      .getByRole('button', { name: 'Eliminar mi cuenta', exact: true }).click()
+    const deletion = page.getByRole('dialog', { name: 'Eliminar mi cuenta', exact: true })
+    const confirm = deletion.getByRole('button', { name: 'Eliminar definitivamente', exact: true })
+    await expect(confirm).toBeDisabled()
+    await deletion.getByRole('checkbox', { name: 'Entiendo que perderé mi historial de forma permanente.' }).check()
+    await confirm.click()
+    await page.waitForURL(cognito + '/logout?*')
+    assert.deepEqual(returning.signOuts, ['/logout'])
+    await page.goto(base + '/')
+    await expect(returning.login).toBeVisible()
+    assert.equal(page.url(), base + '/')
+    await expect(page.getByRole('button', { name: 'Fotos de Progreso', exact: true })).toHaveCount(0)
+    const deleted = requests.find(({ type }) => type === 'delete')
+    assert.equal(deleted?.status, 200)
+    assert.equal(deleted.result.deletedProfileId, peerRead.entry.profileId)
+    assert.equal(deleted.result.view.status, 'invitedOnly')
+    const afterDeletion = await fixture.photoApi({
+      method: 'POST',
+      headers: { origin: base, 'content-type': 'application/json', authorization: 'Bearer ' + returning.identityToken },
+      body: JSON.stringify({ type: 'exportPage' }),
+    })
+    assert.equal(afterDeletion.statusCode, 403)
+    assert.deepEqual(Object.keys(JSON.parse(afterDeletion.body)), ['error'])
+    assert.equal(fixture.photoObjectCount(), 2)
+    assert.deepEqual(await fixture.retryPhotoCleanup(), { pendingProfiles: 0 })
+    assert.equal(fixture.photoObjectCount(), 1)
+    assert.deepEqual((await photoRequest(ana, { type: 'list' })).map(({ photoId }) => photoId), [anaPhotoId])
+    assert.equal((await photoRequest(ana, { type: 'read', photoId: anaPhotoId })).entry.photoId, anaPhotoId)
+    verifyTransport(returning)
+  } finally {
+    await page.close()
+  }
 }
 
 async function verifyAndroidPortal(session, fixture) {
@@ -789,7 +864,7 @@ async function run(name, engine) {
     await expect(correct.page.getByRole('dialog', { name: 'Fotos de Progreso' })).toHaveCount(0)
     await expectReleasedPhoto(correct.page, lastPhotoUrl)
     verifyTransport(correct)
-    console.log(name + ' · PKCE, recuperación desactivada, invitación, membresía, borrador, borrado de peso entre sesiones, descarga, fotos privadas entre familias, exportación y vencimiento verificados sin red externa.')
+    console.log(name + ' · PKCE, recuperación desactivada, invitación, membresía, borrador, borrado de peso entre sesiones, descarga, fotos privadas entre familias, exportación, reingreso, baja y vencimiento verificados sin red externa.')
   } finally {
     await browser.close()
   }
