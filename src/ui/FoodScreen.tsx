@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { Snapshot } from '../contracts'
 import type { AccountView } from '../contracts/accounts'
@@ -22,37 +22,56 @@ import { DishPhoto } from './DishPhoto'
 import { MealEditor } from './MealEditor'
 import { FoodShopping, ShoppingPreview } from './FoodShopping'
 import { HouseholdKitchen } from './HouseholdKitchen'
+import { classifyAccountView } from './account-scope'
+import { onPageResume } from './page-resume'
 import './food-screen.css'
 
 const errorText = (e: unknown) =>
   e instanceof Error ? e.message : 'No se pudo abrir el menú. Intenta otra vez.'
 
+function accountFoodScope(account: AccountView) {
+  const membership = classifyAccountView(account)
+  const { snapshot } = account
+  if (membership.kind !== 'confirmed' || !snapshot || account.email !== snapshot.profile.email ||
+      (account.age !== undefined && account.age !== snapshot.answers.age)) return 'invalid'
+  return JSON.stringify([membership.scope, snapshot.revision, snapshot.active?.monday, snapshot.active?.revision])
+}
+
 // Mantener una sola copia de la selección para Inicio y Alimentación.
 // Una promesa tardía nunca debe sustituir el menú de otra cuenta.
 export function useMeals(snapshot: Snapshot, account?: AccountView, preview = false, remote?: AccountTransport) {
   const transport = account ? remote : undefined
+  const scope = account ? accountFoodScope(account) : undefined
+  const demo = account ? undefined : snapshot
   const request = useMemo(
-    () => ({
-      source: (account ? { mode: 'account', view: account } : { mode: 'demo', snapshot }) satisfies FoodSource,
-      transport,
-      preview,
-    }),
-    [snapshot, account, transport, preview],
+    () => ({ demo, scope, transport, preview, saves: 0 }), [demo, scope, transport, preview],
   )
   const [attempt, setAttempt] = useState(0)
   const [state, set] = useState<{ request: typeof request; food?: FoodState; error?: string }>()
+  const load = useEffectEvent(async () => {
+    if (scope === 'invalid') throw new Error('Vuelve a entrar con el perfil activo de tu familia.')
+    const source: FoodSource = account ? { mode: 'account', view: account } : { mode: 'demo', snapshot }
+    return loadFood(source, transport, preview)
+  })
   useEffect(() => {
     let active = true
-    loadFood(request.source, request.transport, request.preview).then(
-      (food) => {
-        if (active) set({ request, food })
-      },
-      (e) => {
-        if (active) set({ request, error: errorText(e) })
-      },
-    )
+    let pending = false
+    function read() {
+      if (pending) return
+      pending = true
+      const saves = request.saves
+      const current = () => active && request.saves === saves
+      void load().then(
+        food => { if (current()) set({ request, food }) },
+        e => { if (current()) set({ request, error: errorText(e) }) },
+      ).finally(() => { pending = false })
+    }
+    read()
+    const stop = request.scope && request.transport && !request.preview
+      ? onPageResume(() => { if (!document.hidden) read() }) : undefined
     return () => {
       active = false
+      stop?.()
     }
   }, [request, attempt])
   return {
@@ -62,8 +81,10 @@ export function useMeals(snapshot: Snapshot, account?: AccountView, preview = fa
       set(undefined)
       setAttempt((x) => x + 1)
     },
-    saved: (food: FoodState) =>
-      set((previous) => (previous?.request === request ? { request, food } : previous)),
+    saved: (food: FoodState) => {
+      request.saves++
+      set((previous) => (previous?.request === request ? { request, food } : previous))
+    },
   }
 }
 
@@ -80,7 +101,7 @@ type Props = ReturnType<typeof useMeals> & {
 type Panel =
   | { kind: 'add' }
   | { kind: 'dish'; id: string }
-  | { kind: 'editor'; draft: MealDraft; editing: boolean }
+  | { kind: 'editor'; draft: MealDraft; editing: boolean; food: ReadyFood }
   | { kind: 'shop' | 'household' | 'next' | 'exclude' }
 type Change = (action: FoodChange) => Promise<void>
 
@@ -267,7 +288,7 @@ export function FoodScreen({ food, error, saved, refresh, account, remote, date,
       const next = await food.change(action)
       if (food.status === 'review' && panel && next.status === 'ready') {
         saved(next)
-        if (panel.kind === 'add') open({ kind: 'editor', draft: next.draft(dayId), editing: false })
+        if (panel.kind === 'add') open({ kind: 'editor', draft: next.draft(dayId), editing: false, food: next })
       } else {
         update(next)
         if (food.status === 'review') window.scrollTo(0, 0)
@@ -279,7 +300,10 @@ export function FoodScreen({ food, error, saved, refresh, account, remote, date,
     }
   }
   const dayId = rows?.find((m) => !m.done)?.id ?? rows?.[0]?.id ?? ''
-  const edit = (draft: MealDraft, editing = false) => open({ kind: 'editor', draft, editing })
+  const edit = (draft: MealDraft, editing = false) => {
+    // La revisión y el guardado deben usar la misma copia del diario.
+    if (food.status === 'ready') open({ kind: 'editor', draft, editing, food })
+  }
   const add = () => {
     if (food.status !== 'ready') {
       open({ kind: 'add' })
@@ -433,7 +457,7 @@ export function FoodScreen({ food, error, saved, refresh, account, remote, date,
           )}
           {panel.kind === 'editor' && (
             <MealEditor
-              food={food}
+              food={panel.food}
               draft={panel.draft}
               editing={panel.editing}
               onSaved={update}

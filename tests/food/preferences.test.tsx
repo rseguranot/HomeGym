@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { useState } from 'react'
-import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Answers } from '../../src/contracts'
 import type { AccountView } from '../../src/contracts/accounts'
@@ -139,6 +139,25 @@ describe('Transporte inyectado en Alimentación', () => {
     const { result } = renderHook(() => useMeals(account.snapshot, undefined, false, remote))
     await waitFor(() => expect(result.current.food).toBeDefined())
     expect(remote).not.toHaveBeenCalled()
+  })
+
+  it('vuelve a consultar al retomar el mismo hogar y no pide datos si el ámbito deja de ser válido', async () => {
+    const account = kitchenAccount()
+    const remote = vi.fn<AccountTransport>().mockRejectedValue(new Error('Consulta ficticia rechazada.'))
+    const { result, rerender } = renderHook((view: typeof account) => useMeals(view.snapshot, view, false, remote),
+      { initialProps: account })
+    await waitFor(() => expect(result.current.error).toBe('Consulta ficticia rechazada.'))
+    rerender({ ...account, snapshot: { ...account.snapshot } })
+    expect(remote).toHaveBeenCalledTimes(2)
+    await act(async () => {
+      window.dispatchEvent(new Event('online'))
+      window.dispatchEvent(new Event('focus'))
+    })
+    await waitFor(() => expect(remote).toHaveBeenCalledTimes(4))
+    rerender({ ...account, family: { ...account.family!, households: [] } })
+    await waitFor(() => expect(result.current.error).toBe('Vuelve a entrar con el perfil activo de tu familia.'))
+    expect(result.current.food).toBeUndefined()
+    expect(remote).toHaveBeenCalledTimes(4)
   })
 
   it('usa el transporte de Cocina compartida y cancela la consulta al salir', async () => {
