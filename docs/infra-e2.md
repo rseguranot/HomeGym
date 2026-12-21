@@ -65,6 +65,8 @@ npm.cmd run pilot:publish -- https://d21tf1ky39nnuh.cloudfront.net
 
 Añade `--publicar` solo para escribir en la distribución comprobada. El publicador exige el propietario esperado y el SHA-256 de cada objeto. Sube los recursos primero y deja `index.html` para el final. Tras subirlo, compara la página y el módulo de entrada servidos por `PilotOrigin` con el build local. Las escrituras se limitan a `site/` y el versionado del bucket conserva la copia previa. [Verificación de propietario y checksum en S3](https://docs.aws.amazon.com/cli/latest/reference/s3api/put-object.html).
 
+Antes de subir archivos, el publicador también comprueba el dominio activo, el pool de la cuenta prevista y el cliente público de Cognito. Verifica que el alta local quede reservada a administradores, Google sea el único proveedor configurado y el cliente permita únicamente el flujo OAuth de código, con los permisos previstos y el regreso y la salida exactos del piloto. La CLI filtra el resultado para informar únicamente si el cliente tiene secreto. La lista de proveedores devuelve nombres y tipos sin consultar los detalles de Google. El inicio real todavía debe verificar el consentimiento y el canje con PKCE. [Dominio de Cognito](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_DomainDescriptionType.html) · [Cliente OAuth](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_UserPoolClientType.html) · [Lista de proveedores](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_ListIdentityProviders.html).
+
 ## Parámetros de activación
 
 | Parámetro | Valor que debe proporcionar el responsable |

@@ -21,6 +21,61 @@ const contentType = {
 }
 const sha = bytes => createHash('sha256').update(bytes).digest('base64')
 
+function stackOutput(stack, name) {
+  const [match, extra] = (stack.Outputs ?? []).filter(row => row.OutputKey === name)
+  if (!match || extra || typeof match.OutputValue !== 'string') throw new Error('Salida inválida de la pila: ' + name + '.')
+  return match.OutputValue
+}
+
+function hasExactly(values, ...expected) {
+  return Array.isArray(values) && values.length === expected.length && expected.every(value => values.includes(value))
+}
+
+async function verifyCognito(aws, stack, account, region, pilotOrigin) {
+  const poolId = stackOutput(stack, 'UserPoolId')
+  const clientId = stackOutput(stack, 'ClientId')
+  const domainUrl = stackOutput(stack, 'CognitoDomain')
+  const suffix = `.auth.${region}.amazoncognito.com`
+  const prefix = domainUrl.endsWith(suffix) ? domainUrl.slice('https://'.length, -suffix.length) : ''
+  const redirect = pilotOrigin + '/'
+  if (!poolId.startsWith(region + '_') || !/^[\w-]+_[A-Za-z0-9]+$/.test(poolId) || poolId.length > 55 ||
+      !/^[\w+]{1,128}$/.test(clientId) || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(prefix) ||
+      domainUrl !== `https://${prefix}${suffix}` || stackOutput(stack, 'AppOriginUrl') !== pilotOrigin ||
+      stackOutput(stack, 'RedirectUri') !== redirect || stackOutput(stack, 'GoogleCallback') !== domainUrl + '/oauth2/idpresponse') {
+    throw new Error('Las salidas de Cognito del piloto no corresponden al origen y región comprobados.')
+  }
+
+  // La CLI proyecta el indicador del secreto sin incluir su valor en la salida.
+  const [client, { DomainDescription: domain }, pool, google] = await Promise.all([
+    aws('cognito-idp', 'describe-user-pool-client', '--user-pool-id', poolId, '--client-id', clientId, '--query',
+      'UserPoolClient.{UserPoolId:UserPoolId,ClientId:ClientId,HasSecret:ClientSecret != `null`,' +
+      'OAuthEnabled:AllowedOAuthFlowsUserPoolClient,Flows:AllowedOAuthFlows,Scopes:AllowedOAuthScopes,' +
+      'Providers:SupportedIdentityProviders,AuthFlows:ExplicitAuthFlows,Callbacks:CallbackURLs,Logout:LogoutURLs,' +
+      'Read:ReadAttributes,Write:WriteAttributes,' +
+      'DefaultRedirect:DefaultRedirectURI,Revocation:EnableTokenRevocation,ExistenceErrors:PreventUserExistenceErrors}'),
+    aws('cognito-idp', 'describe-user-pool-domain', '--domain', prefix),
+    aws('cognito-idp', 'describe-user-pool', '--user-pool-id', poolId, '--query',
+      'UserPool.{Id:Id,Arn:Arn,Domain:Domain,AdminOnly:AdminCreateUserConfig.AllowAdminCreateUserOnly}'),
+    aws('cognito-idp', 'list-identity-providers', '--user-pool-id', poolId, '--query', 'Providers[].{Name:ProviderName,Type:ProviderType}'),
+  ])
+
+  if (domain?.AWSAccountId !== account || domain.UserPoolId !== poolId || domain.Domain !== prefix || domain.Status !== 'ACTIVE' ||
+      pool?.Id !== poolId || pool.Arn !== `arn:aws:cognito-idp:${region}:${account}:userpool/${poolId}` ||
+      pool.Domain !== prefix || pool.AdminOnly !== true || !Array.isArray(google) || google.length !== 1 ||
+      google[0]?.Name !== 'Google' || google[0].Type !== 'Google') {
+    throw new Error('El dominio, el pool o el proveedor de Google de Cognito difieren del piloto previsto.')
+  }
+  if (client?.UserPoolId !== poolId || client.ClientId !== clientId || client.HasSecret !== false ||
+      client.OAuthEnabled !== true || !hasExactly(client.Flows, 'code') || !hasExactly(client.Scopes, 'openid', 'email', 'profile') ||
+      !hasExactly(client.Providers, 'Google') || !hasExactly(client.AuthFlows, 'ALLOW_REFRESH_TOKEN_AUTH') ||
+      !hasExactly(client.Callbacks, redirect) || !hasExactly(client.Logout, redirect) ||
+      !hasExactly(client.Read, 'email', 'email_verified', 'name') || !hasExactly(client.Write, 'email', 'name') ||
+      (client.DefaultRedirect != null && client.DefaultRedirect !== redirect) ||
+      client.Revocation !== true || client.ExistenceErrors !== 'ENABLED') {
+    throw new Error('El cliente público de Cognito difiere del flujo de Google y del retorno previstos.')
+  }
+}
+
 export async function pilotDestination(aws, account, region) {
   if (!/^\d{12}$/.test(account ?? '') || !/^[a-z]{2}-[a-z]+-\d+$/.test(region ?? '')) {
     throw new Error('Indica la cuenta y región del piloto en HOMEGYM_PILOT_AWS_ACCOUNT y HOMEGYM_PILOT_AWS_REGION.')
@@ -40,13 +95,8 @@ export async function pilotDestination(aws, account, region) {
     return row
   }
   const [site, accounts] = await Promise.all([stack(siteStack), stack(accountsStack)])
-  const output = key => {
-    const [match, extra] = (site.Outputs ?? []).filter(row => row.OutputKey === key)
-    if (!match || extra || typeof match.OutputValue !== 'string') throw new Error('Salida inválida del sitio del piloto.')
-    return match.OutputValue
-  }
-  const bucket = output('PilotSiteBucket')
-  const pilotOrigin = output('PilotOrigin')
+  const bucket = stackOutput(site, 'PilotSiteBucket')
+  const pilotOrigin = stackOutput(site, 'PilotOrigin')
   const { StackResourceSummaries: resources = [] } = await aws('cloudformation', 'list-stack-resources', '--stack-name', site.StackId)
   function resource(type) {
     const [entry, extra] = resources.filter(row => row.ResourceType === 'AWS::' + type)
@@ -109,6 +159,7 @@ export async function pilotDestination(aws, account, region) {
       security.ReferrerPolicy?.Override !== true || security.ReferrerPolicy.ReferrerPolicy !== 'no-referrer') {
     throw new Error('La política de cabeceras del piloto difiere de la configuración esperada.')
   }
+  await verifyCognito(aws, accounts, account, region, pilotOrigin)
   return { bucket, pilotOrigin, rows: accounts.Outputs }
 }
 
