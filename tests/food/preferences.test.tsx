@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Answers } from '../../src/contracts'
-import type { AccountView } from '../../src/contracts/accounts'
+import type { AccountResult, AccountView } from '../../src/contracts/accounts'
 import { generatePlan } from '../../src/domain/plan'
 import { exclusionOptions, exclusionsOn, type Exclusion } from '../../src/food/catalog'
 import { sundayOf } from '../../src/food/calendar'
@@ -204,6 +204,33 @@ describe('Transporte inyectado en Alimentación', () => {
     await waitFor(() => expect(result.current.error).toBe('Vuelve a entrar con el perfil activo de tu familia.'))
     expect(result.current.food).toBeUndefined()
     expect(remote).toHaveBeenCalledTimes(4)
+  })
+
+  it('recupera el menú si vuelve la conexión antes de que termine la consulta sin red', async () => {
+    const account = kitchenAccount()
+    const { profile, active } = account.snapshot
+    let fail!: (error: Error) => void
+    const slow = new Promise<AccountResult>((_, reject) => { fail = reject })
+    const remote = vi.fn<AccountTransport>(async command => command.type === 'readFood'
+      ? { view: account, food: {
+        profileId: profile.id, householdId: 'casa', monday, planRevision: active!.revision,
+        revision: 1, settings: { period: { start: monday, days: 7 }, portions: 1, changes: {} },
+        exclusions: [], stock: { householdId: 'casa' },
+      } }
+      : { view: account, diary: { profileId: profile.id, revision: 0, entries: [] } })
+    remote.mockImplementationOnce(() => slow).mockImplementationOnce(() => slow)
+    const { result } = renderHook(() => useMeals(account.snapshot, account, false, remote))
+    await waitFor(() => expect(remote).toHaveBeenCalledTimes(2))
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+      window.dispatchEvent(new Event('focus'))
+      window.dispatchEvent(new Event('online'))
+    })
+    expect(remote).toHaveBeenCalledTimes(2)
+    await act(async () => { fail(new TypeError('La consulta anterior no tenía red')) })
+    await waitFor(() => expect(result.current.food).toMatchObject({ status: 'ready', offline: false }))
+    expect(remote).toHaveBeenCalledTimes(4)
+    expect(result.current.error).toBeUndefined()
   })
 
   it('usa el transporte de Cocina compartida y cancela la consulta al salir', async () => {

@@ -1,5 +1,5 @@
 /** Las vistas abiertas vuelven a consultar cuando la página recupera atención o red. */
-export function onPageResume(refresh: () => void) {
+export function onPageResume(refresh: (event: Event) => void) {
   window.addEventListener('focus', refresh)
   window.addEventListener('online', refresh)
   window.addEventListener('pageshow', refresh)

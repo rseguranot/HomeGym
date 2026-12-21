@@ -56,19 +56,27 @@ export function useMeals(snapshot: Snapshot, account?: AccountView, preview = fa
   useEffect(() => {
     let active = true
     let pending = false
+    let reconnect = false
     function read() {
       if (pending) return
       pending = true
+      reconnect = false
       const saves = request.saves
-      const current = () => active && request.saves === saves
+      const current = () => active && request.saves === saves && !reconnect
       void load().then(
         food => { if (current()) set({ request, food }) },
         e => { if (current()) set({ request, error: errorText(e) }) },
-      ).finally(() => { pending = false })
+      ).finally(() => {
+        pending = false
+        if (active && reconnect && !document.hidden) read()
+      })
     }
     read()
     const stop = request.scope && request.transport && !request.preview
-      ? onPageResume(() => { if (!document.hidden) read() }) : undefined
+      ? onPageResume(event => {
+        if (pending && event.type === 'online') reconnect = true
+        if (!document.hidden) read()
+      }) : undefined
     return () => {
       active = false
       stop?.()
