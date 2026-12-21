@@ -85,6 +85,46 @@ it('la copia conserva la despensa sin red, rechaza escrituras y se elimina con l
   await expect(loadFood(source, offline)).rejects.toThrow('conectarte')
 })
 
+it('una respuesta anterior conserva el menú y la despensa ya sincronizados en otra pestaña', async () => {
+  const { source, send, food } = await setup()
+  const before = await send({ type: 'readFood' })
+  const breakfast = food.plan.agenda.days[0].meals[0]
+  const title = food.alternatives(breakfast.id)[0].title
+  const stock = { householdId: food.plan.profile.householdId,
+    pantry: [{ ingredient: 'tomate', quantity: 80, unit: 'g' as const }] }
+
+  let previousRead = true
+  const late = ready(await loadFood(source, async command => {
+    if (command.type !== 'readFood' || !previousRead) return send(command)
+    previousRead = false
+    const edited = ready(await food.change({ type: 'replace', mealId: breakfast.id, title }))
+    await edited.saveStock(stock)
+    return before
+  }))
+
+  expect(late.draft(breakfast.id).title).toBe(title)
+  expect(late.inventory.stock).toMatchObject(stock)
+  expect(late.offline).toBe(false)
+  expect(ready(await loadFood(source, offline)).inventory.stock).toMatchObject(stock)
+  const changed = ready(await late.change({ type: 'portion', mealId: breakfast.id, portions: 2 }))
+  expect(changed.day(food.plan.agenda.monday).planned[0]).toMatchObject({ title, portions: 2 })
+})
+
+it('una respuesta anterior no abre el menú si la copia más reciente ya pertenece a la semana siguiente', async () => {
+  const { source, send } = await setup()
+  const snapshot = source.view.snapshot!
+  const { monday } = nextWeek(snapshot)
+  await expect(loadFood(source, async command => {
+    const previous = await send(command)
+    if (command.type === 'readFood') {
+      const { view } = await send({ type: 'advanceWeek', revision: snapshot.revision, monday, answers: example })
+      const next = await loadFood({ mode: 'account', view }, send)
+      await next.change({ type: 'portions', portions: 1 })
+    }
+    return previous
+  })).rejects.toThrow('cambió')
+})
+
 it('la vista previa es de solo lectura y una respuesta tardía no deshace una baja', async () => {
   const { source, send, food } = await setup()
   const preview = await loadFood(source, send, true)

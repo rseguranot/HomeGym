@@ -29,6 +29,12 @@ export async function forgetAccountFood(id: string) {
 export async function readAccountFood(input: FoodSource, send: FoodSend, check: () => void, preview: boolean) {
   const agenda = activeAgenda(input)
   const { profileId, householdId, monday, revision: planRevision } = agenda
+  function prepare(food: AccountFood) {
+    if (food.profileId !== profileId || food.householdId !== householdId || food.stock.householdId !== householdId ||
+        (!preview && (food.monday !== monday || food.planRevision !== planRevision))) throw stale()
+    const settings = preview ? carryMenu(agenda, food.monday <= monday ? food.settings : undefined) : food.settings
+    return { revision: food.revision, settings, stock: food.stock, plan: buildFoodPlan(input, settings, food.exclusions) }
+  }
   const db = await database()
   try {
     const row = await db.get('plans', profileId)
@@ -47,20 +53,21 @@ export async function readAccountFood(input: FoodSource, send: FoodSend, check: 
     }
     check()
     if (!food) throw disconnected()
-    if (food.profileId !== profileId || food.householdId !== householdId || food.stock.householdId !== householdId ||
-        (!preview && (food.monday !== monday || food.planRevision !== planRevision))) throw stale()
-    const { revision, exclusions, stock } = food
-    const settings = preview ? carryMenu(agenda, food.monday <= monday ? food.settings : undefined) : food.settings
-    const plan = buildFoodPlan(input, settings, exclusions)
+    let menu = prepare(food)
     if (!offline && !preview) {
       const tx = db.transaction('plans', 'readwrite')
       const current = await tx.store.get(profileId)
       check()
       if ((current?.generation ?? 0) !== (row?.generation ?? 0)) throw stale()
-      if (current?.food && current.food.revision > revision) throw stale()
-      await tx.store.put({ generation: row?.generation ?? 0, food }, profileId)
+      if (current?.food && current.food.revision > food.revision) {
+        menu = prepare(current.food)
+      } else {
+        await tx.store.put({ generation: row?.generation ?? 0, food }, profileId)
+      }
       await tx.done
     }
+    check()
+    const { revision, plan, settings, stock } = menu
     const scope = { revision, householdId, monday, planRevision }
     async function write(command: Exclude<FoodCommand, { type: 'readFood' }>) {
       check()
