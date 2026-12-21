@@ -404,7 +404,8 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
 
     const mondayEntry = await test.step('Lunes: confirmar y corregir una comida visible solo para Mar', async () => {
       await confirmBreakfast(mar, firstBreakfast, 250)
-      const original = (await accounts.mar.send({ type: 'readDiary' })).diary!.entries[0]
+      const originalDiary = (await accounts.mar.send({ type: 'readDiary' })).diary!
+      const original = originalDiary.entries[0]
       expect(original).toMatchObject({ date: monday, title: firstBreakfast, estimatedKcal: 250 })
       const endpoint = origin + '/account'
       const pauseDiary = (route: Route) => ['readDiary', 'readFood'].includes(route.request().postDataJSON()?.type)
@@ -428,11 +429,29 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       await expect(editor.getByLabel('Plato', { exact: true })).toHaveValue(editedBreakfast)
       await expect(editor.getByLabel(/Kcal estimadas/)).toHaveValue('275')
       await button(editor, 'Revisar comida').click()
-      await button(review, 'Confirmar cambios').click()
+      let writes = 0
+      const loseReceipt = async (route: Route) => {
+        if (route.request().postDataJSON()?.type !== 'saveMeal') return route.continue()
+        writes++
+        const saved = await route.fetch({ maxRetries: 0 })
+        expect(saved.status()).toBe(200)
+        await route.abort('internetdisconnected')
+      }
+      await mar.route(endpoint, loseReceipt)
+      try {
+        await button(review, 'Confirmar cambios').click()
+        await expect(review).toHaveCount(0)
+        await expect(button(diary(mar), 'Desayuno · ' + editedBreakfast)).toBeVisible()
+      } finally {
+        await mar.unroute(endpoint, loseReceipt)
+      }
+      expect(writes).toBe(1)
       await expect(diary(mar).getByRole('button')).toHaveCount(1)
       await expect(diary(mar)).not.toContainText('250 kcal')
       const edited = { id: original.id, date: monday, title: editedBreakfast, estimatedKcal: 275 }
-      expect((await accounts.mar.send({ type: 'readDiary' })).diary?.entries).toMatchObject([edited])
+      expect((await accounts.mar.send({ type: 'readDiary' })).diary).toMatchObject({
+        revision: originalDiary.revision + 1, entries: [edited],
+      })
       await expectCoach(mar, todayCalories, [editedBreakfast, '275 kcal'], [firstBreakfast, '250 kcal'])
 
       for (const [page, actor] of [[ana, accounts.ana], [eva, accounts.eva]] as const) {

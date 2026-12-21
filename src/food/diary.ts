@@ -77,7 +77,7 @@ function total(entries: readonly ConfirmedMeal[], initial = 0) {
   return Number(sum.toPrecision(12))
 }
 
-function sameMeal(saved: ConfirmedMeal, draft: MealDraft) {
+export function sameMeal(saved: ConfirmedMeal, draft: MealDraft) {
   return saved.id === draft.id && saved.profileId === draft.profileId && saved.date === draft.date &&
     saved.slot === draft.slot && saved.title === draft.title && saved.source === draft.source &&
     saved.portions === draft.portions && saved.estimatedKcal === draft.estimatedKcal &&

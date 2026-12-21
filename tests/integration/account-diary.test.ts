@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
-import { AccountRejection, type AccountView } from '../../src/contracts/accounts'
+import { AccountRejection, type AccountView, type DiaryCommand } from '../../src/contracts/accounts'
 import { accountDiary, cacheKey } from '../../src/integration/account-diary'
 import { deleteFoodProfile } from '../../src/integration/food'
 import { diaryStore } from '../../src/food/diary-store'
@@ -93,4 +93,50 @@ it('no muestra la copia de una cuenta dada de baja mientras falla la conexión',
     return offline()
   }, check)).rejects.toThrow('cambió')
   expect((await accountDiary(profile.id, offline, check)).diary.entries).toEqual([])
+})
+
+it.each(['edit', 'remove'] as const)('verifica el efecto de %s si el servidor guardó y se perdió la respuesta', async mode => {
+  const { profileId: _, ...meal } = diary.entries[0]
+  const corrected = { ...meal, estimatedKcal: 95 }
+  const saved = { ...diary, revision: diary.revision + 1, entries: mode === 'edit'
+    ? [{ ...corrected, profileId: profile.id }] : [] }
+  let server = diary
+  const send = vi.fn(async (command: DiaryCommand) => {
+    if (command.type === 'readDiary') return { view, diary: server }
+    server = saved
+    throw new DOMException('Respuesta perdida', 'TimeoutError')
+  })
+  const channel = await accountDiary(profile.id, send, check)
+  const mutation: DiaryCommand = mode === 'edit'
+    ? { type: 'saveMeal', revision: diary.revision, mode, confirmed: true, meal: corrected }
+    : { type: 'removeMeal', revision: diary.revision, mealId: meal.id }
+  expect(await channel.write(mutation)).toEqual(saved)
+  expect(send.mock.calls.map(([command]) => command.type)).toEqual(['readDiary', mutation.type, 'readDiary'])
+  expect((await accountDiary(profile.id, offline, check)).diary).toEqual(saved)
+})
+
+it('conserva una confirmación pendiente si el servidor devuelve una corrección distinta', async () => {
+  const { profileId: _, ...meal } = diary.entries[0]
+  let server = diary
+  const send = vi.fn(async (command: DiaryCommand) => {
+    if (command.type === 'readDiary') return { view, diary: server }
+    server = { ...diary, revision: diary.revision + 1, entries: [{ ...diary.entries[0], estimatedKcal: 90 }] }
+    throw new TypeError('Respuesta perdida')
+  })
+  const channel = await accountDiary(profile.id, send, check)
+  await expect(channel.write({ type: 'saveMeal', revision: diary.revision, mode: 'edit', confirmed: true,
+    meal: { ...meal, estimatedKcal: 95 } })).rejects.toThrow('No se pudo verificar')
+  expect(send.mock.calls.map(([command]) => command.type)).toEqual(['readDiary', 'saveMeal', 'readDiary'])
+  expect((await accountDiary(profile.id, offline, check)).diary).toEqual(server)
+})
+
+it('respeta la pérdida de acceso al verificar una respuesta perdida', async () => {
+  const denied = new AccountRejection(403, 'El diario ya no está disponible.')
+  const send = vi.fn(async (_: DiaryCommand) => ({ view, diary }))
+    .mockResolvedValueOnce({ view, diary })
+    .mockRejectedValueOnce(new TypeError('Respuesta perdida'))
+    .mockRejectedValueOnce(denied)
+  const channel = await accountDiary(profile.id, send, check)
+  await expect(channel.write({ type: 'removeMeal', revision: diary.revision, mealId: diary.entries[0].id })).rejects.toBe(denied)
+  expect(send.mock.calls.map(([command]) => command.type)).toEqual(['readDiary', 'removeMeal', 'readDiary'])
 })
