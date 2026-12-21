@@ -151,6 +151,21 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
     revision: initialReminders.revision + 1,
     preferences: { ...initialReminders.preferences, mealTimes: { Desayuno: '08:35' } },
   })
+  await page.context().setOffline(true)
+  const changedReminders = (await admin({
+    type: 'saveReminders', revision: initialReminders.revision + 1,
+    preferences: { ...initialReminders.preferences, workout: false, mealTimes: { Desayuno: '08:50' } },
+  })).reminders!
+  const reloadedReminders = page.waitForResponse(response => response.url().endsWith('/account') &&
+    response.request().method() === 'POST' && response.request().postDataJSON().type === 'readReminders' && response.ok())
+  await page.context().setOffline(false)
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  expect((await (await reloadedReminders).json()).reminders).toEqual(changedReminders)
+  await button('Mis recordatorios').click()
+  await expect(reminders.getByRole('checkbox', { name: 'Entrenamiento', exact: true })).not.toBeChecked()
+  await expect(reminders.getByLabel('Hora de desayuno')).toHaveValue('08:50')
+  await reminders.getByRole('button', { name: 'Cerrar', exact: true }).click()
+  expect(reminderWrites).toBe(1)
   const before = await admin({ type: 'export' })
   const firstDay = page.getByRole('button', { name: monday(previous.monday) })
   await firstDay.click()
@@ -229,7 +244,8 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
     await phone.getByLabel('Cuenta simulada').selectOption('lab-julia')
     await phone.getByRole('button', { name: 'Entrar al laboratorio' }).click()
     await phone.getByRole('button', { name: 'Mis recordatorios' }).click()
-    await expect(phone.getByLabel('Hora de desayuno')).toHaveValue('08:35')
+    await expect(phone.getByLabel('Hora de desayuno')).toHaveValue(changedReminders.preferences.mealTimes.Desayuno)
+    await expect(phone.getByRole('checkbox', { name: 'Entrenamiento', exact: true })).not.toBeChecked()
     await phone.getByRole('button', { name: 'Guardar avisos' }).click()
     await expect(phone.getByRole('dialog', { name: 'Mis recordatorios' })).toBeHidden()
     await phone.getByRole('button', { name: 'Progreso', exact: true }).click()

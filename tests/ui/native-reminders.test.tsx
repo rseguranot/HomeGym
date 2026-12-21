@@ -9,6 +9,7 @@ import { changeBreak } from '../../src/domain/breaks'
 import { generatePlan } from '../../src/domain/plan'
 import { loadFood } from '../../src/integration/food'
 import { clearAndroid, isAndroid, syncAndroid } from '../../src/reminders/android'
+import { setBackground } from '../../src/reminders/account-device'
 import { hasNativeDemoPreferences, restoreNativeDemoPreferences, saveNativeDemoPreferences } from '../../src/reminders/demo-native'
 import { savePreferences } from '../../src/reminders/preferences'
 import { ReminderPanel } from '../../src/ui/ReminderPanel'
@@ -93,7 +94,7 @@ async function pendingActivation() {
   }))
   await save()
   expect(remote.mock.calls).toStrictEqual([
-    [{ type: 'readReminders' }],
+    [{ type: 'readReminders' }, expect.any(AbortSignal)],
     [{ type: 'saveReminders', revision: 1, preferences }],
   ])
   expect(sync).not.toHaveBeenCalled()
@@ -169,7 +170,7 @@ describe('Avisos con la app cerrada en Mis recordatorios', () => {
       } })
       await save()
       expect(remote.mock.calls).toEqual([
-        [{ type: 'readReminders' }], [{ type: 'saveReminders', revision: 1, preferences }],
+        [{ type: 'readReminders' }, expect.any(AbortSignal)], [{ type: 'saveReminders', revision: 1, preferences }],
         [{ type: 'readReminders' }, expect.any(AbortSignal)],
       ])
       if (scenario === 'guardado') {
@@ -234,6 +235,39 @@ describe('Avisos con la app cerrada en Mis recordatorios', () => {
     expect(checkbox('Entrenamiento')).not.toBeChecked()
     expect(checkbox(background)).not.toBeChecked()
     expect(sync).not.toHaveBeenCalled()
+  })
+
+  it('reemplaza la lectura interrumpida al recuperar red y aplica los avisos vigentes una vez', async () => {
+    const { panel, remote, initial } = account()
+    setBackground('ana', true)
+    await act(async () => { render(panel) })
+    open()
+    expect(checkbox('Entrenamiento')).toBeChecked()
+    sync.mockClear()
+    let rejectStale!: (error: Error) => void
+    let fresh!: (settings: typeof initial) => void
+    remote.mockImplementationOnce(() => new Promise((_, reject) => { rejectStale = reject }))
+      .mockImplementationOnce(() => new Promise(resolve => { fresh = resolve }))
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    const interrupted: AbortSignal = remote.mock.calls.at(-1)![1]
+    await act(async () => {
+      window.dispatchEvent(new Event('online'))
+      window.dispatchEvent(new Event('online'))
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(interrupted.aborted).toBe(true)
+    expect(remote.mock.calls.map(([command]) => command.type)).toEqual(['readReminders', 'readReminders', 'readReminders'])
+    expect(sync).not.toHaveBeenCalled()
+    const changed = { view: initial.view, reminders: { revision: 2, preferences: { workout: false, mealTimes: {} } } }
+    await act(async () => { fresh(changed) })
+    await act(async () => { rejectStale(new TypeError('Sin conexión')) })
+    expect(screen.queryByRole('button', { name: 'Volver a consultar mis recordatorios' })).not.toBeInTheDocument()
+    expect(sync).toHaveBeenCalledOnce()
+    expect(sync.mock.lastCall![1].some(item => item.kind === 'workout')).toBe(false)
+    expect(checkbox('Entrenamiento')).toBeChecked()
+    click('Cerrar')
+    open()
+    expect(checkbox('Entrenamiento')).not.toBeChecked()
   })
 
   it('activa solo tras guardar la cuenta, recuerda el permiso por perfil y limpia los avisos al apagarlo', async () => {

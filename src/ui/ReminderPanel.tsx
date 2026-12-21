@@ -15,6 +15,7 @@ import { foodReminderInput } from '../integration/food-reminders'
 import { planReminders, type ReminderInput } from '../reminders'
 import { loadPreferences, savePreferences, markDelivered, wasDelivered, type Preferences } from '../reminders/preferences'
 import { Modal, iso, label } from './Shared'
+import { onPageResume } from './page-resume'
 
 function clock() {
   const now = new Date()
@@ -66,20 +67,29 @@ function AccountPanel({ remote, ...props }: Props & { remote: Remote }) {
     return () => controller.abort()
   }, [remote, id])
   useEffect(() => {
-    let active = true
-    function refresh() {
+    let pending: { controller: AbortController; reconnected: boolean } | undefined
+    function refresh(event?: Event) {
       if (document.hidden) return
-      remote({ type: 'readReminders' }).then(result => {
-        if (active) receive(result)
-      }).catch(() => { if (active) fail(true) })
+      const reconnected = event?.type === 'online'
+      if (pending && (!reconnected || pending.reconnected)) return
+      // Una lectura iniciada antes de recuperar la red puede seguir pendiente.
+      pending?.controller.abort()
+      const request = { controller: new AbortController(), reconnected }
+      pending = request
+      const { signal } = request.controller
+      void remote({ type: 'readReminders' }, signal).then(result => {
+        if (!signal.aborted) receive(result)
+      }).catch(() => {
+        if (!signal.aborted) fail(true)
+      }).finally(() => {
+        if (pending === request) pending = undefined
+      })
     }
     refresh()
-    window.addEventListener('focus', refresh)
-    document.addEventListener('visibilitychange', refresh)
+    const stop = onPageResume(refresh)
     return () => {
-      active = false
-      window.removeEventListener('focus', refresh)
-      document.removeEventListener('visibilitychange', refresh)
+      stop()
+      pending?.controller.abort()
     }
   }, [remote, id, attempt])
   return <>
