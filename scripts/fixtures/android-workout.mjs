@@ -4,6 +4,37 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { withFixtureWebView } from './android-reminders/save-cdp.mjs'
 
+const appId = 'com.rseguranot.homegym'
+
+export async function backgroundWorkout(device, wait = sleep) {
+  const pid = device(['shell', 'pidof', '-s', appId])
+  assert(/^\d{1,10}$/.test(pid), 'No se pudo identificar el proceso del entrenamiento.')
+  const home = device(['shell', 'cmd', 'package', 'resolve-activity', '--brief',
+    '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME'])
+    .split(/\r?\n/).at(-1)?.split('/')[0]
+  assert(/^[\w.]+$/.test(home ?? '') && home !== appId && home !== 'android', 'El AVD no tiene un lanzador definido.')
+  const foreground = () => {
+    const activities = device(['shell', 'dumpsys', 'activity', 'activities'])
+    return (/^\s*topResumedActivity\s*[:=][^\r\n]*\bu0\s+([\w.]+)\//m.exec(activities) ??
+      /^\s*mResumedActivity\s*[:=][^\r\n]*\bu0\s+([\w.]+)\//m.exec(activities))?.[1]
+  }
+  async function expectForeground(expected, message) {
+    for (let attempt = 0; attempt < 12; attempt++) {
+      if (foreground() === expected) return
+      await wait(200)
+    }
+    assert.fail(message)
+  }
+  assert.equal(foreground(), appId, 'HomeGym debe estar en primer plano al empezar la prueba.')
+  device(['shell', 'input', 'keyevent', 'KEYCODE_HOME'])
+  await expectForeground(home, 'Android no volvió al lanzador con la sesión en marcha.')
+  await wait(6000)
+  assert.equal(foreground(), home, 'HomeGym volvió al primer plano sin intervención del ensayo.')
+  device(['shell', 'am', 'start', '-W', '-n', appId + '/.MainActivity'], 20_000)
+  await expectForeground(appId, 'Android no devolvió HomeGym al primer plano.')
+  assert.equal(device(['shell', 'pidof', '-s', appId]), pid, 'Android reinició el proceso durante la pausa de fondo.')
+}
+
 // La sonda de ensayo interactúa con la interfaz y solo devuelve estados y coordenadas.
 export function workoutProbe(action, selector, label) {
   const player = document.querySelector('dialog[open][aria-label="Entrenamiento guiado"]')
@@ -21,6 +52,7 @@ export function workoutProbe(action, selector, label) {
       second: /^Serie 2 de \d+$/.test(normalize(player?.querySelector('.session-phase')?.textContent)),
       monday: mondayWorkouts().some(node => node.getAttribute('aria-pressed') === 'true'),
       training: !!document.querySelector('nav button[aria-label="Entrenamiento"][aria-current="page"]'),
+      timeOrigin: performance.timeOrigin,
     }
   }
   const root = action === 'player' ? player : document
@@ -73,7 +105,7 @@ async function workoutRecoveryProbe() {
   return { tab: navigation.includes(active) ? active : null, calendar, buttons, storage }
 }
 
-export async function runWorkoutFixture(command, phase) {
+export async function runWorkoutFixture(command, phase, background) {
   const inspect = async (...args) => {
     const { result, exceptionDetails } = await command('Runtime.evaluate', {
       expression: '(' + workoutProbe.toString() + ')(...' + JSON.stringify(args) + ')', returnByValue: true,
@@ -164,7 +196,16 @@ export async function runWorkoutFixture(command, phase) {
   assert(await secondAt(3), 'Cancelar el cierre cambió la serie en pausa.')
   await tap('Reanudar', 'player')
   await waitFor(() => secondAt(4), 'La sesión recuperada no reanudó el conteo.', 7000)
-  await tap('Pausar', 'player')
+  const beforeBackground = await state()
+  await background()
+  await control('Reanudar', 'player')
+  const paused = await state()
+  assert.equal(paused.timeOrigin, beforeBackground.timeOrigin, 'Android recreó la página del entrenamiento.')
+  assert(paused.second && paused.reps >= 4 && paused.reps <= 5, 'La serie avanzó mientras HomeGym estaba en segundo plano.')
+  await sleep(4500)
+  await control('Reanudar', 'player')
+  assert(await secondAt(paused.reps), 'La serie continuó sola al volver desde el lanzador.')
+  console.log('Android sin red: Inicio del sistema pausó la serie y el mismo reproductor conservó su conteo.')
   await tap('Reiniciar serie', 'player')
   await waitFor(() => secondAt(0), 'La segunda serie no se reinició desde cero.', 2500)
   await waitFor(() => secondAt(1), 'La segunda serie reiniciada no contó la primera repetición.', 6000)
@@ -188,11 +229,12 @@ async function main() {
   const [adb, serial, phase] = process.argv.slice(2)
   assert(adb && /^emulator-\d+$/.test(serial ?? '') && ['guardar', 'reabrir'].includes(phase),
     'Selecciona el emulador y una fase de entrenamiento de ensayo.')
-  const network = execFileSync(adb, ['-s', serial, 'shell', 'dumpsys', 'connectivity'], {
-    encoding: 'utf8', timeout: 7000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
-  })
+  const device = (args, timeout = 7000) => execFileSync(adb, ['-s', serial, ...args], {
+    encoding: 'utf8', timeout, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim()
+  const network = device(['shell', 'dumpsys', 'connectivity'])
   assert(/^[ \t]*Active default network: none\r?$/m.test(network), 'El emulador debe tener la red predeterminada apagada.')
-  await withFixtureWebView(adb, serial, command => runWorkoutFixture(command, phase))
+  await withFixtureWebView(adb, serial, command => runWorkoutFixture(command, phase, () => backgroundWorkout(device)))
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

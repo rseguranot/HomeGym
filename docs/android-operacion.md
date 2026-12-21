@@ -382,6 +382,8 @@ El trabajo `release-fixture` de Android 16 incluye `-ProbarEntrenamientoSinRed` 
 
 La secuencia de pulsaciones y lectura se comprobó en Chromium local con la demo instalable, red desactivada y reloj controlado. La comprobación de la APK en el AVD se ejecuta por separado.
 
+Tras recuperar la sesión y reanudar, el ensayo ampliado pulsa Inicio de Android mientras avanza la segunda serie. Comprueba que el lanzador esté en primer plano durante seis segundos y vuelve a HomeGym sin detener el proceso. Exige el mismo proceso y la misma página, la opción «Reanudar» y que el conteo quede estable al volver. Después reinicia la serie y verifica el resumen original. La variante comprueba la pausa al cambiar de app. La aceptación del audio, el micrófono y el teléfono físico conserva sus pruebas propias.
+
 La primera ejecución en Android 16 actualizó la APK y guardó la segunda serie en la tercera repetición. Tras relanzar HomeGym, la prueba agotó la espera de «Abrir sesión». La sonda ampliada comprueba que el lunes quede seleccionado y registra, por separado, los controles visibles y el estado de la sesión en IndexedDB, sin imprimir identificadores. [Primera ejecución del entrenamiento sin red](https://github.com/rseguranot/HomeGym/actions/runs/50205416711/job/154836595160).
 
 La segunda ejecución encontró una fila de entrenamiento en IndexedDB antes y después del reinicio. El lunes seguía seleccionado, pero faltaban los tres controles de sesión. El ensayo pasó a comprobar que Entrenamiento estuviera activa antes de buscar «Abrir sesión» y a identificar la pausa en la tercera repetición por el estado guardado. [Diagnóstico de la segunda ejecución](https://github.com/rseguranot/HomeGym/actions/runs/50207205537/job/154842530126).

@@ -189,7 +189,7 @@ jobs:
       - run: npm --prefix infra ci
       - run: npm run api:build
       - run: pwsh -NoProfile -File scripts/probar-publicacion-android.ps1
-      - run: node --test scripts/fixtures/android-selector/manifest.test.mjs scripts/fixtures/android-reminders/diagnostic.test.mjs
+      - run: node --test scripts/fixtures/android-selector/manifest.test.mjs scripts/fixtures/android-reminders/diagnostic.test.mjs scripts/fixtures/android-workout-lifecycle.test.mjs
       - name: Preparar un emulador Android desechable
         run: |
           test -c /dev/kvm
