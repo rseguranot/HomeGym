@@ -657,6 +657,15 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       await test.step('El acuerdo de compra requiere dos confirmaciones al pasar a quincena y mes', async () => {
         let marPanel = northMar
         let anaPanel = northAna
+        const endpoint = origin + '/account'
+        let permissionWrites = 0
+        const losePermissionReceipt = async (route: Route) => {
+          if (route.request().postDataJSON()?.type !== 'shareKitchen') return route.continue()
+          permissionWrites++
+          const saved = await route.fetch({ maxRetries: 0 })
+          expect(saved.status()).toBe(200)
+          await route.abort('internetdisconnected')
+        }
         async function changePeriod(page: Page, panel: Locator, value: string) {
           await button(panel, 'Cerrar').click()
           const period = page.getByLabel('Período del menú')
@@ -698,7 +707,13 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
           await expect(marPanel.getByText(/La lista aparecerá cuando todos confirmen/)).toBeVisible()
           await expect(joint(marPanel)).toHaveCount(0)
           expect((await accounts.mar.send({ type: 'kitchen' })).kitchen?.combined).toBeUndefined()
-          await authorize(anaPanel, 'Mar', days)
+          if (days === 31) await nextAna.route(endpoint, losePermissionReceipt)
+          try {
+            await authorize(anaPanel, 'Mar', days)
+            await expect(anaPanel.getByText('Permiso guardado.', { exact: true })).toBeVisible()
+          } finally {
+            if (days === 31) await nextAna.unroute(endpoint, losePermissionReceipt)
+          }
           await button(marPanel, 'Actualizar lista').click()
           for (const panel of [marPanel, anaPanel]) {
             const list = joint(panel)
@@ -714,11 +729,21 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
           expect((await accounts.mar.send({ type: 'readFood' })).food?.stock.pantry).toEqual(northPantry)
         }
 
-        await button(anaPanel, 'Retirar permiso').click()
-        await expect(anaPanel.getByText('Permiso retirado.', { exact: true })).toBeVisible()
+        expect(permissionWrites).toBe(1)
+        const before = (await accounts.ana.send({ type: 'kitchen' })).kitchen!
+        await nextAna.route(endpoint, losePermissionReceipt)
+        try {
+          await button(anaPanel, 'Retirar permiso').click()
+          await expect(anaPanel.getByText('Permiso retirado.', { exact: true })).toBeVisible()
+        } finally {
+          await nextAna.unroute(endpoint, losePermissionReceipt)
+        }
+        expect(permissionWrites).toBe(2)
+        expect((await accounts.ana.send({ type: 'kitchen' })).kitchen).toMatchObject({
+          revision: before.revision + 1, share: null,
+        })
         expect((await accounts.mar.send({ type: 'kitchen' })).kitchen?.combined).toBeUndefined()
 
-        const endpoint = origin + '/account'
         let releaseResponse!: () => void
         const response = new Promise<void>(resolve => { releaseResponse = resolve })
         let requested = false

@@ -16,6 +16,16 @@ type Permission = Extract<KitchenCommand, { type: 'shareKitchen' }>
 type Member = { id: string; name: string }
 type Household = { name: string; members: Member[]; kitchen: KitchenResult; current: boolean }
 class KitchenScopeError extends Error {}
+class KitchenPermissionUnconfirmed extends Error {}
+
+function permissionSnapshot(share: KitchenShare | null) {
+  // Las capas de transporte pueden reordenar las propiedades, no los turnos ni las porciones.
+  return JSON.stringify(share, (_key, value: unknown) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+    const object = value as Record<string, unknown>
+    return Object.fromEntries(Object.keys(object).sort().map(key => [key, object[key]]))
+  })
+}
 
 const dates = new Intl.DateTimeFormat('es-DO', { day: 'numeric', month: 'short', year: 'numeric' })
 const numbers = new Intl.NumberFormat('es-DO', { maximumSignificantDigits: 12 })
@@ -360,7 +370,19 @@ function Kitchen({ food, account, remote, close }: Props) {
           }
           return { ...group, kitchen, current }
         }
-        let next = await request(command ?? { type: 'kitchen' })
+        let next: Household
+        try {
+          next = await request(command ?? { type: 'kitchen' })
+        } catch (cause) {
+          if (!command || signal.aborted || !(cause instanceof TypeError ||
+              (cause instanceof DOMException && cause.name === 'TimeoutError'))) throw cause
+          // A falta de respuesta consultar el permiso vigente sin repetir la escritura.
+          next = await request({ type: 'kitchen' })
+          if (next.kitchen.revision !== command.revision + 1 ||
+              permissionSnapshot(next.kitchen.share) !== permissionSnapshot(command.share)) {
+            throw new KitchenPermissionUnconfirmed()
+          }
+        }
         if (command) {
           setNotice(command.share ? 'Permiso guardado.' : 'Permiso retirado.')
         }
@@ -398,7 +420,9 @@ function Kitchen({ food, account, remote, close }: Props) {
             ? 'Cambió tu sesión o tu hogar. Vuelve a entrar.'
             : cause instanceof AccountRejection && cause.status === 409
               ? 'Cambió el acuerdo o tu plan. Actualiza la lista antes de confirmar.'
-              : 'No se pudo verificar la compra del hogar. Revisa la conexión y actualiza la lista.',
+              : cause instanceof KitchenPermissionUnconfirmed
+                ? 'No se pudo comprobar el cambio de permiso. Actualiza la lista antes de intentarlo de nuevo.'
+                : 'No se pudo verificar la compra del hogar. Revisa la conexión y actualiza la lista.',
         )
       } finally {
         if (!signal.aborted) {
