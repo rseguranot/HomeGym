@@ -228,3 +228,53 @@ test('solo prueba la entrega con el aviso activo, propio y de contenido genéric
   execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-EncodedCommand',
     Buffer.from(simulation, 'utf16le').toString('base64')], { cwd: scripts, stdio: 'pipe' })
 })
+
+test('identifica el aviso dominical entre otras alarmas y verifica solo su retiro al entregar', () => {
+  const scripts = fileURLToPath(new URL('../../', import.meta.url))
+  const simulation = String.raw`
+    $ErrorActionPreference = 'Stop'
+    Set-StrictMode -Version Latest
+    $tree = [System.Management.Automation.Language.Parser]::ParseFile(
+        (Join-Path $PWD 'probar-avisos-android.ps1'), [ref]$null, [ref]$null)
+    foreach ($name in 'Select-SundayReminder','Wait-ReminderAlarmState') {
+        $definition = $tree.Find({ param($node)
+            $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $name
+        }, $true)
+        . ([scriptblock]::Create($definition.Extent.Text))
+    }
+    $expected = '41072:1798381200000'
+    $other = '41073:1798189200000'
+    function Invoke-EmulatorAdb($Arguments, $Timeout) {
+        if (($Arguments[0..2] -join ' ') -cne 'shell date -d' -or $Arguments[4] -cne '+%u-%H%M') {
+            throw 'El ensayo debe consultar la hora civil sin cambiar el reloj.'
+        }
+        switch -CaseSensitive ($Arguments[3]) {
+            '@1798381200' { '7-1700' }
+            '@1798189200' { '5-1740' }
+            default { 'sin fecha' }
+        }
+    }
+    if ((Select-SundayReminder @($other, $expected)) -cne $expected) { throw 'Se eligió otro aviso.' }
+    function Assert-Refused([scriptblock]$Command) {
+        try { & $Command } catch { return }
+        throw 'La muestra inválida debía rechazarse.'
+    }
+    Assert-Refused { Select-SundayReminder @($other) }
+    Assert-Refused { Select-SundayReminder @($expected, '41075:1798381200000') }
+    Assert-Refused { Select-SundayReminder @('41074:1798381201000') }
+    $script:Reads = 0
+    function Get-ReminderAlarmState {
+        $script:Reads++
+        $values = if ($script:Reads -eq 2) { @($expected, $other) } else { @($other) }
+        [pscustomobject]@{ Complete = $script:Reads -ne 1; Reminders = @($values); Other = 0; UidCount = @($values).Count; Candidates = @($values).Count }
+    }
+    $observed = Wait-ReminderAlarmState $false -Original @($expected) -OnlyOriginal
+    if ($script:Reads -ne 3 -or @($observed.Reminders).Count -ne 1 -or $observed.Reminders[0] -cne $other) {
+        throw 'Se debe esperar una muestra completa sin el aviso elegido.'
+    }
+    Assert-Refused { Wait-ReminderAlarmState $false -OnlyOriginal }
+    Assert-Refused { Wait-ReminderAlarmState $true -Original @($expected) -OnlyOriginal }
+  `
+  execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-EncodedCommand',
+    Buffer.from(simulation, 'utf16le').toString('base64')], { cwd: scripts, stdio: 'pipe' })
+})

@@ -443,7 +443,10 @@ function Invoke-FixtureReminders([switch]$ProbarEntrega, [switch]$ProbarEntregaN
         Classify-ReminderAlarms $active $intents $packageId $appUid
     }
 
-    function Wait-ReminderAlarmState([bool]$Present, [switch]$ConfirmAfterReload, [string[]]$Original = @()) {
+    function Wait-ReminderAlarmState([bool]$Present, [switch]$ConfirmAfterReload, [string[]]$Original = @(), [switch]$OnlyOriginal) {
+        if ($OnlyOriginal -and ($Present -or !$Original.Count -or $ConfirmAfterReload)) {
+            throw 'El cotejo individual solo admite comprobar la retirada de avisos conocidos.'
+        }
         $deadline = [Diagnostics.Stopwatch]::StartNew()
         $stable = [Diagnostics.Stopwatch]::new()
         $previousDiagnostic = ''
@@ -456,7 +459,8 @@ function Invoke-FixtureReminders([switch]$ProbarEntrega, [switch]$ProbarEntregaN
                 $previousDiagnostic = $diagnostic
             }
             if ($state.Complete -and $Present -and $state.Reminders.Count -gt 0) { return $state }
-            if ($state.Complete -and !$Present -and $state.Reminders.Count -eq 0) {
+            $remaining = if ($OnlyOriginal) { $same } else { $state.Reminders.Count }
+            if ($state.Complete -and !$Present -and $remaining -eq 0) {
                 if (!$stable.IsRunning) { $stable.Start() }
                 if (!$ConfirmAfterReload -or $stable.Elapsed.TotalSeconds -ge 3) { return $state }
             } else {
@@ -500,6 +504,20 @@ function Invoke-FixtureReminders([switch]$ProbarEntrega, [switch]$ProbarEntregaN
         $epoch = Invoke-EmulatorAdb @('shell','date','+%s') 4
         if ($epoch -notmatch '^\d{10}$') { throw 'Android no informó la hora de referencia.' }
         [long]$epoch * 1000
+    }
+
+    function Select-SundayReminder([string[]]$Reminders) {
+        $matching = @(
+            foreach ($reminder in $Reminders) {
+                if ($reminder -cnotmatch '^41\d{3}:(\d{10})000$') { throw 'AlarmManager no informó una hora exacta de prueba.' }
+                $seconds = $Matches[1]
+                $local = Invoke-EmulatorAdb @('shell','date','-d',"@$seconds",'+%u-%H%M') 4
+                if ($local -cnotmatch '^[1-7]-(?:[01]\d|2[0-3])[0-5]\d$') { throw 'Android no pudo convertir la hora de un aviso.' }
+                if ($local -ceq '7-1700') { $reminder }
+            }
+        )
+        if ($matching.Count -ne 1) { throw 'La programación debe contener un solo aviso de domingo a las 17:00.' }
+        return $matching[0]
     }
 
     function Assert-NormalClockReminderDelivery {
@@ -577,7 +595,7 @@ function Invoke-FixtureReminders([switch]$ProbarEntrega, [switch]$ProbarEntregaN
                     throw 'Android publicó la alarma que llegó durante el intervalo de silencio.'
                 }
                 if ((Test-PostedReminder $id) -and (!$SuppressedId -or (Test-SuppressedReminder $SuppressedId))) {
-                    $null = Wait-ReminderAlarmState $false -Original @($Reminder)
+                    $null = Wait-ReminderAlarmState $false -Original @($Reminder) -OnlyOriginal:(!$SuppressedId)
                     if ($SuppressedId) {
                         if (Test-PostedReminder $SuppressedId) { throw 'La alarma silenciada apareció activa después de suprimirla.' }
                         Write-Host 'Horas de silencio: Android despachó ambas alarmas. HomeGym publicó el control y suprimió la que llegó durante el silencio.'
@@ -677,9 +695,9 @@ function Invoke-FixtureReminders([switch]$ProbarEntrega, [switch]$ProbarEntregaN
         $deliveredId = $null
         if ($ProbarEntrega) {
             $phase = 'comprobar entrega de la alarma dominical'
-            if ($scheduled.Reminders.Count -ne 1) { throw 'La entrega de prueba exige un solo aviso programado.' }
-            Assert-FixtureReminderDelivery $scheduled.Reminders[0]
-            $deliveredId = [int]($scheduled.Reminders[0].Split(':')[0])
+            $sunday = Select-SundayReminder $scheduled.Reminders
+            Assert-FixtureReminderDelivery $sunday
+            $deliveredId = [int]($sunday.Split(':')[0])
             Start-FixtureApp
             Send-UiTap (Find-ReminderControl 'Inicio')
         }
