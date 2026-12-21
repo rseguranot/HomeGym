@@ -14,6 +14,7 @@ async function buildRelease(root: string, release: Release) {
   await mkdir(join(dir, 'assets'), { recursive: true })
   await writeFile(join(dir, 'index.html'), `<!doctype html><html><head>
     <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/assets/base.css">
     <script type="module" src="/assets/index-${release}.js"></script>
     </head><body><main></main><script>
       navigator.serviceWorker.register('/instalar/sw.js').then(registration => {
@@ -26,6 +27,7 @@ async function buildRelease(root: string, release: Release) {
   await writeFile(join(dir, 'manifest.webmanifest'), JSON.stringify({ name: 'HomeGym de prueba', display: 'standalone' }))
   await writeFile(join(dir, 'assets', `index-${release}.js`),
     `document.querySelector('main').textContent = 'Compilación ${release.toUpperCase()}';`)
+  await writeFile(join(dir, 'assets', 'base.css'), 'main { display: block }')
   execFileSync(process.execPath, ['scripts/service-worker.mjs', '--installable', dir])
 }
 
@@ -33,7 +35,7 @@ test('una primera instalación durante el cambio de publicación conserva una co
   const root = await mkdtemp(join(tmpdir(), 'homegym-release-'))
   let publishedHtml: Release = 'a'
   let publishedWorker: Release = 'a'
-  let corruptSnapshot = false
+  let corruption: 'html' | 'css' | undefined
   let workerRevision = 0
   const server = createServer(async (request, response) => {
     const path = request.url
@@ -54,8 +56,12 @@ test('una primera instalación durante el cambio de publicación conserva una co
         const snapshot = path.slice('/instalar/'.length)
         body = await readFile(join(root, 'a', 'instalar', snapshot))
           .catch(() => readFile(join(root, 'b', 'instalar', snapshot)))
-        if (corruptSnapshot) body = Buffer.from(body.toString().replace('index-a.js', 'index-b.js'))
+        if (corruption === 'html') body = Buffer.from(body.toString().replace('index-a.js', 'index-b.js'))
         contentType = 'text/html'
+      } else if (path === '/assets/base.css') {
+        body = corruption === 'css' ? Buffer.from('main { display: none }')
+          : await readFile(join(root, publishedHtml, 'assets', 'base.css'))
+        contentType = 'text/css'
       } else if (path === '/assets/index-a.js' || (path === '/assets/index-b.js' && publishedHtml === 'b')) {
         const release = path === '/assets/index-a.js' ? 'a' : 'b'
         body = await readFile(join(root, release, 'assets', `index-${release}.js`))
@@ -102,7 +108,7 @@ test('una primera instalación durante el cambio de publicación conserva una co
 
     // El servidor responde 200 en la ruta inmutable, pero entrega el HTML de otra compilación.
     publishedHtml = publishedWorker = 'a'
-    corruptSnapshot = true
+    corruption = 'html'
     const damaged = await browser.newContext()
     try {
       const page = await damaged.newPage()
@@ -112,17 +118,23 @@ test('una primera instalación durante el cambio de publicación conserva una co
       expect(await page.evaluate(() => navigator.serviceWorker.controller)).toBeNull()
       expect(await page.evaluate(() => caches.keys())).toEqual([])
 
-      corruptSnapshot = false
+      corruption = 'css'
+      await page.reload()
+      await expect(page.locator('body')).toHaveAttribute('data-worker-state', 'redundant')
+      expect(await page.evaluate(() => caches.keys())).toEqual([])
+
+      corruption = undefined
       await page.reload()
       await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
       await damaged.setOffline(true)
       const response = await page.reload()
       expect(response?.fromServiceWorker()).toBe(true)
+      await expect(page.locator('main')).toBeVisible()
       await expect(page.locator('main')).toHaveText('Compilación A')
 
       // Un cambio del worker puede compartir la huella de recursos de la versión activa.
       await damaged.setOffline(false)
-      corruptSnapshot = true
+      corruption = 'css'
       workerRevision++
       const state = await page.evaluate(async () => {
         const registration = await navigator.serviceWorker.ready
@@ -142,6 +154,7 @@ test('una primera instalación durante el cambio de publicación conserva una co
       expect(state).toBe('redundant')
       await damaged.setOffline(true)
       expect((await page.reload())?.fromServiceWorker()).toBe(true)
+      await expect(page.locator('main')).toBeVisible()
       await expect(page.locator('main')).toHaveText('Compilación A')
     } finally {
       await damaged.close()

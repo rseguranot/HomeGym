@@ -13,7 +13,6 @@ const entry = scope + 'index.html'
 const worker = scope + 'sw.js'
 const cachePrefix = installable ? 'homegym-instalar-' : 'homegym-'
 let cachedEntry = entry
-let entryIntegrity
 
 if (installable) {
   const manifest = JSON.parse(await readFile(join(root, 'manifest.webmanifest'), 'utf8'))
@@ -21,9 +20,8 @@ if (installable) {
   const link = 'href="/manifest.webmanifest"'
   if (!html.includes(link)) throw new Error('Falta el manifiesto en el HTML de la demo.')
   const installHtml = html.replace(link, 'href="/instalar/manifest.webmanifest"')
-  const digest = createHash('sha256').update(installHtml).digest()
-  cachedEntry = scope + 'app-' + digest.toString('hex') + '.html'
-  entryIntegrity = 'sha256-' + digest.toString('base64')
+  const digest = createHash('sha256').update(installHtml).digest('hex')
+  cachedEntry = scope + 'app-' + digest + '.html'
   await mkdir(join(root, 'instalar'), { recursive: true })
   await writeFile(join(root, entry), installHtml)
   await writeFile(join(root, cachedEntry), installHtml)
@@ -39,13 +37,18 @@ const paths = files.filter(file => file.isFile())
     path.startsWith('/assets/') || path.startsWith('/media/') || path === '/hg.svg'))
   .sort()
 const hash = createHash('sha256')
-for (const path of paths) hash.update(path).update(await readFile(join(root, path)))
+const integrity = []
+for (const path of paths) {
+  const bytes = await readFile(join(root, path))
+  hash.update(path).update(bytes)
+  if (installable) integrity.push('sha256-' + createHash('sha256').update(bytes).digest('base64'))
+}
 const cache = cachePrefix + hash.digest('hex').slice(0, 18)
-const precache = entryIntegrity ? ` const existed=await caches.has(CACHE)
+const precache = installable ? ` const existed=await caches.has(CACHE)
  const cache=await caches.open(CACHE)
  try {
-  await cache.addAll(FILES.map(path=>new Request(path,path===${JSON.stringify(cachedEntry)}
-   ?{cache:'reload',integrity:${JSON.stringify(entryIntegrity)}}:{cache:'reload'})))
+  const integrity=${JSON.stringify(integrity)}
+  await cache.addAll(FILES.map((path,index)=>new Request(path,{cache:'reload',integrity:integrity[index]})))
  } catch(error) {
   if(!existed) await caches.delete(CACHE)
   throw error
