@@ -31,6 +31,72 @@ function hasExactly(values, ...expected) {
   return Array.isArray(values) && values.length === expected.length && expected.every(value => values.includes(value))
 }
 
+function resourceId(resources, type, select = () => true) {
+  const [entry, extra] = resources.filter(row => row.ResourceType === 'AWS::' + type && select(row))
+  if (!extra && typeof entry?.PhysicalResourceId === 'string') return entry.PhysicalResourceId
+}
+
+async function verifyAccountApi(aws, stack, account, region, pilotOrigin) {
+  const endpoint = stackOutput(stack, 'AccountEndpoint')
+  const [, apiId, apiRegion] = /^https:\/\/([a-z0-9]+)\.execute-api\.([a-z0-9-]+)\.amazonaws\.com\/account$/.exec(endpoint) ?? []
+  const { StackResourceSummaries: resources = [] } = await aws('cloudformation', 'list-stack-resources', '--stack-name', stack.StackId)
+  const integrationId = resourceId(resources, 'ApiGatewayV2::Integration')
+  const handler = resourceId(resources, 'Lambda::Function', row => /^AccountHandler(?:[A-F0-9]{8})?$/.test(row.LogicalResourceId))
+  const table = resourceId(resources, 'DynamoDB::Table')
+  if (!apiId || apiRegion !== region || resourceId(resources, 'ApiGatewayV2::Api') !== apiId ||
+      !/^[a-z0-9]+$/.test(integrationId ?? '') || !/^[A-Za-z0-9_-]{1,64}$/.test(handler ?? '') || !table) {
+    throw new Error('El endpoint o los recursos de la API de cuentas no corresponden a su pila.')
+  }
+
+  const arn = `arn:aws:lambda:${region}:${account}:function:${handler}`
+  const [api, routeList, integrationList, stageList, lambda] = await Promise.all([
+    aws('apigatewayv2', 'get-api', '--api-id', apiId),
+    aws('apigatewayv2', 'get-routes', '--api-id', apiId),
+    aws('apigatewayv2', 'get-integrations', '--api-id', apiId),
+    aws('apigatewayv2', 'get-stages', '--api-id', apiId),
+    aws('lambda', 'get-function-configuration', '--function-name', arn, '--query',
+      '{FunctionArn:FunctionArn,State:State,LastUpdateStatus:LastUpdateStatus,Handler:Handler,' +
+      'AppOrigin:Environment.Variables.APP_ORIGIN,Pool:Environment.Variables.USER_POOL_ID,' +
+      'Client:Environment.Variables.CLIENT_ID,Table:Environment.Variables.TABLE_NAME,' +
+      'Teens:Environment.Variables.ALLOW_TEENS,Recovery:Environment.Variables.ALLOW_CROSS_ACCOUNT_RECOVERY}'),
+  ])
+
+  const cors = api?.CorsConfiguration
+  if (api?.ApiId !== apiId || api.ApiEndpoint + '/account' !== endpoint || api.ProtocolType !== 'HTTP' ||
+      api.DisableExecuteApiEndpoint === true || !hasExactly(cors?.AllowOrigins, pilotOrigin) ||
+      !hasExactly(cors.AllowMethods, 'POST') || !hasExactly(cors.AllowHeaders?.map(header => header.toLowerCase()), 'authorization', 'content-type') ||
+      (cors.AllowCredentials != null && cors.AllowCredentials !== false)) {
+    throw new Error('La API de cuentas o su CORS difieren del origen previsto del piloto.')
+  }
+
+  const routes = routeList?.Items ?? []
+  const keys = routes.map(route => route.RouteKey)
+  if (routeList?.NextToken || (!hasExactly(keys, 'POST /account') && !hasExactly(keys, 'POST /account', 'POST /account/android-download')) ||
+      routes.some(route => route.Target !== 'integrations/' + integrationId || route.AuthorizationType !== 'NONE' || route.AuthorizerId)) {
+    throw new Error('Las rutas de la API de cuentas difieren del contrato del piloto.')
+  }
+  const [integration, extra] = integrationList?.Items ?? []
+  if (integrationList?.NextToken || extra || integration?.IntegrationId !== integrationId || integration.IntegrationType !== 'AWS_PROXY' ||
+      integration.PayloadFormatVersion !== '2.0' || (integration.IntegrationMethod && integration.IntegrationMethod !== 'POST') ||
+      ![arn, `arn:aws:apigateway:${region}:lambda:path/2015-03-31/functions/${arn}/invocations`].includes(integration.IntegrationUri) ||
+      integration.CredentialsArn || integration.IntegrationSubtype || Object.keys(integration.RequestParameters ?? {}).length ||
+      Object.keys(integration.ResponseParameters ?? {}).length) {
+    throw new Error('La integración de la API de cuentas no corresponde a la Lambda de la pila.')
+  }
+  const [stage, anotherStage] = stageList?.Items ?? []
+  if (stageList?.NextToken || anotherStage || stage?.StageName !== '$default' || stage.AutoDeploy !== true ||
+      stage.AccessLogSettings || stage.DefaultRouteSettings?.DataTraceEnabled ||
+      Object.values(stage.RouteSettings ?? {}).some(settings => settings.DataTraceEnabled)) {
+    throw new Error('La etapa publicada de la API de cuentas difiere del contrato del piloto.')
+  }
+
+  if (lambda?.FunctionArn !== arn || lambda.State !== 'Active' || lambda.LastUpdateStatus !== 'Successful' ||
+      lambda.Handler !== 'index.handler' || lambda.AppOrigin !== pilotOrigin || lambda.Pool !== stackOutput(stack, 'UserPoolId') ||
+      lambda.Client !== stackOutput(stack, 'ClientId') || lambda.Table !== table || lambda.Teens !== 'false' || lambda.Recovery === 'true') {
+    throw new Error('La configuración de la Lambda de cuentas difiere del piloto previsto.')
+  }
+}
+
 async function verifyCognito(aws, stack, account, region, pilotOrigin) {
   const poolId = stackOutput(stack, 'UserPoolId')
   const clientId = stackOutput(stack, 'ClientId')
@@ -98,10 +164,7 @@ export async function pilotDestination(aws, account, region) {
   const bucket = stackOutput(site, 'PilotSiteBucket')
   const pilotOrigin = stackOutput(site, 'PilotOrigin')
   const { StackResourceSummaries: resources = [] } = await aws('cloudformation', 'list-stack-resources', '--stack-name', site.StackId)
-  function resource(type) {
-    const [entry, extra] = resources.filter(row => row.ResourceType === 'AWS::' + type)
-    if (!extra && typeof entry?.PhysicalResourceId === 'string') return entry.PhysicalResourceId
-  }
+  const resource = type => resourceId(resources, type)
   const id = resource('CloudFront::Distribution')
   const gateId = resource('CloudFront::Function')
   const accessId = resource('CloudFront::OriginAccessControl')
@@ -159,7 +222,7 @@ export async function pilotDestination(aws, account, region) {
       security.ReferrerPolicy?.Override !== true || security.ReferrerPolicy.ReferrerPolicy !== 'no-referrer') {
     throw new Error('La política de cabeceras del piloto difiere de la configuración esperada.')
   }
-  await verifyCognito(aws, accounts, account, region, pilotOrigin)
+  await Promise.all([verifyCognito(aws, accounts, account, region, pilotOrigin), verifyAccountApi(aws, accounts, account, region, pilotOrigin)])
   return { bucket, pilotOrigin, rows: accounts.Outputs }
 }
 

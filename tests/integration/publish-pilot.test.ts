@@ -20,8 +20,15 @@ const clientId = 'clienteficticio'
 const prefix = 'homegym-synthetic'
 const login = `https://${prefix}.auth.${region}.amazoncognito.com`
 const redirect = origin + '/'
+const apiId = 'ejemplo123'
+const apiOrigin = `https://${apiId}.execute-api.${region}.amazonaws.com`
+const integrationId = 'lambda123'
+const handler = 'HomeGymAccounts-AccountHandlerABC12345-ficticio'
+const handlerArn = `arn:aws:lambda:${region}:${account}:function:${handler}`
+const table = 'HomeGymAccounts-Accounts-ficticia'
 const accountRows = [output('AppOriginUrl', origin), output('UserPoolId', poolId), output('ClientId', clientId),
-  output('CognitoDomain', login), output('RedirectUri', redirect), output('GoogleCallback', login + '/oauth2/idpresponse')]
+  output('CognitoDomain', login), output('RedirectUri', redirect), output('GoogleCallback', login + '/oauth2/idpresponse'),
+  output('AccountEndpoint', apiOrigin + '/account')]
 const stack = (name: string) => ({ StackName: name, StackStatus: 'CREATE_COMPLETE',
   StackId: `arn:aws:cloudformation:${region}:${account}:stack/${name}/synthetic`,
   Outputs: name === 'HomeGymAccounts' ? structuredClone(accountRows) : [output('PilotOrigin', origin), output('PilotSiteBucket', bucket)],
@@ -38,6 +45,23 @@ function fixture() {
     { ResourceType: 'AWS::CloudFront::OriginAccessControl', PhysicalResourceId: originAccessId },
     { ResourceType: 'AWS::CloudFront::ResponseHeadersPolicy', PhysicalResourceId: headersId },
   ] }
+  const accountResources = { StackResourceSummaries: [
+    { ResourceType: 'AWS::ApiGatewayV2::Api', PhysicalResourceId: apiId, LogicalResourceId: 'AccountApiABC12345' },
+    { ResourceType: 'AWS::ApiGatewayV2::Integration', PhysicalResourceId: integrationId, LogicalResourceId: 'AccountIntegration' },
+    { ResourceType: 'AWS::Lambda::Function', PhysicalResourceId: handler, LogicalResourceId: 'AccountHandlerABC12345' },
+    { ResourceType: 'AWS::DynamoDB::Table', PhysicalResourceId: table, LogicalResourceId: 'AccountsABC12345' },
+  ] }
+  const api = { ApiId: apiId, ApiEndpoint: apiOrigin, ProtocolType: 'HTTP', DisableExecuteApiEndpoint: false,
+    CorsConfiguration: { AllowOrigins: [origin], AllowMethods: ['POST'], AllowHeaders: ['Content-Type', 'Authorization'], AllowCredentials: false } }
+  const routes = { Items: [{ RouteKey: 'POST /account', Target: 'integrations/' + integrationId, AuthorizationType: 'NONE' }],
+    NextToken: undefined as string | undefined }
+  const integrations = { Items: [{ IntegrationId: integrationId, IntegrationType: 'AWS_PROXY', PayloadFormatVersion: '2.0',
+    IntegrationUri: handlerArn, IntegrationMethod: 'POST', RequestParameters: {} as Record<string, string> }] }
+  const stages = { Items: [{ StageName: '$default', AutoDeploy: true,
+    AccessLogSettings: undefined as { DestinationArn: string; Format: string } | undefined,
+    DefaultRouteSettings: { DataTraceEnabled: false } }] }
+  const lambda = { FunctionArn: handlerArn, State: 'Active', LastUpdateStatus: 'Successful', Handler: 'index.handler',
+    AppOrigin: origin, Pool: poolId, Client: clientId, Table: table, Teens: 'false', Recovery: null as string | null }
   const block = { PublicAccessBlockConfiguration: {
     BlockPublicAcls: true, IgnorePublicAcls: true, RestrictPublicBuckets: true, BlockPublicPolicy: true,
   } }
@@ -81,7 +105,19 @@ function fixture() {
     switch (command) {
       case 'get-caller-identity': return identity
       case 'describe-stacks': return { Stacks: [args[1] === site.StackName ? site : accounts] }
-      case 'list-stack-resources': expect(args).toEqual(['--stack-name', site.StackId]); return resources
+      case 'list-stack-resources':
+        expect(args[0]).toBe('--stack-name')
+        if (args[1] === accounts.StackId) return accountResources
+        expect(args[1]).toBe(site.StackId); return resources
+      case 'get-api': expect(args).toEqual(['--api-id', apiId]); return api
+      case 'get-routes': expect(args).toEqual(['--api-id', apiId]); return routes
+      case 'get-integrations': expect(args).toEqual(['--api-id', apiId]); return integrations
+      case 'get-stages': expect(args).toEqual(['--api-id', apiId]); return stages
+      case 'get-function-configuration':
+        expect(args.slice(0, 3)).toEqual(['--function-name', handlerArn, '--query'])
+        expect(args[3]).toContain('Variables.ALLOW_TEENS')
+        expect(args[3]).not.toMatch(/OWNER_SUB|SECRET|PASSWORD/)
+        return lambda
       case 'get-distribution': expect(args).toEqual(['--id', id]); return edge
       case 'describe-function': expect(args).toEqual(['--name', functionName, '--stage', 'LIVE']); return gate
       case 'get-origin-access-control': expect(args).toEqual(['--id', originAccessId]); return access
@@ -104,7 +140,7 @@ function fixture() {
   })
   const config = edge.Distribution.DistributionConfig
   return { aws, site, accounts, identity, resources, block, edge, config, behavior: config.DefaultCacheBehavior,
-    gate, access, headers, client, loginDomain, pool, google }
+    gate, access, headers, client, loginDomain, pool, google, accountResources, api, routes, integrations, stages, lambda }
 }
 
 describe('Destino del frontend del piloto', () => {
@@ -166,6 +202,41 @@ describe('Destino del frontend del piloto', () => {
     f.accounts.Outputs.push(output('ClientId', 'otrocliente'))
     await expect(pilotDestination(f.aws, account, region)).rejects.toThrow('ClientId')
     expect(f.aws.mock.calls.some(([service]) => service === 'cognito-idp')).toBe(false)
+  })
+
+  it('acepta la descarga opcional de Android cuando usa la misma integración', async () => {
+    const f = fixture()
+    f.routes.Items.push({ ...f.routes.Items[0], RouteKey: 'POST /account/android-download' })
+    await expect(pilotDestination(f.aws, account, region)).resolves.toEqual({ bucket, pilotOrigin: origin, rows: accountRows })
+  })
+
+  it.each([
+    (f: ReturnType<typeof fixture>) => { f.accountResources.StackResourceSummaries[0].PhysicalResourceId = 'otraapi' },
+    (f: ReturnType<typeof fixture>) => { f.accountResources.StackResourceSummaries[2].LogicalResourceId = 'PhotoCleanup' },
+    (f: ReturnType<typeof fixture>) => { f.api.CorsConfiguration.AllowOrigins.push('*') },
+    (f: ReturnType<typeof fixture>) => { f.api.CorsConfiguration.AllowCredentials = true },
+    (f: ReturnType<typeof fixture>) => { f.api.CorsConfiguration.AllowMethods.push('GET') },
+    (f: ReturnType<typeof fixture>) => { f.api.ProtocolType = 'WEBSOCKET' },
+    (f: ReturnType<typeof fixture>) => { f.api.DisableExecuteApiEndpoint = true },
+    (f: ReturnType<typeof fixture>) => { f.routes.Items.push({ ...f.routes.Items[0], RouteKey: '$default' }) },
+    (f: ReturnType<typeof fixture>) => { f.routes.Items.push({ ...f.routes.Items[0], RouteKey: 'POST /account/progress-photos' }) },
+    (f: ReturnType<typeof fixture>) => { f.routes.Items[0].Target = 'integrations/otra' },
+    (f: ReturnType<typeof fixture>) => { f.routes.Items[0].AuthorizationType = 'JWT' },
+    (f: ReturnType<typeof fixture>) => { f.routes.NextToken = 'falta-otra-página' },
+    (f: ReturnType<typeof fixture>) => { f.integrations.Items[0].IntegrationUri = handlerArn + ':alias' },
+    (f: ReturnType<typeof fixture>) => { f.integrations.Items[0].PayloadFormatVersion = '1.0' },
+    (f: ReturnType<typeof fixture>) => { f.integrations.Items[0].RequestParameters['remove:header.origin'] = '' },
+    (f: ReturnType<typeof fixture>) => { f.stages.Items[0].AutoDeploy = false },
+    (f: ReturnType<typeof fixture>) => { f.stages.Items[0].AccessLogSettings = { DestinationArn: handlerArn, Format: 'ficticio' } },
+    (f: ReturnType<typeof fixture>) => { f.stages.Items[0].DefaultRouteSettings.DataTraceEnabled = true },
+    (f: ReturnType<typeof fixture>) => { f.lambda.Table = 'OtraTabla' },
+    (f: ReturnType<typeof fixture>) => { f.lambda.Client = 'otrocliente' },
+    (f: ReturnType<typeof fixture>) => { f.lambda.Teens = 'true' },
+    (f: ReturnType<typeof fixture>) => { f.lambda.Recovery = 'true' },
+  ])('rechaza diferencias entre el endpoint, sus rutas, la etapa y la Lambda de la pila', async change => {
+    const f = fixture()
+    change(f)
+    await expect(pilotDestination(f.aws, account, region)).rejects.toThrow(/API de cuentas|Lambda de cuentas/)
   })
 
   it.each([
