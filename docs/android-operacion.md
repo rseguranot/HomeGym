@@ -252,6 +252,12 @@ La copia privada `private/HomeGym-0.15.0-debug-d6222ef.apk` incorpora la recuper
 
 Con los recursos de las APK firmadas, Chromium y WebKit conservaron el plan, el borrador y el desayuno ficticio de 0.14.0. Tras corregir el desayuno en 0.15.0 y recargar quedó una sola entrada. También pasó el arranque con API antiguas simuladas. Usa `d6222ef` con la base verificada, el modo `android` y `VITE_ANDROID_UPDATE_URL` vacío para reproducir la copia. Falta cotejarla tras instalarla en un teléfono y repetir el recorrido sin red.
 
+### Copia de depuración con la guía del cuestionario
+
+`private/HomeGym-0.15.0-debug-0179b3d.apk` usa la base nativa de `e6f5238` y los recursos de `0179b3d`, compilados en modo `android` con `VITE_ANDROID_UPDATE_URL` vacío. El ZIP de CI y la APK base coincidieron con sus huellas. El paquete de depuración conserva el código 15 y el certificado de 0.14.0. Pasaron las firmas v2 y v3 y el cotejo de los 166 recursos web contra `dist`. SHA-256 `2A76625274A8C081DB5DC8E6F03CF7ADFBEA4572599EC0A0C79F0B0C6EB07187`. [Base de GitHub Actions](https://github.com/rseguranot/HomeGym/actions/runs/50698607772/artifacts/17395292180).
+
+Con los recursos extraídos de ambas APK, Chromium y WebKit verificaron la migración desde 0.14.0 y conservaron el borrador, el plan y el desayuno. También completaron el cuestionario nuevo, eligieron una motivación adicional y comprobaron dos reactivaciones de la escucha con un motor de prueba. El arranque pasó con API antiguas simuladas. La copia es para el ensayo físico de depuración y queda por cotejar tras instalarla. [Comprobación de la APK instalada](#comprobar-qué-apk-quedó-instalada-en-el-teléfono).
+
 ### Copia familiar de depuración del 18 de diciembre
 
 `private/HomeGym-0.15.0-debug-familiar.apk` incorpora la variante de sentadilla con silla estable, el guardado nativo de avisos y el receptor de horas de silencio. Se combinó la base `bf5099a` con los recursos Android de `b412d48`. El ZIP y la APK de entrada coincidieron con sus sumas de CI. La copia de salida conserva el paquete `com.rseguranot.homegym.debug` y el certificado de la 0.14.0, con firmas v2 y v3 válidas y 164 recursos idénticos a `dist`. SHA-256 `3886C3FF24118E5E11A60C8E8A569FF7BC1AF07F9B017C8693379D5FB9DE0B14`. [Base de GitHub Actions](https://github.com/rseguranot/HomeGym/actions/runs/50294118563/artifacts/17226032564).
