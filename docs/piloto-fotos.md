@@ -42,6 +42,8 @@ El índice `photos:<profileId>` guarda referencias, estado, plazos y huellas. Lo
 
 **Límites técnicos iniciales.** Cada índice admite 1000 filas, incluidas las pendientes. Las reservas duran 15 minutos. Una escritura dispone de 60 segundos desde que se reclama la reserva. El transporte debe respetar `deadline` en milisegundos Unix, confirmar `put` solo tras guardar, limitar el tamaño de `get` y tratar como éxito un `delete` de un objeto ya ausente. Una respuesta incierta conserva el trabajo hasta que se pueda descartar una escritura en curso. Una confirmación tardía vuelve a encolar la limpieza. Estos límites son decisiones del piloto.
 
+Si la reserva vence o su fila ya está en retirada, Confirmar devuelve HTTP 410. Si la referencia ya desapareció, devuelve 404. En ambos casos, el formulario conserva la fecha y el archivo mientras permanezca abierto. Solo vuelve a reservar cuando el titular pulsa Guardar foto de nuevo. Ante un fallo de red o una confirmación aún en curso, el siguiente intento usa la misma referencia para evitar otra escritura si la primera confirmación llegó al servidor.
+
 ### Integración de la baja y los reintentos
 
 [execute](../server/accounts.ts) registra la eliminación de las fotos en la misma transacción que la baja autorizada. Una salida del grupo conserva el índice.

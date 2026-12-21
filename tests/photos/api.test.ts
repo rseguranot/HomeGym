@@ -225,9 +225,14 @@ describe('API privada de fotos de progreso', () => {
     expect((await post({ ...cmd, base64: Buffer.alloc(2 * 1024 * 1024 + 1).toString('base64') })).statusCode).toBe(413)
     expect((await post({ ...cmd, base64: 'a'.repeat(3 * 1024 * 1024) })).statusCode).toBe(413)
     advance(15 * 60_000)
-    expect((await post(cmd)).statusCode).toBe(409)
+    expect((await post(cmd)).statusCode).toBe(410)
     expect(normalize).not.toHaveBeenCalled()
     expect(put).not.toHaveBeenCalled()
+    const renewed = await reserve()
+    expect(renewed.photoId).not.toBe(entry.photoId)
+    expect((await post(cmd)).statusCode).toBe(404)
+    expect((await post(confirmation(renewed))).statusCode).toBe(200)
+    expect(put).toHaveBeenCalledOnce()
   })
 
   it('vuelve a autorizar tras normalizar y no guarda si el titular salió durante la operación', async () => {

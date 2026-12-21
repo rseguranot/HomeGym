@@ -5,7 +5,7 @@ import { Denied, type Access, type Store } from '../port'
 import { mealImage as validateContainer } from '../providers/meal-photo'
 import {
   changed, find, load, markAll, markDeleted, missing, nextPendingProfile, own, ownExport, pendingProfiles, reference, save,
-  type PhotoDeleteResult, type PhotoEntry, type PhotoIndex,
+  type PhotoDeleteResult, type PhotoEntry, type PhotoIndex, type Row,
 } from './records'
 
 export { stagePhotoErasure, type PhotoEntry } from './records'
@@ -42,6 +42,14 @@ const deleteMs = 15_000
 const commitMarginMs = 5_000
 const unavailable = () => new Denied('No se pudo completar la operación con la foto.', 503)
 const digest = (file: PhotoFile) => createHash('sha256').update(file.bytes).digest('hex')
+
+function checkReservation(index: PhotoIndex, row: Row, now: number) {
+  if (index.erasing) throw changed()
+  if (row.state === 'deleting' || (row.state === 'reserved' && row.until <= now)) {
+    throw new Denied('La reserva de la foto ya no está disponible.', 410)
+  }
+  if (row.state !== 'reserved') throw changed()
+}
 
 // El validador de contenedores es local. No se invoca ningún proveedor de IA.
 function validated(file: PhotoFile): PhotoFile {
@@ -200,7 +208,7 @@ export function progressPhotos(
       const row = find(index, photoId)
       // El digest de un reintento solo se puede comparar después de normalizar.
       if (row.state === 'ready' && row.digest && !index.erasing) return
-      if (row.state !== 'reserved' || row.until <= clock() || index.erasing) throw changed()
+      checkReservation(index, row, clock())
     })
   }
 
@@ -214,7 +222,7 @@ export function progressPhotos(
         return { done: true, entry: reference(index, row) } as const
       }
       const now = clock()
-      if (row.state !== 'reserved' || row.until <= now || index.erasing) throw changed()
+      checkReservation(index, row, now)
       row.state = 'uploading'
       row.until = now + writeMs
       await save(tx, index)

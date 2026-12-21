@@ -424,11 +424,24 @@ async function verifyProgressPhotoPanel(fixture, ana, peer, ownPeer) {
     await dialog.getByLabel('Fecha de la foto', { exact: true }).fill(date)
     await dialog.getByLabel('Archivo de foto', { exact: true }).setInputFiles(file)
   }
-  async function upload(date, file) {
+  async function upload(date, file, expireReservation = false) {
     const since = ana.requests.length
     await selectPhoto(date, file)
-    await dialog.getByRole('button', { name: 'Guardar foto', exact: true }).click()
+    const save = dialog.getByRole('button', { name: 'Guardar foto', exact: true })
+    if (expireReservation) fixture.expireNextPhotoReservation()
+    await save.click()
+    if (expireReservation) {
+      await expect(dialog.getByRole('alert')).toHaveText(/La reserva de la foto ya no está disponible/)
+      assert.deepEqual(ana.requests.slice(since).filter(({ type }) => type === 'reserve' || type === 'confirm')
+        .map(({ type, status }) => [type, status]), [['reserve', 200], ['confirm', 410]])
+      await save.click()
+    }
     await expect(dialog.getByText('Foto guardada.', { exact: true })).toBeVisible()
+    if (expireReservation) {
+      const reservations = ana.requests.slice(since).filter(({ type }) => type === 'reserve')
+      assert.equal(reservations.length, 2)
+      assert.notEqual(reservations[0].result.photoId, reservations[1].result.photoId)
+    }
     const added = ana.requests.slice(since).find(({ type, status }) => type === 'confirm' && status === 200)?.result
     assert.equal(added?.date, date)
     await expect.poll(() => first.locator('option').evaluateAll(options => options.map(option => option.value)))
@@ -447,7 +460,7 @@ async function verifyProgressPhotoPanel(fixture, ana, peer, ownPeer) {
   const older = await upload('2026-01-03', pngInput)
   await first.selectOption(older)
   const olderUrl = await loadImage('Primera')
-  const newer = await upload('2026-01-17', jpegInput)
+  const newer = await upload('2026-01-17', jpegInput, true)
   await second.selectOption(newer)
   const newerUrl = await loadImage('Segunda', 40, 60)
   const stored = await photoRequest(ana, { type: 'read', photoId: newer })

@@ -123,6 +123,8 @@ export async function createOAuthFixture({ origin, userPoolId, clientId }: {
   }
 
   const photoObjects = new Map<string, PhotoFile>()
+  let photoClockOffset = 0
+  let expireNextPhotoReservation = false
   const photos = progressPhotos(settings.store, {
     async put({ key, file }) {
       if (photoObjects.has(key)) throw new Error('La foto de prueba ya existe.')
@@ -134,8 +136,16 @@ export async function createOAuthFixture({ origin, userPoolId, clientId }: {
       return structuredClone(file)
     },
     async delete({ key }) { photoObjects.delete(key) },
-  }, Date.now, { cleanup: 'deferred' })
-  const photoApi = createProgressPhotoApi(settings, photos, normalizeProgressPhoto)
+  }, () => Date.now() + photoClockOffset, { cleanup: 'deferred' })
+  const dispatchPhoto = createProgressPhotoApi(settings, photos, normalizeProgressPhoto)
+  const photoApi: typeof dispatchPhoto = async request => {
+    const result = await dispatchPhoto(request)
+    if (expireNextPhotoReservation && result.statusCode === 200 && JSON.parse(request.body ?? '{}').type === 'reserve') {
+      expireNextPhotoReservation = false
+      photoClockOffset += 15 * 60_000
+    }
+    return result
+  }
 
   const bytes = Buffer.from('Archivo ficticio de HomeGym 0.15.0')
   const version = '0.15.0'
@@ -171,6 +181,7 @@ export async function createOAuthFixture({ origin, userPoolId, clientId }: {
     api, issueIdToken, tokenExpiresInSeconds, identities, invitationToken, familyId, householdId,
     downloadApi, androidArtifact, invitePeer, inviteOtherAdmin, createOtherFamily,
     acceptPlan, photoApi, photoObjectCount: () => photoObjects.size,
+    expireNextPhotoReservation: () => { expireNextPhotoReservation = true },
     retryPhotoCleanup: () => photos.retryPending(),
   }
 }

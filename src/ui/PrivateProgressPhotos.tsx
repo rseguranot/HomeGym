@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ImageIcon } from 'lucide-react'
+import { AccountRejection } from '../contracts/accounts'
 import { validDate } from '../progress/core'
 import { photoDatesChanged } from '../progress/reminder-photos'
 import { maxPhotoBytes, type PhotoCommand, type PhotoFormat, type PhotoReference, type PhotoResponses } from '../progress/photos'
@@ -170,7 +171,16 @@ function PrivatePhotosDialog({ request, close }: { request: ProgressPhotoRequest
           signal.throwIfAborted()
           current.photoId = reserved.photoId
         }
-        await request({ type: 'confirm', photoId: current.photoId, format: current.format, base64: current.base64 }, signal)
+        try {
+          await request({ type: 'confirm', photoId: current.photoId, format: current.format, base64: current.base64 }, signal)
+        } catch (error) {
+          if (!signal.aborted && error instanceof AccountRejection && (error.status === 404 || error.status === 410)) {
+            current.photoId = undefined
+            setError('La reserva de la foto ya no está disponible. Pulsa Guardar foto para volver a intentar.')
+            return
+          }
+          throw error
+        }
         signal.throwIfAborted()
         setMessage('Foto guardada.')
       }

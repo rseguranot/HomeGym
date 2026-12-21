@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { AccountRejection } from '../../src/contracts/accounts'
 import type { PhotoCommand } from '../../src/progress/photos'
 import { PrivateProgressPhotos, type ProgressPhotoRequest } from '../../src/ui/PrivateProgressPhotos'
 
@@ -29,12 +30,13 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 function fixture() {
   let list = [first, second, third]
+  let reservations = 0
   const attempt = vi.fn()
   const transport = vi.fn(async (command: PhotoCommand, _signal: AbortSignal) => {
     switch (command.type) {
       case 'list': return list
       case 'read': return { entry: list.find(entry => entry.photoId === command.photoId), blob: file }
-      case 'reserve': return { ...own, photoId: 'reserva', date: command.date }
+      case 'reserve': return { ...own, photoId: 'reserva-' + ++reservations, date: command.date }
       case 'confirm': {
         await attempt(command)
         const entry = { ...own, photoId: command.photoId, date: '2024-02-26' }
@@ -103,6 +105,7 @@ it('descarta una lectura tardía al cambiar el cliente de sesión', async () => 
 it('valida el día y el archivo y reintenta la confirmación con la misma reserva y contenido', async () => {
   const { request, calls, attempt } = fixture()
   attempt.mockRejectedValueOnce(new Error('Respuesta perdida'))
+  attempt.mockRejectedValueOnce(new AccountRejection(409, 'La confirmación aún está en curso.'))
   await open(request)
   click('Agregar foto')
   const day = screen.getByLabelText('Fecha de la foto')
@@ -128,11 +131,37 @@ it('valida el día y el archivo y reintenta la confirmación con la misma reserv
   await waitFor(() => expect(calls('confirm')).toHaveLength(1))
   await screen.findByText(/No se pudo guardar/)
   click('Guardar foto')
+  await waitFor(() => expect(calls('confirm')).toHaveLength(2))
+  await screen.findByText(/No se pudo guardar/)
+  click('Guardar foto')
   await screen.findByText('Foto guardada.')
   expect(calls('reserve')).toHaveLength(1)
-  expect(calls('confirm')).toHaveLength(2)
+  expect(calls('confirm')).toHaveLength(3)
   expect(calls('confirm')[0][0]).toEqual(calls('confirm')[1][0])
+  expect(calls('confirm')[0][0]).toEqual(calls('confirm')[2][0])
   await waitFor(() => expect(calls('list')).toHaveLength(2))
+})
+
+it.each([404, 410])('renueva una reserva no disponible (%i) solo cuando el titular vuelve a pulsar Guardar foto', async status => {
+  const { request, calls, attempt } = fixture()
+  attempt.mockRejectedValueOnce(new AccountRejection(status, 'La reserva ya no está disponible.'))
+  await open(request)
+  click('Agregar foto')
+  fireEvent.change(screen.getByLabelText('Fecha de la foto'), { target: { value: '2024-02-26' } })
+  fireEvent.change(screen.getByLabelText('Archivo de foto'), { target: { files: [file] } })
+  click('Guardar foto')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Pulsa Guardar foto para volver a intentar.')
+  expect(calls('reserve')).toHaveLength(1)
+  expect(calls('confirm')).toHaveLength(1)
+  click('Guardar foto')
+  await screen.findByText('Foto guardada.')
+  expect(calls('reserve').map(([command]) => command)).toEqual([
+    expect.objectContaining({ date: '2024-02-26' }), expect.objectContaining({ date: '2024-02-26' }),
+  ])
+  expect(calls('confirm').map(([command]) => command)).toEqual([
+    expect.objectContaining({ photoId: 'reserva-1', format: 'png', base64: btoa(String.fromCharCode(...png)) }),
+    expect.objectContaining({ photoId: 'reserva-2', format: 'png', base64: btoa(String.fromCharCode(...png)) }),
+  ])
 })
 
 it('requiere confirmación de borrado, anula la vista previa y actualiza la lista aunque la limpieza siga pendiente', async () => {

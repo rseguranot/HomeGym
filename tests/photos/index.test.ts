@@ -360,7 +360,7 @@ describe('Confirmación, concurrencia y eliminación definitiva', () => {
     const { photos, restart, advance, drop, put } = await fixture()
     const { photoId } = await photos.reserve(member, day)
     advance(15 * 60_000)
-    await expect(photos.confirm(member, photoId, file())).rejects.toMatchObject({ status: 409 })
+    await expect(photos.confirm(member, photoId, file())).rejects.toMatchObject({ status: 410 })
     expect(await restart().retryPending()).toEqual({ pendingProfiles: 0 })
     expect((await photos.reserve(member, day)).photoId).not.toBe(photoId)
     expect(put).not.toHaveBeenCalled()
@@ -537,7 +537,7 @@ describe('Confirmación, concurrencia y eliminación definitiva', () => {
 
     const replacement = await restart().reserve(member, day)
     expect(replacement.photoId).not.toBe(draft.photoId)
-    await expect(restart().checkConfirmation(member, draft.photoId)).rejects.toMatchObject({ status: 409 })
+    await expect(restart().checkConfirmation(member, draft.photoId)).rejects.toMatchObject({ status: 410 })
     objects.set(key, bytes)
     expect(await restart().list(member)).toEqual([])
     await expect(restart().read(member, draft.photoId)).rejects.toMatchObject({ status: 404 })
