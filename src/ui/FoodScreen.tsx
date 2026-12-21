@@ -105,6 +105,15 @@ type Panel =
   | { kind: 'shop' | 'household' | 'next' | 'exclude' }
 type Change = (action: FoodChange) => Promise<void>
 
+function editorFood(original: ReadyFood, current: ReadyFood) {
+  const before = original.plan.agenda
+  const after = current.plan.agenda
+  return original.offline && !current.offline && before.profileId === after.profileId &&
+    before.householdId === after.householdId && before.monday === after.monday && before.revision === after.revision &&
+    original.inventory.revision === current.inventory.revision && original.diary.revision === current.diary.revision
+    ? current : original
+}
+
 const preferenceDate = (date: string) =>
   local(date).toLocaleDateString('es-DO', { day: 'numeric', month: 'short', year: 'numeric' })
 
@@ -252,6 +261,14 @@ export function FoodScreen({ food, error, saved, refresh, account, remote, date,
   const [panel, open] = useState<Panel | null>(null)
   const [problem, report] = useState('')
   const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (food?.status !== 'ready' || food.offline) return
+    open(current => {
+      if (current?.kind !== 'editor') return current
+      const next = editorFood(current.food, food)
+      return next === current.food ? current : { ...current, food: next }
+    })
+  }, [food])
   const close = () => {
     open(null)
     report('')
@@ -458,6 +475,7 @@ export function FoodScreen({ food, error, saved, refresh, account, remote, date,
           {panel.kind === 'editor' && (
             <MealEditor
               food={panel.food}
+              connected={!food.offline}
               draft={panel.draft}
               editing={panel.editing}
               onSaved={update}

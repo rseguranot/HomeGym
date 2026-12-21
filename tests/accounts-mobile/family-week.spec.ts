@@ -128,15 +128,19 @@ async function shareDinner(kitchen: Locator, partner: string) {
   await expect(kitchen.getByText('Compras con ' + partner + '.', { exact: true })).toBeVisible()
 }
 
-async function confirmBreakfast(page: Page, title: string, calories: number, previousTitle?: string) {
+async function reviewBreakfast(page: Page, title: string, calories: number, previousTitle?: string) {
   await button(previousTitle ? diary(page) : page, previousTitle ? 'Desayuno · ' + previousTitle : 'Agregar comida').click()
   const editor = page.getByRole('dialog', { name: previousTitle ? 'Editar comida' : 'Agregar comida', exact: true })
   await editor.getByLabel('Plato', { exact: true }).fill(title)
   await editor.getByLabel(/Kcal estimadas/).fill(String(calories))
   await editor.getByLabel(/Revisé la porción/).check()
   await button(editor, 'Revisar comida').click()
-  const review = page.getByRole('dialog', { name: 'Revisar comida', exact: true })
-  await button(review, previousTitle ? 'Confirmar cambios' : 'Confirmar comida').click()
+  return page.getByRole('dialog', { name: 'Revisar comida', exact: true })
+}
+
+async function confirmBreakfast(page: Page, title: string, calories: number) {
+  const review = await reviewBreakfast(page, title, calories)
+  await button(review, 'Confirmar comida').click()
   await expect(button(diary(page), 'Desayuno · ' + title)).toBeVisible()
   await expect(diary(page)).toContainText(calories + ' kcal estimadas')
 }
@@ -402,7 +406,29 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       await confirmBreakfast(mar, firstBreakfast, 250)
       const original = (await accounts.mar.send({ type: 'readDiary' })).diary!.entries[0]
       expect(original).toMatchObject({ date: monday, title: firstBreakfast, estimatedKcal: 250 })
-      await confirmBreakfast(mar, editedBreakfast, 275, firstBreakfast)
+      const endpoint = origin + '/account'
+      const pauseDiary = (route: Route) => ['readDiary', 'readFood'].includes(route.request().postDataJSON()?.type)
+        ? route.abort('internetdisconnected') : route.continue()
+      await mar.route(endpoint, pauseDiary)
+      let review: Locator
+      try {
+        await mar.evaluate(() => window.dispatchEvent(new Event('focus')))
+        await expect(mar.getByText('Sin conexión. Solo puedes consultar las comidas guardadas en este dispositivo.')).toBeVisible()
+        review = await reviewBreakfast(mar, editedBreakfast, 275, firstBreakfast)
+        await expect(button(review, 'Confirmar cambios')).toBeDisabled()
+        expect((await accounts.mar.send({ type: 'readDiary' })).diary?.entries).toEqual([original])
+      } finally {
+        await mar.unroute(endpoint, pauseDiary)
+      }
+      await mar.evaluate(() => window.dispatchEvent(new Event('online')))
+      await expect(review.getByText('Vuelve a editar y revisa la comida antes de confirmar.')).toBeVisible()
+      await expect(button(review, 'Confirmar cambios')).toBeDisabled()
+      await button(review, 'Volver a editar').click()
+      const editor = mar.getByRole('dialog', { name: 'Editar comida', exact: true })
+      await expect(editor.getByLabel('Plato', { exact: true })).toHaveValue(editedBreakfast)
+      await expect(editor.getByLabel(/Kcal estimadas/)).toHaveValue('275')
+      await button(editor, 'Revisar comida').click()
+      await button(review, 'Confirmar cambios').click()
       await expect(diary(mar).getByRole('button')).toHaveCount(1)
       await expect(diary(mar)).not.toContainText('250 kcal')
       const edited = { id: original.id, date: monday, title: editedBreakfast, estimatedKcal: 275 }

@@ -8,6 +8,7 @@ import './meal-editor.css'
 
 interface Props {
   food: ReadyFood
+  connected: boolean
   draft: MealDraft
   editing: boolean
   onSaved: (next: FoodState) => void
@@ -53,7 +54,7 @@ export function MealEditor(props: Props) {
   return <Editor key={JSON.stringify([draft.profileId, draft.id, editing])} {...props} />
 }
 
-function Editor({ food, draft, editing, onSaved, close }: Props) {
+function Editor({ food, connected, draft, editing, onSaved, close }: Props) {
   const options = useMemo(() => ingredientOptions(food), [food])
   const [rows, setRows] = useState(() =>
     draft.ingredients.length
@@ -71,6 +72,11 @@ function Editor({ food, draft, editing, onSaved, close }: Props) {
   const verified = useRef<HTMLInputElement>(null)
   const focusRow = useRef<number | null>(null)
   const returning = useRef(false)
+  // Solo la copia que creó la revisión puede confirmar exactamente lo mostrado.
+  const [reviewedWith, setReviewedWith] = useState<ReadyFood>()
+  const hold = !connected ? 'Vuelve a conectarte para guardar esta comida.'
+    : food.offline ? 'El menú o el diario cambió. Vuelve a abrir la comida para revisarla.'
+    : step !== 'form' && reviewedWith !== food ? 'Vuelve a editar y revisa la comida antes de confirmar.' : ''
 
   useEffect(() => {
     if (step !== 'form') {
@@ -148,6 +154,7 @@ function Editor({ food, draft, editing, onSaved, close }: Props) {
       if (review.issues.length)
         throw new Error(review.issues.map((issue) => issues[issue]).join(' '))
       setMessage(undefined)
+      setReviewedWith(food)
       setStep(review)
     } catch (error) {
       setMessage({
@@ -158,7 +165,7 @@ function Editor({ food, draft, editing, onSaved, close }: Props) {
   }
 
   async function save() {
-    if (busy || step === 'form') return
+    if (busy || hold || step === 'form') return
     setBusy(true)
     try {
       // confirm necesita el mismo objeto de revisión que se mostró en pantalla.
@@ -189,6 +196,7 @@ function Editor({ food, draft, editing, onSaved, close }: Props) {
   )
   return (
     <Modal title={title} close={busy ? () => {} : close}>
+      {hold && <p role="status">{hold}</p>}
       <form
         ref={form}
         className="meal-editor"
@@ -352,6 +360,7 @@ function Editor({ food, draft, editing, onSaved, close }: Props) {
             className="large secondary"
             onClick={() => {
               setMessage(undefined)
+              setReviewedWith(food)
               setStep('delete')
             }}
           >
@@ -406,7 +415,7 @@ function Editor({ food, draft, editing, onSaved, close }: Props) {
           >
             {step === 'delete' ? 'Cancelar' : 'Volver a editar'}
           </button>
-          <button type="button" className="large primary" disabled={busy} onClick={save}>
+          <button type="button" className="large primary" disabled={busy || !!hold} onClick={save}>
             {busy
               ? 'Actualizando…'
               : step === 'delete'

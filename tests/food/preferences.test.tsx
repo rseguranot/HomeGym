@@ -90,6 +90,52 @@ const choose = (name: string, value: string) =>
   fireEvent.change(screen.getByLabelText(name), { target: { value } })
 const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
+it('conserva el borrador de comida al reconectar y exige revisar de nuevo antes de guardar', async () => {
+  const online = await start(source())
+  const confirm = vi.spyOn(online, 'confirm')
+  const offline = { ...online, offline: true, confirm: vi.fn<ReadyFood['confirm']>().mockRejectedValue(new Error('Sin red')) }
+  const saved = vi.fn()
+  const props = { date: monday, saved, error: undefined, refresh: vi.fn(), select: vi.fn(), account: kitchenAccount() }
+  const view = render(<FoodScreen {...props} food={offline} />)
+  click('Agregar comida')
+  choose('Plato', 'Desayuno al volver')
+  fireEvent.change(screen.getByLabelText(/Kcal estimadas/), { target: { value: '250' } })
+  fireEvent.click(screen.getByLabelText(/Revisé la porción/))
+  click('Revisar comida')
+  expect(screen.getByRole('button', { name: 'Confirmar comida' })).toBeDisabled()
+
+  view.rerender(<FoodScreen {...props} food={online} />)
+  expect(screen.getByRole('heading', { name: 'Desayuno al volver' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Confirmar comida' })).toBeDisabled()
+  click('Volver a editar')
+  expect(screen.getByLabelText('Plato')).toHaveValue('Desayuno al volver')
+  expect(screen.getByLabelText(/Kcal estimadas/)).toHaveValue('250')
+
+  click('Revisar comida')
+  click('Confirmar comida')
+  await waitFor(() => expect(saved).toHaveBeenCalledTimes(1))
+  expect(offline.confirm).not.toHaveBeenCalled()
+  expect(confirm).toHaveBeenCalledTimes(1)
+  expect(saved.mock.calls[0][0].diary.entries).toMatchObject([{ title: 'Desayuno al volver', estimatedKcal: 250 }])
+})
+
+it('no cambia la revisión del diario de una comida abierta sin conexión', async () => {
+  const original = await start(source())
+  const draft = original.draft(original.plan.agenda.days[0].meals[0].id)
+  const fresh = ready(await original.confirm(original.review({ ...draft, estimatedKcal: 250, ingredientsVerified: true }), true))
+  const blocked = vi.fn<ReadyFood['confirm']>().mockRejectedValue(new Error('Sin red'))
+  const props = { date: monday, saved: vi.fn(), error: undefined, refresh: vi.fn(), select: vi.fn(), account: kitchenAccount() }
+  const view = render(<FoodScreen {...props} food={{ ...original, offline: true, confirm: blocked }} />)
+  click('Agregar comida')
+  choose('Plato', 'Desayuno aún sin guardar')
+  view.rerender(<FoodScreen {...props} food={fresh} />)
+  const editor = screen.getByRole('dialog', { name: 'Agregar comida' })
+  expect(within(editor).getByLabelText('Plato')).toHaveValue('Desayuno aún sin guardar')
+  expect(within(editor).getByRole('status')).toHaveTextContent('El menú o el diario cambió')
+  expect(blocked).not.toHaveBeenCalled()
+  expect(props.saved).not.toHaveBeenCalled()
+})
+
 it.each([true, false])('espera el guardado inicial antes de aceptar otra acción del menú (%s)', async succeeds => {
   const pending = await loadFood(source())
   let resolve!: (food: ReadyFood) => void
