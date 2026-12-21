@@ -247,9 +247,11 @@ En Mi perfil se eligen libras o kilogramos. La cuenta guarda la preferencia priv
 
 Validación con los recorridos next-week.spec.ts del laboratorio y unidad-perfil.spec.ts y bitacora.spec.ts del simulador en Chromium y WebKit. Un registro ficticio de 160 lb se muestra como 72.57 kg en un segundo navegador y conserva el valor de origen.
 
+Al retomar Progreso o recuperar la red, la bitácora privada vuelve a consultar las medidas sin perder la serie seleccionada. Un registro editado o eliminado en otro equipo aparece actualizado en la gráfica y la línea de tiempo. Un editor abierto conserva la revisión con la que se abrió. Si otro equipo cambió esa revisión, el servidor rechaza el guardado anterior y la pantalla consulta el registro vigente. [Recorrido de dos equipos](../tests/accounts-mobile/next-week.spec.ts) · [Pruebas de concurrencia del formulario](../tests/ui/account-journal.test.tsx).
+
 ### Línea de tiempo de las cuentas privadas
 
-En Progreso → Peso y medidas → Línea de tiempo, la cuenta consulta progressTimeline al abrir el historial. El servidor usa el perfil de la sesión, los planes aceptados, los entrenamientos sincronizados y la bitácora. Muestra la fecha del cierre en Santo Domingo, los tiempos y las repeticiones corregidas. Omite los comentarios personales y las medidas de la etapa adolescente. Una respuesta para otro perfil se descarta. Reabrir vuelve a consultar. Los cierres sin enviar se incorporan después de sincronizar y volver a abrir. La demo mantiene su propia línea de tiempo local.
+En Progreso → Peso y medidas → Línea de tiempo, la cuenta consulta progressTimeline al abrir el historial. El servidor usa el perfil de la sesión, los planes aceptados, los entrenamientos sincronizados y la bitácora. Muestra la fecha del cierre en Santo Domingo, los tiempos y las repeticiones corregidas. Omite los comentarios personales y las medidas de la etapa adolescente. Una respuesta para otro perfil se descarta. La línea de tiempo abierta vuelve a consultar al retomar la app o recuperar la conexión. La demo mantiene su propia línea de tiempo local.
 
 Pruebas con perfiles ficticios en tests/accounts/timeline.test.ts y tests/progress/account-timeline.test.ts. El recorrido next-week.spec.ts verifica en un segundo navegador la semana activa, la archivada y la conversión de medidas. Sin despliegue de la API de cuentas ni datos reales. El historial usa el archivo de semanas del piloto.
 

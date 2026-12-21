@@ -3,7 +3,7 @@ import { coachSummary } from '../progress/coach-summary'
 import { AccountRejection, type AccountCommand, type AccountResult } from '../contracts/accounts'
 import type { DemoSnapshot } from '../data/planner'
 import { TrendChart } from './TrendChart'
-import { useEffect, useEffectEvent, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { parts } from '../progress/core'
 import {
   displayWeight, JournalConflict, journalTrends, readJournal, readUnit, removeJournal, saveJournal,
@@ -11,6 +11,7 @@ import {
 } from '../progress/journal'
 import type { BodyPart, WeightUnit } from '../progress'
 import { iso, local, Modal } from './Shared'
+import { onPageResume } from './page-resume'
 
 type Props = {
   accountUnit?: WeightUnit
@@ -19,9 +20,10 @@ type Props = {
   snapshot?: DemoSnapshot
   remote?: (cmd: AccountCommand, signal?: AbortSignal) => Promise<AccountResult>
 }
-type Dialog =
+type Dialog = { revision: number } & (
   | { mode: 'edit'; unit: WeightUnit; record?: JournalRecord }
   | { mode: 'remove'; record: JournalRecord }
+)
 
 const names: Record<BodyPart | 'weight', string> = {
   weight: 'Peso', waist: 'Cintura', abdomen: 'Abdomen', chest: 'Pecho', arms: 'Brazos', legs: 'Piernas',
@@ -101,25 +103,44 @@ function ProfileJournal({ profileId, age, snapshot, remote, accountUnit }: Props
   const [notice, notify] = useState('')
   const [busy, setBusy] = useState(false)
   const [attempt, reload] = useState(0)
+  const reading = useRef<AbortController>(undefined)
+  const writing = useRef(false)
   const today = remote ? accountDate.format(new Date()) : iso(new Date())
   const loadError = remote ? 'No se pudo abrir la bitácora de tu cuenta.' : 'No se pudo abrir la bitácora de este dispositivo.'
 
   // Una nueva referencia de la función de envío no debe iniciar otra lectura de la misma cuenta.
-  const load = useEffectEvent(async () => remote
-    ? accountJournal(await remote({ type: 'readJournal' }), profileId)
+  const load = useEffectEvent(async (signal: AbortSignal) => remote
+    ? accountJournal(await remote({ type: 'readJournal' }, signal), profileId)
     : readJournal(profileId))
   useEffect(() => {
-    let active = true
-    load().then(
-      result => { if (active) setJournal(result) },
-      () => {
-        if (!active) return
+    const refresh = () => {
+      if (writing.current || reading.current) return
+      const controller = new AbortController()
+      reading.current = controller
+      const { signal } = controller
+      void load(signal).then(next => {
+        if (signal.aborted) return
+        setJournal(current => current && current.revision >= next.revision ? current : next)
+        fail(current => current === loadError ? '' : current)
+      }).catch((cause: unknown) => {
+        if (signal.aborted) return
+        if (cause instanceof JournalUnavailable ||
+            (cause instanceof AccountRejection && (cause.status === 401 || cause.status === 403))) {
+          open(undefined)
+          setJournal(undefined)
+        }
         notify('')
-        fail(loadError)
-      },
-    )
-    return () => { active = false }
-  }, [profileId, attempt, loadError])
+        fail(current => current || loadError)
+      }).finally(() => { if (reading.current === controller) reading.current = undefined })
+    }
+    refresh()
+    const stop = remote ? onPageResume(() => { if (!document.hidden) refresh() }) : undefined
+    return () => {
+      reading.current?.abort()
+      reading.current = undefined
+      stop?.()
+    }
+  }, [profileId, attempt, loadError, !!remote])
 
   function show(next?: Dialog) {
     fail('')
@@ -129,11 +150,14 @@ function ProfileJournal({ profileId, age, snapshot, remote, accountUnit }: Props
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!journal || !dialog || busy) return
+    if (!journal || !dialog || writing.current) return
+    writing.current = true
+    reading.current?.abort()
+    reading.current = undefined
     setBusy(true)
     fail('')
     try {
-      const revision = journal.revision
+      const revision = dialog.revision
       const command = dialog.mode === 'remove'
         ? { type: 'removeJournal', revision, date: dialog.record.date } as const
         : { type: 'saveJournal', revision, day: values(event.currentTarget, dialog),
@@ -170,6 +194,7 @@ function ProfileJournal({ profileId, age, snapshot, remote, accountUnit }: Props
           ? cause.message : 'No se pudo guardar el cambio en este dispositivo.')
       }
     } finally {
+      writing.current = false
       setBusy(false)
     }
   }
@@ -195,7 +220,7 @@ function ProfileJournal({ profileId, age, snapshot, remote, accountUnit }: Props
       </p>}
       {journal && <>
         <button type="button" className="large secondary" disabled={busy}
-          onClick={() => show({ mode: 'edit', unit })}>Registrar peso y medidas</button>
+          onClick={() => show({ mode: 'edit', unit, revision: journal.revision })}>Registrar peso y medidas</button>
         {own && <ProgressTimeline snapshot={own} journal={journal} unit={unit} remote={remote} />}
         {!history.length && <p>Aún no tienes registros.</p>}
         {age >= 18 && history.length > 0 && <>
@@ -218,10 +243,10 @@ function ProfileJournal({ profileId, age, snapshot, remote, accountUnit }: Props
               <h3>{formatDate(record.date)}</h3>
               {age >= 18 && record.adult && <p>{summary(record, unit)}</p>}
               <div className="tools">
-                <button type="button" disabled={busy} onClick={() => show({ mode: 'edit', record, unit })}>
+                <button type="button" disabled={busy} onClick={() => show({ mode: 'edit', record, unit, revision: journal.revision })}>
                   {age >= 18 && record.adult ? 'Editar' : 'Ver y editar'}
                 </button>
-                <button type="button" disabled={busy} onClick={() => show({ mode: 'remove', record })}>
+                <button type="button" disabled={busy} onClick={() => show({ mode: 'remove', record, revision: journal.revision })}>
                   Eliminar
                 </button>
               </div>

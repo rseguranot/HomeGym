@@ -156,7 +156,7 @@ describe('Bitácora privada en la cuenta', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/bitácora cambió/i)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(send).toHaveBeenCalledTimes(3)
-    expect(send).toHaveBeenLastCalledWith({ type: 'readJournal' })
+    expect(send).toHaveBeenLastCalledWith({ type: 'readJournal' }, expect.any(AbortSignal))
     click('Registrar peso y medidas')
     fill('Peso (lb)', '150')
     click('Guardar registro')
@@ -227,8 +227,27 @@ describe('Bitácora privada en la cuenta', () => {
     expect(updated).not.toHaveBeenCalled()
     click('Guardar registro')
     await screen.findByText('Registro guardado.')
-    expect(initial).toHaveBeenCalledExactlyOnceWith({ type: 'readJournal' })
+    expect(initial).toHaveBeenCalledExactlyOnceWith({ type: 'readJournal' }, expect.any(AbortSignal))
     expect(updated).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'saveJournal' }))
+  })
+
+  it('actualiza la gráfica al volver y conserva la revisión original de un editor abierto', async () => {
+    const changed = { revision: 6, records: [{ ...day, measures: { waist: 74 }, adult: true }] }
+    const send = transport().mockResolvedValueOnce(result(saved)).mockResolvedValueOnce(result(changed))
+      .mockRejectedValueOnce(new AccountRejection(409, 'La bitácora ya cambió.')).mockResolvedValueOnce(result(changed))
+    render(panel(send))
+    await history()
+    fireEvent.change(screen.getByLabelText('Medida de la gráfica'), { target: { value: 'waist' } })
+    expect(screen.getByRole('img')).toHaveAccessibleName(/72 cm/)
+    click('Editar')
+    fill('Cintura (cm)', '73')
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    expect(screen.getByRole('img')).toHaveAccessibleName(/74 cm/)
+    expect(screen.getByLabelText('Cintura (cm)')).toHaveValue(73)
+    click('Guardar registro')
+    await screen.findByText(/La bitácora cambió/)
+    expect(send.mock.calls[2][0]).toMatchObject({ type: 'saveJournal', revision: 5, day: { measures: { waist: 73 } } })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('ignora una lectura tardía después de cambiar de titular', async () => {
@@ -238,9 +257,28 @@ describe('Bitácora privada en la cuenta', () => {
     const view = render(panel(send))
     view.rerender(panel(send, 'otro'))
     await screen.findByText('Aún no tienes registros.')
+    expect(send.mock.calls[0][1]?.aborted).toBe(true)
     await act(async () => finish(result(saved)))
     expect(screen.getByText('Aún no tienes registros.')).toBeVisible()
     expect(screen.queryByText(/^Historial/)).not.toBeInTheDocument()
+  })
+
+  it('cancela la lectura que estaba en curso al guardar y conserva el registro confirmado', async () => {
+    let finish!: (response: AccountResult) => void
+    const updated = { revision: 6, records: [{ ...day, measures: { waist: 77 }, adult: true }] }
+    const send = transport().mockResolvedValueOnce(result(saved))
+      .mockReturnValueOnce(new Promise(resolve => { finish = resolve })).mockResolvedValueOnce(result(updated))
+    render(panel(send))
+    await history()
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    click('Editar')
+    fill('Cintura (cm)', '77')
+    click('Guardar registro')
+    await screen.findByText('Registro guardado.')
+    expect(send.mock.calls[1][1]?.aborted).toBe(true)
+    await act(async () => finish(result(saved)))
+    expect(screen.getByText(/Cintura 77 cm/)).toBeVisible()
+    expect(screen.queryByText(/Cintura 72 cm/)).not.toBeInTheDocument()
   })
 
   it('bloquea el envío duplicado y descarta el formulario y la respuesta pendiente al cambiar de perfil', async () => {
