@@ -94,9 +94,11 @@ export function Updates({ busy }: { busy: boolean }) {
       }
       poll()
       window.addEventListener('focus', poll)
+      window.addEventListener('homegym:android-update-resume', poll)
       return () => {
         sequence++
         window.removeEventListener('focus', poll)
+        window.removeEventListener('homegym:android-update-resume', poll)
       }
     }
     if (!import.meta.env.PROD || import.meta.env.MODE === 'lab' || import.meta.env.MODE === 'pilot') return

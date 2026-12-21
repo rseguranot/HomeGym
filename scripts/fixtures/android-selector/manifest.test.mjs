@@ -63,6 +63,7 @@ test('simula la pérdida de red después del permiso requerido y señala el mism
     assert.equal(callbacks.length, 1)
     callbacks.shift()()
     assert.equal(button.textContent, offlineRetryLabel)
+    assert.equal(button.getAttribute('aria-label'), offlineRetryLabel)
     assert.equal(document.querySelector('button'), button)
     button.textContent = 'Instalar actualización'
     await assert.rejects(window.fetch(endpoint), { name: 'TypeError' })

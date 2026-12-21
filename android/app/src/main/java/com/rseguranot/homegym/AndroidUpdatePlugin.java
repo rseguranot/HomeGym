@@ -370,6 +370,11 @@ public class AndroidUpdatePlugin extends Plugin {
     }
 
     @Override
+    protected void handleOnResume() {
+        bridge.triggerWindowJSEvent("homegym:android-update-resume");
+    }
+
+    @Override
     protected void handleOnDestroy() {
         destroyed = true;
         forgetSelection();

@@ -406,8 +406,20 @@ try {
     await find('vuelta a HomeGym sin reiniciar la app', () => foreground() === appId)
   }
   const retry = legacy ? install : node => node.enabled && node.pkg === appId && node.labels.includes(offlineRetryLabel)
-  tap(await find(legacy ? 'instalar con la misma verificación' : 'instalar con la misma verificación tras una consulta sin red',
-    () => capture().find(retry)))
+  let lastHomeGym = []
+  const retryButton = await find(legacy ? 'instalar con la misma verificación' : 'instalar con la misma verificación tras una consulta sin red',
+    () => {
+      lastHomeGym = capture()
+      return lastHomeGym.find(retry)
+    }).catch(error => {
+      throw new Error(error.message + ' Estado al volver: ' + JSON.stringify({
+        foreground: foreground() === appId,
+        ordinaryButton: lastHomeGym.some(install),
+        offlineButton: lastHomeGym.some(node => node.pkg === appId && node.labels.includes(offlineRetryLabel)),
+        permissionNotice: lastHomeGym.some(appLabel(/^Autoriza a HomeGym a instalar aplicaciones/)),
+      }), { cause: error })
+    })
+  tap(retryButton)
 
   await find('confirmación del instalador del sistema', () => installer.test(foreground() ?? ''))
   const confirm = await find('confirmación de actualización de HomeGym', () => {

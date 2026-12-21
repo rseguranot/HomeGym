@@ -107,7 +107,7 @@ it('permite retomar la instalación verificada sin red al volver de Ajustes', as
   fireEvent.click(button(installLabel))
   await screen.findByText(/autoriza.*instalar/i)
   check.mockResolvedValue({ status: 'unreachable' })
-  await act(async () => { fireEvent.focus(window) })
+  await act(async () => { fireEvent(window, new Event('homegym:android-update-resume')) })
   expect(check).toHaveBeenCalledTimes(2)
   expect(install).toHaveBeenCalledTimes(1)
   await act(async () => { fireEvent.click(button(installLabel)) })
