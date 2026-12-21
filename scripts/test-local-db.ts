@@ -27,6 +27,9 @@ import { workoutReport } from '../src/integration/sync'
 import { dynamoStore } from '../server/store'
 import type { AccountCommand, AccountResult } from '../src/contracts/accounts'
 import { labProfiles } from '../src/contracts/lab'
+import { coachBudget } from '../src/coach/budget'
+import type { Journal } from '../src/progress/journal'
+import { ana, owner, rosa } from '../tests/coach/fixtures'
 
 const home = resolve(process.argv[2] ?? '')
 assert(
@@ -363,7 +366,8 @@ async function verifyBoardDuringDeparture() {
   assert(reads >= 2, 'El adaptador debe revalidar la transacción después de la salida.')
   assert(!settled.members.some(row => row.id === adult))
   await assert.rejects(send(1, cmd), { status: 403 })
-  const privateDates = (await send(1, { type: 'export' })).exported?.journal?.records.map(row => row.date)
+  const personal = (await send(1, { type: 'export' })).exported as { journal?: Journal } | undefined
+  const privateDates = personal?.journal?.records.map(row => row.date)
   assert.deepEqual(privateDates, [monday, wednesday])
   console.log('Tablón adulto entre hogares sin fechas de peso, exportación privada y retiro concurrente verificados.')
 }
@@ -439,6 +443,58 @@ async function verifyPhotoCleanup() {
   console.log('La cola de fotos sobrevivió a un PUT incierto y solo retiró el objeto tras confirmar el borrado.')
 }
 
+async function verifyProviderPause() {
+  const clock = () => Date.UTC(2027, 0, 31, 23, 59)
+  const pauseKey = 'coach:provider-pause:fixture.model-v1:0'
+  const writer = coachBudget(openStore(table), clock)
+  await writer.setLimit(owner, 'global', 300)
+  await writer.setLimit(owner, { familyId: 'norte' }, 200)
+  await writer.setLimit(owner, { familyId: 'sur' }, 200)
+  const rate = { modelId: 'fixture.model-v1:0', inputMicrosPerMillion: 1_000_000, outputMicrosPerMillion: 1_000_000,
+    maxInputTokens: 60, maxOutputTokens: 40 }
+  const first = { id: 'prueba-a', channel: 'text' as const, maximum: 100,
+    provider: { attemptId: 'intento-a', rateVersion: 'tarifa-a', rate } }
+  const second = { ...first, id: 'prueba-b', provider: { ...first.provider, attemptId: 'intento-b' } }
+  assert.equal((await writer.reserve(ana, first)).state, 'held')
+
+  let read!: () => void
+  let resume!: () => void
+  const prepared = new Promise<void>(resolve => { read = resolve })
+  const paused = new Promise<void>(resolve => { resume = resolve })
+  let reads = 0
+  const reader = openStore(table)
+  const racing = coachBudget({ run: fn => reader.run(tx => fn({
+    ...tx,
+    async get<T>(key: string) {
+      const result = await tx.get<T>(key)
+      if (key === pauseKey && ++reads === 1) {
+        assert.equal(result, undefined)
+        read()
+        await paused
+      }
+      return result
+    },
+  })) }, clock).reserve(rosa, second)
+  try {
+    await Promise.race([prepared, racing.then(() => assert.fail('La reserva no llegó al punto de control.')),
+      wait(5_000, undefined, { ref: false }).then(() => assert.fail('Se agotó la espera de la reserva.'))])
+    await writer.pauseProvider(first.id, first.provider)
+  } finally {
+    resume()
+  }
+  assert.deepEqual(await racing, { start: false, state: 'denied', providerPaused: true, period: '2027-01' })
+  assert(reads >= 2, 'La reserva debe reevaluar la pausa después del conflicto.')
+  const restarted = coachBudget(openStore(table), () => Date.UTC(2027, 1, 1))
+  assert.equal((await restarted.usage(owner, 'sur')).global.carriedHeld, 100)
+  assert.equal((await restarted.usage(owner, 'sur')).family.carriedHeld, 0)
+  await restarted.reconcile(first.id, { ...first.provider, source: 'fixture', evidenceId: 'recibo-a', kind: 'usage', actual: 81 })
+  assert.equal((await restarted.usage(owner, 'sur')).global.carriedHeld, 0)
+  assert.equal((await writer.usage(owner, 'norte')).global.spent, 81)
+  const retried = { ...second, id: 'prueba-c', provider: { ...second.provider, attemptId: 'intento-c' } }
+  assert.equal((await restarted.reserve(rosa, retried)).providerPaused, true)
+  console.log('DynamoDB Local · una reserva concurrente leyó de nuevo la pausa, que siguió vigente al cambiar de mes.')
+}
+
 try {
   for (let i = 0; ; i++) {
     try {
@@ -510,6 +566,7 @@ try {
   await verifyDownloadDuringDeparture()
   await verifyBoardDuringDeparture()
   await verifyPhotoCleanup()
+  await verifyProviderPause()
 } finally {
   db.destroy()
   emulator.kill()
