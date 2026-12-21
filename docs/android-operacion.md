@@ -210,7 +210,7 @@ Copy-Item -LiteralPath private/HomeGym-debug.apk -Destination private/HomeGym-0.
 ./scripts/comprobar-migracion.ps1 -Anterior private/HomeGym-0.14.0-debug.apk -Actual private/HomeGym-0.15.0-debug.apk
 ```
 
-El ensayo comprueba el certificado, los recursos de la APK frente a `dist`, el borrador de Juan y el plan de Ana. Comprueba también dos finalizaciones de escucha local con transcripciones de prueba. La sustitución de la APK en un teléfono y el micrófono real requieren una prueba aparte.
+El ensayo comprueba el certificado, los recursos de la APK frente a `dist`, el borrador de Juan y el plan de Ana. En 0.14.0 registra un desayuno ficticio de 250 kcal. Tras cargar 0.15.0, comprueba que se conserva y que corregirlo a 275 kcal deja un único registro incluso después de recargar. También comprueba dos finalizaciones de escucha local con transcripciones de prueba. La sustitución de la APK en un teléfono y el micrófono real requieren una prueba aparte.
 
 La APK local de depuración usa la misma firma que 0.14.0, valida las firmas v2 y v3 y contiene 164 archivos web idénticos a `dist`. Chromium y WebKit completaron la migración con los recursos extraídos de ambos paquetes firmados. SHA-256 de la copia local `0BE35C1536527E770CF407A67939DA9CE163655C65F150B748508F339E660335`. [Base Android compilada en CI](https://github.com/rseguranot/HomeGym/actions/runs/50192119910/artifacts/17180851065).
 

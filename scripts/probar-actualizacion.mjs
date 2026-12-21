@@ -101,7 +101,23 @@ function questionnaire(page, cards) {
 
 async function verify(page, origin, replace) {
   const { button, form, time, next, later, back, start, prepareAna } = questionnaire(page, cards)
-  async function checkPlan() {
+  const testDiary = source === '0.14.0'
+  const diary = page.getByRole('region', { name: 'Diario de comidas' })
+  const breakfast = 'Tostada de prueba'
+  const corrected = 'Tostada y tomate de prueba'
+  async function saveMeal(title, kcal, editing = false) {
+    const editor = page.getByRole('dialog', { name: editing ? 'Editar comida' : 'Agregar comida', exact: true })
+    await expect(editor.getByRole('combobox', { name: 'Turno', exact: true })).toHaveValue('Desayuno')
+    await editor.getByLabel('Plato', { exact: true }).fill(title)
+    await editor.getByLabel(/Kcal estimadas/).fill(String(kcal))
+    await editor.getByLabel(/Revisé la porción/).check()
+    await button('Revisar comida').click()
+    await button(editing ? 'Confirmar cambios' : 'Confirmar comida').click()
+    await expect(diary).toContainText(kcal + ' kcal')
+    await expect(diary.getByRole('button')).toHaveCount(1)
+    await expect(diary.getByRole('button', { name: 'Desayuno · ' + title, exact: true })).toBeVisible()
+  }
+  async function checkPlan(registered = 0) {
     await expect(page.getByRole('heading', { name: /Hola,\s*Ana/i })).toBeVisible()
     await button(/^lunes\D+14\b/i).click()
     await expect(button(/18:35.*Ver rutina/i)).toBeVisible()
@@ -109,7 +125,7 @@ async function verify(page, origin, replace) {
     await expect(button(/07:05.*Ver rutina/i)).toBeVisible()
     await button('Progreso').click()
     await expect(page.getByText('3 sesiones previstas', { exact: true })).toBeVisible()
-    await expect(page.getByText('0 de 35 comidas registradas', { exact: true })).toBeVisible()
+    await expect(page.getByText(registered + ' de 35 comidas registradas', { exact: true })).toBeVisible()
   }
   async function checkVersion(versions) {
     await button('Mi perfil').click()
@@ -138,8 +154,10 @@ async function verify(page, origin, replace) {
     if (minor >= 11) {
       await button('Cerrar').click()
       await button('Alimentación').click()
-      await page.getByLabel('Porciones por persona', { exact: true }).fill('1')
-      await button('Confirmar porciones').click()
+      if (!testDiary) {
+        await page.getByLabel('Porciones por persona', { exact: true }).fill('1')
+        await button('Confirmar porciones').click()
+      }
       await expect(page.getByRole('combobox', { name: 'Período del menú' })).toHaveValue('7')
       await button('Hablar con Sofía').click()
       await question.fill('¿Cómo preparo el desayuno del lunes?')
@@ -176,6 +194,16 @@ async function verify(page, origin, replace) {
   await expect(page.getByTestId('day').first()).toContainText('18:35')
   await button('Aceptar mi plan').click()
   await checkPlan()
+  if (testDiary) {
+    await button('Inicio').click()
+    await button(/^lunes\D+14\b/i).click()
+    await button('Alimentación').click()
+    await page.getByLabel('Porciones por persona', { exact: true }).fill('1')
+    await button('Confirmar porciones').click()
+    await expect(page.getByRole('combobox', { name: 'Período del menú' })).toHaveValue('7')
+    await button('Agregar comida').click()
+    await saveMeal(breakfast, 250)
+  }
   await checkVersion([source])
   await button('Cerrar sesión').click()
 
@@ -215,12 +243,29 @@ async function verify(page, origin, replace) {
   await expect(time).toHaveValue('16:45')
   await button('Salir').click()
   await button('Entrar como Ana').click()
-  await checkPlan()
+  await checkPlan(testDiary ? 1 : 0)
   const target = await checkVersion(targets)
   const minor = Number(target.split('.')[1])
   if (minor >= 10) {
     await button('Cerrar').click()
     await checkCoach(minor)
+  }
+  if (testDiary) {
+    await button('Alimentación').click()
+    const original = diary.getByRole('button', { name: 'Desayuno · ' + breakfast, exact: true })
+    await expect(original).toBeVisible()
+    await expect(diary).toContainText('250 kcal')
+    await original.click()
+    await saveMeal(corrected, 275, true)
+    await page.reload()
+    await checkPlan(1)
+    await button('Inicio').click()
+    await button(/^lunes\D+14\b/i).click()
+    await button('Alimentación').click()
+    await expect(diary.getByRole('button', { name: 'Desayuno · ' + corrected, exact: true })).toBeVisible()
+    await expect(diary.getByRole('button')).toHaveCount(1)
+    await expect(diary).toContainText('275 kcal')
+    await expect(original).toHaveCount(0)
   }
   return target
 }
@@ -326,6 +371,7 @@ async function run(engine, device, previous, current) {
     const page = await context.newPage()
     const target = await verify(page, origin, () => { files = current })
     console.log(engine.name(), source, '→', target, '· Juan conserva su horario y Ana mantiene su plan con el lunes ajustado.')
+    if (source === '0.14.0') console.log(engine.name(), target, '· El desayuno confirmado antes de actualizar se conserva y su corrección persiste sin duplicados.')
     if (target === '0.15.0') {
       const voice = await localContext()
       await verifyVoice(await voice.newPage(), origin)
