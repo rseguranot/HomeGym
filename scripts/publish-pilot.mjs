@@ -12,6 +12,7 @@ import { pilotStaticPath } from './pilot-static.mjs'
 const execute = promisify(execFile)
 const siteStack = 'HomeGymPilotWeb'
 const accountsStack = 'HomeGymAccounts'
+const cachingDisabled = '4135ea2d-6df8-44a3-9df3-4b5a84be39ad'
 const supported = new Set(['CREATE_COMPLETE', 'UPDATE_COMPLETE', 'UPDATE_ROLLBACK_COMPLETE'])
 const contentType = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -47,11 +48,17 @@ export async function pilotDestination(aws, account, region) {
   const bucket = output('PilotSiteBucket')
   const pilotOrigin = output('PilotOrigin')
   const { StackResourceSummaries: resources = [] } = await aws('cloudformation', 'list-stack-resources', '--stack-name', site.StackId)
-  const buckets = resources.filter(row => row.ResourceType === 'AWS::S3::Bucket')
-  const distributions = resources.filter(row => row.ResourceType === 'AWS::CloudFront::Distribution')
-  const id = distributions[0]?.PhysicalResourceId
-  if (!/^homegympilotweb-[a-z0-9-]+$/.test(bucket) || buckets.length !== 1 || buckets[0].PhysicalResourceId !== bucket ||
-      distributions.length !== 1 || !/^[A-Z0-9]+$/.test(id ?? '') || !/^https:\/\/[a-z0-9]+\.cloudfront\.net$/.test(pilotOrigin)) {
+  function resource(type) {
+    const [entry, extra] = resources.filter(row => row.ResourceType === 'AWS::' + type)
+    if (!extra && typeof entry?.PhysicalResourceId === 'string') return entry.PhysicalResourceId
+  }
+  const id = resource('CloudFront::Distribution')
+  const gateId = resource('CloudFront::Function')
+  const accessId = resource('CloudFront::OriginAccessControl')
+  const headersId = resource('CloudFront::ResponseHeadersPolicy')
+  if (!/^homegympilotweb-[a-z0-9-]+$/.test(bucket) || resource('S3::Bucket') !== bucket ||
+      !/^[A-Z0-9]+$/.test(id ?? '') || !/^[A-Z0-9]+$/.test(accessId ?? '') ||
+      !/^[a-f0-9-]{36}$/.test(headersId ?? '') || !gateId || !/^https:\/\/[a-z0-9]+\.cloudfront\.net$/.test(pilotOrigin)) {
     throw new Error('Las salidas del sitio deben corresponder a sus propios recursos.')
   }
   const [{ Distribution: edge }, { PublicAccessBlockConfiguration: block }] = await Promise.all([
@@ -61,14 +68,46 @@ export async function pilotDestination(aws, account, region) {
   const config = edge?.DistributionConfig
   const [origin, other] = config?.Origins?.Items ?? []
   const behavior = config?.DefaultCacheBehavior
+  const associations = behavior?.FunctionAssociations
+  const [viewer, extraViewer] = associations?.Items ?? []
+  const functionPrefix = `arn:aws:cloudfront::${account}:function/`
+  const functionArn = viewer?.FunctionARN
+  const functionName = functionArn?.startsWith(functionPrefix) ? functionArn.slice(functionPrefix.length) : ''
   if (edge?.ARN !== `arn:aws:cloudfront::${account}:distribution/${id}` || edge?.Status !== 'Deployed' ||
       'https://' + edge.DomainName !== pilotOrigin || config?.Enabled !== true || other ||
       origin?.DomainName !== `${bucket}.s3.${region}.amazonaws.com` || origin.OriginPath !== '/site' ||
-      !origin.OriginAccessControlId || behavior?.TargetOriginId !== origin.Id || behavior.ViewerProtocolPolicy !== 'https-only' ||
+      origin.OriginAccessControlId !== accessId || !origin.S3OriginConfig || origin.S3OriginConfig.OriginAccessIdentity ||
+      behavior?.TargetOriginId !== origin.Id || behavior.ViewerProtocolPolicy !== 'https-only' ||
       behavior.AllowedMethods?.Items?.length !== 2 || !behavior.AllowedMethods.Items.includes('GET') ||
       !behavior.AllowedMethods.Items.includes('HEAD') || config.CacheBehaviors?.Quantity !== 0 ||
+      behavior.CachePolicyId !== cachingDisabled || behavior.OriginRequestPolicyId || behavior.ForwardedValues ||
+      behavior.ResponseHeadersPolicyId !== headersId || (behavior.LambdaFunctionAssociations?.Quantity ?? 0) !== 0 ||
+      behavior.RealtimeLogConfigArn || config.Logging?.Enabled || (config.CustomErrorResponses?.Quantity ?? 0) !== 0 ||
+      associations?.Quantity !== 1 || extraViewer || viewer?.EventType !== 'viewer-request' ||
+      !/^[a-zA-Z0-9_-]{1,64}$/.test(functionName) || (gateId !== functionName && gateId !== functionArn) ||
       !['BlockPublicAcls', 'IgnorePublicAcls', 'BlockPublicPolicy', 'RestrictPublicBuckets'].every(key => block?.[key] === true)) {
     throw new Error('La distribución o el bloqueo público del bucket no corresponden al sitio del piloto.')
+  }
+
+  const [{ FunctionSummary: gate }, { OriginAccessControl: access }, { ResponseHeadersPolicy: headers }] = await Promise.all([
+    aws('cloudfront', 'describe-function', '--name', functionName, '--stage', 'LIVE'),
+    aws('cloudfront', 'get-origin-access-control', '--id', accessId),
+    aws('cloudfront', 'get-response-headers-policy', '--id', headersId),
+  ])
+  if (gate?.Name !== functionName || gate.FunctionMetadata?.Stage !== 'LIVE' ||
+      gate.FunctionMetadata.FunctionARN !== functionArn) {
+    throw new Error('La función de rutas del piloto no está publicada en LIVE.')
+  }
+  const signing = access?.OriginAccessControlConfig
+  if (access?.Id !== accessId || signing?.SigningBehavior !== 'always' ||
+      signing.SigningProtocol !== 'sigv4' || signing.OriginAccessControlOriginType !== 's3') {
+    throw new Error('La política de acceso al origen del piloto no firma todas las solicitudes a S3.')
+  }
+  const security = headers?.ResponseHeadersPolicyConfig?.SecurityHeadersConfig
+  if (headers?.Id !== headersId || security?.ContentTypeOptions?.Override !== true ||
+      security.FrameOptions?.Override !== true || security.FrameOptions.FrameOption !== 'DENY' ||
+      security.ReferrerPolicy?.Override !== true || security.ReferrerPolicy.ReferrerPolicy !== 'no-referrer') {
+    throw new Error('La política de cabeceras del piloto difiere de la configuración esperada.')
   }
   return { bucket, pilotOrigin, rows: accounts.Outputs }
 }

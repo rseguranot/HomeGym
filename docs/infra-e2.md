@@ -57,6 +57,8 @@ La síntesis genera `infra/cdk.out-pilot-web/HomeGymPilotWeb.template.json` y no
 
 Con ambas pilas desplegadas y las variables de Vite del piloto configuradas, vuelve a establecer `HOMEGYM_PILOT_AWS_ACCOUNT` y `HOMEGYM_PILOT_AWS_REGION` con los valores de ese entorno. Ejecuta primero la comprobación sin escritura, pasando el origen de la demo pública. El comando verifica la identidad del perfil `personal`, las salidas de las dos pilas, el bucket privado, el origen de CloudFront y el contrato de la API sin sesión. Luego construye el frontend en una carpeta temporal y comprueba cada archivo con el mismo filtro de rutas de la distribución.
 
+También coteja la función de la propia pila asociada a `viewer-request` y su publicación en `LIVE`, la caché desactivada y la ausencia de una política adicional de envío al origen. Revisa el acceso firmado a S3 y la política de cabeceras, incluido `no-referrer`. El chequeo de configuración rechaza los registros estándar o en tiempo real configurados en la distribución y los redireccionamientos de errores personalizados. La comprobación usa lecturas de CloudFront. El código del filtro se prueba por separado a partir de la plantilla sintetizada. [Caché administrada](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-cache-policies.html) · [Metadatos de la función](https://docs.aws.amazon.com/cloudfront/latest/APIReference/API_DescribeFunction.html).
+
 ```powershell
 npm.cmd run pilot:publish -- https://d21tf1ky39nnuh.cloudfront.net
 ```

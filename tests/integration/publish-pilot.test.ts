@@ -8,6 +8,10 @@ const account = '000000000000'
 const region = 'us-east-1'
 const bucket = 'homegympilotweb-pilotsite-test123'
 const id = 'ETEST123'
+const functionName = 'HomeGymPilotWebStaticRoutes'
+const functionArn = `arn:aws:cloudfront::${account}:function/${functionName}`
+const originAccessId = 'ETESTOAC'
+const headersId = '00000000-0000-4000-8000-000000000001'
 const domain = 'dsynthetic.cloudfront.net'
 const origin = 'https://' + domain
 const accountRows = [{ OutputKey: 'AppOriginUrl', OutputValue: origin }]
@@ -23,6 +27,9 @@ function fixture() {
   const resources = { StackResourceSummaries: [
     { ResourceType: 'AWS::S3::Bucket', PhysicalResourceId: bucket },
     { ResourceType: 'AWS::CloudFront::Distribution', PhysicalResourceId: id },
+    { ResourceType: 'AWS::CloudFront::Function', PhysicalResourceId: functionName },
+    { ResourceType: 'AWS::CloudFront::OriginAccessControl', PhysicalResourceId: originAccessId },
+    { ResourceType: 'AWS::CloudFront::ResponseHeadersPolicy', PhysicalResourceId: headersId },
   ] }
   const block = { PublicAccessBlockConfiguration: {
     BlockPublicAcls: true, IgnorePublicAcls: true, RestrictPublicBuckets: true, BlockPublicPolicy: true,
@@ -30,23 +37,48 @@ function fixture() {
   const edge = { Distribution: { ARN: `arn:aws:cloudfront::${account}:distribution/${id}`, Status: 'Deployed', DomainName: domain,
     DistributionConfig: {
       Enabled: true, CacheBehaviors: { Quantity: 0 },
-      DefaultCacheBehavior: { TargetOriginId: 'site', ViewerProtocolPolicy: 'https-only', AllowedMethods: { Items: ['HEAD', 'GET'] } },
+      DefaultCacheBehavior: {
+        TargetOriginId: 'site', ViewerProtocolPolicy: 'https-only', AllowedMethods: { Items: ['HEAD', 'GET'] },
+        CachePolicyId: '4135ea2d-6df8-44a3-9df3-4b5a84be39ad',
+        OriginRequestPolicyId: '',
+        RealtimeLogConfigArn: '',
+        ResponseHeadersPolicyId: headersId,
+        LambdaFunctionAssociations: { Quantity: 0, Items: [] },
+        FunctionAssociations: { Quantity: 1, Items: [{ EventType: 'viewer-request', FunctionARN: functionArn }] },
+      },
+      Logging: { Enabled: false },
+      CustomErrorResponses: { Quantity: 0 },
       Origins: { Items: [{ DomainName: `${bucket}.s3.${region}.amazonaws.com`, OriginPath: '/site',
-        OriginAccessControlId: 'ETESTOAC', Id: 'site' }] },
+        OriginAccessControlId: originAccessId, Id: 'site', S3OriginConfig: { OriginAccessIdentity: '' } }] },
     },
   } }
+  const gate = { FunctionSummary: { Name: functionName,
+    FunctionMetadata: { FunctionARN: functionArn, Stage: 'LIVE' },
+  } }
+  const access = { OriginAccessControl: { Id: originAccessId, OriginAccessControlConfig: {
+    SigningBehavior: 'always', SigningProtocol: 'sigv4', OriginAccessControlOriginType: 's3',
+  } } }
+  const headers = { ResponseHeadersPolicy: { Id: headersId, ResponseHeadersPolicyConfig: { SecurityHeadersConfig: {
+    ContentTypeOptions: { Override: true },
+    FrameOptions: { Override: true, FrameOption: 'DENY' },
+    ReferrerPolicy: { Override: true, ReferrerPolicy: 'no-referrer' },
+  } } } }
   const aws = vi.fn(async (_service: string, command: string, ...args: string[]) => {
     switch (command) {
       case 'get-caller-identity': return identity
       case 'describe-stacks': return { Stacks: [args[1] === site.StackName ? site : stack(args[1])] }
       case 'list-stack-resources': expect(args).toEqual(['--stack-name', site.StackId]); return resources
       case 'get-distribution': expect(args).toEqual(['--id', id]); return edge
+      case 'describe-function': expect(args).toEqual(['--name', functionName, '--stage', 'LIVE']); return gate
+      case 'get-origin-access-control': expect(args).toEqual(['--id', originAccessId]); return access
+      case 'get-response-headers-policy': expect(args).toEqual(['--id', headersId]); return headers
       case 'get-public-access-block':
         expect(args).toEqual(['--bucket', bucket, '--expected-bucket-owner', account]); return block
       default: throw new Error('Operación inesperada')
     }
   })
-  return { aws, site, identity, resources, block, edge }
+  const config = edge.Distribution.DistributionConfig
+  return { aws, site, identity, resources, block, edge, config, behavior: config.DefaultCacheBehavior, gate, access, headers }
 }
 
 describe('Destino del frontend del piloto', () => {
@@ -54,6 +86,7 @@ describe('Destino del frontend del piloto', () => {
     const f = fixture()
     await expect(pilotDestination(f.aws, account, region)).resolves.toEqual({ bucket, pilotOrigin: origin, rows: accountRows })
     expect(f.aws.mock.calls.every(([, operation]) => /^(get-|list-|describe-)/.test(operation))).toBe(true)
+    expect(f.aws.mock.calls.map(([, operation]) => operation)).toContain('describe-function')
   })
 
   it('rechaza la identidad ajena antes de consultar los recursos', async () => {
@@ -70,10 +103,33 @@ describe('Destino del frontend del piloto', () => {
     (f: ReturnType<typeof fixture>) => { f.edge.Distribution.DomainName = 'otra.cloudfront.net' },
     (f: ReturnType<typeof fixture>) => { f.edge.Distribution.DistributionConfig.Origins.Items[0].OriginPath = '/otra' },
     (f: ReturnType<typeof fixture>) => { f.block.PublicAccessBlockConfiguration.BlockPublicPolicy = false },
+    (f: ReturnType<typeof fixture>) => { f.behavior.FunctionAssociations.Items = [] },
+    (f: ReturnType<typeof fixture>) => { f.behavior.FunctionAssociations.Items[0].EventType = 'viewer-response' },
+    (f: ReturnType<typeof fixture>) => { f.behavior.FunctionAssociations.Items[0].FunctionARN += '-otra' },
+    (f: ReturnType<typeof fixture>) => { f.behavior.CachePolicyId = 'otra' },
+    (f: ReturnType<typeof fixture>) => { f.behavior.OriginRequestPolicyId = 'otra' },
+    (f: ReturnType<typeof fixture>) => { f.behavior.LambdaFunctionAssociations.Quantity = 1 },
+    (f: ReturnType<typeof fixture>) => { f.behavior.ResponseHeadersPolicyId = 'otra' },
+    (f: ReturnType<typeof fixture>) => { f.behavior.RealtimeLogConfigArn = 'otro' },
+    (f: ReturnType<typeof fixture>) => { f.config.Logging.Enabled = true },
+    (f: ReturnType<typeof fixture>) => { f.config.CustomErrorResponses.Quantity = 1 },
+    (f: ReturnType<typeof fixture>) => { f.config.Origins.Items[0].OriginAccessControlId = 'otro' },
   ])('rechaza cambios en el destino o su configuración', async change => {
     const f = fixture()
     change(f)
     await expect(pilotDestination(f.aws, account, region)).rejects.toThrow(/pila|salidas|distribución/)
+  })
+
+  it.each([
+    (f: ReturnType<typeof fixture>) => { f.gate.FunctionSummary.FunctionMetadata.Stage = 'DEVELOPMENT' },
+    (f: ReturnType<typeof fixture>) => { f.access.OriginAccessControl.OriginAccessControlConfig.SigningBehavior = 'never' },
+    (f: ReturnType<typeof fixture>) => {
+      f.headers.ResponseHeadersPolicy.ResponseHeadersPolicyConfig.SecurityHeadersConfig.ReferrerPolicy.Override = false
+    },
+  ])('comprueba también los metadatos de la función y las políticas asociadas', async change => {
+    const f = fixture()
+    change(f)
+    await expect(pilotDestination(f.aws, account, region)).rejects.toThrow(/función|política/)
   })
 })
 
