@@ -24,7 +24,7 @@ it('descarta respuestas de otro perfil, revisión o semana y permite seguir sin 
     })
     const hook = renderHook(() => useWeeklyFeedback(current, remote))
     await waitFor(() => expect(hook.result.current).toBeNull())
-    expect(remote).toHaveBeenCalledWith({ type: 'weeklyFeedback' })
+    expect(remote).toHaveBeenCalledWith({ type: 'weeklyFeedback' }, expect.any(AbortSignal))
     hook.unmount()
   }
 })
@@ -36,9 +36,23 @@ it('ignora la respuesta tardía de la cuenta previa y no consulta en la demo', a
   const remote = vi.fn().mockReturnValueOnce(delayed).mockResolvedValueOnce(result(other))
   const hook = renderHook((plan: Plan) => useWeeklyFeedback(plan, remote), { initialProps: current })
   hook.rerender(other)
+  expect(remote.mock.calls[0][1].aborted).toBe(true)
   await waitFor(() => expect(hook.result.current).toEqual([]))
   await act(async () => resolve(result(current)))
   expect(hook.result.current).toEqual([])
   expect(renderHook(() => useWeeklyFeedback(current)).result.current).toEqual([])
+  expect(remote).toHaveBeenCalledTimes(2)
+})
+
+it('vuelve a consultar al recuperar la red y agrupa eventos de reanudación simultáneos', async () => {
+  const remote = vi.fn().mockRejectedValueOnce(new Error('Sin conexión')).mockResolvedValueOnce(result(current))
+  const hook = renderHook(() => useWeeklyFeedback(current, remote))
+  await waitFor(() => expect(hook.result.current).toBeNull())
+  await act(async () => {
+    window.dispatchEvent(new Event('online'))
+    window.dispatchEvent(new Event('focus'))
+    window.dispatchEvent(new Event('pageshow'))
+  })
+  expect(hook.result.current).toEqual([])
   expect(remote).toHaveBeenCalledTimes(2)
 })

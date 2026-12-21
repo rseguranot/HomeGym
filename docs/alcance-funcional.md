@@ -74,6 +74,8 @@ En el mismo recorrido, Eva abre el enlace de invitación del segundo hogar, acep
 
 El domingo, un segundo navegador del titular lee el resumen antes y después del último cierre sincronizado. El texto visible y el enviado a la síntesis local pasan de 2 a 3 sesiones completadas y conservan 2 comidas registradas. El ensayo comprueba que la lectura se detiene al cambiar de sección, y que el resumen narrado omite notas y calorías del diario. El sonido y la voz instalada siguen pendientes de escucha en dispositivos.
 
+Al retomar Progreso, la consulta de cierres semanales se actualiza mientras la pantalla sigue abierta. El ensayo del domingo conserva esa pantalla y simula la pérdida de la consulta general de la cuenta. La consulta de cierres recibe la última sesión y actualiza tanto el conteo visible como el texto de la siguiente lectura.
+
 El laboratorio comprueba el descuento exacto de 25 g guardados en la despensa del titular y que ese registro se conserva al pasar de semana. En la semana siguiente, la lista conjunta vuelve a aparecer después de que ambos integrantes aceptan sus planes y renuevan por separado el permiso de compra. Ni el otro hogar del grupo ni la familia independiente reciben esa lista.
 
 En Chromium, cambiar de semana a 14 días y luego a diciembre completo retiró el acuerdo anterior de ambos integrantes del hogar. En cada período, una sola autorización dejó oculta la lista y la segunda habilitó la cena de 2,5 porciones. Se comprobaron los 14 y 31 días en el selector y el servidor, la vista de frescos de la semana del 28 de diciembre y la conservación de la despensa. [Recorrido familiar E7](../tests/accounts-mobile/family-week.spec.ts).

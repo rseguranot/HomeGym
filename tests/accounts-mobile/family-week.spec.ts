@@ -2,7 +2,8 @@ import { spawn } from 'node:child_process'
 import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { devices, expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { setTimeout as delay } from 'node:timers/promises'
+import { devices, expect, test, type APIRequestContext, type Locator, type Page, type Route } from '@playwright/test'
 import type { AccountCommand, AccountResult } from '../../src/contracts/accounts'
 import { example } from '../domain/example'
 
@@ -183,7 +184,17 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
   const serverTime = async (date: string, hour = '09:00') => {
     const pending = join(dir, 'clock-next')
     await writeFile(pending, String(time(date, hour).getTime()))
-    await rename(pending, clockFile)
+    // En Windows una lectura del reloj puede bloquear brevemente el reemplazo.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await rename(pending, clockFile)
+        return
+      } catch (error) {
+        if (process.platform !== 'win32' || attempt === 9 ||
+            !['EPERM', 'EBUSY'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error
+        await delay(15)
+      }
+    }
   }
   await serverTime(monday)
   const server = spawn(process.execPath, ['--import', 'tsx', 'tests/accounts-mobile/family-week-server.ts'], {
@@ -448,8 +459,8 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       await mar.clock.setSystemTime(time(sunday, '17:00'))
       const review = await open('mar', sunday, '17:00', true)
       const speech = review.locator('body')
+      await button(review, 'Progreso').click()
       async function checkNarration(completed: number) {
-        await button(review, 'Progreso').click()
         const sessions = completed + ' de 3 sesiones completadas'
         const meals = '2 de 35 comidas registradas'
         await expect(review.getByText(sessions, { exact: true })).toBeVisible()
@@ -465,9 +476,17 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       await mar.locator('.calendar').getByRole('button', { name: /^domingo\D+20\b/i }).click()
       await closeWorkout(mar, 'Último entrenamiento de la semana')
       await expect.poll(async () => (await accounts.mar.send({ type: 'workoutHistory' })).workouts?.length).toBe(3)
-      await review.bringToFront()
-      await review.reload()
-      await checkNarration(3)
+      const endpoint = origin + '/account'
+      const loseView = (route: Route) => route.request().postDataJSON()?.type === 'view'
+        ? route.abort('failed') : route.continue()
+      await review.route(endpoint, loseView)
+      try {
+        await review.bringToFront()
+        await review.evaluate(() => window.dispatchEvent(new Event('focus')))
+        await checkNarration(3)
+      } finally {
+        await review.unroute(endpoint, loseView)
+      }
       await button(review, 'Inicio').click()
       await expect(speech).not.toHaveAttribute('data-speech')
       await review.context().close()

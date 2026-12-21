@@ -7,12 +7,14 @@ import { trainingStore, type Session } from '../training'
 
 import type { WeeklyResult } from '../contracts/workout'
 import type { AccountCommand, AccountResult } from '../contracts/accounts'
+import { onPageResume } from './page-resume'
 
-export type Remote = (command: AccountCommand) => Promise<AccountResult>
+export type Remote = (command: AccountCommand, signal?: AbortSignal) => Promise<AccountResult>
 
 export async function fetchWeeklyResults(current: Plan, remote: Remote,
-  reservation?: Extract<AccountCommand, { type: 'reserveWorkout' }>) {
-  const { view, weeklyFeedback, workoutReserved } = await remote(reservation ?? { type: 'weeklyFeedback' })
+  reservation?: Extract<AccountCommand, { type: 'reserveWorkout' }>, signal?: AbortSignal) {
+  const command = reservation ?? { type: 'weeklyFeedback' as const }
+  const { view, weeklyFeedback, workoutReserved } = await (signal ? remote(command, signal) : remote(command))
   const saved = view.snapshot
   if (view.status !== 'active' || saved?.profile.id !== current.profileId ||
       saved.active?.profileId !== current.profileId || saved.active.monday !== current.monday ||
@@ -29,12 +31,25 @@ export function useWeeklyFeedback(current: Plan, remote?: Remote) {
   const [result, set] = useState<{ plan: Plan; request: Remote; rows?: WeeklyResult[] }>()
   useEffect(() => {
     if (!remote) return
-    let mounted = true
+    let pending: AbortController | undefined
     const state = { plan: current, request: remote }
-    void fetchWeeklyResults(current, remote).then(rows => {
-      if (mounted) set({ ...state, rows })
-    }).catch(() => { if (mounted) set(state) })
-    return () => { mounted = false }
+    const refresh = () => {
+      if (document.hidden || pending) return
+      const controller = new AbortController()
+      pending = controller
+      const { signal } = controller
+      void fetchWeeklyResults(current, remote, undefined, signal).then(rows => {
+        if (!signal.aborted) set({ ...state, rows })
+      }).catch(() => {
+        if (!signal.aborted) set(state)
+      }).finally(() => { pending = undefined })
+    }
+    refresh()
+    const stop = onPageResume(refresh)
+    return () => {
+      pending?.abort()
+      stop()
+    }
   }, [current, remote])
   if (!remote) return []
   if (result?.plan !== current || result.request !== remote) return undefined

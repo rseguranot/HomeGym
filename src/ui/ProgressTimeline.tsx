@@ -6,6 +6,7 @@ import type { Journal } from '../progress/journal'
 import { demoTimeline, timelineWithConflicts, type TimelineItem } from '../progress/timeline'
 import { trainingStore, type Session } from '../training'
 import { local } from './Shared'
+import { onPageResume } from './page-resume'
 
 type Remote = (command: AccountCommand, signal?: AbortSignal) => Promise<AccountResult>
 type Props = { snapshot: DemoSnapshot; journal: Journal; unit: WeightUnit; remote?: Remote }
@@ -47,16 +48,10 @@ function AccountEntries({ remote, profileId }: { remote: Remote; profileId: stri
       })()
     }
     refresh()
-    window.addEventListener('focus', refresh)
-    window.addEventListener('online', refresh)
-    window.addEventListener('pageshow', refresh)
-    document.addEventListener('visibilitychange', refresh)
+    const stop = onPageResume(refresh)
     return () => {
       pending?.abort()
-      window.removeEventListener('focus', refresh)
-      window.removeEventListener('online', refresh)
-      window.removeEventListener('pageshow', refresh)
-      document.removeEventListener('visibilitychange', refresh)
+      stop()
     }
   }, [profileId, remote])
   if (history === undefined) return <small role="status">Consultando tu historial…</small>
