@@ -80,10 +80,33 @@ describe('Lectura opcional del cuestionario', () => {
     press('Escuchar pregunta')
     act(() => { lateError?.() })
     expect(screen.getByRole('button', { name: 'Detener lectura' })).toBeEnabled()
-    expect(speech.speak.mock.calls[1][0].text).toBe(screen.getByRole('heading').textContent)
+    expect(speech.speak.mock.calls[1][0].text).toBe(
+      screen.getByRole('heading').textContent + ' Elige una opción. Masculino, Femenino.',
+    )
     await act(async () => { press('Atrás') })
     expect(speech.cancel).toHaveBeenCalledTimes(2)
     expect(onAction).toHaveBeenLastCalledWith({ type: 'save', answers: initial.answers, step: 0 })
+  })
+
+  it.each([
+    { gender: 'Femenino', age: 27, coach: 'Sofía', adult: true },
+    { gender: 'Masculino', age: 16, coach: 'Leo', adult: false },
+  ] as const)('lee la bienvenida de $coach con las opciones disponibles', ({ gender, age, coach, adult }) => {
+    const speech = speaker()
+    const { show, onAction } = mount()
+    show({ ...initial, answers: { age, gender }, step: 2 })
+    expect(speech.speak).not.toHaveBeenCalled()
+    press('Escuchar pregunta')
+    const { text } = speech.speak.mock.calls[0][0]
+    expect(text).toBe([
+      `¡Hola! Soy ${coach}, tu coach.`,
+      screen.getByRole('heading').textContent,
+      'Elige una opción.',
+      'Ganar fuerza, Mejorar resistencia, Ganar músculo' + (adult ? ', Bajar de peso.' : '.'),
+    ].join(' '))
+    expect(text).not.toContain(initial.profile.name)
+    expect(text).not.toContain(String(age))
+    expect(onAction).not.toHaveBeenCalled()
   })
 
   it('cancela cuando cambia el enunciado en el mismo paso y conserva la edición en pantalla', () => {

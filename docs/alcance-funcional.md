@@ -22,6 +22,8 @@ En Entrenamiento, abrir una demostración de la biblioteca sin iniciar ni regist
 
 En el primer ingreso, comprobar que Leo o Sofía da la bienvenida y guía el cuestionario. Verificar que la persona pueda completarlo en pantalla sin habilitar el micrófono o responder por voz.
 
+«Escuchar pregunta» lee la bienvenida del coach al llegar al objetivo, el enunciado y las opciones disponibles. Si la pregunta es opcional, indica que se puede responder después. La lectura usa la voz local en español y termina al avanzar, retroceder o salir. El ensayo sin conexión usa un motor de voz simulado y responde con los controles de pantalla. Queda comprobar la salida de audio en ambos teléfonos físicos. [Recorrido de lectura](../tests/simulator/lectura.spec.ts).
+
 | Momento | Comportamiento previsto | Prueba o detalle por resolver |
 | --- | --- | --- |
 | Acceso | Solo el propietario habilita creadores de grupos. Cada administrador familiar invita directamente a miembros de su grupo sin aprobación adicional. Los miembros entran con Google y no pueden crear grupos ni extender invitaciones. | Comprobar que una invitación de miembro no otorga permisos de administrador ni acceso a otra familia. |

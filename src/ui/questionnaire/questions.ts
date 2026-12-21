@@ -65,12 +65,29 @@ export function optionsFor(field: Field, answers: Partial<Answers>): readonly (s
       return durations
     case 'goal':
       return choices.goal.filter(goal => goal !== 'Bajar de peso' || (answers.age ?? 0) >= 18)
+    case 'nextGoal':
+      return choices.nextGoal.filter(goal => goal !== 'Definición muscular' || (answers.age ?? 0) >= 18)
+    case 'extraMotivation':
+      return choices.motivation.filter(style => style !== answers.motivation)
     case 'equipment':
       return choices.equipment.filter(item => item !== 'Máquinas' ||
         (answers.location === 'Gimnasio' && !answers.equipment?.includes('Sin equipo')))
     default:
       return choices[field]
   }
+}
+
+const additionalStyles: Record<string, string> = {
+  'Rétame': 'Que me retes',
+  'Dame ánimo': 'Que me des ánimo',
+  'Explícame por qué': 'Que me expliques por qué',
+}
+
+export function optionLabel(field: Field, option: string | number) {
+  if (field === 'days') return weekdays[Number(option)]
+  if (field === 'minutes') return `${option} min`
+  if (field === 'extraMotivation') return additionalStyles[String(option)]
+  return option === 'Mancuernas' ? 'Pesas de mano (mancuernas)' : String(option)
 }
 
 // Al corregir una respuesta anterior, conservar solo las selecciones que sigan disponibles.

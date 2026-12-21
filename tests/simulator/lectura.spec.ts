@@ -1,5 +1,49 @@
 import { expect, test } from '@playwright/test'
 
+test('el cuestionario lee la bienvenida y las opciones sin red y permite responder en pantalla', async ({ page, context }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class {
+      constructor(public text: string) {}
+    } })
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      getVoices: () => [{ localService: true, lang: 'es-DO' }],
+      speak: (utterance: SpeechSynthesisUtterance) => {
+        document.body.dataset.speech = utterance.text
+        utterance.onstart?.(new Event('start') as SpeechSynthesisEvent)
+      },
+      cancel: () => { delete document.body.dataset.speech },
+    } })
+  })
+  await page.goto('/instalar/')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await button('Entrar como Ana').click()
+  await page.getByRole('spinbutton', { name: 'Edad ficticia en años' }).fill('28')
+  await button('Continuar').click()
+  await page.getByRole('radio', { name: 'Femenino' }).check()
+  await button('Continuar').click()
+  await expect(page.getByRole('heading', { name: '¿Cuál es tu objetivo principal?' })).toBeVisible()
+  const body = page.locator('body')
+  await expect(body).not.toHaveAttribute('data-speech')
+  await context.setOffline(true)
+  try {
+    await button('Escuchar pregunta').click()
+    await expect(body).toHaveAttribute('data-speech',
+      '¡Hola! Soy Sofía, tu coach. ¿Cuál es tu objetivo principal? Elige una opción. ' +
+      'Ganar fuerza, Mejorar resistencia, Ganar músculo, Bajar de peso.')
+    await page.getByRole('radio', { name: 'Ganar fuerza', exact: true }).check()
+    await button('Continuar').click()
+    await expect(page.getByRole('heading', { name: '¿Qué zonas quieres trabajar?' })).toBeVisible()
+    await expect(body).not.toHaveAttribute('data-speech')
+    await button('Escuchar pregunta').click()
+    await expect(body).toHaveAttribute('data-speech', /Puedes marcar varias opciones.*Abdomen.*Puedes responder después/)
+    await button('Responder después').click()
+    await expect(page.getByRole('heading', { name: '¿Qué capacidades quieres mejorar?' })).toBeVisible()
+    await expect(body).not.toHaveAttribute('data-speech')
+  } finally {
+    await context.setOffline(false)
+  }
+})
+
 for (const local of [true, false]) {
   test(local ? 'lee los datos de la semana y corta al salir' : 'conserva el texto si solo hay voces en línea', async ({ page }) => {
     await page.addInitScript((available) => {

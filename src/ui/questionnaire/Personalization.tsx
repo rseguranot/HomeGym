@@ -1,6 +1,6 @@
-import { choices, type Answers } from '../../contracts'
+import type { Answers } from '../../contracts'
 import { FoodChoices } from './FoodChoices'
-import { toggleExtra, type Field } from './questions'
+import { optionLabel, optionsFor, toggleExtra, type Field } from './questions'
 
 export interface WeightUnitControl {
   unit: string
@@ -16,12 +16,6 @@ interface Props extends WeightUnitControl {
 }
 
 const kgPerLb = 0.45359237
-const additionalStyles: Record<string, string> = {
-  'Rétame': 'Que me retes',
-  'Dame ánimo': 'Que me des ánimo',
-  'Explícame por qué': 'Que me expliques por qué',
-}
-
 function Measurements({ field, answers, update, invalid, errorId, unit, setUnit }: Props) {
   const factor = unit === 'lb' ? kgPerLb : 1
   const weight = answers.weightKg
@@ -66,7 +60,7 @@ export function Personalization(props: Props) {
     <FoodChoices answers={answers} update={update} />
   </>
   if (field === 'nextGoal') return <div className="questionnaire-options">
-    {choices.nextGoal.filter(goal => goal !== 'Definición muscular' || (answers.age ?? 0) >= 18)
+    {optionsFor(field, answers).map(String)
       .map(goal => <label key={goal} className="questionnaire-option">
         <input name="nextGoal" type="radio" checked={goal === answers.nextGoal}
           onChange={() => update({ ...answers, nextGoal: goal })} />
@@ -75,7 +69,7 @@ export function Personalization(props: Props) {
   </div>
   if (field !== 'focusAreas' && field !== 'homeObjects' && field !== 'abilities' && field !== 'extraMotivation') return null
   const selected = answers[field] ?? []
-  const options = field === 'extraMotivation' ? choices.motivation.filter(m => m !== answers.motivation) : choices[field]
+  const options = optionsFor(field, answers).map(String)
   const sheet = field === 'focusAreas' ? 'zonas' : field === 'homeObjects' ? 'objetos' : undefined
   return <>
     <p>Puedes marcar varias opciones.</p>
@@ -86,7 +80,7 @@ export function Personalization(props: Props) {
           <input type="checkbox" name={field} value={option} checked={selected.includes(option)}
             onChange={() => update(toggleExtra(answers, field, option))} />
           {sheet && <img alt="" src={'/media/q-' + sheet + '-' + index + '.webp'} />}
-          <span>{field === 'extraMotivation' ? additionalStyles[option] : option}</span>
+          <span>{optionLabel(field, option)}</span>
         </label>
       })}
     </div>

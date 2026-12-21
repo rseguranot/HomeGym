@@ -1,6 +1,6 @@
 import { useLayoutEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Square, Volume2 } from 'lucide-react'
-import { weekdays, type Action, type Answers, type Snapshot } from '../../contracts'
+import type { Action, Answers, Snapshot } from '../../contracts'
 import { PlannerError, recommendMinutes } from '../../domain/questionnaire'
 import { useNarration } from '../../training/narration'
 import { readUnit, unitEvent } from '../../progress/journal'
@@ -8,7 +8,7 @@ import type { WeightUnit } from '../../progress'
 import { Personalization, type WeightUnitControl } from './Personalization'
 import {
   compatibleAnswers, draftAnswers, isComplete, isMultiple, optional, route,
-  optionsFor, prompts, selectOption, steps, validationError,
+  optionLabel, optionsFor, prompts, selectOption, steps, validationError,
 } from './questions'
 
 interface Props {
@@ -61,12 +61,23 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, l
   const field = path[current]!
   const canSkip = optional(field)
   const question = realAccount && field === 'age' ? '¿Cuántos años tienes?' : prompts[field]
-  const narration = useNarration(question)
   const suggestion = field === 'minutes' ? recommendMinutes(answers) : field === 'diet' ? 'Variada' : undefined
   const value = answers[field] ?? suggestion
   const coach = answers.gender === 'Femenino' ? 'Sofía' : 'Leo'
+  const welcome = `¡Hola! Soy ${coach}, tu coach.`
   const cards = field === 'equipment'
   const multiple = isMultiple(field)
+  const options = optionsFor(field, answers)
+  const labels = options.map(option => field === 'minutes' ? `${option} minutos` : optionLabel(field, option))
+  const narration = useNarration([
+    current === 2 && welcome,
+    question,
+    labels.length > 0 && (multiple || (canSkip && field !== 'nextGoal')
+      ? 'Puedes marcar varias opciones.' : 'Elige una opción.'),
+    labels.length > 0 && labels.join(', ') + '.',
+    field === 'dislikedFoods' && 'Elige una categoría en pantalla y marca lo que no comes. Las alergias se registran por separado.',
+    canSkip && 'Puedes responder después.',
+  ].filter(Boolean).join(' '))
   const last = current === path.length - 1
   const disabled = busy || pending
 
@@ -163,7 +174,7 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, l
       </header>
       {current >= 2 && (
         <p id={`${id}-coach`} className="questionnaire-coach">
-          {current === 2 ? `¡Hola! Soy ${coach}, tu coach.` : `Tu coach, ${coach}`}{canSkip && " · Opcional"}
+          {current === 2 ? welcome : `Tu coach, ${coach}`}{canSkip && " · Opcional"}
         </p>
       )}
       <fieldset ref={group} className="questionnaire-field" disabled={disabled}>
@@ -200,14 +211,14 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, l
             {multiple && <p>Selecciona una o más opciones.</p>}
             {field === 'minutes' && <p>Te sugiero {suggestion} minutos. Puedes elegir otra duración.</p>}
             {field === 'motivation' && <p>Elige la que más te ayuda. Puedes agregar otras después.</p>}
-            {optionsFor(field, answers).map(option => (
+            {options.map(option => (
               <label key={option} className={cards ? "hg-card" : "questionnaire-option"}>
                 <input {...inputProps} type={multiple ? 'checkbox' : 'radio'} value={option}
                   required={!multiple}
                   checked={Array.isArray(value) ? value.some(item => item === option) : value === option}
                   onChange={() => update(selectOption(answers, field, option))} />
                 {cards && <img alt="" src={'/media/q-objetos-' + ({ 'Sin equipo': 9, Mancuernas: 6, Bandas: 7, Máquinas: 8 }[option] ?? 9) + '.webp'} />}
-                <span>{field === 'days' ? weekdays[Number(option)] : field === 'minutes' ? `${option} min` : option === 'Mancuernas' ? 'Pesas de mano (mancuernas)' : option}</span>
+                <span>{optionLabel(field, option)}</span>
               </label>
             ))}
           </div>
