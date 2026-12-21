@@ -102,6 +102,52 @@ it('descarta una lectura tardía al cambiar el cliente de sesión', async () => 
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
+it('retira las vistas previas al retomar y conserva solo las fechas vigentes', async () => {
+  const { request, calls, transport } = fixture()
+  await open(request)
+  select('Primera fecha', 'a')
+  await screen.findByRole('img', { name: /Primera foto/ })
+  select('Segunda fecha', 'b')
+  await screen.findByRole('img', { name: /Segunda foto/ })
+  click('Comparar')
+  let reply!: (value: typeof first[]) => void
+  transport.mockImplementationOnce(() => new Promise(resolve => { reply = resolve }))
+  act(() => {
+    window.dispatchEvent(new Event('focus'))
+    window.dispatchEvent(new Event('pageshow'))
+  })
+  expect(screen.getByText('Cargando fechas…')).toBeVisible()
+  expect(screen.queryByRole('img')).toBeNull()
+  expect(screen.queryByText(/Comparas las fotos/)).toBeNull()
+  expect(revoke.mock.calls.flat()).toEqual(['blob:ficticio-1', 'blob:ficticio-2'])
+  expect(calls('list')).toHaveLength(2)
+  await act(async () => { reply([second, third]) })
+  expect(screen.getByRole('combobox', { name: 'Primera fecha' })).toHaveValue('')
+  expect(screen.getByRole('combobox', { name: 'Segunda fecha' })).toHaveValue('b')
+  expect(await screen.findByRole('img', { name: /Segunda foto/ })).toHaveAttribute('src', 'blob:ficticio-3')
+  expect(calls('read').map(([command]) => command)).toEqual([
+    { type: 'read', photoId: 'a' }, { type: 'read', photoId: 'b' }, { type: 'read', photoId: 'b' },
+  ])
+})
+
+it('vuelve a consultar al recuperar la red aunque la consulta anterior siga pendiente', async () => {
+  const { request, calls, transport } = fixture()
+  await open(request)
+  select('Primera fecha', 'a')
+  await screen.findByRole('img', { name: /Primera foto/ })
+  let stale!: (value: typeof first[]) => void
+  transport.mockImplementationOnce(() => new Promise(resolve => { stale = resolve }))
+  fireEvent(window, new Event('focus'))
+  transport.mockResolvedValueOnce([second])
+  fireEvent(window, new Event('online'))
+  await waitFor(() => expect(calls('list')).toHaveLength(3))
+  expect(calls('list')[1][1].aborted).toBe(true)
+  await act(async () => { stale([first, second, third]) })
+  expect(screen.queryByRole('img')).toBeNull()
+  expect(screen.getByRole('combobox', { name: 'Primera fecha' })).toHaveValue('')
+  expect(screen.getAllByRole('option').map(option => (option as HTMLOptionElement).value)).toEqual(['', 'b', '', 'b'])
+})
+
 it('valida el día y el archivo y reintenta la confirmación con la misma reserva y contenido', async () => {
   const { request, calls, attempt } = fixture()
   attempt.mockRejectedValueOnce(new Error('Respuesta perdida'))

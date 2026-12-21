@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { ImageIcon } from 'lucide-react'
 import { AccountRejection } from '../contracts/accounts'
 import { validDate } from '../progress/core'
@@ -6,6 +6,7 @@ import { photoDatesChanged } from '../progress/reminder-photos'
 import { maxPhotoBytes, type PhotoCommand, type PhotoFormat, type PhotoReference, type PhotoResponses } from '../progress/photos'
 import { ProgressPhotos, type PhotoSelection, type ProgressPhoto } from './ProgressPhotos'
 import { iso, local, Modal } from './Shared'
+import { onPageResume } from './page-resume'
 
 export type ProgressPhotoRequest = <C extends PhotoCommand>(command: C, signal: AbortSignal) => Promise<PhotoResponses[C['type']]>
 
@@ -95,6 +96,7 @@ function PrivatePhotosDialog({ request, close }: { request: ProgressPhotoRequest
   const [message, setMessage] = useState('')
   const upload = useRef<Upload>(undefined)
   const mutation = useRef<AbortController>(undefined)
+  const listPending = useRef(true)
   const comparison = useRef<HTMLDivElement>(null)
   const first = status === 'ready' && list.some(item => item.photoId === selection.first) ? selection.first : null
   const second = status === 'ready' && list.some(item => item.photoId === selection.second) ? selection.second : null
@@ -103,6 +105,7 @@ function PrivatePhotosDialog({ request, close }: { request: ProgressPhotoRequest
 
   useEffect(() => {
     const controller = new AbortController()
+    listPending.current = true
     void (async () => {
       try {
         const entries = await request({ type: 'list' }, controller.signal)
@@ -112,19 +115,30 @@ function PrivatePhotosDialog({ request, close }: { request: ProgressPhotoRequest
           first: entries.some(item => item.photoId === current.first) ? current.first : null,
           second: entries.some(item => item.photoId === current.second) ? current.second : null,
         }))
+        setAction(current => current?.type === 'remove' && !entries.some(item => item.photoId === current.photoId)
+          ? undefined : current)
         setStatus('ready')
       } catch {
         if (!controller.signal.aborted) setStatus('error')
+      } finally {
+        if (!controller.signal.aborted) listPending.current = false
       }
     })()
     return () => controller.abort()
   }, [request, refresh])
   useEffect(() => () => mutation.current?.abort(), [])
 
-  function refreshList() {
+  const refreshList = useCallback(() => {
+    listPending.current = true
     setStatus('loading')
     reload(value => value + 1)
-  }
+  }, [])
+
+  useEffect(() => onPageResume(event => {
+    if (document.hidden || (listPending.current && event.type !== 'online')) return
+    setMessage('')
+    refreshList()
+  }), [refreshList])
 
   function cancelAction() {
     upload.current = undefined
@@ -136,6 +150,7 @@ function PrivatePhotosDialog({ request, close }: { request: ProgressPhotoRequest
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!action || mutation.current) return
+    if (action.type === 'remove' && status !== 'ready') return
     if (action.type === 'add') {
       if (!validDate(date) || date.startsWith('0000-') || date > iso(new Date())) {
         setError('Elige una fecha válida hasta hoy.')
@@ -200,7 +215,7 @@ function PrivatePhotosDialog({ request, close }: { request: ProgressPhotoRequest
   const photos = list.map(({ photoId, date: day }) => ({
     id: photoId, date: day, preview: photoId === first ? firstPreview : photoId === second ? secondPreview : undefined,
   }))
-  const removal = action?.type === 'remove' ? list.find(item => item.photoId === action.photoId) : undefined
+  const removal = status === 'ready' && action?.type === 'remove' ? list.find(item => item.photoId === action.photoId) : undefined
   return <Modal title="Fotos de Progreso" close={close}>
     <div ref={comparison}>
       <ProgressPhotos embedded photos={photos} selection={selection} status={status} busy={busy || !!action}
@@ -230,7 +245,7 @@ function PrivatePhotosDialog({ request, close }: { request: ProgressPhotoRequest
         </label>
       </> : <p>¿Quieres eliminar la foto{removal ? ' del ' + dateLabel.format(local(removal.date)) : ''}?</p>}
       {error && <p role="alert">{error}</p>}
-      <button className="row" type="submit" disabled={busy}>
+      <button className="row" type="submit" disabled={busy || (action.type === 'remove' && status !== 'ready')}>
         {action.type === 'add' ? 'Guardar foto' : 'Confirmar eliminación'}
       </button>
       <button className="row" type="button" disabled={busy} onClick={() => {

@@ -384,7 +384,7 @@ async function verifyProgressPhotos(browser, fixture, ana, anaProfileId) {
     assert.deepEqual(peerRead.entry, ownPeer)
     assert.notEqual(peerRead.file.base64, decoded.file.base64)
     await photoRequest(peer, { type: 'read', photoId: own.photoId }, 404)
-    const remaining = await verifyProgressPhotoPanel(fixture, ana, peer, ownPeer)
+    const remaining = await verifyProgressPhotoPanel(browser, fixture, ana, peer, ownPeer)
     await verifyPhotoExportAfterLeaving(peer, ana, peerRead, remaining.photoId)
     assert.equal(fixture.photoObjectCount(), 2)
     await verifyPhotoRejoinAndErasure(browser, fixture, ana, peerRead, remaining.photoId)
@@ -405,7 +405,7 @@ async function expectReleasedPhoto(page, url) {
   }, url)).toBe(true)
 }
 
-async function verifyProgressPhotoPanel(fixture, ana, peer, ownPeer) {
+async function verifyProgressPhotoPanel(browser, fixture, ana, peer, ownPeer) {
   await fixture.acceptPlan('invitee')
   await fixture.acceptPlan('outsider')
   for (const { page } of [ana, peer]) {
@@ -519,8 +519,37 @@ async function verifyProgressPhotoPanel(fixture, ana, peer, ownPeer) {
   const confirm = dialog.getByRole('button', { name: 'Confirmar eliminación', exact: true })
   await expect(confirm).toBeVisible()
   assert.equal(ana.requests.filter(({ type }) => type === 'remove').length, priorRemovals)
-  await confirm.click()
-  await expect(dialog.getByText('La foto ya no está visible. El borrado sigue pendiente.', { exact: true })).toBeVisible()
+  const mirror = await authenticate(browser, fixture, 'invitee')
+  try {
+    await mirror.page.getByRole('button', { name: 'Progreso', exact: true }).click()
+    await openButton(mirror).click()
+    const mirrorDialog = panel(mirror)
+    const mirrorSecond = mirrorDialog.getByRole('combobox', { name: 'Segunda fecha' })
+    const mirrorImage = mirrorDialog.getByRole('img', { name: /^Segunda foto de progreso del / })
+    await mirrorSecond.selectOption(newer)
+    await expect(mirrorImage).toBeVisible()
+    const mirrorUrl = await mirrorImage.evaluate(async image => {
+      await image.decode()
+      return image.src
+    })
+
+    await confirm.click()
+    await expect(dialog.getByText('La foto ya no está visible. El borrado sigue pendiente.', { exact: true })).toBeVisible()
+    const beforeResume = mirror.requests.length
+    await mirror.page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect.poll(() => mirror.requests.slice(beforeResume).some(({ type, status, result }) =>
+      type === 'list' && status === 200 && result.some(({ photoId }) => photoId === older) &&
+      !result.some(({ photoId }) => photoId === newer))).toBe(true)
+    await expect(mirrorDialog).toBeVisible()
+    await expect(mirrorSecond).toHaveValue('')
+    await expect(mirrorSecond.locator('option[value="' + newer + '"]')).toHaveCount(0)
+    await expect(mirrorImage).toHaveCount(0)
+    await expectReleasedPhoto(mirror.page, mirrorUrl)
+    assert(!mirror.requests.slice(beforeResume).some(({ type }) => type === 'remove'))
+    verifyTransport(mirror)
+  } finally {
+    await mirror.page.close()
+  }
   await expect(second).toHaveValue('')
   await expect(second.locator('option[value="' + newer + '"]')).toHaveCount(0)
   await expect(img('Segunda')).toHaveCount(0)
