@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { AccountCommand, AccountResult } from '../contracts/accounts'
 import type { DemoSnapshot } from '../data/planner'
 import type { WeightUnit } from '../progress'
@@ -7,7 +7,7 @@ import { demoTimeline, timelineWithConflicts, type TimelineItem } from '../progr
 import { trainingStore, type Session } from '../training'
 import { local } from './Shared'
 
-type Remote = (command: AccountCommand) => Promise<AccountResult>
+type Remote = (command: AccountCommand, signal?: AbortSignal) => Promise<AccountResult>
 type Props = { snapshot: DemoSnapshot; journal: Journal; unit: WeightUnit; remote?: Remote }
 const day = new Intl.DateTimeFormat('es-DO', { dateStyle: 'medium' })
 
@@ -23,28 +23,45 @@ export function ProgressTimeline(props: Props) {
 }
 
 function AccountEntries({ remote, profileId }: { remote: Remote; profileId: string }) {
-  const [entries, set] = useState<readonly TimelineItem[] | null>()
-  const [localConflicts, setLocalConflicts] = useState<readonly Session[] | null>()
-  const load = useEffectEvent(async () => {
-    const result = await remote({ type: 'progressTimeline' })
-    if (result.view.status !== 'active' || result.view.snapshot?.profile.id !== profileId ||
-        !Array.isArray(result.timeline)) return null
-    return result.timeline
-  })
+  const [history, show] = useState<{ entries: readonly TimelineItem[]; localConflicts: readonly Session[] | null } | null>()
   useEffect(() => {
-    let active = true
-    load().then(result => {
-      if (!active) return
-      set(result)
-      if (result) void trainingStore.conflictedWorkouts(profileId).then(
-        sessions => { if (active) setLocalConflicts(sessions) },
-        () => { if (active) setLocalConflicts(null) },
-      )
-    }, () => { if (active) set(null) })
-    return () => { active = false }
-  }, [profileId])
-  if (entries === undefined) return <small role="status">Consultando tu historial…</small>
-  if (!entries) return <p role="alert">No pudimos consultar tu historial. Cierra y abre la línea de tiempo para reintentar.</p>
+    let pending: AbortController | undefined
+    function refresh() {
+      if (document.hidden || pending) return
+      const controller = new AbortController()
+      pending = controller
+      const { signal } = controller
+      void (async () => {
+        try {
+          const result = await remote({ type: 'progressTimeline' }, signal)
+          if (result.view.status !== 'active' || result.view.snapshot?.profile.id !== profileId ||
+              !Array.isArray(result.timeline)) throw new Error('Historial de progreso no disponible.')
+          signal.throwIfAborted()
+          const localConflicts = await trainingStore.conflictedWorkouts(profileId).catch(() => null)
+          if (!signal.aborted) show({ entries: result.timeline, localConflicts })
+        } catch {
+          if (!signal.aborted) show(null)
+        } finally {
+          pending = undefined
+        }
+      })()
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    window.addEventListener('online', refresh)
+    window.addEventListener('pageshow', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      pending?.abort()
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('online', refresh)
+      window.removeEventListener('pageshow', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [profileId, remote])
+  if (history === undefined) return <small role="status">Consultando tu historial…</small>
+  if (!history) return <p role="alert">No pudimos consultar tu historial. Cierra y abre la línea de tiempo para reintentar.</p>
+  const { entries, localConflicts } = history
   return <>
     <small>Incluye los entrenamientos sincronizados y los cierres de este dispositivo pendientes de revisión.</small>
     {localConflicts === null && <p role="alert">No se pudieron consultar los cierres de este dispositivo.</p>}

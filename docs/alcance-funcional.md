@@ -94,6 +94,8 @@ Al guardar un cierre sin conexión, el laboratorio muestra el aviso de sincroniz
 
 En Chromium y WebKit, un dispositivo cerró una sesión sin conexión mientras otro activaba la siguiente semana. Al sincronizar y volver a la pestaña con el historial abierto, el cierre apareció una sola vez en su fecha de la semana anterior. La semana activa mantuvo cero de tres sesiones completadas. Queda repetir el recorrido en dos teléfonos del piloto. [Prueba de sincronización](../tests/accounts-mobile/sync.spec.ts).
 
+La línea de tiempo de Progreso vuelve a consultar la cuenta al regresar a la app o recuperar la conexión. Con dos navegadores del mismo perfil ficticio, el cierre tardío apareció una sola vez en la línea de tiempo que ya estaba abierta, junto al cierre sincronizado anteriormente. Cerrar la vista o cambiar de cuenta cancela la lectura pendiente. [Recorrido de dos equipos](../tests/accounts-mobile/sync.spec.ts).
+
 En Chromium, la recuperación de una rutina movió la fecha en ambos calendarios. Tras autorizar el inicio en un dispositivo ficticio, se le cortó la conexión. El segundo navegador, con un identificador de dispositivo distinto, recibió un 409 al intentar iniciar la misma rutina y el reproductor no se abrió. El primer navegador pudo guardar el cierre sin red y, al reconectar, el historial conservó una sola sesión en la fecha reprogramada. [Prueba de reserva y cierre](../tests/accounts-mobile/reschedule.spec.ts).
 
 En la demo, la prueba retiene una lectura de Ana mientras otra pestaña cambia a Juan. Al terminar la lectura anterior, la pestaña conserva la selección de perfil. Al elegir a Ana otra vez, se puede reabrir su entrenamiento guardado en pausa. [Prueba de continuidad entre pestañas](../tests/simulator/continuidad.spec.ts).

@@ -132,6 +132,11 @@ test('recupera la respuesta perdida y conserva un cierre rechazado al recargar',
         await archived.locator('summary').click()
         const completed = archived.getByText(/· Completado$/)
         await expect(completed).toHaveCount(1)
+        const timelinePanel = second.locator('details').filter({ has: second.getByText('Línea de tiempo', { exact: true }) })
+        await timelinePanel.locator('summary').click()
+        const timeline = timelinePanel.getByRole('list', { name: 'Historial de progreso' })
+        const timelineClosures = timeline.getByText('Sesión completada', { exact: true })
+        await expect(timelineClosures).toHaveCount(1)
         const delivered = page.waitForResponse(response =>
           response.url() === origin + '/account' && response.request().method() === 'POST' &&
           response.request().postDataJSON().report?.workoutId === later.workoutId)
@@ -141,6 +146,8 @@ test('recupera la respuesta perdida y conserva un cierre rechazado al recargar',
         await expect(completed).toHaveCount(1)
         await second.evaluate(() => window.dispatchEvent(new Event('focus')))
         await expect(completed).toHaveCount(2)
+        await expect(timelineClosures).toHaveCount(2)
+        await expect(timelinePanel).toHaveAttribute('open', '')
         await expect(archived).toHaveAttribute('open', '')
         await expect(current).toBeVisible()
         const updated = await second.evaluate(() => labSync.history())

@@ -23,7 +23,7 @@ function result(journal = empty, id = 'ana', age = 24): AccountResult {
   }, journal }
 }
 
-const transport = () => vi.fn<(cmd: AccountCommand) => Promise<AccountResult>>()
+const transport = () => vi.fn<(cmd: AccountCommand, signal?: AbortSignal) => Promise<AccountResult>>()
 function panel(remote: ReturnType<typeof transport>, id = 'ana', age = 24) {
   return <BodyJournal profileId={id} age={age} snapshot={result(empty, id, age).view.snapshot} remote={remote} />
 }
@@ -83,7 +83,7 @@ describe('Bitácora privada en la cuenta', () => {
     await vi.waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
     await toggleTimeline()
     await screen.findByText(entry.title)
-    expect(send).toHaveBeenLastCalledWith({ type: 'progressTimeline' })
+    expect(send).toHaveBeenLastCalledWith({ type: 'progressTimeline' }, expect.any(AbortSignal))
     expect(trainingStore.conflictedWorkouts).toHaveBeenCalledExactlyOnceWith('ana')
   })
 
@@ -97,6 +97,7 @@ describe('Bitácora privada en la cuenta', () => {
     await screen.findByText('Consultando tu historial…')
     ui.rerender(panel(send, 'otro'))
     await screen.findByText('Línea de tiempo')
+    expect(send.mock.calls.find(([command]) => command.type === 'progressTimeline')?.[1]?.aborted).toBe(true)
     await act(async () => resolve({ ...result(), timeline: [entry] }))
     expect(screen.queryByText(entry.title)).not.toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Historial de progreso' })).not.toBeInTheDocument()

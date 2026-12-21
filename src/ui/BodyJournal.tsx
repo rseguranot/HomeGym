@@ -17,7 +17,7 @@ type Props = {
   profileId: string
   age: number
   snapshot?: DemoSnapshot
-  remote?: (cmd: AccountCommand) => Promise<AccountResult>
+  remote?: (cmd: AccountCommand, signal?: AbortSignal) => Promise<AccountResult>
 }
 type Dialog =
   | { mode: 'edit'; unit: WeightUnit; record?: JournalRecord }
