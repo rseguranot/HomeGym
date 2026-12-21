@@ -238,6 +238,12 @@ La copia privada `private/HomeGym-0.15.0-debug-a3c529c.apk` reúne los recursos 
 
 Chromium y WebKit conservaron el horario del borrador de Juan y el plan de Ana con el lunes ajustado al migrar los recursos de ambas APK firmadas. Los dos motores aprobaron dos ciclos de escucha con un motor de prueba. También pasó el arranque con API antiguas de WebView simuladas. Queda instalar esta copia sobre 0.14.0 en un teléfono físico y repetir el recorrido sin red. Para reproducirla, compila `a3c529c` con `npm run build -- --mode android` y `VITE_ANDROID_UPDATE_URL` vacío, y usa la base verificada y el certificado local siguiendo la preparación de depuración de esta guía.
 
+### Copia de depuración de `d0ad5ae`
+
+`private/HomeGym-0.15.0-debug-d0ad5ae.apk` incorpora el menú y el diario de la revisión `d0ad5ae`. Usa la base nativa verificada de `e6f5238`, con los mismos archivos Android, configuración de Capacitor y dependencias. El paquete `com.rseguranot.homegym.debug`, versión 0.15.0 y código 15, conserva el certificado de 0.14.0 y tiene firmas v2 y v3 válidas. Los 166 recursos web coinciden con `dist` y se confirmó el evento de reanudación en el DEX. SHA-256 `AD63F0438E4C3E07A8F3E40E6889834D472CAAC28CF718D758D580E87AD8D801`. [Base de GitHub Actions](https://github.com/rseguranot/HomeGym/actions/runs/50698607772/artifacts/17395292180).
+
+Chromium y WebKit conservaron el horario del borrador de Juan y el plan ajustado de Ana al migrar los recursos de las APK firmadas. Pasaron dos ciclos de escucha con un motor de prueba y el arranque con API antiguas de WebView simuladas. Para reproducirla, compila `d0ad5ae` en modo `android` con `VITE_ANDROID_UPDATE_URL` vacío y usa la base verificada y el certificado de depuración local. Sigue pendiente instalar sobre 0.14.0 en un teléfono físico y repetir el recorrido sin red.
+
 ### Copia familiar de depuración del 18 de diciembre
 
 `private/HomeGym-0.15.0-debug-familiar.apk` incorpora la variante de sentadilla con silla estable, el guardado nativo de avisos y el receptor de horas de silencio. Se combinó la base `bf5099a` con los recursos Android de `b412d48`. El ZIP y la APK de entrada coincidieron con sus sumas de CI. La copia de salida conserva el paquete `com.rseguranot.homegym.debug` y el certificado de la 0.14.0, con firmas v2 y v3 válidas y 164 recursos idénticos a `dist`. SHA-256 `3886C3FF24118E5E11A60C8E8A569FF7BC1AF07F9B017C8693379D5FB9DE0B14`. [Base de GitHub Actions](https://github.com/rseguranot/HomeGym/actions/runs/50294118563/artifacts/17226032564).
