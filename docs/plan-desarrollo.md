@@ -535,6 +535,8 @@ Si vence la reserva de una foto, el formulario conserva el archivo y la fecha. A
 
 ### Reservas de IA al cambiar el mes
 
+Si Nova devuelve contadores coherentes por encima del límite comprobado, el presupuesto pausa las nuevas reservas de ese modelo en todas las familias. Las pruebas verifican que la pausa sobreviva al cambio de mes y de tarifa. Cuando el importe cabe en la reserva, se liquida sin mostrar el texto. Si se superan los topes reservados, el saldo sigue retenido para conciliación. El proveedor de pago permanece apagado. [Control del proveedor](../server/providers/README.md#presupuesto-y-fallos).
+
 Las reservas inciertas mantienen su efecto sobre el saldo global y familiar al cambiar el mes UTC. La liquidación conserva el mes original y libera los contadores en la misma transacción. Las pruebas usan importes ficticios y cubren concurrencia, reinicio y cierre repetido. La respuesta válida del transporte genera un comprobante interno e idempotente. Si se pierde la respuesta del proveedor, el piloto todavía necesita una fuente independiente para conciliar la solicitud. El proveedor de pago sigue apagado. [Reglas de presupuesto](../src/coach/README.md).
 
 Converse recibe el identificador opaco de intento que se guardó en la reserva. El extractor local ya compara el ámbito, la referencia de intento, la ventana temporal y los contadores de un registro ficticio con la solicitud esperada. Queda autenticar el origen en el piloto aislado y comprobar que los registros lleguen sin contenido familiar. Los informes de facturación se comparan por totales. Una solicitud sin comprobante válido mantiene el saldo retenido. [Contrato del proveedor](../server/providers/README.md).

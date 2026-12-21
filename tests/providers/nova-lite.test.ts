@@ -3,7 +3,7 @@ import { createNovaLite, type ConverseInput, type ConverseTransport, type NovaQu
 import { reconcileNovaUsageLog } from '../../server/providers/nova-usage-evidence'
 import { memoryStore } from '../../server/store'
 import { coachBudget } from '../../src/coach'
-import { account, ana, juan, owner } from '../coach/fixtures'
+import { account, ana, juan, owner, rosa } from '../coach/fixtures'
 
 const question = { type: 'ask', id: 'consulta_01', text: '¿Cómo me organizo hoy?' } as const
 const usage = { inputTokens: 101, outputTokens: 3, totalTokens: 104 }
@@ -89,6 +89,7 @@ describe('Nova 2 Lite en el servidor privado', () => {
     for (const change of [
       { enabled: undefined }, { enabled: false }, { enabled: 'true' as unknown as boolean },
       { inputTokenBound: undefined as unknown as () => number },
+      { budget: { ...budget, pauseProvider: undefined as unknown as typeof budget.pauseProvider } },
       { timeoutMs: 0 }, { timeoutMs: 0.5 }, { timeoutMs: 30_001 },
       { microsPerMillion: { input: 0, output: 1 } },
       { microsPerMillion: { input: 1, output: Number.NaN } },
@@ -122,12 +123,33 @@ describe('Nova 2 Lite en el servidor privado', () => {
   })
 
   it('liquida el consumo comprobado y retira la respuesta si el límite local fue insuficiente', async () => {
-    const { options, totals } = await setup()
+    const { budget, converse, options, store, totals } = await setup()
     const { ask } = createNovaLite({ ...options, inputTokenBound: () => usage.inputTokens - 1 })
     await expect(ask(ana, question)).rejects.toMatchObject({ status: 502 })
     const { global, family } = await totals()
     expect(global).toMatchObject({ spent: 30, held: 0 })
     expect(family).toEqual(global)
+    await budget.setLimit(owner, { familyId: 'sur' }, 5000)
+    const restarted = coachBudget(store, () => Date.UTC(2027, 1, 1))
+    const other = createNovaLite({ ...options, budget: restarted,
+      microsPerMillion: { ...microsPerMillion, input: 300_000 } })
+    const retry = { ...question, id: 'consulta_ampliada' }
+    await expect(other.ask(rosa, retry)).rejects.toMatchObject({ status: 503, message: /límites/ })
+    await expect(other.ask(rosa, retry)).rejects.toMatchObject({ status: 503, message: /límites/ })
+    expect(converse).toHaveBeenCalledTimes(1)
+    expect((await restarted.usage(owner, 'sur')).global).toMatchObject({ held: 0, carriedHeld: 0, spent: 0 })
+  })
+
+  it.each([
+    { inputTokens: 4097, outputTokens: 3, totalTokens: 4100 },
+    { inputTokens: 101, outputTokens: 385, totalTokens: 486 },
+  ])('pausa el modelo ante consumo por encima del tope y conserva la reserva (%#)', async observed => {
+    const { ask, converse, totals } = await setup()
+    converse.mockResolvedValueOnce({ ...answer, usage: observed })
+    await expect(ask(ana, question)).rejects.toMatchObject({ status: 502 })
+    await expect(ask(ana, { ...question, id: 'consulta_nueva' })).rejects.toMatchObject({ status: 503, message: /límites/ })
+    expect(converse).toHaveBeenCalledTimes(1)
+    expect((await totals()).global).toMatchObject({ held: 1600, spent: 0 })
   })
 
   it('comprueba el envío completo antes de reservar y lo aísla de cambios del comprobador', async () => {

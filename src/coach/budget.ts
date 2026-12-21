@@ -34,10 +34,11 @@ type Ticket = Conversation & {
   period: string
   reservedAtMs?: number
   state: 'held' | 'denied' | 'settled' | 'released'
+  providerPaused?: true
   actual?: number
   receipt?: ProviderEvidence
 }
-export type Reservation = { start: boolean; state: Ticket['state']; period: string }
+export type Reservation = { start: boolean; state: Ticket['state']; period: string; providerPaused?: true }
 
 function requireOwner(access: Owner) {
   if (!access.ownerSub || access.ownerSub === 'UNASSIGNED' || access.identity.sub !== access.ownerSub) {
@@ -112,6 +113,7 @@ const usageKey = (scope: BudgetScope, period: string) => 'coach:usage:' + period
 const pendingKey = (scope: BudgetScope) => 'coach:pending:' + scopeKey(scope)
 const ticketKey = (id: string) => 'coach:request:' + validId(id)
 const attemptKey = (id: string) => 'coach:attempt:' + validId(id)
+const providerPauseKey = (modelId: string) => 'coach:provider-pause:' + modelId
 
 function alertKeys(familyId: string, period: string) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw new RangeError('Mes inválido.')
@@ -301,12 +303,13 @@ export function coachBudget(store: Store, clock: () => number = Date.now) {
               !sameRate(prior.provider?.rate, rate)) {
             throw new Error('Identificador de solicitud en conflicto.')
           }
-          return { start: false, state: prior.state, period: prior.period }
+          return { start: false, state: prior.state, period: prior.period, ...(prior.providerPaused && { providerPaused: true }) }
         }
         const balances = await both(tx, familyId, period)
         if (!balances) return null
         const { global, family } = balances
-        const start = maximum <= available(global) && maximum <= available(family)
+        const providerPaused = rate && await tx.get(providerPauseKey(rate.modelId)) !== undefined
+        const start = !providerPaused && maximum <= available(global) && maximum <= available(family)
         if (start) {
           if (provider?.rate) {
             const index = attemptKey(provider.attemptId)
@@ -318,8 +321,25 @@ export function coachBudget(store: Store, clock: () => number = Date.now) {
         }
         const state = start ? 'held' : 'denied'
         tx.put(key, { id, profileId, familyId, channel, maximum, period, state,
+          ...(providerPaused && { providerPaused: true }),
           ...(provider && { provider }), ...(start && rate && { reservedAtMs }) } satisfies Ticket)
-        return { start, state, period }
+        return { start, state, period, ...(providerPaused && { providerPaused: true }) }
+      })
+    },
+
+    // El adaptador interno pausa el modelo a partir de un intento reservado y verificado.
+    pauseProvider(id: string, attempt: ProviderAttempt) {
+      const key = ticketKey(id)
+      const expected = providerAttempt(attempt)
+      return store.run(async tx => {
+        const ticket = await tx.get<Ticket>(key)
+        if (!ticket || ticket.id !== id || ticket.state === 'denied' || !ticket.provider?.rate ||
+            !sameAttempt(ticket.provider, expected) || await tx.get(attemptKey(expected.attemptId)) !== id) {
+          throw new Error('La pausa no corresponde a una reserva del proveedor.')
+        }
+        const mark = providerPauseKey(checkedRate(ticket.provider.rate).modelId)
+        if (await tx.get(mark) !== undefined) return
+        tx.put(mark, expected)
       })
     },
 

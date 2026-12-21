@@ -294,6 +294,25 @@ describe('Conciliación de solicitudes del proveedor', () => {
   const rate = { modelId: 'fixture.model-v1:0', inputMicrosPerMillion: 1_000_000, outputMicrosPerMillion: 1_000_000,
     maxInputTokens: 60, maxOutputTokens: 40 }
 
+  it('exige la reserva original para pausar y permite conciliar y consultar otros modelos', async () => {
+    const { budget, store } = await setup(300, 300)
+    const priced = { ...reserved, provider: { ...provider, rate } }
+    await budget.reserve(ana, priced)
+    await expect(budget.pauseProvider('sin-reserva', provider)).rejects.toThrow(/reserva/)
+    await expect(budget.pauseProvider(reserved.id, { ...provider, rateVersion: 'otra-tarifa' })).rejects.toThrow(/reserva/)
+    const other = { ...priced, id: 'proveedor-b', provider: { ...priced.provider, attemptId: 'envio-b' } }
+    await expect(budget.reserve(rosa, other)).resolves.toMatchObject({ state: 'held' })
+    await Promise.all([budget.pauseProvider(reserved.id, provider), budget.pauseProvider(reserved.id, provider)])
+    const next = { ...priced, id: 'proveedor-c', provider: { ...priced.provider, attemptId: 'envio-c' } }
+    const restarted = coachBudget(store, () => Date.UTC(2027, 1, 1))
+    await restarted.setLimit(owner, 'global', 400)
+    await expect(restarted.reserve(rosa, next)).resolves.toMatchObject({ state: 'denied', providerPaused: true })
+    await expect(restarted.providerReservation(next.provider.attemptId)).resolves.toBeUndefined()
+    await expect(restarted.reconcile(reserved.id, charge)).resolves.toEqual({ changed: true })
+    next.provider.rate = { ...rate, modelId: 'fixture.model-v2:0' }
+    await expect(restarted.reserve(rosa, { ...next, id: 'proveedor-d' })).resolves.toMatchObject({ state: 'held' })
+  })
+
   it('resuelve la tarifa original por intento tras reiniciar y cambiar el mes', async () => {
     const { budget, store, nextMonth } = await setup(300, 300)
     const priced = { ...reserved, provider: { ...provider, rate: { ...rate } } }

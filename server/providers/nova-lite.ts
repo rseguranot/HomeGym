@@ -32,7 +32,7 @@ export type ConverseTransport = (
 
 export interface NovaOptions {
   enabled?: boolean
-  budget: Pick<ReturnType<typeof coachBudget>, 'reserve' | 'reconcile'>
+  budget: Pick<ReturnType<typeof coachBudget>, 'reserve' | 'reconcile' | 'pauseProvider'>
   converse: ConverseTransport
   /** Límite superior verificado localmente para la solicitud completa, sin invocar al proveedor. */
   inputTokenBound: (request: ConverseInput) => number | undefined
@@ -97,16 +97,16 @@ function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-function tokens(value: unknown, maximum: number): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= maximum
+function tokens(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
 
 function readUsage(response: unknown) {
   const invalid = () => new Denied('No se pudo verificar el consumo del coach.', 502)
   if (!record(response) || !record(response.usage)) throw invalid()
   const { inputTokens, outputTokens, totalTokens, cacheReadInputTokens, cacheWriteInputTokens, cacheDetails } = response.usage
-  if (!tokens(inputTokens, maxInputTokens) || !inputTokens || !tokens(outputTokens, maxTokens) ||
-      totalTokens !== inputTokens + outputTokens ||
+  if (!tokens(inputTokens) || !inputTokens || !tokens(outputTokens) ||
+      !tokens(totalTokens) || totalTokens !== inputTokens + outputTokens ||
       (cacheDetails !== undefined && (!Array.isArray(cacheDetails) || cacheDetails.length !== 0)) ||
       (cacheReadInputTokens !== undefined && cacheReadInputTokens !== 0) ||
       (cacheWriteInputTokens !== undefined && cacheWriteInputTokens !== 0)) throw invalid()
@@ -144,7 +144,8 @@ export function createNovaLite(options?: NovaOptions) {
 
   async function ask(account: CoachAccount, question: NovaQuestion) {
     if (enabled !== true || typeof converse !== 'function' || typeof inputTokenBound !== 'function' || typeof budget?.reserve !== 'function' ||
-        typeof budget.reconcile !== 'function' || !Number.isInteger(timeoutMs) || timeoutMs < 1 ||
+        typeof budget.reconcile !== 'function' || typeof budget.pauseProvider !== 'function' ||
+        !Number.isInteger(timeoutMs) || timeoutMs < 1 ||
         timeoutMs > 30_000 || !input || !output || !Number.isSafeInteger(input) ||
         !Number.isSafeInteger(output) || input < 0 || output < 0) {
       throw new Denied('El proveedor del coach no está habilitado.', 503)
@@ -176,6 +177,7 @@ export function createNovaLite(options?: NovaOptions) {
     // Redondear hacia arriba una sola vez por consulta, en microdólares enteros.
     const maximum = providerCost(rate, maxInputTokens, maxTokens)
     const ticket = await budget.reserve(account, { id, channel: 'text', maximum, provider: { ...provider, rate } })
+    if (ticket.providerPaused) throw new Denied('El proveedor está en pausa mientras se revisan sus límites.', 503)
     if (ticket.state === 'denied') throw new Denied('El coach está en pausa por el límite mensual.', 429)
     if (ticket.start !== true || ticket.state !== 'held') throw new Denied('Ya recibí esta consulta.', 409)
 
@@ -183,10 +185,14 @@ export function createNovaLite(options?: NovaOptions) {
     // es verificable se liquida incluso cuando el contenido sea inválido.
     const response = await invoke(converse, request, timeoutMs)
     const usage = readUsage(response)
+    const exceededReservation = usage.inputTokens > maxInputTokens || usage.outputTokens > maxTokens
+    const exceededBound = usage.inputTokens > inputBound
+    if (exceededReservation || exceededBound) await budget.pauseProvider(id, provider)
+    if (exceededReservation) throw new Denied('No se pudo verificar el consumo del coach.', 502)
     const costMicros = providerCost(rate, usage.inputTokens, usage.outputTokens)
     await budget.reconcile(id, novaUsageReceipt({ ...provider, ...usage,
       requestId: transportRequestId(response), actual: costMicros }))
-    if (usage.inputTokens > inputBound) throw new Denied('No se pudo verificar el límite de entrada del coach.', 502)
+    if (exceededBound) throw new Denied('No se pudo verificar el límite de entrada del coach.', 502)
     if (!usage.outputTokens) throw new Denied('El coach no devolvió una respuesta.', 502)
     return { reply: readReply(response), usage, costMicros }
   }
