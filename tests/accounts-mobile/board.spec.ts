@@ -136,12 +136,27 @@ test('el tablón comparte el ánimo y protege los registros de una adolescente',
     await expect(board(page)).not.toContainText(/13[12][.,][67]|7[34][.,][48]|\bcm\b/i)
     await activity.getByText(/2 min · Reacciones \(0\)$/).click()
     const applause = activity.getByRole('button', { name: 'Aplausos', exact: true })
+    let reactionWrites = 0
+    await page.route('**/account', async route => {
+      if (route.request().method() !== 'POST' || route.request().postDataJSON().type !== 'support') {
+        await route.continue()
+        return
+      }
+      reactionWrites++
+      const saved = await route.fetch({ maxRetries: 0 })
+      await expect(saved).toBeOK()
+      await route.abort('failed')
+    })
     const sent = page.waitForRequest(r => r.url().endsWith('/account') && r.postDataJSON().type === 'support')
     await applause.click()
     await expect(board(page).getByRole('status')).toHaveText('Reacción enviada.')
+    const received = activity.getByText(/2 min · Reacciones \(1\)$/)
+    await expect(received).toBeVisible()
+    if (!await applause.isVisible()) await received.click()
     await expect(applause).toBeDisabled()
     await expect(applause).toHaveAttribute('aria-pressed', 'true')
     await expect(activity.getByText('Mar · Aplausos')).toBeVisible()
+    expect(reactionWrites).toBe(1)
 
     const { targetId } = (await sent).postDataJSON()
     const denied = await accounts.luis.post({ type: 'support', targetId, support: '💪' })

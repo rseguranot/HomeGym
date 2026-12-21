@@ -162,7 +162,8 @@ describe('Actividad familiar de cuentas', () => {
   it('permite actualizar tras un fallo sin revelar errores del transporte ni confirmar apoyos fallidos', async () => {
     const { send } = mount()
     send.mockRejectedValueOnce(new Error('detalle privado')).mockResolvedValueOnce(response())
-      .mockRejectedValueOnce(new Error('detalle privado')).mockResolvedValueOnce(response(account(), {}))
+      .mockRejectedValueOnce(new Error('detalle privado')).mockRejectedValueOnce(new Error('lectura fallida'))
+      .mockResolvedValueOnce(response(account(), {}))
     open()
     expect(await screen.findByRole('alert')).toHaveTextContent(/consultar la actividad/)
     expect(screen.queryByText(/detalle privado/)).not.toBeInTheDocument()
@@ -171,25 +172,31 @@ describe('Actividad familiar de cuentas', () => {
     fireEvent.click(expand(session).getByRole('button', { name: 'Corazón' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/confirmar tu reacción/)
     expect(screen.queryByText(/detalle privado|Reacción enviada/)).not.toBeInTheDocument()
+    expect(send.mock.calls.map(([command]) => command.type)).toEqual(['familyBoard', 'familyBoard', 'support', 'familyBoard'])
     click('Actualizar')
     await screen.findByRole('heading', { name: 'Luis' })
     expect(screen.queryByText(session)).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('no confirma la reacción de otro perfil como propia', async () => {
+  it('no confirma la reacción de otro perfil como propia tras perder la respuesta', async () => {
     const { send } = mount()
     const targetId = response().board.members[1].sessions[0].targetId
     const other = react(account('luis'), data, date, targetId, '👏')
-    send.mockResolvedValueOnce(response()).mockResolvedValueOnce(response(account(), {
-      ...data, reactions: [other],
-    }))
+    send.mockResolvedValueOnce(response()).mockRejectedValueOnce(new Error('Respuesta perdida'))
+      .mockResolvedValueOnce(response(account(), {
+        ...data, reactions: [other],
+      }))
     open()
     await screen.findByText(session)
     const training = expand(session)
     fireEvent.click(training.getByRole('button', { name: 'Aplausos' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/confirmar tu reacción/)
-    expect(training.getByText('Luis · Aplausos')).toBeVisible()
+    const summary = screen.getByText(session, { selector: 'summary' })
+    const details = summary.closest('details')!
+    if (!details.open) fireEvent.click(summary)
+    expect(within(details).getByText('Luis · Aplausos')).toBeVisible()
+    expect(send.mock.calls.map(([command]) => command.type)).toEqual(['familyBoard', 'support', 'familyBoard'])
     expect(screen.queryByText('Reacción enviada.')).not.toBeInTheDocument()
   })
 

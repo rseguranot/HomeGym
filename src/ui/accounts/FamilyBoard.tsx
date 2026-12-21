@@ -7,6 +7,7 @@ import { onPageResume } from '../page-resume'
 type Props = { view: AccountView; send: (cmd: AccountCommand) => Promise<AccountResult> }
 type Board = NonNullable<AccountResult['board']>
 type Command = Extract<AccountCommand, { type: 'familyBoard' | 'support' }>
+type Reaction = Extract<Command, { type: 'support' }>
 
 // React propaga la cancelación del tablón al diálogo de Mi perfil.
 const dialogEvents = { onCancel: (event: SyntheticEvent) => event.stopPropagation() }
@@ -67,13 +68,15 @@ function Activity({ view, send }: Props) {
     setBoard(undefined)
   }
 
-  const request = useCallback(async function requestBoard(command: Command) {
+  const request = useCallback(async function requestBoard(command: Command, expected?: Reaction) {
     if (pending.current) return
     pending.current = command
     if (command.type === 'familyBoard') setBoard(undefined)
     setBusy(true)
     setError('')
     setNotice('')
+    const reaction = command.type === 'support' ? command : expected
+    let verifyReaction = false
     try {
       const response = await send(command)
       if (pending.current !== command || refreshRequested.current) return
@@ -91,22 +94,23 @@ function Activity({ view, send }: Props) {
           ({ id, name, count, minutes, sessions, medals })),
         reactions,
       })
-      if (command.type === 'support') {
+      if (reaction) {
         if (reactions.some(item => item.profileId === view.snapshot?.profile.id &&
-          item.targetId === command.targetId && item.support === command.support)) setNotice('Reacción enviada.')
+          item.targetId === reaction.targetId && item.support === reaction.support)) setNotice('Reacción enviada.')
         else setError(supportError)
       }
     } catch {
       if (pending.current !== command || refreshRequested.current) return
       setBoard(undefined)
-      setError(command.type === 'support' ? supportError
+      verifyReaction = command.type === 'support' && !document.hidden
+      if (!verifyReaction) setError(reaction ? supportError
         : 'No pudimos consultar la actividad familiar. Inténtalo de nuevo.')
     } finally {
       if (pending.current === command) {
         pending.current = null
         const refresh = refreshRequested.current
         refreshRequested.current = false
-        if (refresh && !document.hidden) void requestBoard({ type: 'familyBoard' })
+        if ((refresh || verifyReaction) && !document.hidden) void requestBoard({ type: 'familyBoard' }, reaction)
         else setBusy(false)
       }
     }
