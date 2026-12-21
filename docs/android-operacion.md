@@ -246,6 +246,12 @@ Chromium y WebKit conservaron el horario del borrador de Juan y el plan de Ana c
 
 Chromium y WebKit conservaron el horario del borrador de Juan y el plan ajustado de Ana al migrar los recursos de las APK firmadas. Pasaron dos ciclos de escucha con un motor de prueba y el arranque con API antiguas de WebView simuladas. Para reproducirla, compila `d0ad5ae` en modo `android` con `VITE_ANDROID_UPDATE_URL` vacío y usa la base verificada y el certificado de depuración local. Sigue pendiente instalar sobre 0.14.0 en un teléfono físico y repetir el recorrido sin red.
 
+### Copia de depuración de `d6222ef`
+
+La copia privada `private/HomeGym-0.15.0-debug-d6222ef.apk` incorpora la recuperación de una edición de comida al reconectar y la comprobación de un guardado cuya respuesta se perdió. Reutiliza la base nativa de `e6f5238`, con los mismos archivos Android, configuración de Capacitor y dependencias. El paquete `com.rseguranot.homegym.debug`, versión 0.15.0 y código 15, tiene firmas v2 y v3 válidas con el certificado local de 0.14.0. Los 166 recursos web coinciden con `dist`. SHA-256 `F51D8DA7AE5DDD952993918D3FBE308030003DD5D2BB1D05383E7491BFAF3E95`. [Base de GitHub Actions](https://github.com/rseguranot/HomeGym/actions/runs/50698607772/artifacts/17395292180).
+
+Con los recursos de las APK firmadas, Chromium y WebKit conservaron el plan, el borrador y el desayuno ficticio de 0.14.0. Tras corregir el desayuno en 0.15.0 y recargar quedó una sola entrada. También pasó el arranque con API antiguas simuladas. Usa `d6222ef` con la base verificada, el modo `android` y `VITE_ANDROID_UPDATE_URL` vacío para reproducir la copia. Falta cotejarla tras instalarla en un teléfono y repetir el recorrido sin red.
+
 ### Copia familiar de depuración del 18 de diciembre
 
 `private/HomeGym-0.15.0-debug-familiar.apk` incorpora la variante de sentadilla con silla estable, el guardado nativo de avisos y el receptor de horas de silencio. Se combinó la base `bf5099a` con los recursos Android de `b412d48`. El ZIP y la APK de entrada coincidieron con sus sumas de CI. La copia de salida conserva el paquete `com.rseguranot.homegym.debug` y el certificado de la 0.14.0, con firmas v2 y v3 válidas y 164 recursos idénticos a `dist`. SHA-256 `3886C3FF24118E5E11A60C8E8A569FF7BC1AF07F9B017C8693379D5FB9DE0B14`. [Base de GitHub Actions](https://github.com/rseguranot/HomeGym/actions/runs/50294118563/artifacts/17226032564).
