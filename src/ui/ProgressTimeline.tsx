@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { AccountCommand, AccountResult } from '../contracts/accounts'
 import type { DemoSnapshot } from '../data/planner'
+import { watchWorkoutReceipts } from '../integration/sync'
 import type { WeightUnit } from '../progress'
 import type { Journal } from '../progress/journal'
 import { demoTimeline, timelineWithConflicts, type TimelineItem } from '../progress/timeline'
@@ -43,15 +44,21 @@ function AccountEntries({ remote, profileId }: { remote: Remote; profileId: stri
         } catch {
           if (!signal.aborted) show(null)
         } finally {
-          pending = undefined
+          if (pending === controller) pending = undefined
         }
       })()
     }
     refresh()
     const stop = onPageResume(refresh)
+    const stopReceipts = watchWorkoutReceipts(profileId, () => {
+      pending?.abort()
+      pending = undefined
+      refresh()
+    })
     return () => {
       pending?.abort()
       stop()
+      stopReceipts()
     }
   }, [profileId, remote])
   if (history === undefined) return <small role="status">Consultando tu historial…</small>

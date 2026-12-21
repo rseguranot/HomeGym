@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto'
 import { expect, it, vi, afterEach } from 'vitest'
 import { trainingStore as store } from '../../src/training/storage'
-import { flushWorkouts, trainingFinished, watchTrainingSync, type AccountTransport } from '../../src/integration/sync'
+import { flushWorkouts, trainingFinished, watchTrainingSync, watchWorkoutReceipts, type AccountTransport } from '../../src/integration/sync'
 import { account } from '../progress/fixtures'
 import { prepareWorkout } from '../../src/integration/prepare'
 import { generatePlan } from '../../src/domain/plan'
@@ -78,6 +78,10 @@ it('avisa del cierre guardado sin conexión y espera a que vuelva la red para en
   vi.stubGlobal('navigator', network)
   const notice = vi.fn()
   const send = vi.fn<AccountTransport>(success)
+  const refresh = vi.fn()
+  const refreshOther = vi.fn()
+  const stopRefresh = watchWorkoutReceipts(profileId, refresh)
+  const stopOther = watchWorkoutReceipts('otro-perfil', refreshOther)
   const stop = watchTrainingSync(profileId, send, notice)
   try {
     await vi.waitFor(() => expect(notice).toHaveBeenLastCalledWith(''))
@@ -85,13 +89,18 @@ it('avisa del cierre guardado sin conexión y espera a que vuelva la red para en
     target.dispatchEvent(new Event(trainingFinished))
     await vi.waitFor(() => expect(notice).toHaveBeenLastCalledWith(expect.stringContaining('pendiente')))
     expect(send).not.toHaveBeenCalled()
+    expect(refresh).not.toHaveBeenCalled()
     network.onLine = true
     target.dispatchEvent(new Event('online'))
     await vi.waitFor(() => expect(notice).toHaveBeenLastCalledWith(''))
     expect(send).toHaveBeenCalledOnce()
+    expect(refresh).toHaveBeenCalledOnce()
+    expect(refreshOther).not.toHaveBeenCalled()
     expect(await store.pendingWorkoutState(profileId)).toEqual({ pending: false, conflict: false })
   } finally {
     stop()
+    stopRefresh()
+    stopOther()
   }
 })
 it('un 409 sin código conserva el cierre para un intento posterior', async () => {

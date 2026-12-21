@@ -8,6 +8,15 @@ export type AccountTransport = (
   signal?: AbortSignal,
 ) => Promise<AccountResult>
 export const trainingFinished = 'homegym:training-finished'
+const workoutsSynced = 'homegym:workouts-synced'
+
+export function watchWorkoutReceipts(profileId: string, refresh: () => void) {
+  function receive(event: Event) {
+    if (event instanceof CustomEvent && event.detail === profileId) refresh()
+  }
+  window.addEventListener(workoutsSynced, receive)
+  return () => window.removeEventListener(workoutsSynced, receive)
+}
 
 export function workoutReport(profileId: string, { session }: PendingSession): WorkoutReport {
   if (session.profileId !== profileId || session.mode.type !== 'finished')
@@ -99,9 +108,12 @@ export function watchTrainingSync(
     clearTimeout(delayed)
     let pending = true
     let storedConflict = false
+    let sent = 0
     try {
       if (navigator.onLine) {
-        pending = (await flushWorkouts(profileId, transport)).failed > conflicts
+        const result = await flushWorkouts(profileId, transport)
+        sent = result.sent
+        pending = result.failed > conflicts
         storedConflict = await trainingStore.hasWorkoutConflict(profileId)
       } else {
         const saved = await trainingStore.pendingWorkoutState(profileId)
@@ -113,6 +125,7 @@ export function watchTrainingSync(
     }
     sending = false
     if (stopped) return
+    if (sent) window.dispatchEvent(new CustomEvent(workoutsSynced, { detail: profileId }))
     onPending(
       storedConflict || conflicts
         ? 'Quedó un entrenamiento en este dispositivo que el servidor no pudo aceptar.'

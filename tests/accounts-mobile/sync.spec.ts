@@ -155,6 +155,39 @@ test('recupera la respuesta perdida y conserva un cierre rechazado al recargar',
         expect(updated!.find(row => row.workoutId === later.workoutId)).toMatchObject({
           scheduledDate: later.date, complete: true,
         })
+        const own = await second.evaluate(() => labSync.nextWorkout())
+        let release!: () => void
+        const pausedUpload = new Promise<void>(resolve => { release = resolve })
+        let uploading!: () => void
+        const uploadStarted = new Promise<void>(resolve => { uploading = resolve })
+        const intercept = async (route: import('@playwright/test').Route) => {
+          const command = route.request().postDataJSON()
+          if (command.type === 'recordWorkout' && command.report.workoutId === own.workoutId) {
+            uploading()
+            await pausedUpload
+          }
+          await route.continue()
+        }
+        await second.route('**/account', intercept)
+        try {
+          await second.context().setOffline(true)
+          await second.evaluate(session => labSync.finish(session), own)
+          const beforeCommit = second.waitForResponse(r => r.url() === origin + '/account' &&
+            r.request().method() === 'POST' && r.request().postDataJSON().type === 'progressTimeline')
+          await second.context().setOffline(false)
+          await uploadStarted
+          expect((await beforeCommit).status()).toBe(200)
+          await expect(timelineClosures).toHaveCount(2)
+          release()
+          await expect(timelineClosures).toHaveCount(3)
+          await expect(timelinePanel).toHaveAttribute('open', '')
+          const ownHistory = await second.evaluate(() => labSync.history())
+          expect(ownHistory?.filter(row => row.workoutId === own.workoutId)).toHaveLength(1)
+        } finally {
+          release()
+          await second.context().setOffline(false)
+          await second.unroute('**/account', intercept)
+        }
       } finally {
         await context.setOffline(false)
       }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Plan } from '../contracts'
 import type { FoodState } from '../integration/food'
 import { weeklyFood } from '../integration/food-week'
+import { watchWorkoutReceipts } from '../integration/sync'
 import { localWeek } from '../progress/local-week'
 import { trainingStore, type Session } from '../training'
 
@@ -42,13 +43,19 @@ export function useWeeklyFeedback(current: Plan, remote?: Remote) {
         if (!signal.aborted) set({ ...state, rows })
       }).catch(() => {
         if (!signal.aborted) set(state)
-      }).finally(() => { pending = undefined })
+      }).finally(() => { if (pending === controller) pending = undefined })
     }
     refresh()
     const stop = onPageResume(refresh)
+    const stopReceipts = watchWorkoutReceipts(current.profileId, () => {
+      pending?.abort()
+      pending = undefined
+      refresh()
+    })
     return () => {
       pending?.abort()
       stop()
+      stopReceipts()
     }
   }, [current, remote])
   if (!remote) return []

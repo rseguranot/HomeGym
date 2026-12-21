@@ -23,7 +23,7 @@ import { withBreakCheck, withUnstarted } from '../data/planner'
 import { Dashboard, Preview } from './Week'
 import Questionnaire from './questionnaire/Questionnaire'
 import { Updates } from '../updates/Updates'
-import { watchTrainingSync } from '../integration/sync'
+import { watchTrainingSync, watchWorkoutReceipts } from '../integration/sync'
 import { trainingStore } from '../training/storage'
 import { clearAndroid, isAndroid } from '../reminders/android'
 import { setBackground } from '../reminders/account-device'
@@ -36,7 +36,10 @@ const PrivatePhotos = import.meta.env.MODE === 'pilot' && import.meta.env.VITE_P
   ? lazy(() => import('./PrivateProgressPhotos').then(({ PrivateProgressPhotos }) => ({ default: PrivateProgressPhotos })))
   : null
 
-function PastWeeks({ remote }: { remote: (command: AccountCommand, signal: AbortSignal) => Promise<AccountResult> }) {
+function PastWeeks({ remote, profileId }: {
+  remote: (command: AccountCommand, signal: AbortSignal) => Promise<AccountResult>
+  profileId: string
+}) {
   const [weeks, show] = useState<AccountResult['weeks']>()
   const [error, fail] = useState(false)
   const panel = useRef<HTMLDetailsElement>(null)
@@ -61,6 +64,11 @@ function PastWeeks({ remote }: { remote: (command: AccountCommand, signal: Abort
     window.addEventListener('online', refresh)
     window.addEventListener('pageshow', refresh)
     document.addEventListener('visibilitychange', refresh)
+    const stopReceipts = watchWorkoutReceipts(profileId, () => {
+      request.current?.abort()
+      request.current = null
+      refresh()
+    })
     return () => {
       request.current?.abort()
       request.current = null
@@ -68,8 +76,9 @@ function PastWeeks({ remote }: { remote: (command: AccountCommand, signal: Abort
       window.removeEventListener('online', refresh)
       window.removeEventListener('pageshow', refresh)
       document.removeEventListener('visibilitychange', refresh)
+      stopReceipts()
     }
-  }, [refresh])
+  }, [profileId, refresh])
   return <details onToggle={event => {
     if (event.target !== event.currentTarget) return
     if (event.currentTarget.open) return refresh()
@@ -551,7 +560,7 @@ export default function AccountApp() {
           busy={busy}
           coach={coach}
           family={panel}
-          archive={<PastWeeks remote={journalRemote} />}
+          archive={<PastWeeks profileId={snapshot.profile.id} remote={journalRemote} />}
           account={view}
         />
       ) : snapshot.draft ? (
