@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { AccountRejection, type AccountView } from '../contracts/accounts'
 import type { KitchenCommand, KitchenResult, KitchenShare, KitchenTurn } from '../contracts/kitchen'
 import { menuWeek, type Amount, type Menu } from '../food'
@@ -7,6 +7,7 @@ import type { ReadyFood } from '../integration/food'
 import { kitchenShare } from '../integration/kitchen'
 import type { AccountTransport } from '../integration/sync'
 import { label, local, Modal } from './Shared'
+import { onPageResume } from './page-resume'
 import './household-kitchen.css'
 
 type Props = { food: ReadyFood; account: AccountView; remote: AccountTransport; close: () => void }
@@ -320,13 +321,13 @@ function Kitchen({ food, account, remote, close }: Props) {
   const [busy, setBusy] = useState(true)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
-  const pending = useRef<AbortController | null>(null)
+  const pending = useRef<{ controller: AbortController; writing: boolean } | null>(null)
 
   const update = useCallback(
     async (command?: Permission) => {
       if (pending.current) return
       const controller = new AbortController()
-      pending.current = controller
+      pending.current = { controller, writing: !!command }
       const { signal } = controller
       setBusy(true)
       setError('')
@@ -413,12 +414,19 @@ function Kitchen({ food, account, remote, close }: Props) {
     setHome(undefined)
     void update()
     return () => {
-      pending.current?.abort()
+      pending.current?.controller.abort()
       pending.current = null
     }
   }, [update])
+  useEffect(() => onPageResume(() => {
+    if (document.hidden || editing || pending.current?.writing) return
+    // Ocultar la lista previa mientras se verifican los permisos actuales del hogar.
+    pending.current?.controller.abort()
+    pending.current = null
+    void update()
+  }), [editing, update])
   function dismiss() {
-    pending.current?.abort()
+    pending.current?.controller.abort()
     close()
   }
   const share = home?.kitchen.share
@@ -446,7 +454,7 @@ function Kitchen({ food, account, remote, close }: Props) {
               food={food}
               home={home}
               submit={update}
-              cancel={share ? () => setEditing(false) : dismiss}
+              cancel={share ? () => void update() : dismiss}
             />
           )
         ) : (

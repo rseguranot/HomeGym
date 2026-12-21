@@ -713,6 +713,38 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
           expect(kitchen?.combined?.personal).toHaveLength(days)
           expect((await accounts.mar.send({ type: 'readFood' })).food?.stock.pantry).toEqual(northPantry)
         }
+
+        await button(anaPanel, 'Retirar permiso').click()
+        await expect(anaPanel.getByText('Permiso retirado.', { exact: true })).toBeVisible()
+        expect((await accounts.mar.send({ type: 'kitchen' })).kitchen?.combined).toBeUndefined()
+
+        const endpoint = origin + '/account'
+        let releaseResponse!: () => void
+        const response = new Promise<void>(resolve => { releaseResponse = resolve })
+        let requested = false
+        const delayRead = async (route: Route) => {
+          const command = route.request().postDataJSON() as AccountCommand | null
+          if (command?.type === 'kitchen') requested = true
+          if (command?.type === 'readFood' || command?.type === 'kitchen' || command?.type === 'view') await response
+          try {
+            await route.continue()
+          } catch (error) {
+            if (!(error instanceof Error) || !error.message.includes('Route is already handled!')) throw error
+          }
+        }
+        await mar.route(endpoint, delayRead)
+        try {
+          await expect(joint(marPanel)).toBeVisible()
+          await mar.evaluate(() => window.dispatchEvent(new Event('focus')))
+          await expect(joint(marPanel)).toHaveCount(0)
+          await expect.poll(() => requested).toBe(true)
+          await expect(marPanel.getByRole('status')).toHaveText('Consultando la compra…')
+        } finally {
+          releaseResponse()
+          await mar.unrouteAll({ behavior: 'wait' })
+        }
+        await expect(marPanel.getByText(/La lista aparecerá cuando todos confirmen/)).toBeVisible()
+        await expect(joint(marPanel)).toHaveCount(0)
       })
     })
     await test.step('El último cupo se comparte entre los hogares y solo una invitación simultánea entra', async () => {
