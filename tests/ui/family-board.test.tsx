@@ -121,6 +121,44 @@ describe('Actividad familiar de cuentas', () => {
     expect(send).toHaveBeenCalledTimes(3)
   })
 
+  it('oculta el tablón al retomar y confirma la actividad vigente con una sola lectura', async () => {
+    const { send } = mount()
+    let reply!: (value: AccountResult) => void
+    send.mockResolvedValueOnce(response()).mockReturnValueOnce(new Promise(done => { reply = done }))
+    open()
+    await screen.findByText(session)
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+      window.dispatchEvent(new Event('pageshow'))
+    })
+    expect(screen.getByRole('status')).toHaveTextContent('Actualizando la actividad familiar')
+    expect(screen.queryByText(session)).not.toBeInTheDocument()
+    expect(send.mock.calls).toEqual([[{ type: 'familyBoard' }], [{ type: 'familyBoard' }]])
+    await act(async () => { reply(response(account(), {})) })
+    expect(await screen.findByRole('heading', { name: 'Luis' })).toBeVisible()
+    expect(screen.queryByText(session)).not.toBeInTheDocument()
+  })
+
+  it('revalida el tablón tras una reacción pendiente sin volver a enviarla', async () => {
+    const { send } = mount()
+    const targetId = response().board.members[1].sessions[0].targetId
+    const actual = response(account(), { ...data, reactions: [react(account(), data, date, targetId, '👏')] })
+    let reject!: (error: Error) => void
+    send.mockResolvedValueOnce(response()).mockReturnValueOnce(new Promise((_, fail) => { reject = fail }))
+      .mockResolvedValueOnce(actual)
+    open()
+    await screen.findByText(session)
+    fireEvent.click(expand(session).getByRole('button', { name: 'Aplausos' }))
+    fireEvent(window, new Event('online'))
+    expect(screen.queryByText(session)).not.toBeInTheDocument()
+    expect(send).toHaveBeenCalledTimes(2)
+    await act(async () => { reject(new Error('Respuesta perdida')) })
+    await screen.findByText(/Reacciones \(1\)/)
+    expect(send.mock.calls).toEqual([
+      [{ type: 'familyBoard' }], [{ type: 'support', targetId, support: '👏' }], [{ type: 'familyBoard' }],
+    ])
+  })
+
   it('permite actualizar tras un fallo sin revelar errores del transporte ni confirmar apoyos fallidos', async () => {
     const { send } = mount()
     send.mockRejectedValueOnce(new Error('detalle privado')).mockResolvedValueOnce(response())

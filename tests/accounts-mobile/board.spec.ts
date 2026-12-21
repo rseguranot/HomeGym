@@ -146,10 +146,19 @@ test('el tablón comparte el ánimo y protege los registros de una adolescente',
     const { targetId } = (await sent).postDataJSON()
     const denied = await accounts.luis.post({ type: 'support', targetId, support: '💪' })
     expect(denied.status()).toBe(403)
-    await board(eva).getByRole('button', { name: 'Actualizar', exact: true }).click()
+    const refreshed = eva.waitForResponse(r => r.url().endsWith('/account') &&
+      r.request().method() === 'POST' && r.request().postDataJSON().type === 'familyBoard')
+    await eva.evaluate(() => window.dispatchEvent(new Event('focus')))
+    expect((await refreshed).status()).toBe(200)
     await own.getByText(/2 min · Reacciones \(1\)$/).click()
     await expect(own.getByText('Mar · Aplausos')).toBeVisible()
     await expect(own.getByRole('button', { name: 'Aplausos', exact: true })).toBeEnabled()
+
+    await accounts.eva.send({ type: 'leave', confirm: true })
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(activity).toHaveCount(0)
+    await expect(member(page, 'Mar')).toContainText('Sin sesiones esta semana.')
+    await expect(board(page)).toBeVisible()
 
     await board(page).getByRole('button', { name: 'Cerrar', exact: true }).click()
     await button(page, 'Cerrar sesión').click()

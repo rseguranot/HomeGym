@@ -1,7 +1,8 @@
-import { useRef, useState, type SyntheticEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from 'react'
 import type { AccountCommand, AccountResult, AccountView } from '../../contracts/accounts'
 import type { MedalCategory, Support } from '../../progress'
 import { label, Modal } from '../Shared'
+import { onPageResume } from '../page-resume'
 
 type Props = { view: AccountView; send: (cmd: AccountCommand) => Promise<AccountResult> }
 type Board = NonNullable<AccountResult['board']>
@@ -54,26 +55,28 @@ function Activity({ view, send }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const pending = useRef<symbol | null>(null)
+  const pending = useRef<Command | null>(null)
+  const refreshRequested = useRef(false)
   const current = board && sameMembers(view, board) ? board : undefined
 
   function close() {
     pending.current = null
+    refreshRequested.current = false
     setOpen(false)
     setBusy(false)
     setBoard(undefined)
   }
 
-  async function request(command: Command) {
+  const request = useCallback(async function requestBoard(command: Command) {
     if (pending.current) return
-    const id = Symbol()
-    pending.current = id
+    pending.current = command
+    if (command.type === 'familyBoard') setBoard(undefined)
     setBusy(true)
     setError('')
     setNotice('')
     try {
       const response = await send(command)
-      if (pending.current !== id) return
+      if (pending.current !== command || refreshRequested.current) return
       const data = response.board
       if (!data || identity(response.view) !== identity(view) || !sameMembers(response.view, data)) {
         setBoard(undefined)
@@ -94,17 +97,36 @@ function Activity({ view, send }: Props) {
         else setError(supportError)
       }
     } catch {
-      if (pending.current !== id) return
+      if (pending.current !== command || refreshRequested.current) return
       setBoard(undefined)
       setError(command.type === 'support' ? supportError
         : 'No pudimos consultar la actividad familiar. Inténtalo de nuevo.')
     } finally {
-      if (pending.current === id) {
+      if (pending.current === command) {
         pending.current = null
-        setBusy(false)
+        const refresh = refreshRequested.current
+        refreshRequested.current = false
+        if (refresh && !document.hidden) void requestBoard({ type: 'familyBoard' })
+        else setBusy(false)
       }
     }
-  }
+  }, [send, view])
+
+  useEffect(() => () => { pending.current = null }, [])
+  useEffect(() => {
+    if (!open) return
+    return onPageResume(event => {
+      if (document.hidden) return
+      if (pending.current) {
+        if (pending.current.type === 'support' || event.type === 'online') {
+          refreshRequested.current = true
+          setBoard(undefined)
+        }
+        return
+      }
+      void request({ type: 'familyBoard' })
+    })
+  }, [open, request])
 
   function reactions(targetId: string, title: string) {
     if (!current) return null
