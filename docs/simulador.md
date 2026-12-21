@@ -47,7 +47,7 @@ Las respuestas se calculan con reglas locales. El coach puede leer el plan, avis
 
 Para cada avance integrado, ejecutar las pruebas de las funciones modificadas y del simulador, publicar con `scripts/simulador-cloudfront.ps1 -Publicar` y comprobar la URL con `node scripts/verificar-simulador.mjs`. El integrador coordina los dos pasos. Un commit por sí solo no publica en AWS.
 
-La verificación remota revisa también la demo instalable. Descarga los archivos del inventario del service worker y recalcula su huella. Comprueba que el HTML visible coincida con su copia inmutable, que el manifiesto incluya ambos iconos y que las rutas privadas respondan 404. Para repetir solo esta comprobación sin credenciales de AWS, ejecutar `node scripts/verificar-instalable.mjs d21tf1ky39nnuh.cloudfront.net`.
+La verificación remota revisa también la demo instalable. Descarga los archivos del inventario del service worker y recalcula las huellas individuales y la de la compilación. Comprueba que el HTML visible coincida con su copia inmutable, que el manifiesto incluya ambos iconos y que las rutas privadas respondan 404. Para repetir solo esta comprobación sin credenciales de AWS, ejecutar `node scripts/verificar-instalable.mjs d21tf1ky39nnuh.cloudfront.net`.
 
 Para repetir la prueba de reapertura directamente en CloudFront desde PowerShell, usar Chromium y WebKit instalados por Playwright. El comando abre perfiles ficticios nuevos, corta la red en cada navegador y verifica el borrador, el borrado de un dato opcional y el conteo de una sesión pausada. Comprueba además que el marco del simulador queda fuera del control del service worker de instalación. En un iPhone físico, el acceso desde el icono se comprueba con el recorrido manual de esta guía.
 

@@ -38,6 +38,11 @@ export async function verifyInstallable(domain) {
   const files = JSON.parse(declared[2])
   assert.ok(files.length > 0 && files.every(file => typeof file === 'string'))
   assert.deepEqual(files, [...new Set(files)].sort())
+  const digestList = /^ +const integrity=(\[[^\r\n]*\])\r?\n/m.exec(worker.toString('utf8'))
+  assert.ok(digestList, 'El worker publicado no declara las huellas individuales.')
+  const digests = JSON.parse(digestList[1])
+  assert.ok(Array.isArray(digests) && digests.length === files.length && digests.every(digest =>
+    typeof digest === 'string' && /^sha256-[a-zA-Z0-9+/]{43}=$/.test(digest)), 'El inventario de huellas no es válido.')
   const entries = files.filter(file => immutablePage.test(file))
   assert.equal(entries.length, 1)
   const [entry] = entries
@@ -59,7 +64,12 @@ export async function verifyInstallable(domain) {
     const batch = files.slice(i, i + 8)
     const bodies = await Promise.all(batch.map(path => path === entry ? snapshot
       : path === manifestPath ? manifestBytes : get(path)))
-    batch.forEach((path, index) => integrity.update(path).update(bodies[index]))
+    batch.forEach((path, index) => {
+      const bytes = bodies[index]
+      const digest = 'sha256-' + createHash('sha256').update(bytes).digest('base64')
+      assert.equal(digest, digests[i + index], 'La huella publicada difiere de los bytes de ' + path)
+      integrity.update(path).update(bytes)
+    })
   }
   assert.equal(integrity.digest('hex').slice(0, 18), declared[1], 'La caché publicada difiere de su inventario.')
 
@@ -73,7 +83,7 @@ export async function verifyInstallable(domain) {
     assert.equal(response.status, 404, path)
     await response.body?.cancel()
   }
-  console.log(`Demo instalable pública verificada. ${files.length} archivos coinciden con el worker de ${origin}${scope}`)
+  console.log(`Demo instalable pública verificada. ${files.length} huellas coinciden con los archivos de ${origin}${scope}`)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
