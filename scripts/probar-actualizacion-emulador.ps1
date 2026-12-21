@@ -16,6 +16,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'android-apk-bytes.ps1')
 if ($ProbarInstalador -and !$ProbarSelector) { throw 'El instalador requiere el ensayo del selector.' }
 if ($ProbarEntregaAviso -and !$ProbarAvisos) { throw 'La entrega requiere el ensayo de avisos.' }
 $packageId = 'com.rseguranot.homegym'
@@ -69,7 +70,11 @@ function Get-FixtureApk([string]$Path) {
         $result.Text -match '(?m)^application-debuggable') {
         throw 'El ensayo requiere dos APK Release de com.rseguranot.homegym.'
     }
-    [pscustomobject]@{ Code = [long]$match.Groups[2].Value; Version = $match.Groups[3].Value }
+    [pscustomobject]@{
+        Code = [long]$match.Groups[2].Value
+        Version = $match.Groups[3].Value
+        ApkSHA256 = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
+    }
 }
 
 function Assert-InstalledFixture($ApkInfo) {
@@ -80,6 +85,8 @@ function Assert-InstalledFixture($ApkInfo) {
         !$version.Success -or $version.Groups[1].Value.Trim() -cne $ApkInfo.Version) {
         throw "Android no informa la versión instalada $($ApkInfo.Version) ($($ApkInfo.Code))."
     }
+    Assert-AndroidApkBytes -ReadDevice ${function:Invoke-EmulatorAdb} -Package $packageId -ExpectedHash $ApkInfo.ApkSHA256
+    Write-Output "APK instalada $($ApkInfo.Version) ($($ApkInfo.Code)) cotejada con la copia firmada. SHA-256: $($ApkInfo.ApkSHA256)"
 }
 
 function Get-EmulatorScreen {

@@ -106,6 +106,8 @@ El script verifica la firma y la versión del archivo de referencia. Para esa va
 
 La comprobación local usó las APK de depuración firmadas 0.14.0 y 0.15.0 con respuestas sintéticas de ADB. Incluyó una APK de la misma firma con bytes distintos, una copia incompleta y un cambio de ruta durante la lectura. La ejecución separada de Android 16 en CI completó la actualización con el instalador del sistema y las APK de distribución de ensayo. Queda ejecutar el cotejo y la recuperación en un teléfono físico. [Ensayo en Android 16](https://github.com/rseguranot/HomeGym/actions/runs/50335583436/job/155274398733).
 
+El ensayo del emulador usa el mismo cotejo SHA-256 antes y después de actualizar. Lee la ruta de la APK base del usuario principal y la vuelve a consultar después de copiar el archivo. Se comprobaron con respuestas sintéticas las rutas de Android antiguo y reciente, la copia incompleta, las APK divididas y el cambio de ruta. La interfaz del teléfono físico sigue exigiendo un dispositivo físico y la huella del certificado de su canal.
+
 ## Verificar la migración a 0.9.0
 
 Conserva la APK de depuración de la instalación anterior. Compila los recursos de la versión 0.9.0, sincroniza Android y empaqueta con la misma clave local de pruebas. Ejecuta desde la raíz del proyecto lo siguiente.
