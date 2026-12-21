@@ -53,7 +53,6 @@ export function optionsFor(field: Field, answers: Partial<Answers>): readonly (s
     case 'weightKg':
     case 'heightCm':
     case 'dislikedFoods':
-    case 'extraMotivation':
     case 'age':
     case 'time':
       return []

@@ -4,6 +4,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Snapshot } from '../../src/contracts'
 import Questionnaire from '../../src/ui/questionnaire/Questionnaire'
+import { steps } from '../../src/ui/questionnaire/questions'
+import { example } from '../domain/example'
 
 const initial: Snapshot = {
   profile: { id: 'demo', name: 'Ana', email: 'demo@example.test' },
@@ -107,6 +109,21 @@ describe('Lectura opcional del cuestionario', () => {
     expect(text).not.toContain(initial.profile.name)
     expect(text).not.toContain(String(age))
     expect(onAction).not.toHaveBeenCalled()
+  })
+
+  it('lee y conserva las variantes opcionales de motivación del formulario', async () => {
+    const speech = speaker()
+    const { show, onAction } = mount()
+    show({ ...initial, answers: { ...example, motivation: 'Dame ánimo' }, step: steps.indexOf('extraMotivation') })
+    const answer = screen.getByRole('checkbox', { name: 'Que me expliques por qué' })
+    expect(screen.queryByRole('checkbox', { name: 'Que me des ánimo' })).not.toBeInTheDocument()
+    press('Escuchar pregunta')
+    expect(speech.speak.mock.calls[0][0].text).toContain('Que me retes, Que me expliques por qué.')
+    fireEvent.click(answer)
+    await act(async () => { press('Ver mi plan') })
+    expect(onAction).toHaveBeenCalledWith(expect.objectContaining({
+      answers: expect.objectContaining({ motivation: 'Dame ánimo', extraMotivation: ['Explícame por qué'] }),
+    }))
   })
 
   it('cancela cuando cambia el enunciado en el mismo paso y conserva la edición en pantalla', () => {
