@@ -51,6 +51,8 @@ La demo nativa ofrece «Avisos con la app cerrada» al guardar Mis recordatorios
 
 El alcance es el plan activo descargado en el teléfono. Al guardar cambios, confirmar una comida o regresar se concilian los próximos avisos. Al salir se retiran los programados y visibles de este rango. El cambio de zona horaria sin volver a abrir la app, el reinicio, las restricciones de batería, el cierre forzado y los permisos revocados requieren prueba física.
 
+Si una cuenta pierde la respuesta de un guardado de horarios, HomeGym consulta los recordatorios de ese titular sin repetir la escritura. Cierra el formulario y aplica el permiso local de Android solo cuando la revisión inmediata y todas las preferencias coinciden. Si cambió la cuenta o llegó otra edición, el guardado queda sin confirmar. Apagar los avisos locales del teléfono sigue funcionando con la red interrumpida.
+
 La programación nativa incluye los límites del silencio en minutos locales. Cuando cambia el intervalo, HomeGym reemplaza los avisos pendientes que conserven el anterior. El receptor comprueba la hora local al entregar, también si Android retrasa el aviso. La sincronización de Android prepara esta comprobación para la versión fijada de Capacitor Local Notifications. Solo se aplica al rango de HomeGym y no añade permisos. Queda verificar en el emulador la entrega de un aviso retrasado hasta el silencio.
 
 Prueba con un perfil ficticio. Programa una comida unos minutos más tarde, acepta el permiso, vuelve al inicio del teléfono y espera el aviso sin conexión. Repite con una comida confirmada antes de su hora y con cierre de sesión. Comprueba que esos dos últimos avisos no se entregan. Rechaza el permiso y verifica que siguen disponibles los recordatorios internos.

@@ -10,6 +10,7 @@ import { Bell, ChevronRight } from 'lucide-react'
 import type { Snapshot } from '../contracts'
 import { slots } from '../food/catalog'
 import type { FoodState } from '../integration/food'
+import type { AccountTransport } from '../integration/sync'
 import { foodReminderInput } from '../integration/food-reminders'
 import { planReminders, type ReminderInput } from '../reminders'
 import { loadPreferences, savePreferences, markDelivered, wasDelivered, type Preferences } from '../reminders/preferences'
@@ -20,8 +21,10 @@ function clock() {
   return { date: iso(now), time: now.toTimeString().slice(0, 5) }
 }
 
-type Remote = (command: import('../contracts/accounts').AccountCommand) => Promise<import('../contracts/accounts').AccountResult>
+type Remote = AccountTransport
 type Settings = import('../contracts/accounts').ReminderSettings
+type AccountPreferences = Settings['preferences']
+class ReminderSaveUnconfirmed extends Error {}
 export type ReadPhotoDates = (signal: AbortSignal) => Promise<readonly string[]>
 type Props = { snapshot: Snapshot; food?: FoodState; home: boolean; readPhotoDates?: ReadPhotoDates }
 
@@ -30,18 +33,38 @@ export function ReminderPanel({ remote, ...props }: Props & { remote?: Remote })
   return <AccountPanel {...props} remote={remote} key={props.snapshot.profile.id} />
 }
 
+function preferenceSnapshot(preferences: AccountPreferences) {
+  return JSON.stringify(preferences, (_key, value: unknown) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+    const record = value as Record<string, unknown>
+    return Object.fromEntries(Object.keys(record).sort().map(key => [key, record[key]]))
+  })
+}
+
 function AccountPanel({ remote, ...props }: Props & { remote: Remote }) {
   const [settings, set] = useState<Settings>()
+  const latest = useRef<Settings>(undefined)
+  const scope = useRef<AbortController>(undefined)
   const [failed, fail] = useState(false)
   const [attempt, retry] = useState(0)
   const id = props.snapshot.profile.id
   function receive(result: Awaited<ReturnType<Remote>>) {
     const value = result.reminders
-    if (!value || result.view.snapshot?.profile.id !== id || result.view.status !== 'active')
+    if (!value || !Number.isSafeInteger(value.revision) || value.revision < 0 ||
+        result.view.snapshot?.profile.id !== id || result.view.status !== 'active')
       throw new Error('Revisa tu sesión.')
-    set(old => !old || old.revision < value.revision ? value : old)
+    if (!latest.current || latest.current.revision < value.revision) {
+      latest.current = value
+      set(value)
+    }
     fail(false)
+    return value
   }
+  useEffect(() => {
+    const controller = new AbortController()
+    scope.current = controller
+    return () => controller.abort()
+  }, [remote, id])
   useEffect(() => {
     let active = true
     function refresh() {
@@ -62,17 +85,38 @@ function AccountPanel({ remote, ...props }: Props & { remote: Remote }) {
   return <>
     {failed && props.home && <button className="row" onClick={() => retry(n => n + 1)}>Volver a consultar mis recordatorios</button>}
     {settings && <Panel {...props} account={{ settings, remote, async save(revision, preferences) {
+      const signal = scope.current?.signal
+      if (!signal || signal.aborted) throw new Error('Revisa tu sesión.')
+      let result: Awaited<ReturnType<Remote>>
       try {
-        receive(await remote({ type: 'saveReminders', revision, preferences }))
+        result = await remote({ type: 'saveReminders', revision, preferences })
       } catch (error) {
-        retry(n => n + 1)
-        throw error
+        signal.throwIfAborted()
+        if (!(error instanceof TypeError || (error instanceof DOMException && error.name === 'TimeoutError'))) {
+          retry(n => n + 1)
+          throw error
+        }
+        // Confirmar el estado vigente sin repetir un guardado que pudo completarse.
+        try {
+          result = await remote({ type: 'readReminders' }, signal)
+        } catch {
+          throw new ReminderSaveUnconfirmed()
+        }
+      }
+      signal.throwIfAborted()
+      let saved: Settings
+      try { saved = receive(result) } catch { throw new ReminderSaveUnconfirmed() }
+      const current = latest.current
+      const expected = preferenceSnapshot(preferences)
+      if (saved.revision !== revision + 1 || current?.revision !== saved.revision ||
+          preferenceSnapshot(current.preferences) !== expected || preferenceSnapshot(saved.preferences) !== expected) {
+        throw new ReminderSaveUnconfirmed()
       }
     } }} />}
   </>
 }
 
-type Account = { settings: Settings; remote: Remote; save: (revision: number, prefs: Preferences) => Promise<void> }
+type Account = { settings: Settings; remote: Remote; save: (revision: number, prefs: AccountPreferences) => Promise<void> }
 
 function Panel({ snapshot, food, home, account, readPhotoDates }: Props & { account?: Account }) {
   const remote = account?.remote
@@ -315,8 +359,10 @@ function Panel({ snapshot, food, home, account, readPhotoDates }: Props & { acco
             }
             edit(undefined)
             fail('')
-          } catch {
-            fail('No se guardaron los avisos. Revisa tu conexión y vuelve a abrir los recordatorios para consultar los cambios.')
+          } catch (error) {
+            fail(error instanceof ReminderSaveUnconfirmed
+              ? 'No pudimos confirmar los cambios. Vuelve a abrir los recordatorios para revisar los horarios guardados.'
+              : 'No se guardaron los avisos. Revisa tu conexión y vuelve a abrir los recordatorios para consultar los cambios.')
           } finally { busy(false) }
           return
         }

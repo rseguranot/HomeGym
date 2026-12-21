@@ -154,6 +154,55 @@ describe('Preferencias duraderas de la demo de Android', () => {
 })
 
 describe('Avisos con la app cerrada en Mis recordatorios', () => {
+  it.each(['guardado', 'horarios distintos', 'revisión posterior', 'otro titular'] as const)(
+    'consulta el estado tras perder la respuesta al guardar, caso %s', async scenario => {
+      const { panel, remote, initial } = account()
+      await act(async () => { render(panel) })
+      open()
+      fireEvent.click(checkbox(background))
+      fireEvent.click(checkbox('Cierre semanal'))
+      const preferences = { weekly: false, mealTimes: {}, workout: true }
+      const view = scenario === 'otro titular' ? account('juan').initial.view : initial.view
+      remote.mockRejectedValueOnce(new TypeError('Respuesta perdida')).mockResolvedValueOnce({ view, reminders: {
+        revision: scenario === 'revisión posterior' ? 3 : 2,
+        preferences: scenario === 'horarios distintos' ? { ...preferences, workout: false } : preferences,
+      } })
+      await save()
+      expect(remote.mock.calls).toEqual([
+        [{ type: 'readReminders' }], [{ type: 'saveReminders', revision: 1, preferences }],
+        [{ type: 'readReminders' }, expect.any(AbortSignal)],
+      ])
+      if (scenario === 'guardado') {
+        expect(screen.queryByRole('dialog', { name: 'Mis recordatorios' })).toBeNull()
+        expect(sync).toHaveBeenCalledWith('ana', expect.any(Array), true, undefined)
+        expect(sync.mock.lastCall![1].every(item => item.kind !== 'weekly')).toBe(true)
+        return
+      }
+      expect(screen.getByRole('dialog', { name: 'Mis recordatorios' })).toBeVisible()
+      expect(screen.getByRole('alert')).toHaveTextContent('No pudimos confirmar los cambios')
+      expect(sync).not.toHaveBeenCalled()
+  })
+
+  it('cancela la consulta de confirmación si se sale antes de recibirla', async () => {
+    const { panel, remote, initial } = account()
+    const app = render(panel)
+    await screen.findByRole('button', { name: 'Mis recordatorios' })
+    open()
+    fireEvent.click(checkbox(background))
+    let complete!: () => void
+    remote.mockRejectedValueOnce(new DOMException('Tiempo agotado', 'TimeoutError'))
+      .mockImplementationOnce(() => new Promise(resolve => {
+        complete = () => resolve({ ...initial, reminders: { ...initial.reminders, revision: 2 } })
+      }))
+    await save()
+    const signal: AbortSignal = remote.mock.calls.at(-1)![1]
+    expect(signal.aborted).toBe(false)
+    app.unmount()
+    expect(signal.aborted).toBe(true)
+    await act(async () => { complete() })
+    expect(sync).not.toHaveBeenCalled()
+  })
+
   it('retira del plan los avisos en silencio y envía el intervalo al adaptador de Android', () => {
     const quietHours = { start: '07:00', end: '08:00' }
     savePreferences('ana', { workout: true, mealTimes: {}, background: true, quietHours })

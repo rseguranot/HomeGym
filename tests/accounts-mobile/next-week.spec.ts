@@ -133,8 +133,24 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
   const reminders = page.getByRole('dialog', { name: 'Mis recordatorios' })
   await reminders.getByRole('checkbox', { name: 'Desayuno', exact: true }).check()
   await reminders.getByLabel('Hora de desayuno').fill('08:35')
+  const initialReminders = (await admin({ type: 'readReminders' })).reminders!
+  let reminderWrites = 0
+  await page.route('**/account', async route => {
+    if (route.request().method() !== 'POST' || route.request().postDataJSON().type !== 'saveReminders') {
+      await route.continue()
+      return
+    }
+    reminderWrites++
+    await expect(await route.fetch({ maxRetries: 0 })).toBeOK()
+    await route.abort('failed')
+  })
   await button('Guardar avisos').click()
   await expect(reminders).toBeHidden()
+  expect(reminderWrites).toBe(1)
+  expect((await admin({ type: 'readReminders' })).reminders).toEqual({
+    revision: initialReminders.revision + 1,
+    preferences: { ...initialReminders.preferences, mealTimes: { Desayuno: '08:35' } },
+  })
   const before = await admin({ type: 'export' })
   const firstDay = page.getByRole('button', { name: monday(previous.monday) })
   await firstDay.click()
