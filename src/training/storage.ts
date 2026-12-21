@@ -157,6 +157,23 @@ function cancelSync(profileId: string): void {
   current?.controller.abort()
 }
 
+function pendingWorkoutState(profileId: string) {
+  return transact('readonly', async tx => {
+    const state = { pending: false, conflict: false }
+    let cursor = await tx.objectStore('sessions').index('pendingProfile').openCursor(profileId)
+    while (cursor) {
+      const { session, pending } = cursor.value
+      if (session.profileId === profileId && session.mode.type === 'finished' && pending?.profileId === profileId) {
+        if (pending.conflict === true) state.conflict = true
+        else state.pending = true
+        if (state.pending && state.conflict) break
+      }
+      cursor = await cursor.continue()
+    }
+    return state
+  })
+}
+
 async function reopen(tx: Transaction<'readwrite'>, saved: Session, atMs: number) {
   const session = restoreSession(saved, atMs)
   if (session !== saved) await save(tx, session)
@@ -232,16 +249,10 @@ export const trainingStore = {
     return enqueueSync(profileId, 'finished', send)
   },
 
-  hasWorkoutConflict(profileId: string) {
-    return transact('readonly', async tx => {
-      let cursor = await tx.objectStore('sessions').index('pendingProfile').openCursor(profileId)
-      while (cursor) {
-        const { session, pending } = cursor.value
-        if (session.profileId === profileId && session.mode.type === 'finished' && pending?.conflict === true) return true
-        cursor = await cursor.continue()
-      }
-      return false
-    })
+  pendingWorkoutState,
+
+  async hasWorkoutConflict(profileId: string) {
+    return (await pendingWorkoutState(profileId)).conflict
   },
 
   conflictedWorkouts(profileId: string): Promise<Session[]> {

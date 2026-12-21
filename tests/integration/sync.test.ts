@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto'
 import { expect, it, vi, afterEach } from 'vitest'
 import { trainingStore as store } from '../../src/training/storage'
-import { flushWorkouts, watchTrainingSync, type AccountTransport } from '../../src/integration/sync'
+import { flushWorkouts, trainingFinished, watchTrainingSync, type AccountTransport } from '../../src/integration/sync'
 import { account } from '../progress/fixtures'
 import { prepareWorkout } from '../../src/integration/prepare'
 import { generatePlan } from '../../src/domain/plan'
@@ -68,6 +68,31 @@ it('un recibo ausente, de otro titular o de otra revisión no vacía la cola', a
   expect(ids.size).toBe(1)
   expect(await flushWorkouts(profileId, success)).toEqual({ sent: 1, failed: 0 })
   expect(await flushWorkouts(profileId, success)).toEqual({ sent: 0, failed: 0 })
+})
+
+it('avisa del cierre guardado sin conexión y espera a que vuelva la red para enviarlo', async () => {
+  const target = new EventTarget()
+  const network = { onLine: false }
+  vi.stubGlobal('window', target)
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }))
+  vi.stubGlobal('navigator', network)
+  const notice = vi.fn()
+  const send = vi.fn<AccountTransport>(success)
+  const stop = watchTrainingSync(profileId, send, notice)
+  try {
+    await vi.waitFor(() => expect(notice).toHaveBeenLastCalledWith(''))
+    await complete()
+    target.dispatchEvent(new Event(trainingFinished))
+    await vi.waitFor(() => expect(notice).toHaveBeenLastCalledWith(expect.stringContaining('pendiente')))
+    expect(send).not.toHaveBeenCalled()
+    network.onLine = true
+    target.dispatchEvent(new Event('online'))
+    await vi.waitFor(() => expect(notice).toHaveBeenLastCalledWith(''))
+    expect(send).toHaveBeenCalledOnce()
+    expect(await store.pendingWorkoutState(profileId)).toEqual({ pending: false, conflict: false })
+  } finally {
+    stop()
+  }
 })
 it('un 409 sin código conserva el cierre para un intento posterior', async () => {
   await complete()
@@ -157,6 +182,7 @@ it('un cambio de perfil durante una solicitud cancela la confirmación sin perde
   const request = await sent
   expect(request.type).toBe('recordWorkout')
   expect(JSON.stringify(request)).not.toMatch(/commandIds|transcript|@example|movements/)
+  notice.mockClear()
   stop()
   target.dispatchEvent(new Event('online'))
   expect(await flushWorkouts(profileId, success)).toEqual({ sent: 1, failed: 0 })

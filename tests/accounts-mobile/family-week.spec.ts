@@ -153,21 +153,22 @@ async function expectCoach(page: Page, text: string, expected: readonly string[]
   await button(chat, 'Cerrar').click()
 }
 
-async function closeWorkout(page: Page, note: string, offline = false) {
+async function closeWorkout(page: Page, note: string, whileOffline?: () => Promise<void>) {
   const player = page.getByRole('dialog', { name: 'Entrenamiento guiado' })
   await page.bringToFront()
   await button(page, 'Entrenamiento').click()
   await button(page, 'Empezar entrenamiento').click()
   await expect(button(player, 'Pausar')).toBeVisible()
-  if (offline) await page.context().setOffline(true)
+  if (whileOffline) await page.context().setOffline(true)
   try {
     await page.clock.fastForward(10 * 60_000 + 3_000)
     await player.getByRole('radio', { name: 'Adecuada' }).check()
     await player.getByLabel('¿Cómo te sentiste?').fill(note)
     await button(player, 'Guardar valoración').click()
     await button(player, 'Cerrar resumen').click()
+    await whileOffline?.()
   } finally {
-    if (offline) await page.context().setOffline(false)
+    if (whileOffline) await page.context().setOffline(false)
   }
 }
 
@@ -290,9 +291,14 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
         })
         const context = mar.context()
         try {
-          await closeWorkout(mar, privateNote, true)
           const pending = mar.getByText('Sincronización de entrenamientos pendiente. Volveremos a intentarlo.', { exact: true })
+          await closeWorkout(mar, privateNote, async () => {
+            await expect(pending).toBeVisible()
+            expect(keys).toHaveLength(0)
+            expect((await accounts.mar.send({ type: 'workoutHistory' })).workouts).toEqual([])
+          })
           await expect(pending).toBeVisible()
+          await expect.poll(async () => (await accounts.mar.send({ type: 'workoutHistory' })).workouts?.length).toBe(1)
           const { workouts: committed } = await accounts.mar.send({ type: 'workoutHistory' })
           expect(committed).toMatchObject([{ scheduledDate: monday, complete: true }])
           expect(keys).toHaveLength(1)

@@ -89,7 +89,7 @@ export function watchTrainingSync(
     }
   }
   async function update() {
-    if (stopped || !navigator.onLine || document.hidden) return
+    if (stopped || document.hidden) return
     if (sending) {
       repeat = true
       return
@@ -100,8 +100,14 @@ export function watchTrainingSync(
     let pending = true
     let storedConflict = false
     try {
-      pending = (await flushWorkouts(profileId, transport)).failed > conflicts
-      storedConflict = await trainingStore.hasWorkoutConflict(profileId)
+      if (navigator.onLine) {
+        pending = (await flushWorkouts(profileId, transport)).failed > conflicts
+        storedConflict = await trainingStore.hasWorkoutConflict(profileId)
+      } else {
+        const saved = await trainingStore.pendingWorkoutState(profileId)
+        pending = saved.pending
+        storedConflict = saved.conflict
+      }
     } catch {
       /* IndexedDB puede no estar disponible. Se reintenta sin perder la sesión. */
     }
@@ -117,12 +123,13 @@ export function watchTrainingSync(
     if (repeat) {
       repeat = false
       void update()
-    } else if (pending) {
+    } else if (pending && navigator.onLine) {
       delayed = setTimeout(update, delay)
       delay = Math.min(300000, delay * 2)
     } else delay = 15000
   }
   window.addEventListener('online', update)
+  window.addEventListener('offline', update)
   window.addEventListener(trainingFinished, update)
   document.addEventListener('visibilitychange', update)
   void update()
@@ -130,6 +137,7 @@ export function watchTrainingSync(
     stopped = true
     clearTimeout(delayed)
     window.removeEventListener('online', update)
+    window.removeEventListener('offline', update)
     window.removeEventListener(trainingFinished, update)
     document.removeEventListener('visibilitychange', update)
     trainingStore.cancelSync(profileId)
