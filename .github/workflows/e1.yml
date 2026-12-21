@@ -160,7 +160,7 @@ jobs:
           test ! -e "$HOMEGYM_PHOTO_LAB_OUTDIR/HomeGymAccounts.template.json"
   release-fixture:
     runs-on: ubuntu-latest
-    timeout-minutes: 28
+    timeout-minutes: ${{ github.ref == 'refs/heads/codex/verificacion-android-entrega-aviso' && 34 || 28 }}
     env:
       ANDROID_FIXTURE_API: ${{ github.ref == 'refs/heads/codex/verificacion-android-api34' && '34' || (github.ref == 'refs/heads/codex/verificacion-android-api24' || github.ref == 'refs/heads/codex/verificacion-android-api24-aosp') && '24' || inputs.android_fixture_api || '36' }}
       ANDROID_FIXTURE_IMAGE: ${{ github.ref == 'refs/heads/codex/verificacion-android-api24-aosp' && 'default' || 'google_apis' }}
@@ -270,6 +270,7 @@ jobs:
           if [ "$sdk_version" = 36 ]; then
             case "$GITHUB_REF" in
               refs/heads/codex/verificacion-android-entrega-aviso)
+                "$adb" -s "$serial" shell svc power stayon true
                 flags+=(-ProbarAvisos -ProbarEntregaAviso) ;;
               refs/heads/codex/verificacion-android-entrenamiento)
                 flags+=(-ProbarEntrenamientoSinRed) ;;

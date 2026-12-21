@@ -485,13 +485,68 @@ function Invoke-FixtureReminders([switch]$ProbarEntrega) {
         $logs -cmatch "(?m)HomeGymQuietHours\s*:\s*Scheduled reminder suppressed \($Id\)\r?$"
     }
 
+    function Enter-ReminderBackground {
+        $null = Invoke-EmulatorAdb @('shell','input','keyevent','KEYCODE_HOME') 5
+        $deadline = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            $foreground = Get-FixtureForeground
+            if ($foreground.State -ceq 'resumed' -and $foreground.Package -cne $packageId) { return $foreground.Package }
+            Start-Sleep -Milliseconds 250
+        } while ($deadline.Elapsed.TotalSeconds -lt 6)
+        throw 'No se pudo confirmar que HomeGym quedó en segundo plano.'
+    }
+
+    function Get-ReminderClock {
+        $epoch = Invoke-EmulatorAdb @('shell','date','+%s') 4
+        if ($epoch -notmatch '^\d{10}$') { throw 'Android no informó la hora de referencia.' }
+        [long]$epoch * 1000
+    }
+
+    function Assert-NormalClockReminderDelivery {
+        $network = Invoke-EmulatorAdb @('shell','dumpsys','connectivity') 8
+        if ($network -notmatch '(?m)^[ \t]*Active default network: none\r?$') { throw 'El AVD debe estar sin red predeterminada.' }
+        $output = & node "$PSScriptRoot/fixtures/android-reminders/schedule-normal.mjs" $Adb $Serial
+        if ($LASTEXITCODE -ne 0) { throw 'Falló la programación con reloj normal.' }
+        $plan = $output | ConvertFrom-Json
+        if ($plan.id -ne 41997 -or "$($plan.when)" -notmatch '^\d{13}$') { throw 'La alarma no devolvió el ID y la hora previstos.' }
+        $reminder = "$($plan.id):$($plan.when)"
+        $pending = Wait-ReminderAlarmState $true
+        if ($pending.Reminders.Count -ne 1 -or $pending.Reminders[0] -cne $reminder -or (Test-PostedReminder $plan.id)) {
+            throw 'La alarma debe estar pendiente y aún no publicada.'
+        }
+        $launcher = Enter-ReminderBackground
+        $elapsed = [Diagnostics.Stopwatch]::StartNew()
+        $before = Get-ReminderClock
+        if ($plan.when - $before -lt 15000 -or $plan.when - $before -gt 90000) {
+            throw 'La alarma quedó fuera de la ventana futura del ensayo.'
+        }
+        do {
+            $foreground = Get-FixtureForeground
+            if ($foreground.State -cne 'resumed' -or $foreground.Package -cne $launcher) {
+                throw 'El lanzador dejó de estar en primer plano durante la espera.'
+            }
+            $posted = Test-PostedReminder $plan.id
+            $now = Get-ReminderClock
+            if ([Math]::Abs(($now - $before) - $elapsed.ElapsedMilliseconds) -gt 8000) {
+                throw 'El reloj de Android dejó de avanzar al ritmo de la prueba.'
+            }
+            if ($posted) {
+                if ($now + 999 -lt $plan.when) { throw 'Android publicó el aviso antes de la hora prevista.' }
+                $null = Wait-ReminderAlarmState $false -Original @($reminder)
+                Write-Host 'Reloj normal: Android entregó el aviso inexacto en segundo plano con contenido genérico.'
+                return
+            }
+            Start-Sleep -Seconds 3
+        } while ($elapsed.Elapsed.TotalMinutes -lt 5)
+        $last = Get-ReminderAlarmState
+        throw "Android no confirmó la entrega con reloj normal en el plazo del AVD. Muestra completa=$($last.Complete), alarma pendiente=$($reminder -cin $last.Reminders)."
+    }
+
     function Assert-FixtureReminderDelivery([string]$Reminder, [int]$SuppressedId = 0) {
         if ($Reminder -notmatch '^(41\d{3}):(\d{13})$') { throw 'El aviso de entrega no tiene ID y fecha confirmados.' }
         $id = [int]$Matches[1]
         $when = [long]$Matches[2]
-        $epoch = Invoke-EmulatorAdb @('shell','date','+%s') 4
-        if ($epoch -notmatch '^\d{10}$') { throw 'Android no informó la hora de referencia.' }
-        $before = [long]$epoch * 1000
+        $before = Get-ReminderClock
         if ($when -le $before -or $when - $before -gt [TimeSpan]::FromDays(8).TotalMilliseconds) {
             throw 'El horario de entrega está fuera de la semana del ensayo.'
         }
@@ -503,16 +558,7 @@ function Invoke-FixtureReminders([switch]$ProbarEntrega) {
         if ($SuppressedId -and ((Test-PostedReminder $SuppressedId) -or (Test-SuppressedReminder $SuppressedId))) {
             throw 'El ensayo de silencio necesita un aviso sin evidencia anterior.'
         }
-        $null = Invoke-EmulatorAdb @('shell','input','keyevent','KEYCODE_HOME') 5
-        $backgroundDeadline = [Diagnostics.Stopwatch]::StartNew()
-        do {
-            $foreground = Get-FixtureForeground
-            $inBackground = $foreground.State -ceq 'resumed' -and $foreground.Package -cne $packageId
-            if (!$inBackground) { Start-Sleep -Milliseconds 250 }
-        } while (!$inBackground -and $backgroundDeadline.Elapsed.TotalSeconds -lt 6)
-        if (!$inBackground) {
-            throw 'No se pudo confirmar que HomeGym quedó en segundo plano.'
-        }
+        $null = Enter-ReminderBackground
 
         $elapsed = [Diagnostics.Stopwatch]::StartNew()
         try {
@@ -675,6 +721,8 @@ function Invoke-FixtureReminders([switch]$ProbarEntrega) {
         if ($ProbarEntrega) {
             $phase = 'entrega retrasada al entrar en horas de silencio'
             Assert-FixtureQuietHoursDelivery
+            $phase = 'entrega en segundo plano con el reloj normal'
+            Assert-NormalClockReminderDelivery
         }
     } catch {
         throw "Ensayo de avisos ($phase). $($_.Exception.Message)"

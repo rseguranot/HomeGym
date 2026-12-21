@@ -5,10 +5,21 @@ import { fileURLToPath } from 'node:url'
 import { JSDOM } from 'jsdom'
 import { activateSaveButton, checkBackgroundPreference, inspectBackgroundPreference } from './save-cdp.mjs'
 import { quietHoursFixture } from './schedule-quiet-hours.mjs'
+import { normalReminder } from './schedule-normal.mjs'
 
 const page = markup => new JSDOM(markup, { url: 'https://localhost/', runScripts: 'outside-only' }).window
 const inspect = (window, field) =>
   window.eval('(' + inspectBackgroundPreference.toString() + ')(' + JSON.stringify(field) + ')')
+
+test('prepara una alarma inexacta genérica a partir del reloj actual', () => {
+  const now = Date.parse('2026-12-20T23:59:15.865Z')
+  const plan = normalReminder(now)
+  assert.equal(plan.when, Date.parse('2026-12-21T00:00:45Z'))
+  assert.deepEqual(plan.notification, {
+    id: 41997, title: 'Nueva semana disponible', body: 'Abre HomeGym para revisar el plan semanal.',
+    isExactNotification: false, foreground: false, schedule: { at: '2026-12-21T00:00:45.000Z' },
+  })
+})
 
 test('el fallback activa con Enter únicamente el botón de guardado enfocado', async () => {
   const states = [{ state: 'out-of-view' }, { state: 'ready', x: 206, y: 615, focused: true }]
