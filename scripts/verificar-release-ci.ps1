@@ -6,6 +6,7 @@ param(
     [switch]$ProbarInstalador,
     [switch]$ProbarAvisos,
     [switch]$ProbarEntregaAviso,
+    [switch]$ProbarEntregaNormal,
     [switch]$ProbarEntrenamientoSinRed
 )
 
@@ -14,7 +15,7 @@ Set-StrictMode -Version Latest
 if ($ProbarSelector -and !$SerialEmulador) { throw 'El selector requiere un emulador desechable.' }
 if ($ProbarInstalador -and !$ProbarSelector) { throw 'El instalador requiere el ensayo del selector.' }
 if ($ProbarAvisos -and !$SerialEmulador) { throw 'Los avisos requieren un emulador desechable.' }
-if ($ProbarEntregaAviso -and !$ProbarAvisos) { throw 'La entrega requiere el ensayo de avisos.' }
+if (($ProbarEntregaAviso -or $ProbarEntregaNormal) -and !$ProbarAvisos) { throw 'La entrega requiere el ensayo de avisos.' }
 if ($ProbarEntrenamientoSinRed -and !$SerialEmulador) { throw 'El entrenamiento requiere un emulador desechable.' }
 $root = Split-Path -Parent $PSScriptRoot
 $sdk = $env:ANDROID_HOME ?? $env:ANDROID_SDK_ROOT
@@ -196,7 +197,8 @@ try {
     if ($SerialEmulador) {
         & "$PSScriptRoot/probar-actualizacion-emulador.ps1" -Anterior $priorApk -Actual $currentApk -Serial $SerialEmulador `
             -ProbarSelector:$ProbarSelector -ProbarInstalador:$ProbarInstalador -ProbarAvisos:$ProbarAvisos `
-            -ProbarEntregaAviso:$ProbarEntregaAviso -ProbarEntrenamientoSinRed:$ProbarEntrenamientoSinRed
+            -ProbarEntregaAviso:$ProbarEntregaAviso -ProbarEntregaNormal:$ProbarEntregaNormal `
+            -ProbarEntrenamientoSinRed:$ProbarEntrenamientoSinRed
     }
 } finally {
     $env:HG_FIXTURE_SIGNING_PASSWORD = $oldPassword

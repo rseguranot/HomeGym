@@ -271,7 +271,7 @@ jobs:
             case "$GITHUB_REF" in
               refs/heads/codex/verificacion-android-entrega-aviso)
                 "$adb" -s "$serial" shell svc power stayon true
-                flags+=(-ProbarAvisos -ProbarEntregaAviso) ;;
+                flags+=(-ProbarAvisos -ProbarEntregaNormal) ;;
               refs/heads/codex/verificacion-android-entrenamiento)
                 flags+=(-ProbarEntrenamientoSinRed) ;;
               *)

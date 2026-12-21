@@ -1,5 +1,5 @@
 # Cargar desde probar-actualizacion-emulador.ps1 tras verificar la migración y el plan ficticio.
-function Invoke-FixtureReminders([switch]$ProbarEntrega) {
+function Invoke-FixtureReminders([switch]$ProbarEntrega, [switch]$ProbarEntregaNormal) {
     function Get-NotificationGrant([string]$Report) {
         $user = [regex]::Match($Report, '(?ms)^[ \t]*User 0:[^\r\n]*\r?\n(.*?)(?=^[ \t]*User \d+:|\z)')
         $grant = [regex]::Match($user.Groups[1].Value, '(?m)^[ \t]*android\.permission\.POST_NOTIFICATIONS:[ \t]+granted=(true|false)\b')
@@ -721,6 +721,8 @@ function Invoke-FixtureReminders([switch]$ProbarEntrega) {
         if ($ProbarEntrega) {
             $phase = 'entrega retrasada al entrar en horas de silencio'
             Assert-FixtureQuietHoursDelivery
+        }
+        if ($ProbarEntregaNormal) {
             $phase = 'entrega en segundo plano con el reloj normal'
             Assert-NormalClockReminderDelivery
         }

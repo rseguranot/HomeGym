@@ -11,6 +11,7 @@ param(
     [switch]$ProbarInstalador,
     [switch]$ProbarAvisos,
     [switch]$ProbarEntregaAviso,
+    [switch]$ProbarEntregaNormal,
     [switch]$ProbarEntrenamientoSinRed
 )
 
@@ -18,7 +19,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'android-apk-bytes.ps1')
 if ($ProbarInstalador -and !$ProbarSelector) { throw 'El instalador requiere el ensayo del selector.' }
-if ($ProbarEntregaAviso -and !$ProbarAvisos) { throw 'La entrega requiere el ensayo de avisos.' }
+if (($ProbarEntregaAviso -or $ProbarEntregaNormal) -and !$ProbarAvisos) { throw 'La entrega requiere el ensayo de avisos.' }
 $packageId = 'com.rseguranot.homegym'
 $sdk = $env:ANDROID_HOME ?? $env:ANDROID_SDK_ROOT
 $extension = if ($IsWindows) { '.exe' } else { '' }
@@ -1031,7 +1032,7 @@ try {
     Write-Output "Release $($old.Version) → $($new.Version). Mi perfil muestra ambas versiones en su momento y se conservaron Ana, su semana y sus conteos de Progreso."
     if ($ProbarAvisos) {
         . "$PSScriptRoot/probar-avisos-android.ps1"
-        Invoke-FixtureReminders -ProbarEntrega:$ProbarEntregaAviso
+        Invoke-FixtureReminders -ProbarEntrega:$ProbarEntregaAviso -ProbarEntregaNormal:$ProbarEntregaNormal
     }
     if ($ProbarEntrenamientoSinRed) {
         $probe = "$PSScriptRoot/fixtures/android-workout.mjs"
