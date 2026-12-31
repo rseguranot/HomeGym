@@ -7,7 +7,7 @@ import { memoryStore } from '../../server/store'
 import { AccountRejection, type AccountCommand } from '../../src/contracts/accounts'
 import { deleteFoodProfile, loadFood, type FoodState } from '../../src/integration/food'
 import { withLocalMeals } from '../../src/integration/food-export'
-import { readAccountFood } from '../../src/integration/account-food'
+import { mealQueue, readAccountFood } from '../../src/integration/account-food'
 import { example } from '../domain/example'
 import { nextWeek } from '../../src/domain/next-week'
 
@@ -91,7 +91,116 @@ it('corrige y retira altas locales en orden sin enviar versiones intermedias ni 
     .toMatchObject([{ type: 'saveMeal', mode: 'add', revision: 0, meal: { title: 'Desayuno revisado' } }])
   const cached = ready(await loadFood(source, offline))
   await expect(cached.remove(b.id)).rejects.toThrow('conexión')
-  await expect(cached.confirm(cached.review({ ...b, title: 'Tardío' }, 'edit'), true)).rejects.toThrow('conexión')
+  const update = ready(await cached.confirm(cached.review({ ...b, title: 'Tardío' }, 'edit'), true))
+  expect(update.pending).toMatchObject([{ mode: 'edit', revision: 1, localOnly: true }])
+  await expect(update.remove(b.id)).rejects.toThrow('conexión')
+})
+
+async function savedBreakfast() {
+  const { source, send, food } = await setup()
+  const saved = ready(await food.confirm(breakfast(food), true))
+  const [original] = saved.diary.entries
+  const cached = ready(await loadFood(source, offline))
+  const correction = cached.review({ ...original, title: 'Plato corregido', estimatedKcal: 270 }, 'edit')
+  return { source, send, saved, original, cached, correction }
+}
+
+it('conserva la última corrección del original sin red y la entrega antes de la siguiente alta', async () => {
+  const { source, send, saved, original, cached, correction } = await savedBreakfast()
+  const cancelled = ready(await cached.confirm(correction, false))
+  expect(cancelled.pending).toHaveLength(0)
+  const first = ready(await cached.confirm(correction, true))
+  expect(first.day(original.date).estimatedKcal).toBe(270)
+  expect(first.diary.entries).toHaveLength(1)
+  expect(first.pending[0]).not.toHaveProperty('original')
+  await expect(cached.confirm(correction, true)).rejects.toThrow('cambió')
+  const date = first.plan.agenda.days[2].date
+  const edit = first.review({ ...first.diary.entries[0], date, title: 'Versión final', estimatedKcal: 280 }, 'edit')
+  const newer = ready(await first.confirm(edit, true))
+  expect(newer.day(original.date).estimatedKcal).toBe(0)
+  expect(newer.day(date).estimatedKcal).toBe(280)
+  const meal = ready(await newer.confirm(breakfast(newer, 1), true))
+  expect(meal.pending).toMatchObject([{ mode: 'edit', revision: 1 }, { mode: 'add', revision: 2 }])
+  expect(ready(await loadFood(source, offline)).diary).toEqual(meal.diary)
+  const download = await withLocalMeals(source.view, await send({ type: 'export' }))
+  expect(download.diary).toEqual(saved.diary)
+  expect(download.pendingMeals).toMatchObject([{ title: 'Versión final', mode: 'edit' }, { estimatedKcal: 250 }])
+  expect(JSON.stringify(download.pendingMeals)).not.toContain('original')
+  const network = vi.fn(send)
+  const synced = ready(await loadFood(source, network))
+  expect(synced.pending).toHaveLength(0)
+  expect(synced.diary).toEqual(meal.diary)
+  const writes = network.mock.calls.flatMap(([cmd]) => cmd.type === 'saveMeal' ? [cmd] : [])
+  expect(writes).toMatchObject([
+    { revision: 1, mode: 'edit', meal: { id: original.id, date, title: 'Versión final' } },
+    { revision: 2, mode: 'add' },
+  ])
+  expect(writes[0]).not.toHaveProperty('original')
+})
+
+it('volver a la comida original retira la corrección y conserva el orden de las altas posteriores', async () => {
+  const { source, send, original, cached, correction } = await savedBreakfast()
+  const same = ready(await cached.confirm(cached.review(original, 'edit'), true))
+  expect(same.pending).toHaveLength(0)
+  const first = ready(await cached.confirm(correction, true))
+  const next = ready(await first.confirm(breakfast(first, 1), true))
+  const undo = ready(await next.confirm(next.review(original, 'edit'), true))
+  expect(undo.pending).toMatchObject([{ mode: 'add', revision: 1 }])
+  expect(undo.diary.entries[0]).toEqual(original)
+  const network = vi.fn(send)
+  expect(ready(await loadFood(source, network)).diary).toEqual(undo.diary)
+  expect(network.mock.calls.flatMap(([cmd]) => cmd.type === 'saveMeal' ? [cmd.mode] : [])).toEqual(['add'])
+})
+
+it.each(['edición', 'borrado', 'original distinto'])('no reemplaza el registro tras %s, incluso con la misma revisión', async change => {
+  const { source, send, original, cached, correction } = await savedBreakfast()
+  const pending = ready(await cached.confirm(correction, true))
+  await pending.confirm(breakfast(pending, 1), true)
+  if (change === 'edición') {
+    const { profileId, ...meal } = original
+    expect(profileId).toBe(cached.plan.profile.id)
+    await send({ type: 'saveMeal', mode: 'edit', revision: 1, confirmed: true, meal: { ...meal, title: 'Otro equipo' } })
+  } else if (change === 'borrado') {
+    await send({ type: 'removeMeal', revision: 1, mealId: original.id })
+  } else {
+    await mealQueue(original.profileId, 0, () => {}, rows => rows.map(row => row.mode === 'edit'
+      ? { ...row, original: { ...row.original, estimatedKcal: 500 } } : row))
+  }
+  const current = (await send({ type: 'readDiary' })).diary!
+  const network = vi.fn(send)
+  const conflicts = ready(await loadFood(source, network))
+  expect(conflicts.conflicts).toHaveLength(2)
+  expect(conflicts.diary).toEqual(current)
+  const remaining = ready(await conflicts.dismissPending(conflicts.conflicts[0].key))
+  expect(remaining.conflicts).toHaveLength(1)
+  expect(remaining.diary).toEqual(current)
+  expect(network.mock.calls.some(([cmd]) => cmd.type === 'saveMeal' || cmd.type === 'removeMeal')).toBe(false)
+})
+
+it('recupera una corrección tras perder el acuse y la consulta sin enviar un segundo cambio', async () => {
+  const { source, send, original } = await savedBreakfast()
+  let lost = false
+  const network = vi.fn(async (cmd: AccountCommand) => {
+    if (lost) return offline()
+    const result = await send(cmd)
+    if (cmd.type === 'saveMeal') {
+      lost = true
+      return offline()
+    }
+    return result
+  })
+  const online = ready(await loadFood(source, network))
+  const edit = online.review({ ...original, title: 'Corrección sin acuse' }, 'edit')
+  const unknown = ready(await online.confirm(edit, true))
+  expect(unknown.pending).toMatchObject([{ mode: 'edit', localOnly: false }])
+  const retry = unknown.review({ ...original, title: 'Otro intento' }, 'edit')
+  await expect(unknown.confirm(retry, true)).rejects.toThrow('conexión')
+  await expect(unknown.remove(original.id)).rejects.toThrow('conexión')
+  lost = false
+  const result = ready(await loadFood(source, network))
+  expect(result.pending).toHaveLength(0)
+  expect(result.diary).toMatchObject({ revision: 2, entries: [{ id: original.id, title: 'Corrección sin acuse' }] })
+  expect(network.mock.calls.filter(([cmd]) => cmd.type === 'saveMeal')).toHaveLength(1)
 })
 
 it('un envío en curso bloquea cambios desde una copia local anterior incluso si se pierde la respuesta', async () => {

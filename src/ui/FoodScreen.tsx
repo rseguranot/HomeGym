@@ -358,16 +358,18 @@ export function FoodScreen({ food, error, saved, refresh, account, remote, date,
   )
   return (
     <>
-      {food.offline && <p role="status">{food.status === 'ready' && food.allowOfflineAdd
-        ? 'Sin conexión. Puedes confirmar comidas nuevas y cambiar las que aún no se han enviado.'
+      {food.offline && <p role="status">{food.status === 'ready' && food.allowOfflineSave
+        ? 'Sin conexión. Puedes confirmar comidas nuevas y corregir las guardadas. Para eliminar una comida de tu cuenta, vuelve a conectarte.'
         : 'Sin conexión. Solo puedes consultar las comidas guardadas en este dispositivo.'}</p>}
       {food.status === 'ready' && food.pending.length > 0 && (
         <p role="status">Pendientes de sincronizar en este dispositivo · {food.pending.length}</p>
       )}
-      {food.status === 'ready' && food.conflicts.map(({ key, meal }) => (
+      {food.status === 'ready' && food.conflicts.map(({ key, meal, mode }) => (
         <details className="panel" key={key}>
           <summary>Revisar pendiente · {meal.title}</summary>
-          <p>Esta copia local queda fuera del total. Revisa el menú y el diario antes de volver a registrar la comida.</p>
+          <p>{mode === 'edit'
+            ? 'Esta corrección quedó fuera del total. Comprueba si la comida sigue en el diario antes de volver a editarla.'
+            : 'Esta copia local queda fuera del total. Revisa el menú y el diario antes de volver a registrar la comida.'}</p>
           <p>{label(meal.date)} · {meal.slot} · {meal.portions} porciones · {meal.estimatedKcal} kcal estimadas</p>
           {meal.ingredients.map((item, i) => <p key={i}>{item.ingredient} · {item.quantity} {item.unit}</p>)}
           <details>

@@ -15,7 +15,7 @@ import {
 } from '../food'
 import { forgetAccountFood, readAccountFood, type FoodSend } from './account-food'
 import { accountDiary, cacheKey, DiaryUnavailable } from './account-diary'
-import { pendingMeals } from './pending-meals'
+import { pendingMeals, type PendingMeal } from './pending-meals'
 import { confirmMeal } from '../food/diary'
 import { diaryStore } from '../food/diary-store'
 import { stockStore } from '../food/stock-store'
@@ -159,9 +159,11 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
   const inventory = remote?.inventory ?? await stockStore.read(id, householdId)
   check()
   const { write } = channel
-  const diary = queue?.diary ?? channel.diary
+  // Las ediciones pendientes deben contrastarse con la versión que llegó de la
+  // cuenta. Mantenerla separada de los datos que se entregan al editor.
+  const diary = queue ? structuredClone(queue.diary) : channel.diary
   const offline = channel.offline || !!remote?.offline || !!queue?.waiting.length
-  const allowOfflineAdd = !!queue && !queue.conflicts.length
+  const allowOfflineSave = !!queue && !queue.conflicts.length
   function writable() {
     check()
     if (preview || offline) throw new Error('Abre el menú activo con conexión antes de guardar.')
@@ -203,10 +205,12 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
     previews.set(checked, JSON.stringify(checked))
     return checked
   }
+  const visible = ({ key, meal, mode, localOnly, scope, revision }: PendingMeal) =>
+    structuredClone({ key, meal, mode, localOnly, scope, revision })
   return {
-    status: 'ready' as const, offline, allowOfflineAdd,
-    pending: queue ? structuredClone(queue.waiting) : [],
-    conflicts: queue ? structuredClone(queue.conflicts) : [],
+    status: 'ready' as const, offline, allowOfflineSave,
+    pending: queue?.waiting.map(visible) ?? [],
+    conflicts: queue?.conflicts.map(visible) ?? [],
     async dismissPending(key: string) {
       check()
       if (!queue?.conflicts.some(item => item.key === key)) throw new Error('Revisa los pendientes.')
@@ -289,29 +293,30 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
       // Otra pestaña puede haber cambiado el menú mientras estaba abierta la
       // revisión. Capturar primero los datos mostrados, antes de ceder el turno.
       const pending = structuredClone(reviewed)
-      const canQueue = allowOfflineAdd && pending.mode === 'add' && queue
-      const localEdit = allowOfflineAdd && pending.mode === 'edit' && queue?.localEntry(pending.draft.id)
-      if (confirmed && !canQueue && !localEdit) writable()
+      const previous = queue?.waiting.find(item => item.meal.id === pending.draft.id)
+      const canQueue = allowOfflineSave && (!previous || previous.localOnly) && queue
+      if (confirmed && !canQueue) writable()
       if (confirmed && !remote && (await menuFor(input)).revision !== revision) {
         throw new Error('Cambió el menú. Vuelve a revisar la comida antes de confirmarla.')
       }
       check()
       if (write && confirmed) {
         const next = confirmMeal(diary, profile, pending, true)
+        if (next === diary) return reload()
         const saved = next.entries.find(item => item.id === pending.draft.id)
         if (!saved) throw new Error('Vuelve a revisar la comida.')
         const { profileId, ...meal } = saved
         if (profileId !== id) throw new Error('Revisa el perfil de la comida.')
-        if (localEdit && queue) {
-          await queue.amend(saved.id, saved)
+        if (canQueue && previous) {
+          await canQueue.amend(saved.id, saved)
         } else if (canQueue && (offline || globalThis.navigator?.onLine === false)) {
-          await canQueue.enqueue(saved, true)
+          await canQueue.enqueue(saved, pending.mode, true)
         } else {
           try {
             await write({ type: 'saveMeal', foodScope: remote?.scope, mode: pending.mode, confirmed: true, revision: diary.revision, meal })
           } catch (error) {
             if (!canQueue || !(error instanceof DiaryUnavailable)) throw error
-            await canQueue.enqueue(saved, false)
+            await canQueue.enqueue(saved, pending.mode, false)
           }
         }
       } else if (!write) await diaryStore.confirm(profile, pending, confirmed)
@@ -319,7 +324,7 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
     },
     async remove(entryId: string) {
       check()
-      if (allowOfflineAdd && queue?.localEntry(entryId)) {
+      if (allowOfflineSave && queue?.canRemove(entryId)) {
         await queue.amend(entryId)
         return reload()
       }

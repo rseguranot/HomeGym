@@ -45,7 +45,8 @@ export async function withLocalMeals(session: AccountView, result: AccountResult
   const [diary, pending] = await Promise.all([diaryStore.read(id), readPendingMeals(id)])
   check()
   if (diary.profileId !== id || diary.entries.some(meal => meal.profileId !== id) ||
-      pending.some(row => row.meal.profileId !== id)) mismatch()
+      pending.some(row => row.meal.profileId !== id ||
+        (row.mode === 'edit' && row.original?.profileId !== id))) mismatch()
   if (diary.entries.length) data.localMeals = diary.entries.map(exportMeal)
   if (pending.length) {
     // Puede haberse perdido el acuse de una comida que ya figura en la descarga.
@@ -57,7 +58,9 @@ export async function withLocalMeals(session: AccountView, result: AccountResult
       entries = remote.entries
     }
     const missing = pending.filter(row => !entries.some(meal => sameMeal(meal, row.meal)))
-    if (missing.length) data.pendingMeals = missing.map(row => exportMeal(row.meal))
+    if (missing.length) data.pendingMeals = missing.map(row => row.mode === 'edit'
+      ? { ...exportMeal(row.meal), mode: 'edit' }
+      : exportMeal(row.meal))
   }
   return data
 }

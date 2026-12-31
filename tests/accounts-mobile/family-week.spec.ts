@@ -129,6 +129,32 @@ async function shareDinner(kitchen: Locator, partner: string) {
   await expect(kitchen.getByText('Compras con ' + partner + '.', { exact: true })).toBeVisible()
 }
 
+async function offlineDiary(page: Page, work: () => Promise<void>) {
+  await page.bringToFront()
+  await page.context().setOffline(true)
+  try {
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(page.getByText(/^Sin conexión. Puedes confirmar comidas nuevas/)).toBeVisible()
+    await work()
+  } finally {
+    await page.context().setOffline(false)
+  }
+  await page.bringToFront()
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+}
+
+async function discardLocalCopy(page: Page, local: string, calories: number, mode: 'add' | 'edit') {
+  const conflict = page.getByText('Revisar pendiente · ' + local, { exact: true })
+  await conflict.click()
+  const warning = mode === 'edit' ? /^Esta corrección quedó fuera del total/ : /^Esta copia local queda fuera del total/
+  await expect(page.getByText(warning)).toBeVisible()
+  await expect(diary(page)).toContainText(calories + ' kcal estimadas')
+  await expect(diary(page)).not.toContainText(local)
+  await page.getByText('Descartar copia pendiente', { exact: true }).click()
+  await button(page, 'Confirmar descarte local').click()
+  await expect(conflict).toHaveCount(0)
+}
+
 async function reviewBreakfast(page: Page, title: string, calories: number, previousTitle?: string) {
   await button(previousTitle ? diary(page) : page, previousTitle ? 'Desayuno · ' + previousTitle : 'Agregar comida').click()
   const editor = page.getByRole('dialog', { name: previousTitle ? 'Editar comida' : 'Agregar comida', exact: true })
@@ -415,9 +441,9 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       let review: Locator
       try {
         await mar.evaluate(() => window.dispatchEvent(new Event('focus')))
-        await expect(mar.getByText('Sin conexión. Puedes confirmar comidas nuevas y cambiar las que aún no se han enviado.')).toBeVisible()
+        await expect(mar.getByText('Sin conexión. Puedes confirmar comidas nuevas y corregir las guardadas. Para eliminar una comida de tu cuenta, vuelve a conectarte.')).toBeVisible()
         review = await reviewBreakfast(mar, editedBreakfast, 275, firstBreakfast)
-        await expect(button(review, 'Confirmar cambios')).toBeDisabled()
+        await expect(button(review, 'Confirmar cambios')).toBeEnabled()
         expect((await accounts.mar.send({ type: 'readDiary' })).diary?.entries).toEqual([original])
       } finally {
         await mar.unroute(endpoint, pauseDiary)
@@ -469,11 +495,7 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
     await test.step('Lunes: dos dispositivos de Ana registran el mismo desayuno con datos distintos', async () => {
       const local = 'Desayuno pendiente de Ana'
       const other = 'Desayuno revisado en el otro dispositivo'
-      await ana.bringToFront()
-      await ana.context().setOffline(true)
-      try {
-        await ana.evaluate(() => window.dispatchEvent(new Event('focus')))
-        await expect(ana.getByText(/^Sin conexión. Puedes confirmar comidas nuevas/)).toBeVisible()
+      await offlineDiary(ana, async () => {
         const review = await reviewBreakfast(ana, local, 210)
         await button(review, 'Confirmar comida').click()
         await expect(diary(ana)).toContainText(local + ' · Pendiente')
@@ -481,21 +503,60 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
         await button(second, 'Alimentación').click()
         await confirmBreakfast(second, other, 230)
         await second.context().close()
-      } finally {
-        await ana.context().setOffline(false)
-      }
-      await ana.bringToFront()
-      await ana.evaluate(() => window.dispatchEvent(new Event('online')))
-      const conflict = ana.getByText('Revisar pendiente · ' + local, { exact: true })
-      await conflict.click()
-      await expect(diary(ana)).toContainText('230 kcal estimadas')
-      await expect(diary(ana)).not.toContainText(local)
-      await ana.getByText('Descartar copia pendiente', { exact: true }).click()
-      await button(ana, 'Confirmar descarte local').click()
-      await expect(conflict).toHaveCount(0)
+      })
+      await discardLocalCopy(ana, local, 230, 'add')
       await expect(button(diary(ana), 'Desayuno · ' + other)).toBeVisible()
       expect((await accounts.ana.send({ type: 'readDiary' })).diary).toMatchObject({
         revision: 1, entries: [{ title: other, estimatedKcal: 230 }],
+      })
+      await mar.bringToFront()
+    })
+
+    await test.step('Lunes: corregir sin conexión un desayuno sincronizado y conservar su identificador', async () => {
+      const before = (await accounts.ana.send({ type: 'readDiary' })).diary!
+      const [saved] = before.entries
+      const corrected = 'Desayuno de Ana con la porción corregida'
+      await offlineDiary(ana, async () => {
+        await button(diary(ana), 'Desayuno · ' + saved.title).click()
+        const editor = ana.getByRole('dialog', { name: 'Editar comida', exact: true })
+        await expect(button(editor, 'Eliminar comida')).toBeDisabled()
+        await editor.getByLabel('Plato', { exact: true }).fill(corrected)
+        await editor.getByLabel(/Kcal estimadas/).fill('245')
+        await editor.getByLabel(/Revisé la porción/).check()
+        await button(editor, 'Revisar comida').click()
+        await button(ana.getByRole('dialog'), 'Confirmar cambios').click()
+        await expect(diary(ana)).toContainText(corrected + ' · Pendiente')
+        await expect(diary(ana)).toContainText('245 kcal estimadas')
+        await expect(diary(ana).getByRole('button')).toHaveCount(1)
+        expect((await accounts.ana.send({ type: 'readDiary' })).diary).toEqual(before)
+      })
+      await expect(button(diary(ana), 'Desayuno · ' + corrected)).toBeVisible()
+      await expect(diary(ana)).not.toContainText('Pendiente')
+      expect((await accounts.ana.send({ type: 'readDiary' })).diary).toMatchObject({
+        revision: before.revision + 1, entries: [{ id: saved.id, title: corrected, estimatedKcal: 245 }],
+      })
+      await mar.bringToFront()
+    })
+
+    await test.step('Lunes: una corrección sin red respeta la edición que ya guardó otro dispositivo', async () => {
+      const before = (await accounts.ana.send({ type: 'readDiary' })).diary!
+      const [saved] = before.entries
+      const local = 'Porción revisada sin conexión'
+      const other = 'Porción corregida en el otro dispositivo'
+      await offlineDiary(ana, async () => {
+        const edit = await reviewBreakfast(ana, local, 255, saved.title)
+        await button(edit, 'Confirmar cambios').click()
+        await expect(diary(ana)).toContainText(local + ' · Pendiente')
+        const second = await open('ana')
+        await button(second, 'Alimentación').click()
+        const remote = await reviewBreakfast(second, other, 265, saved.title)
+        await button(remote, 'Confirmar cambios').click()
+        await expect(button(diary(second), 'Desayuno · ' + other)).toBeVisible()
+        await second.context().close()
+      })
+      await discardLocalCopy(ana, local, 265, 'edit')
+      expect((await accounts.ana.send({ type: 'readDiary' })).diary).toMatchObject({
+        revision: before.revision + 1, entries: [{ id: saved.id, title: other, estimatedKcal: 265 }],
       })
       await mar.bringToFront()
     })

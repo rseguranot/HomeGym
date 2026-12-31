@@ -2,11 +2,11 @@
 
 ## Punto de reanudación
 
-**Rama de integración `codex/version-familiar` · 31 de diciembre de 2026.** En el laboratorio ya se pueden [confirmar comidas nuevas sin conexión](#diario-de-cuentas-sin-conexión). Se integraron las tres [decisiones visuales y el formato de 12 horas](#fichas-saldos-y-horarios). La [verificación de 68e3d9a](https://github.com/rseguranot/HomeGym/actions/runs/52904423931) completó los cinco controles, incluida la actualización de la aplicación en Android 16. El [simulador público](https://d21tf1ky39nnuh.cloudfront.net/simulador/) y la [demo instalable](https://d21tf1ky39nnuh.cloudfront.net/instalar/) usan datos ficticios locales.
+**Rama de integración `codex/version-familiar` · 31 de diciembre de 2026.** En el laboratorio ya se pueden [confirmar y corregir comidas sin conexión](#diario-de-cuentas-sin-conexión). Se integraron las tres [decisiones visuales y el formato de 12 horas](#fichas-saldos-y-horarios). La [verificación de 68e3d9a](https://github.com/rseguranot/HomeGym/actions/runs/52904423931) completó los cinco controles, incluida la actualización de la aplicación en Android 16. El [simulador público](https://d21tf1ky39nnuh.cloudfront.net/simulador/) y la [demo instalable](https://d21tf1ky39nnuh.cloudfront.net/instalar/) usan datos ficticios locales.
 
 1. **Teléfonos.** Repetir la actualización de Android a 0.15.0 y la reapertura sin red desde Inicio en iPhone. Registrar el resultado siguiendo las [comprobaciones en dispositivos](alcance-funcional.md#comprobaciones-en-los-dispositivos).
 2. **Piloto privado.** En `us-east-1` solo se encontró la pila activa `HomeGym-Simulador` entre las de HomeGym. Antes del ensayo con cuentas de Google, preparar el [origen independiente y el retorno OAuth](infra-e2.md#antes-de-activar-el-entorno). La IA de pago permanece desactivada hasta confirmar límites y conciliación.
-3. **Diario.** Probar en dos teléfonos una comida nueva sin red y un registro distinto del mismo turno. Las comidas que aún no se han enviado se pueden corregir o retirar sin conexión. Para los registros ya sincronizados queda comprobar la versión original antes de admitir cambios sin red.
+3. **Diario.** Probar en dos teléfonos una comida nueva sin red y un registro distinto del mismo turno. Las correcciones sin conexión ya comprueban el original antes del envío. Queda extender esa comprobación a la eliminación sin red de una comida sincronizada, sin borrar una versión posterior.
 4. **Verificación de la interfaz.** En la prueba familiar, cotejar las cuatro cifras de la ficha de adulto y comprobar que los perfiles adolescentes solo compartan actividad. Verificar el silencio nocturno en dos dispositivos y repetir la edición de límites con dos familias del laboratorio.
 
 Consultar la [aceptación de las doce entregas](#aceptación-de-las-doce-entregas) y el [registro de la versión familiar](#versión-familiar--codexversion-familiar). Las ramas y versiones anteriores se conservan como antecedentes.
@@ -803,4 +803,14 @@ Dos ensayos locales adicionales usaron el servidor en memoria y una base Indexed
 
 El [emulador Android](https://github.com/rseguranot/HomeGym/actions/runs/52904423931/job/163786695852) actualizó la aplicación de 0.14.0 a 0.15.0 tras un fallo de red simulado. Al desactivar los avisos se retiraron las dos alarmas y no volvieron al reabrir. Con la red desconectada se comprobó la reanudación del entrenamiento, el reinicio de la segunda serie y la corrección del total. La APK de ensayo usa el modo de demostración.
 
-Las correcciones y eliminaciones de comidas ya enviadas siguen requiriendo conexión. Queda comprobar el flujo en dos teléfonos, incluidas la suspensión de la aplicación y la vuelta a una sesión vencida. La demo pública permanece local. El piloto con Google y la IA de pago siguen sin activarse.
+### Correcciones de comidas ya sincronizadas
+
+Al corregir sin red una comida que ya está en la cuenta, la [cola del diario](../src/integration/pending-meals.ts) conserva los campos del plato original para comprobar qué versión se revisó. También verifica la revisión del diario antes del envío. Así se puede actualizar la misma comida sin duplicarla ni recrearla si otro dispositivo ya la eliminó. La descarga distingue la corrección de una comida nueva. Revertir la edición antes del primer envío retira ese pendiente y ajusta el orden de los cambios que le siguen.
+
+Para repetir el [ensayo en dos navegadores](alimentacion-e4.md#corregir-una-comida-sincronizada), usar una cuenta ficticia del laboratorio. Las [pruebas de integración](../tests/integration/account-food.test.ts) cubren la recuperación tras perder el acuse, las correcciones consecutivas, los cambios de día, la coincidencia de revisión con contenido distinto y el borrado desde otro equipo.
+
+En Windows pasaron los tipos, 2.665 pruebas de Vitest y el aislamiento de las seis compilaciones. El recorrido E7 en Chromium y WebKit comprobó que cambiar de 230 a 245 kcal sin conexión conserva el identificador original al sincronizar. En el siguiente ensayo se mantuvo la edición de 265 kcal del otro navegador al descartar la copia local de 255 kcal.
+
+En una prueba local con servidor en memoria e IndexedDB simulada se corrigieron dos veces sin red los 35 platos ya sincronizados. Se devolvieron cinco platos a sus datos iniciales y se interrumpió la respuesta del servidor tras cada cuarta escritura. Tras siete cortes quedaron 30 escrituras en orden, los 35 identificadores originales y ningún pendiente. En cada corte, la descarga distinguió las correcciones pendientes de las ya guardadas.
+
+Las eliminaciones de comidas ya enviadas siguen requiriendo conexión. Queda comprobar el flujo en dos teléfonos, incluidas la suspensión de la aplicación y la vuelta a una sesión vencida. La demo pública permanece local. El piloto con Google y la IA de pago siguen sin activarse.
