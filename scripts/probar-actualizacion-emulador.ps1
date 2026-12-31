@@ -355,6 +355,33 @@ function Get-ReachableQuestionnaireControl($Node, $Viewport) {
         $bounds.CenterY -gt $Viewport.Top -and $bounds.CenterY -lt $Viewport.Bottom) { return $Node }
 }
 
+function Get-FixtureClockHour($Tree, $Viewport) {
+    # El centro del grupo «Hora de entrenamiento» corresponde a los minutos.
+    # WebView puede exponer la etiqueta ARIA, el valor o solo tres selectores.
+    $named = @()
+    $spinners = @()
+    foreach ($node in $Tree.SelectNodes('//node')) {
+        if ($node.GetAttribute('package') -cne $packageId) { continue }
+        $labels = @((Get-UiLabel $node), $node.GetAttribute('content-desc').Trim())
+        $spinner = $node.GetAttribute('class') -ceq 'android.widget.Spinner'
+        $hour = $labels -match 'Hora de entrenamiento\s*·\s*hora\b|^–$'
+        if (!$spinner -and !$hour) { continue }
+        if ($null -eq (Get-ReachableQuestionnaireControl $node $Viewport)) { continue }
+        if ($hour) { $named += $node }
+        if ($spinner) { $spinners += $node }
+    }
+    if ($spinners.Count -eq 3) {
+        $row = @($spinners | Sort-Object { (Get-UiBounds $_).CenterX })
+        $hourBounds = Get-UiBounds $row[0]
+        $minutes = Get-UiBounds $row[1]
+        $period = Get-UiBounds $row[2]
+        if ($hourBounds.Right -le $minutes.Left -and $minutes.Right -le $period.Left -and
+            $minutes.CenterY -ge $hourBounds.Top -and $minutes.CenterY -lt $hourBounds.Bottom -and
+            $minutes.CenterY -ge $period.Top -and $minutes.CenterY -lt $period.Bottom) { return $row[0] }
+    }
+    if ($named.Count -eq 1) { return $named[0] }
+}
+
 function Read-FixtureTrainingTransition($Tree) {
     $viewport = Get-UiBounds ($Tree.SelectSingleNode('/hierarchy/node'))
     $step = 'indeterminado'
@@ -372,10 +399,11 @@ function Read-FixtureTrainingTransition($Tree) {
         $labels = @((Get-UiLabel $node), ($node.GetAttribute('content-desc') -replace '\s+', ' ').Trim())
         if ($labels -match '^(?:Pregunta 10 de \d+|¿Qué días quieres entrenar\?)$') { $dayQuestion = $true }
         if (@($labels | Where-Object { $_ -cin $weekdays }).Count) { $dayMarker = $true }
-        if ($labels -match '^(?:Pregunta 11 de \d+|¿A qué hora quieres entrenar\?)$') { $timeMarker = $true }
+        if ($labels -match '^(?:Pregunta 11 de \d+|¿A qué hora quieres entrenar\?)$|Hora de entrenamiento\s*·\s*hora\b') { $timeMarker = $true }
         if ($labels -contains 'Elige de uno a siete días distintos, de lunes a domingo.' -or
             $labels -contains 'Selecciona al menos una opción para continuar.') { $alerts += 'días inválidos' }
-        if ($labels -contains 'Elige una hora válida en formato HH:mm.') { $alerts += 'hora inválida' }
+        if ($labels -contains 'Elige una hora válida en formato HH:mm.' -or
+            $labels -contains 'Elige una hora y revisa los minutos y AM o PM.') { $alerts += 'hora inválida' }
         if ($labels -contains 'No se pudo guardar el cambio. Inténtalo de nuevo.') { $alerts += 'error al guardar el cambio' }
         if ($labels -match '^Hora de entrenamiento(?:\s*[,·:]\s*\d{1,2}:\d{2}(?:\s*[ap]\.?\s*m\.?)?)?$') {
             $timeMarker = $true
@@ -399,13 +427,18 @@ function Read-FixtureTrainingTransition($Tree) {
             }
         }
     }
-    if ($timeMarker) { $step = 'hora' }
+    $hour = $null
+    if ($timeMarker) {
+        $step = 'hora'
+        $hour = Get-FixtureClockHour $Tree $viewport
+        if ($null -ne $hour) { $time = $hour }
+    }
     elseif ($dayQuestion -or $dayMarker) { $step = 'días' }
     [pscustomobject]@{
         Step = $step; DaysConfirmed = $step -eq 'días' -and $dayQuestion
         Continue = $continue; ContinueState = $continueState; FocusedContinue = $focusedContinue.Count -eq 1
         ContinueDetails = @($continueDetails | Select-Object -Unique -First 4)
-        Alerts = @($alerts | Select-Object -Unique); Time = $time; Viewport = $viewport
+        Alerts = @($alerts | Select-Object -Unique); Time = $time; SplitTime = $null -ne $hour; Viewport = $viewport
     }
 }
 
@@ -431,7 +464,7 @@ function Wait-FixtureTrainingTime([switch]$LegacyKeyboard) {
         if ($null -ne $screen.Time) {
             $keys = if ($LegacyKeyboard) { ", $tabs tabulaciones, Enter enviado=$enterSent" } else { '' }
             Write-Host "Campo Hora de entrenamiento visible ($taps toques en Continuar, $scrolls desplazamientos$keys)."
-            return $screen.Time
+            return $screen
         }
         # Dar tiempo a la transición asíncrona. Un título de hora sin su campo
         # cuenta como transición en curso, no como razón para tocar Continuar.
@@ -978,10 +1011,12 @@ try {
     Skip-Question '¿Cuál es tu estatura?'
     Set-FixtureTrainingDays
     $legacyTrainingKeyboard = (Invoke-EmulatorAdb @('shell', 'getprop', 'ro.build.version.sdk') 4) -ceq '24'
-    Send-UiTap (Wait-FixtureTrainingTime -LegacyKeyboard:$legacyTrainingKeyboard)
-    # El selector de hora del WebView arranca con valores válidos en el emulador.
-    # Confirmarlo evita depender del idioma del reloj o de su formato de 12/24 horas.
-    Send-UiTap (Find-UiNode '^(OK|Aceptar|Listo)$' '(?:^|:)id/button1$')
+    $clock = Wait-FixtureTrainingTime -LegacyKeyboard:$legacyTrainingKeyboard
+    Send-UiTap $clock.Time
+    # La lista de horas usa 1–12 sin relleno. En la de minutos aparece «07».
+    # Las APK antiguas conservan el diálogo de hora nativo con botón de aceptar.
+    if ($clock.SplitTime) { Send-UiTap (Find-UiNode '^7$') }
+    else { Send-UiTap (Find-UiNode '^(OK|Aceptar|Listo)$' '(?:^|:)id/button1$') }
     Select-UiLabel 'Continuar'
     Select-QuestionAnswer '20 min'
     Select-QuestionAnswer 'Casa'

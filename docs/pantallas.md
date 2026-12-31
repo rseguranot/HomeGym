@@ -18,6 +18,17 @@ La vista de acceso y la de familia reutilizan los controles y la identidad depor
 
 Conservar el monograma HG B1-A, grafito, lima y tipografía deportiva. La elección de la distribución de la sesión es independiente del personaje realista con músculos resaltados, que ya se aprobó. Para cada nueva decisión visual se muestran tres opciones comparables y se espera la elección antes de implementarla.
 
+## Capturas de las decisiones implementadas
+
+El [cambio 36f1ee5](https://github.com/rseguranot/HomeGym/commit/36f1ee5) se probó con perfiles ficticios en el laboratorio. Las capturas de Chromium usan un ancho de 390 píxeles CSS y alturas adaptadas al contenido. Se guardaron cifradas en `diseno/pantallas/` del depósito privado. Para obtenerlas en `design/pantallas/` y verificar el [inventario](medios-e1.sha256), ejecutar `./scripts/recuperar-medios.ps1 -Verificar` en PowerShell 7 con el perfil personal.
+
+| Archivo | Qué comprobar |
+| --- | --- |
+| `actividad-familiar-a-v2.png` | Una ficha de adulto muestra las cuatro cifras en libras. La ficha adolescente solo muestra actividad. |
+| `presupuesto-coach-c-v2.png` | El propietario ve dos saldos ficticios y elige Ceibas para editar su límite. |
+| `horas-silencio-b-v2.png` | La fila abierta muestra el inicio en PM y el fin en AM del día siguiente. |
+| `familia-saldos-silencio-v2.png` | Comparación de las tres pantallas implementadas. |
+
 ## Métricas en Actividad familiar
 
 Tres bocetos de 390 × 745 CSS px con perfiles ficticios y dos hogares. Las tres vistas conservan las cuatro cifras acordadas en libras. El perfil adolescente conserva su actividad sin celdas de peso. **Se eligió A** para consultar la actividad, las medallas y las cifras de cada persona en la misma ficha.
