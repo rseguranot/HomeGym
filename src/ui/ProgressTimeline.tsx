@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { AccountCommand, AccountResult } from '../contracts/accounts'
 import type { DemoSnapshot } from '../data/planner'
-import { watchWorkoutReceipts } from '../integration/sync'
 import type { WeightUnit } from '../progress'
 import type { Journal } from '../progress/journal'
 import { demoTimeline, timelineWithConflicts, type TimelineItem } from '../progress/timeline'
 import { trainingStore, type Session } from '../training'
 import { local } from './Shared'
-import { onPageResume } from './page-resume'
+import { watchWorkoutHistory } from './workout-history'
 
 type Remote = (command: AccountCommand, signal?: AbortSignal) => Promise<AccountResult>
 type Props = { snapshot: DemoSnapshot; journal: Journal; unit: WeightUnit; remote?: Remote }
@@ -26,41 +25,14 @@ export function ProgressTimeline(props: Props) {
 
 function AccountEntries({ remote, profileId }: { remote: Remote; profileId: string }) {
   const [history, show] = useState<{ entries: readonly TimelineItem[]; localConflicts: readonly Session[] | null } | null>()
-  useEffect(() => {
-    let pending: AbortController | undefined
-    function refresh() {
-      if (document.hidden || pending) return
-      const controller = new AbortController()
-      pending = controller
-      const { signal } = controller
-      void (async () => {
-        try {
-          const result = await remote({ type: 'progressTimeline' }, signal)
-          if (result.view.status !== 'active' || result.view.snapshot?.profile.id !== profileId ||
-              !Array.isArray(result.timeline)) throw new Error('Historial de progreso no disponible.')
-          signal.throwIfAborted()
-          const localConflicts = await trainingStore.conflictedWorkouts(profileId).catch(() => null)
-          if (!signal.aborted) show({ entries: result.timeline, localConflicts })
-        } catch {
-          if (!signal.aborted) show(null)
-        } finally {
-          if (pending === controller) pending = undefined
-        }
-      })()
-    }
-    refresh()
-    const stop = onPageResume(refresh)
-    const stopReceipts = watchWorkoutReceipts(profileId, () => {
-      pending?.abort()
-      pending = undefined
-      refresh()
-    })
-    return () => {
-      pending?.abort()
-      stop()
-      stopReceipts()
-    }
-  }, [profileId, remote])
+  useEffect(() => watchWorkoutHistory(profileId, async signal => {
+    const result = await remote({ type: 'progressTimeline' }, signal)
+    if (result.view.status !== 'active' || result.view.snapshot?.profile.id !== profileId ||
+        !Array.isArray(result.timeline)) throw new Error('Historial de progreso no disponible.')
+    signal.throwIfAborted()
+    const localConflicts = await trainingStore.conflictedWorkouts(profileId).catch(() => null)
+    return { entries: result.timeline, localConflicts }
+  }, show, () => show(null)), [profileId, remote])
   if (history === undefined) return <small role="status">Consultando tu historial…</small>
   if (!history) return <p role="alert">No pudimos consultar tu historial. Cierra y abre la línea de tiempo para reintentar.</p>
   const { entries, localConflicts } = history

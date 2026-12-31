@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import type { AccountCommand, AccountResult } from '../../src/contracts/accounts'
 import { membershipKey } from '../../src/integration/account-scope'
+import { delayReads } from './delayed-reads'
 const press = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click()
 async function login(p: Page, sub: string) {
   await p.getByLabel('Cuenta simulada').selectOption('lab-' + sub)
@@ -170,4 +171,23 @@ test('La transferencia de administración actualiza las ventanas de los dos titu
   await expect(invite(oldAdmin)).toHaveCount(0)
   await expect(invite(newAdmin)).toBeVisible()
   await expect(oldAdmin.getByRole('button', { name: 'Salir de la familia', exact: true })).toBeEnabled()
+
+  await test.step('Al reconectar se detecta la salida aunque siga pendiente una lectura anterior', async () => {
+    const reads = await delayReads(oldAdmin, origin, ['view'])
+    try {
+      await reads.start()
+      expect(reads.previous.get('view')?.view.status).toBe('active')
+      expect((await diego({ type: 'leave', confirm: true })).view.status).toBe('inactive')
+      await oldAdmin.evaluate(() => {
+        window.dispatchEvent(new Event('online'))
+        window.dispatchEvent(new Event('online'))
+      })
+      await expect(oldAdmin.getByRole('heading', { name: 'Tu historial se conserva' })).toBeVisible()
+      expect(reads.counts.get('view')).toBe(2)
+    } finally {
+      await reads.finish()
+    }
+    await expect(oldAdmin.getByRole('button', { name: 'Mi perfil' })).toHaveCount(0)
+    await expect(oldAdmin.getByText('Robles de prueba', { exact: true })).toHaveCount(0)
+  })
 })

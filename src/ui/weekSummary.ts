@@ -2,13 +2,12 @@ import { useEffect, useState } from 'react'
 import type { Plan } from '../contracts'
 import type { FoodState } from '../integration/food'
 import { weeklyFood } from '../integration/food-week'
-import { watchWorkoutReceipts } from '../integration/sync'
 import { localWeek } from '../progress/local-week'
 import { trainingStore, type Session } from '../training'
 
 import type { WeeklyResult } from '../contracts/workout'
 import type { AccountCommand, AccountResult } from '../contracts/accounts'
-import { onPageResume } from './page-resume'
+import { watchWorkoutHistory } from './workout-history'
 
 export type Remote = (command: AccountCommand, signal?: AbortSignal) => Promise<AccountResult>
 
@@ -32,31 +31,12 @@ export function useWeeklyFeedback(current: Plan, remote?: Remote) {
   const [result, set] = useState<{ plan: Plan; request: Remote; rows?: WeeklyResult[] }>()
   useEffect(() => {
     if (!remote) return
-    let pending: AbortController | undefined
     const state = { plan: current, request: remote }
-    const refresh = () => {
-      if (document.hidden || pending) return
-      const controller = new AbortController()
-      pending = controller
-      const { signal } = controller
-      void fetchWeeklyResults(current, remote, undefined, signal).then(rows => {
-        if (!signal.aborted) set({ ...state, rows })
-      }).catch(() => {
-        if (!signal.aborted) set(state)
-      }).finally(() => { if (pending === controller) pending = undefined })
-    }
-    refresh()
-    const stop = onPageResume(refresh)
-    const stopReceipts = watchWorkoutReceipts(current.profileId, () => {
-      pending?.abort()
-      pending = undefined
-      refresh()
-    })
-    return () => {
-      pending?.abort()
-      stop()
-      stopReceipts()
-    }
+    return watchWorkoutHistory(current.profileId,
+      signal => fetchWeeklyResults(current, remote, undefined, signal),
+      rows => set({ ...state, rows }),
+      () => set(state),
+    )
   }, [current, remote])
   if (!remote) return []
   if (result?.plan !== current || result.request !== remote) return undefined

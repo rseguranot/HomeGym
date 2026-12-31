@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { build } from 'esbuild'
+import { delayReads } from './delayed-reads'
 declare const labSync: typeof import('../integration/sync-lab')
 test('recupera la respuesta perdida y conserva un cierre rechazado al recargar', async ({
   browser,
@@ -137,14 +138,24 @@ test('recupera la respuesta perdida y conserva un cierre rechazado al recargar',
         const timeline = timelinePanel.getByRole('list', { name: 'Historial de progreso' })
         const timelineClosures = timeline.getByText('Sesión completada', { exact: true })
         await expect(timelineClosures).toHaveCount(1)
-        const delivered = page.waitForResponse(response =>
-          response.url() === origin + '/account' && response.request().method() === 'POST' &&
-          response.request().postDataJSON().report?.workoutId === later.workoutId)
-        await context.setOffline(false)
-        await page.evaluate(id => labSync.flush(id), later.profile)
-        expect((await delivered).status()).toBe(200)
-        await expect(completed).toHaveCount(1)
-        await second.evaluate(() => window.dispatchEvent(new Event('focus')))
+        const reads = await delayReads(second, origin, ['weekHistory', 'progressTimeline'])
+        try {
+          await reads.start()
+          const delivered = page.waitForResponse(response =>
+            response.url() === origin + '/account' && response.request().method() === 'POST' &&
+            response.request().postDataJSON().report?.workoutId === later.workoutId)
+          await context.setOffline(false)
+          await page.evaluate(id => labSync.flush(id), later.profile)
+          expect((await delivered).status()).toBe(200)
+          await expect(completed).toHaveCount(1)
+          await second.evaluate(() => window.dispatchEvent(new Event('online')))
+          await expect(completed).toHaveCount(2)
+          await expect(timelineClosures).toHaveCount(2)
+          expect(reads.counts.get('weekHistory')).toBe(2)
+          expect(reads.counts.get('progressTimeline')).toBe(2)
+        } finally {
+          await reads.finish()
+        }
         await expect(completed).toHaveCount(2)
         await expect(timelineClosures).toHaveCount(2)
         await expect(timelinePanel).toHaveAttribute('open', '')

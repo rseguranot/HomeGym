@@ -56,3 +56,20 @@ it('vuelve a consultar al recuperar la red y agrupa eventos de reanudación simu
   expect(hook.result.current).toEqual([])
   expect(remote).toHaveBeenCalledTimes(2)
 })
+
+it('al reconectar descarta la lectura anterior aunque termine después de la nueva', async () => {
+  let release!: (value: AccountResult) => void
+  const delayed = new Promise<AccountResult>(resolve => { release = resolve })
+  const remote = vi.fn().mockReturnValueOnce(delayed).mockResolvedValueOnce(result(current))
+  const hook = renderHook(() => useWeeklyFeedback(current, remote))
+  await act(async () => {
+    window.dispatchEvent(new Event('online'))
+    window.dispatchEvent(new Event('online'))
+    window.dispatchEvent(new Event('focus'))
+  })
+  expect(remote).toHaveBeenCalledTimes(2)
+  expect(remote.mock.calls[0][1].aborted).toBe(true)
+  expect(hook.result.current).toEqual([])
+  await act(async () => release(result({ ...current, revision: 0 })))
+  expect(hook.result.current).toEqual([])
+})

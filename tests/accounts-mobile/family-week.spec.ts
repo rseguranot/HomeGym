@@ -772,6 +772,44 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
         await expect(joint(marPanel)).toHaveCount(0)
       })
     })
+    await test.step('Eva pierde acceso al salir y recupera el mismo plan con una invitación nueva', async () => {
+      const { view: before } = await accounts.eva.send({ type: 'view' })
+      const profileId = before.snapshot!.profile.id
+      const household = before.family!.households.find(home => home.name === 'Sur')!
+      await button(eva, 'Mi perfil').click()
+      await button(eva.getByRole('dialog', { name: 'Mi perfil', exact: true }), 'Salir de la familia').click()
+      await button(eva, 'Confirmar salida').click()
+      await expect(eva.getByRole('heading', { name: 'Tu historial se conserva' })).toBeVisible()
+      await expect(button(eva, 'Inicio')).toHaveCount(0)
+
+      const { view: inactive } = await accounts.eva.send({ type: 'view' })
+      expect(inactive).toMatchObject({ status: 'inactive' })
+      expect(inactive.family).toBeUndefined()
+      expect(inactive.snapshot).toBeUndefined()
+      expect((await accounts.eva.post({ type: 'readDiary' })).status()).toBe(403)
+      const { view: reduced } = await accounts.mar.send({ type: 'view' })
+      expect(reduced.family!.members.some(member => member.id === profileId)).toBe(false)
+
+      const stale = await signIn('eva', nextMonday, '09:00', false, '/#invite=' + evaToken)
+      await button(stale, 'Aceptar invitación').click()
+      await expect(stale.getByRole('alert')).toContainText('No se pudo aceptar la invitación')
+      await expect(stale.getByRole('heading', { name: 'Tu historial se conserva' })).toBeVisible()
+      await stale.context().close()
+
+      const { invitationToken } = await accounts.mar.send({
+        type: 'invite', role: 'member', email: 'eva@example.test', householdId: household.id,
+      })
+      const fresh = await signIn('eva', nextMonday, '09:00', false, '/#invite=' + invitationToken!)
+      await button(fresh, 'Aceptar invitación').click()
+      await expect(button(fresh, 'Inicio')).toBeVisible()
+      await expect(fresh.getByRole('form', { name: 'Cuestionario inicial' })).toHaveCount(0)
+      const { view: restored } = await accounts.eva.send({ type: 'view' })
+      expect(restored.snapshot).toEqual(before.snapshot)
+      expect(restored.family!.id).toBe(before.family!.id)
+      expect(restored.family!.members.filter(member => member.id === profileId)).toEqual([
+        expect.objectContaining({ householdId: household.id, role: 'member' }),
+      ])
+    })
     await test.step('El último cupo se comparte entre los hogares y solo una invitación simultánea entra', async () => {
       const { view } = await accounts.mar.send({ type: 'view' })
       const homes = view.family!.households

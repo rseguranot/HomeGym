@@ -23,7 +23,9 @@ import { withBreakCheck, withUnstarted } from '../data/planner'
 import { Dashboard, Preview } from './Week'
 import Questionnaire from './questionnaire/Questionnaire'
 import { Updates } from '../updates/Updates'
-import { watchTrainingSync, watchWorkoutReceipts } from '../integration/sync'
+import { watchTrainingSync } from '../integration/sync'
+import { onPageResume } from './page-resume'
+import { watchWorkoutHistory } from './workout-history'
 import { trainingStore } from '../training/storage'
 import { clearAndroid, isAndroid } from '../reminders/android'
 import { setBackground } from '../reminders/account-device'
@@ -42,51 +44,23 @@ function PastWeeks({ remote, profileId }: {
 }) {
   const [weeks, show] = useState<AccountResult['weeks']>()
   const [error, fail] = useState(false)
-  const panel = useRef<HTMLDetailsElement>(null)
-  const request = useRef<AbortController>(null)
-  const refresh = useCallback(() => {
-    if (!panel.current?.open || document.hidden || request.current) return
-    const controller = new AbortController()
-    request.current = controller
-    fail(false)
-    void remote({ type: 'weekHistory' }, controller.signal).then(({ weeks: rows }) => {
-      if (controller.signal.aborted) return
-      if (!rows) throw new Error('No se pudo consultar el historial.')
-      show(rows)
-    }).catch(() => {
-      if (!controller.signal.aborted) fail(true)
-    }).finally(() => {
-      if (request.current === controller) request.current = null
-    })
-  }, [remote])
+  const [open, setOpen] = useState(false)
   useEffect(() => {
-    window.addEventListener('focus', refresh)
-    window.addEventListener('online', refresh)
-    window.addEventListener('pageshow', refresh)
-    document.addEventListener('visibilitychange', refresh)
-    const stopReceipts = watchWorkoutReceipts(profileId, () => {
-      request.current?.abort()
-      request.current = null
-      refresh()
-    })
-    return () => {
-      request.current?.abort()
-      request.current = null
-      window.removeEventListener('focus', refresh)
-      window.removeEventListener('online', refresh)
-      window.removeEventListener('pageshow', refresh)
-      document.removeEventListener('visibilitychange', refresh)
-      stopReceipts()
-    }
-  }, [profileId, refresh])
+    if (!open) return
+    return watchWorkoutHistory(profileId, async signal => {
+      fail(false)
+      const { weeks: rows } = await remote({ type: 'weekHistory' }, signal)
+      if (!rows) throw new Error('No se pudo consultar el historial.')
+      return rows
+    }, show, () => fail(true))
+  }, [open, profileId, remote])
   return <details onToggle={event => {
     if (event.target !== event.currentTarget) return
-    if (event.currentTarget.open) return refresh()
-    request.current?.abort()
-    request.current = null
+    setOpen(event.currentTarget.open)
+    if (event.currentTarget.open) return
     show(undefined)
     fail(false)
-  }} ref={panel}>
+  }}>
     <summary className="row">Semanas anteriores</summary>
     {error ? <p role="alert">Cierra y vuelve a abrir el historial para reintentar.</p>
       : !weeks ? <p>Consultando semanas…</p>
@@ -103,7 +77,7 @@ export default function AccountApp() {
   const [view, setView] = useState<AccountView | null>()
   const [accessUnverified, concealAccount] = useState(false)
   const verified = useRef<AccountView | null>(null)
-  const verification = useRef<AbortController | null>(null)
+  const verification = useRef<{ controller: AbortController; reconnected: boolean } | null>(null)
   const requested = useRef(false)
   const afterDenial = useRef(false)
   const [profile, open] = useState(false)
@@ -158,23 +132,23 @@ export default function AccountApp() {
     setView(next)
   }, [])
 
-  const revalidate = useCallback((denied = false): void => {
-    if (!verified.current || document.hidden) {
-      if (denied && verified.current) afterDenial.current = true
-      return
-    }
-    if (denied) afterDenial.current = true
+  const revalidate = useCallback((reason: 'resume' | 'online' | 'denied' = 'resume'): void => {
+    if (!verified.current) return
+    if (reason === 'denied') afterDenial.current = true
     if (verification.current) {
-      if (denied) requested.current = true
-      return
+      // La lectura en curso puede ser anterior a la reconexión o al cambio de permisos.
+      if (reason === 'resume' || (reason === 'online' && verification.current.reconnected)) return
+      verification.current.controller.abort()
+      verification.current = null
     }
+    if (document.hidden) return
     if (pending.current) {
       requested.current = true
       return
     }
     const controller = new AbortController()
     const current = generation.current
-    verification.current = controller
+    verification.current = { controller, reconnected: reason === 'online' }
     const stillCurrent = () => !controller.signal.aborted && generation.current === current
     void sendCommand({ type: 'view' }, controller.signal).then(({ view: next }) => {
       if (!stillCurrent()) return
@@ -191,31 +165,25 @@ export default function AccountApp() {
         open(false)
       }
     }).finally(() => {
-      if (verification.current !== controller) return
+      if (verification.current?.controller !== controller) return
       verification.current = null
-      const interrupted = requested.current
-      requested.current = false
-      const deniedAgain = interrupted && afterDenial.current
       afterDenial.current = false
-      if (interrupted) revalidate(deniedAgain)
     })
   }, [publishView])
 
   useEffect(() => {
-    const resume = () => revalidate()
-    const unsubscribe = watchAccountDenial(() => revalidate(true))
-    window.addEventListener('focus', resume)
-    window.addEventListener('online', resume)
-    window.addEventListener('pageshow', resume)
-    document.addEventListener('visibilitychange', resume)
+    const stop = onPageResume(event => revalidate(event.type === 'online' ? 'online' : 'resume'))
+    const offline = () => {
+      if (verification.current) verification.current.reconnected = false
+    }
+    const unsubscribe = watchAccountDenial(() => revalidate('denied'))
+    window.addEventListener('offline', offline)
     return () => {
-      verification.current?.abort()
+      verification.current?.controller.abort()
       verification.current = null
       unsubscribe()
-      window.removeEventListener('focus', resume)
-      window.removeEventListener('online', resume)
-      window.removeEventListener('pageshow', resume)
-      document.removeEventListener('visibilitychange', resume)
+      stop()
+      window.removeEventListener('offline', offline)
     }
   }, [revalidate])
 
@@ -228,7 +196,7 @@ export default function AccountApp() {
       if (signal?.aborted || current !== generation.current || currentHolder.current !== holder) throw new Error('Cambió la sesión.')
       const incoming = classifyAccountView(response.view)
       if (!scope || incoming.kind !== 'confirmed' || !sameAccountScope(scope, incoming.scope)) {
-        revalidate(true)
+        revalidate('denied')
         throw new Error('Cambió tu acceso a la familia.')
       }
       return response
@@ -295,7 +263,7 @@ export default function AccountApp() {
           if (signal?.aborted || generation.current !== current) throw new Error('Cambió la sesión.')
           const incoming = classifyAccountView(response.view)
           if (!scope || incoming.kind !== 'confirmed' || !sameAccountScope(scope, incoming.scope))
-            revalidate(true)
+            revalidate('denied')
           // Un cierre ya aceptado conserva el recibo y no vuelve a enviarse.
           return response
         } catch (error) {
@@ -343,10 +311,10 @@ export default function AccountApp() {
     function changed(event: StorageEvent) {
       const member = currentHolder.current
       const changedGroup = member && event.key === membershipKey(member)
-      if (changedGroup) revalidate(true)
+      if (changedGroup) revalidate('denied')
       if (event.key === endKey) {
         generation.current++
-        verification.current?.abort()
+        verification.current?.controller.abort()
         verification.current = null
         requested.current = false
         afterDenial.current = false
@@ -380,7 +348,7 @@ export default function AccountApp() {
   }
   function logout() {
     generation.current++
-    verification.current?.abort()
+    verification.current?.controller.abort()
     verification.current = null
     requested.current = false
     afterDenial.current = false
@@ -394,7 +362,7 @@ export default function AccountApp() {
     if (pending.current) throw new Error('Espera a que termine la operación anterior.')
     const current = generation.current
     if (verification.current) {
-      verification.current.abort()
+      verification.current.controller.abort()
       verification.current = null
       requested.current = true
     }
@@ -532,7 +500,7 @@ export default function AccountApp() {
         </section>
       ) : accessUnverified ? (
         <section className="panel">
-          <button className="large secondary" onClick={() => revalidate(true)}>Volver a verificar el acceso</button>
+          <button className="large secondary" onClick={() => revalidate('denied')}>Volver a verificar el acceso</button>
           <button className="row" onClick={logout}>Cerrar sesión</button>
         </section>
       ) : !snapshot ? (
