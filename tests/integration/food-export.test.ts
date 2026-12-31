@@ -121,6 +121,7 @@ describe('Descarga privada de comidas del laboratorio', () => {
       [{ ...session, snapshot: undefined }, result],
       [session, { view: session }],
       [session, { ...result, exported: { ...exported, localMeals: ['ajeno'] } }],
+      [session, { ...result, exported: { ...exported, pendingMeals: ['ajeno'] } }],
     ]
     for (const [view, response] of cases) {
       await expect(withLocalMeals(view, response)).rejects.toThrow(/titular/)

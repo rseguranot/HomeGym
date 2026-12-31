@@ -43,11 +43,19 @@ La compilación `965c952` pasó en CloudFront con ambos planes ficticios en Chro
 - Si una corrección mueve la ingesta a otro turno, el turno libre admite un nuevo registro. Un segundo intento conserva el mismo identificador. Cambiar el período conserva el plato al que se ajustó cada porción.
 - `FoodSource.restrictions` admite ingredientes de intolerancias e indicaciones adicionales del perfil, sin anular la dieta ni las alergias. Los datos deben venir de una fuente de confianza. La captura en el cuestionario sigue pendiente.
 
+## Confirmar una comida sin conexión
+
+En el laboratorio, abrir el menú del perfil activo y confirmar las porciones con conexión. Una vez cargado, desconectar la red, tocar «Agregar comida», revisar el plato y confirmarlo. La copia pendiente cuenta en el total de este dispositivo. El resto de los dispositivos la verá cuando se sincronice. Los borradores y las consultas al coach quedan fuera del diario.
+
+Al volver la red, regresar a la aplicación o volver a abrir el menú, HomeGym comprueba la sesión, las restricciones y las revisiones del plan, del menú y del diario. Si el registro ya existe con los mismos datos, retira el pendiente. Si los datos difieren, «Revisar pendiente» permite consultar la copia local antes de volver a registrar la comida. La copia en conflicto y las posteriores quedan fuera del total. Para retirar una copia, abrir «Descartar copia pendiente» y pulsar «Confirmar descarte local». El registro guardado en la cuenta se conserva.
+
+La [cola privada](../src/integration/pending-meals.ts) comparte con el menú la fila de IndexedDB de cada titular. Al eliminar el perfil en el dispositivo se retira la fila con sus pendientes y se invalidan las vistas anteriores. Las ediciones, los borrados del diario, los cambios de menú y la despensa siguen requiriendo conexión.
+
 ## Sesión y privacidad
 
 Al salir, cambiar de hogar o eliminar una cuenta en una pestaña, se invalida el acceso anterior del perfil afectado en otras pestañas del mismo origen. Al cerrar la sesión general se invalidan todas. La comprobación local complementa los permisos del servidor. Los dispositivos distintos y los cambios realizados sin conexión necesitan revalidación remota.
 
-En el laboratorio, la descarga del historial agrega `localMeals` cuando la cuenta activa y la exportación identifican al mismo titular y hay comidas confirmadas. No incorpora despensa, consultas, fotos ni grabaciones. Una cuenta sin membresía activa solo recibe la exportación del servidor. Para recuperar los registros del dispositivo hace falta reingresar con una invitación nueva y la misma cuenta.
+En el laboratorio, la descarga del historial agrega `localMeals` para registros locales anteriores y `pendingMeals` para comidas pendientes, incluidas las que requieren revisión. Requiere que la cuenta activa y la exportación identifiquen al mismo titular. Omite las copias idénticas ya presentes en `diary`. La descarga deja intacta la cola. No incorpora despensa, consultas, fotos ni grabaciones. Una cuenta sin membresía activa solo recibe la exportación del servidor. Para recuperar los registros del dispositivo hace falta reingresar con una invitación nueva y la misma cuenta.
 
 Una revisión abierta se vuelve a comprobar al confirmar. Si cambió el menú en otra pestaña se pide una nueva revisión. El diario solo registra lo que se comió. Se puede declarar un plato legítimo aunque esté pausado por gusto. Una alergia o incompatibilidad de dieta sí bloquea el registro incompatible.
 
@@ -90,4 +98,4 @@ Los ensayos de navegador usan datos ficticios y un módulo temporal de pruebas. 
 
 ## Límites de la demostración
 
-Las cantidades del catálogo son ficticias. El tiempo y la dificultad de las recetas son orientativos. Las calorías se introducen como estimaciones revisadas para el registro, sin generar metas de adelgazamiento. No usar con información personal real. La cuenta del laboratorio permite ensayar la pertenencia al hogar. El diario y las existencias en este equipo no se comparten automáticamente entre dispositivos. La sincronización real, el análisis de fotos y la conversación por voz dependen de controles posteriores. Ver [motor de menús](../src/food/README.md) para los límites de la cocina compartida y del catálogo.
+Las cantidades del catálogo son ficticias. El tiempo y la dificultad de las recetas son orientativos. Las calorías se introducen como estimaciones revisadas para el registro, sin generar metas de adelgazamiento. No usar con información personal real. Las cuentas del laboratorio permiten ensayar la sincronización entre navegadores con un servidor local. En la demo pública, el diario y las existencias se quedan en el dispositivo. El ensayo en teléfonos, el análisis de fotos y la conversación por voz siguen pendientes. Ver [motor de menús](../src/food/README.md) para los límites de la cocina compartida y del catálogo.

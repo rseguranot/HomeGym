@@ -357,7 +357,30 @@ export function FoodScreen({ food, error, saved, refresh, account, remote, date,
   )
   return (
     <>
-      {food.offline && <p role="status">Sin conexión. Solo puedes consultar las comidas guardadas en este dispositivo.</p>}
+      {food.offline && <p role="status">{food.status === 'ready' && food.allowOfflineAdd
+        ? 'Sin conexión. Puedes confirmar comidas nuevas en este dispositivo. Para corregir o eliminar, vuelve a conectarte.'
+        : 'Sin conexión. Solo puedes consultar las comidas guardadas en este dispositivo.'}</p>}
+      {food.status === 'ready' && food.pending.length > 0 && (
+        <p role="status">Pendientes de sincronizar en este dispositivo · {food.pending.length}</p>
+      )}
+      {food.status === 'ready' && food.conflicts.map(({ key, meal }) => (
+        <details className="panel" key={key}>
+          <summary>Revisar pendiente · {meal.title}</summary>
+          <p>Esta copia local queda fuera del total. Revisa el menú y el diario antes de volver a registrar la comida.</p>
+          <p>{label(meal.date)} · {meal.slot} · {meal.portions} porciones · {meal.estimatedKcal} kcal estimadas</p>
+          {meal.ingredients.map((item, i) => <p key={i}>{item.ingredient} · {item.quantity} {item.unit}</p>)}
+          <details>
+            <summary>Descartar copia pendiente</summary>
+            <p>Se borrará esta copia de este dispositivo. El diario de tu cuenta se conservará.</p>
+            <button className="row" disabled={busy} onClick={async () => {
+              setBusy(true)
+              try { update(await food.dismissPending(key)) }
+              catch (error) { report(errorText(error)) }
+              finally { setBusy(false) }
+            }}>Confirmar descarte local</button>
+          </details>
+        </details>
+      ))}
       {rows ? (
         <FoodDay
           meals={rows}
@@ -385,6 +408,7 @@ export function FoodScreen({ food, error, saved, refresh, account, remote, date,
           {day.entries.map((entry) => (
             <button className="row" key={entry.id} onClick={() => edit(entry, true)}>
               {entry.slot} · {entry.title}
+              {food.status === 'ready' && food.pending.some(item => item.meal.id === entry.id) && ' · Pendiente'}
               <ChevronRight size={18} />
             </button>
           ))}

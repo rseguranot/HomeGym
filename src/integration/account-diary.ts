@@ -17,7 +17,9 @@ function interrupted(error: unknown) {
   return error instanceof TypeError || (error instanceof DOMException && error.name === 'TimeoutError')
 }
 
-const unverified = () => new Error('No se pudo verificar el cambio. Revisa el diario antes de volver a intentar.')
+export class DiaryUnavailable extends Error {}
+export class DiaryMismatch extends Error {}
+const unverified = () => new DiaryMismatch('No se pudo verificar el cambio. Revisa el diario antes de volver a intentar.')
 
 export async function accountDiary(id: string, send: DiarySend, check: () => void) {
   const key = cacheKey(id)
@@ -47,7 +49,7 @@ export async function accountDiary(id: string, send: DiarySend, check: () => voi
         receipt = await request({ type: 'readDiary' })
       } catch (cause) {
         if (!interrupted(cause)) throw cause
-        throw unverified()
+        throw new DiaryUnavailable('No se pudo verificar el cambio. Revisa el diario antes de volver a intentar.')
       }
       const current = await cache(receipt)
       const mealId = command.type === 'saveMeal' ? command.meal.id : command.mealId

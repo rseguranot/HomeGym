@@ -415,7 +415,7 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       let review: Locator
       try {
         await mar.evaluate(() => window.dispatchEvent(new Event('focus')))
-        await expect(mar.getByText('Sin conexión. Solo puedes consultar las comidas guardadas en este dispositivo.')).toBeVisible()
+        await expect(mar.getByText('Sin conexión. Puedes confirmar comidas nuevas en este dispositivo. Para corregir o eliminar, vuelve a conectarte.')).toBeVisible()
         review = await reviewBreakfast(mar, editedBreakfast, 275, firstBreakfast)
         await expect(button(review, 'Confirmar cambios')).toBeDisabled()
         expect((await accounts.mar.send({ type: 'readDiary' })).diary?.entries).toEqual([original])
@@ -466,6 +466,40 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       return edited
     })
 
+    await test.step('Lunes: dos dispositivos de Ana registran el mismo desayuno con datos distintos', async () => {
+      const local = 'Desayuno pendiente de Ana'
+      const other = 'Desayuno revisado en el otro dispositivo'
+      await ana.bringToFront()
+      await ana.context().setOffline(true)
+      try {
+        await ana.evaluate(() => window.dispatchEvent(new Event('focus')))
+        await expect(ana.getByText(/^Sin conexión. Puedes confirmar comidas nuevas/)).toBeVisible()
+        const review = await reviewBreakfast(ana, local, 210)
+        await button(review, 'Confirmar comida').click()
+        await expect(diary(ana)).toContainText(local + ' · Pendiente')
+        const second = await open('ana')
+        await button(second, 'Alimentación').click()
+        await confirmBreakfast(second, other, 230)
+        await second.context().close()
+      } finally {
+        await ana.context().setOffline(false)
+      }
+      await ana.bringToFront()
+      await ana.evaluate(() => window.dispatchEvent(new Event('online')))
+      const conflict = ana.getByText('Revisar pendiente · ' + local, { exact: true })
+      await conflict.click()
+      await expect(diary(ana)).toContainText('230 kcal estimadas')
+      await expect(diary(ana)).not.toContainText(local)
+      await ana.getByText('Descartar copia pendiente', { exact: true }).click()
+      await button(ana, 'Confirmar descarte local').click()
+      await expect(conflict).toHaveCount(0)
+      await expect(button(diary(ana), 'Desayuno · ' + other)).toBeVisible()
+      expect((await accounts.ana.send({ type: 'readDiary' })).diary).toMatchObject({
+        revision: 1, entries: [{ title: other, estimatedKcal: 230 }],
+      })
+      await mar.bringToFront()
+    })
+
     await test.step('Jueves: recuperar la rutina perdida sin cambiar menús ni sumar sesiones', async () => {
       await serverTime(thursday, '06:00')
       await mar.clock.setSystemTime(time(thursday, '06:00'))
@@ -491,7 +525,31 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
     const thursdayEntry = await test.step('Jueves: otra comida confirmada completa el total privado de la semana', async () => {
       await button(mar, 'Alimentación').click()
       await expect(mar.locator('.calendar').getByRole('button', { name: /^jueves\D+17\b/i, pressed: true })).toBeVisible()
-      await confirmBreakfast(mar, thursdayBreakfast, 310)
+      let attempts = 0
+      const countAdds = (route: Route) => {
+        if (route.request().postDataJSON()?.type === 'saveMeal') attempts++
+        return route.continue()
+      }
+      const url = origin + '/account'
+      await mar.route(url, countAdds)
+      try {
+        await mar.context().setOffline(true)
+        const review = await reviewBreakfast(mar, thursdayBreakfast, 310)
+        await button(review, 'Confirmar comida').click()
+        await expect(diary(mar)).toContainText('310 kcal estimadas')
+        await expect(diary(mar)).toContainText(thursdayBreakfast + ' · Pendiente')
+        await expect(mar.getByText('Pendientes de sincronizar en este dispositivo · 1')).toBeVisible()
+        expect((await accounts.mar.send({ type: 'readDiary' })).diary!.entries).toHaveLength(1)
+        expect(attempts).toBe(0)
+        await mar.context().setOffline(false)
+        await mar.evaluate(() => window.dispatchEvent(new Event('online')))
+        await expect(button(diary(mar), 'Desayuno · ' + thursdayBreakfast)).toBeVisible()
+        await expect(diary(mar)).not.toContainText('Pendiente')
+        expect(attempts).toBe(1)
+      } finally {
+        await mar.context().setOffline(false)
+        await mar.unroute(url, countAdds)
+      }
       const saved = (await accounts.mar.send({ type: 'readDiary' })).diary!.entries.find(entry => entry.date === thursday)!
       const entry = { id: saved.id, date: thursday, title: thursdayBreakfast, estimatedKcal: 310 }
       expect(saved).toMatchObject(entry)

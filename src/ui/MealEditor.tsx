@@ -74,8 +74,9 @@ function Editor({ food, connected, draft, editing, onSaved, close }: Props) {
   const returning = useRef(false)
   // Solo la copia que creó la revisión puede confirmar exactamente lo mostrado.
   const [reviewedWith, setReviewedWith] = useState<ReadyFood>()
-  const hold = !connected ? 'Vuelve a conectarte para guardar esta comida.'
-    : food.offline ? 'El menú o el diario cambió. Vuelve a abrir la comida para revisarla.'
+  const addOffline = !connected && !editing && food.allowOfflineAdd
+  const hold = !connected && !addOffline ? 'Vuelve a conectarte para guardar esta comida.'
+    : food.offline && !addOffline ? 'El menú o el diario cambió. Vuelve a abrir la comida para revisarla.'
     : step !== 'form' && reviewedWith !== food ? 'Vuelve a editar y revisa la comida antes de confirmar.' : ''
 
   useEffect(() => {
@@ -197,6 +198,7 @@ function Editor({ food, connected, draft, editing, onSaved, close }: Props) {
   return (
     <Modal title={title} close={busy ? () => {} : close}>
       {hold && <p role="status">{hold}</p>}
+      {addOffline && !hold && <p role="status">Al confirmar, la comida quedará en este dispositivo hasta que vuelva la conexión.</p>}
       <form
         ref={form}
         className="meal-editor"

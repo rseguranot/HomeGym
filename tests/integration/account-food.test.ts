@@ -4,8 +4,9 @@ import { afterEach, beforeEach, it, expect, vi } from 'vitest'
 import { execute } from '../../server/accounts'
 import { parseCommand } from '../../server/commands'
 import { memoryStore } from '../../server/store'
-import type { AccountCommand } from '../../src/contracts/accounts'
+import { AccountRejection, type AccountCommand } from '../../src/contracts/accounts'
 import { deleteFoodProfile, loadFood, type FoodState } from '../../src/integration/food'
+import { withLocalMeals } from '../../src/integration/food-export'
 import { readAccountFood } from '../../src/integration/account-food'
 import { example } from '../domain/example'
 import { nextWeek } from '../../src/domain/next-week'
@@ -32,6 +33,178 @@ function ready(food: FoodState) {
   return food
 }
 const offline = async () => { throw new TypeError('Sin red') }
+
+function breakfast(state: ReturnType<typeof ready>, day = 0, title = 'Desayuno de prueba') {
+  const mealId = state.plan.agenda.days[day].meals[0].id
+  return state.review({ ...state.draft(mealId), title, estimatedKcal: 250, ingredientsVerified: true })
+}
+
+it('conserva varias altas sin red, solo tras confirmar y sin enviar entradas desde la vista previa', async () => {
+  const { source, send, food } = await setup()
+  const first = ready(await loadFood(source, offline))
+  const review = breakfast(first)
+  const untouched = ready(await first.confirm(review, false))
+  expect(untouched.pending).toHaveLength(0)
+  const one = ready(await first.confirm(review, true))
+  expect(one.day(review.draft.date).estimatedKcal).toBe(250)
+  expect(one.pending).toHaveLength(1)
+  await expect(one.remove(review.draft.id)).rejects.toThrow('conexión')
+  const again = ready(await loadFood(source, offline))
+  const two = ready(await again.confirm(breakfast(again, 1), true))
+  expect(two.pending).toHaveLength(2)
+  await loadFood(source, send, true)
+  expect((await send({ type: 'readDiary' })).diary?.entries).toHaveLength(0)
+  const network = vi.fn(send)
+  const current = ready(await loadFood(source, network))
+  expect(current.pending).toHaveLength(0)
+  expect(current.conflicts).toHaveLength(0)
+  expect(current.diary).toEqual(two.diary)
+  expect(network.mock.calls.flatMap(([cmd]) => cmd.type === 'saveMeal' ? [cmd.revision] : [])).toEqual([0, 1])
+  expect(ready(await loadFood(source, offline)).diary).toEqual(current.diary)
+  expect((await send({ type: 'readDiary' })).diary?.entries).toHaveLength(2)
+  expect(food.diary.entries).toHaveLength(0)
+})
+
+it('si se pierden el acuse y la comprobación, consulta antes de volver a enviar', async () => {
+  const { source, send } = await setup()
+  let unavailable = false
+  const flaky = vi.fn(async (command: AccountCommand) => {
+    if (unavailable) return offline()
+    const result = await send(command)
+    if (command.type === 'saveMeal') {
+      unavailable = true
+      return offline()
+    }
+    return result
+  })
+  const start = ready(await loadFood(source, flaky))
+  const pending = ready(await start.confirm(breakfast(start), true))
+  expect(pending.pending).toHaveLength(1)
+  unavailable = false
+  const result = ready(await loadFood(source, flaky))
+  expect(result.diary.entries).toHaveLength(1)
+  expect(result.pending).toHaveLength(0)
+  expect(flaky.mock.calls.filter(([cmd]) => cmd.type === 'saveMeal')).toHaveLength(1)
+})
+
+it('no pisa otro dispositivo ni publica las siguientes comidas de una secuencia en conflicto', async () => {
+  const { source, send, food } = await setup()
+  const first = ready(await loadFood(source, offline))
+  const one = ready(await first.confirm(breakfast(first), true))
+  await one.confirm(breakfast(one, 1), true)
+  await food.confirm(breakfast(food, 0, 'Otro registro'), true)
+  const network = vi.fn(send)
+  const result = ready(await loadFood(source, network))
+  expect(result.diary.entries).toMatchObject([{ title: 'Otro registro' }])
+  expect(result.conflicts).toHaveLength(2)
+  const next = ready(await result.dismissPending(result.conflicts[0].key))
+  expect(next.conflicts).toHaveLength(1)
+  const clean = ready(await next.dismissPending(next.conflicts[0].key))
+  expect(clean.conflicts).toHaveLength(0)
+  expect(network.mock.calls.some(([cmd]) => cmd.type === 'saveMeal' || cmd.type === 'removeMeal')).toBe(false)
+  expect(clean.diary.entries).toEqual(result.diary.entries)
+})
+
+it('un cambio del menú impide la sincronización y una baja retira la cola y las vistas anteriores', async () => {
+  const { source, send, food } = await setup()
+  const first = ready(await loadFood(source, offline))
+  await first.confirm(breakfast(first), true)
+  const newer = ready(await food.change({ type: 'portions', portions: 1.5 }))
+  expect(newer.conflicts).toHaveLength(1)
+  expect((await send({ type: 'readDiary' })).diary?.entries).toHaveLength(0)
+  await deleteFoodProfile(food.plan.profile.id)
+  await expect(first.confirm(breakfast(first, 1), true)).rejects.toThrow('cambió')
+  const reopened = ready(await loadFood(source, send))
+  expect(reopened.conflicts).toHaveLength(0)
+  expect(reopened.pending).toHaveLength(0)
+  expect(reopened.diary.entries).toHaveLength(0)
+})
+
+it('dos consultas simultáneas del mismo dispositivo comparten el envío de una sola alta', async () => {
+  const { source, send } = await setup()
+  const first = ready(await loadFood(source, offline))
+  await first.confirm(breakfast(first), true)
+  const network = vi.fn(async (cmd: AccountCommand) => {
+    if (cmd.type === 'saveMeal') await new Promise(resolve => setTimeout(resolve, 15))
+    return send(cmd)
+  })
+  const [left, right] = await Promise.all([loadFood(source, network), loadFood(source, network)])
+  expect(ready(left).diary.entries).toHaveLength(1)
+  expect(ready(right).diary).toEqual(ready(left).diary)
+  expect(network.mock.calls.filter(([cmd]) => cmd.type === 'saveMeal')).toHaveLength(1)
+})
+
+it('si otra lectura guarda el acuse antes de cerrar, permite otra alta sin red y no duplica la anterior', async () => {
+  const { source, send } = await setup()
+  const first = ready(await loadFood(source, offline))
+  const one = ready(await first.confirm(breakfast(first), true))
+  const { profileId, ...meal } = one.pending[0].meal
+  await send({ type: 'saveMeal', meal, mode: 'add', revision: 0, confirmed: true, foodScope: one.pending[0].scope })
+  // La vista previa actualiza la caché del diario sin despachar pendientes.
+  await loadFood(source, send, true)
+  const cached = ready(await loadFood(source, offline))
+  expect(cached.pending).toHaveLength(0)
+  expect(cached.diary.profileId).toBe(profileId)
+  const second = ready(await cached.confirm(breakfast(cached, 1), true))
+  expect(second.pending).toHaveLength(1)
+  const network = vi.fn(send)
+  expect(ready(await loadFood(source, network)).diary).toEqual(second.diary)
+  expect(network.mock.calls.flatMap(([cmd]) => cmd.type === 'saveMeal' ? [cmd.revision] : [])).toEqual([1])
+})
+
+it('si cambia el diario durante el envío, muestra el estado nuevo y retiene la copia local', async () => {
+  const { source, send, food } = await setup()
+  const first = ready(await loadFood(source, offline))
+  await first.confirm(breakfast(first), true)
+  const network = vi.fn(async (cmd: AccountCommand) => {
+    if (cmd.type === 'saveMeal') {
+      await food.confirm(breakfast(food, 1, 'Otro equipo'), true)
+      throw new AccountRejection(409, 'Cambió el diario')
+    }
+    return send(cmd)
+  })
+  const latest = ready(await loadFood(source, network))
+  expect(latest.diary.entries).toMatchObject([{ title: 'Otro equipo' }])
+  expect(latest.conflicts).toHaveLength(1)
+  expect(latest.pending).toHaveLength(0)
+  expect(ready(await loadFood(source, network)).conflicts).toHaveLength(1)
+  expect(network.mock.calls.filter(([cmd]) => cmd.type === 'saveMeal')).toHaveLength(1)
+})
+
+it.each([401, 403])('conserva las altas sin enviarlas si se deniega la sesión con %s', async status => {
+  const { source, send } = await setup()
+  const first = ready(await loadFood(source, offline))
+  await first.confirm(breakfast(first), true)
+  const rejected = vi.fn(async (cmd: AccountCommand) => {
+    if (cmd.type === 'readDiary') throw new AccountRejection(status, 'Sesión no disponible')
+    return send(cmd)
+  })
+  await expect(loadFood(source, rejected)).rejects.toThrow('Sesión no disponible')
+  expect(rejected.mock.calls.some(([cmd]) => cmd.type === 'saveMeal')).toBe(false)
+  expect(ready(await loadFood(source, offline)).pending).toHaveLength(1)
+  expect(ready(await loadFood(source, send)).diary.entries).toHaveLength(1)
+})
+
+it('exporta pendientes del titular sin tocar la cola y omite los acuses perdidos ya guardados', async () => {
+  const { source, send, food } = await setup()
+  const first = ready(await loadFood(source, offline))
+  const one = ready(await first.confirm(breakfast(first), true))
+  await one.confirm(breakfast(one, 1, 'Segundo desayuno'), true)
+  const download = async () => withLocalMeals(source.view, await send({ type: 'export' }))
+  const before = await download()
+  expect(before.pendingMeals).toMatchObject([{ title: 'Desayuno de prueba' }, { title: 'Segundo desayuno' }])
+  expect(Object.keys((before.pendingMeals as object[])[0])).toEqual([
+    'id', 'profileId', 'date', 'slot', 'source', 'title', 'portions', 'estimatedKcal', 'ingredients',
+  ])
+  expect(before).not.toHaveProperty('diary')
+  expect(ready(await loadFood(source, offline)).pending).toHaveLength(2)
+  const { profileId, ...meal } = one.pending[0].meal
+  expect(profileId).toBe(food.plan.profile.id)
+  await send({ type: 'saveMeal', meal, mode: 'add', revision: 0, confirmed: true, foodScope: one.pending[0].scope })
+  expect((await download()).pendingMeals).toMatchObject([{ title: 'Segundo desayuno' }])
+  expect(ready(await loadFood(source, send)).diary.entries).toHaveLength(2)
+  expect(await download()).not.toHaveProperty('pendingMeals')
+})
 
 it('lleva elecciones del menú extendido al plan nuevo y revalida sus restricciones', async () => {
   const { source, send, food } = await setup()
