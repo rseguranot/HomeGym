@@ -630,6 +630,67 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       await mar.bringToFront()
     })
 
+    await test.step('Lunes: la sesión vence al volver de una suspensión y solo la titular recupera su pendiente', async () => {
+      const endpoint = origin + '/account'
+      const local = 'Desayuno pendiente al suspender'
+      const before = (await accounts.ana.send({ type: 'readDiary' })).diary!
+      const other = (await accounts.luis.send({ type: 'readDiary' })).diary!
+      const selector = ana.getByLabel('Cuenta simulada')
+      const enter = async (name: 'ana' | 'luis') => {
+        await selector.selectOption('lab-' + name)
+        await button(ana, 'Entrar al laboratorio').click()
+        await button(ana, 'Alimentación').click()
+        await expect(ana.getByLabel('Período del menú')).toBeVisible()
+      }
+      let attempts = 0
+      const expire = async (route: Route) => {
+        if (route.request().postDataJSON()?.type !== 'saveMeal') return route.continue()
+        attempts++
+        if (attempts === 1) return route.fulfill({ status: 401, json: { error: 'Sesión vencida' } })
+        await route.continue()
+      }
+      await ana.route(endpoint, expire)
+      try {
+        await offlineDiary(ana, async () => {
+          const review = await reviewBreakfast(ana, local, 215)
+          await button(review, 'Confirmar comida').click()
+          await expect(diary(ana)).toContainText(local + ' · Pendiente')
+          await ana.evaluate(() => {
+            Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+            document.dispatchEvent(new Event('visibilitychange'))
+            window.dispatchEvent(new Event('pagehide'))
+          })
+        })
+        expect((await accounts.ana.send({ type: 'readDiary' })).diary).toEqual(before)
+        expect(attempts).toBe(0)
+        await ana.evaluate(() => {
+          Reflect.deleteProperty(document, 'hidden')
+          window.dispatchEvent(new Event('pageshow'))
+          document.dispatchEvent(new Event('visibilitychange'))
+        })
+        await expect(selector).toBeVisible()
+        await expect(ana.getByText(local, { exact: false })).toHaveCount(0)
+        expect(attempts).toBe(1)
+        await enter('luis')
+        await expect(ana.getByText(local, { exact: false })).toHaveCount(0)
+        await expect(ana.getByText(/Pendientes de sincronizar en este dispositivo/)).toHaveCount(0)
+        expect((await accounts.luis.send({ type: 'readDiary' })).diary).toEqual(other)
+        expect(attempts).toBe(1)
+        await button(ana, 'Mi perfil').click()
+        await button(ana.getByRole('dialog', { name: 'Mi perfil' }), 'Cerrar sesión').click()
+        await enter('ana')
+        await expect(button(diary(ana), 'Desayuno · ' + local)).toBeVisible()
+        await expect(diary(ana).getByRole('button')).toHaveCount(1)
+        expect((await accounts.ana.send({ type: 'readDiary' })).diary).toMatchObject({
+          revision: before.revision + 1, entries: [{ title: local, estimatedKcal: 215 }],
+        })
+        expect(attempts).toBe(2)
+      } finally {
+        await ana.unroute(endpoint, expire)
+      }
+      await mar.bringToFront()
+    })
+
     await test.step('Jueves: recuperar la rutina perdida sin cambiar menús ni sumar sesiones', async () => {
       await serverTime(thursday, '06:00')
       await mar.clock.setSystemTime(time(thursday, '06:00'))

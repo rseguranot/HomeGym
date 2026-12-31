@@ -4,6 +4,7 @@ import type { Snapshot } from '../contracts'
 import type { AccountView } from '../contracts/accounts'
 import {
   loadFood,
+  type FoodActivity,
   type FoodSource,
   type FoodState,
   type FoodChange,
@@ -44,42 +45,75 @@ export function useMeals(snapshot: Snapshot, account?: AccountView, preview = fa
   const scope = account ? accountFoodScope(account) : undefined
   const demo = account ? undefined : snapshot
   const request = useMemo(
-    () => ({ demo, scope, transport, preview, saves: 0 }), [demo, scope, transport, preview],
+    () => ({ demo, scope, transport, preview, reads: 0, recheck: undefined as (() => void) | undefined }),
+    [demo, scope, transport, preview],
   )
   const [attempt, setAttempt] = useState(0)
-  const [state, set] = useState<{ request: typeof request; food?: FoodState; error?: string }>()
-  const load = useEffectEvent(async () => {
+  const [state, set] = useState<{ request: typeof request; reads: number; food?: FoodState; error?: string }>()
+  const load = useEffectEvent(async (activity?: FoodActivity) => {
     if (scope === 'invalid') throw new Error('Vuelve a entrar con el perfil activo de tu familia.')
     const source: FoodSource = account ? { mode: 'account', view: account } : { mode: 'demo', snapshot }
-    return loadFood(source, transport, preview)
+    return loadFood(source, transport, preview, activity)
   })
   useEffect(() => {
-    let active = true
+    const live = !!request.scope && !!request.transport && !request.preview
+    let controller = new AbortController()
     let pending = false
     let reconnect = false
+    let wake: (() => void) | undefined
+    let visible = Promise.resolve()
+    const activity: FoodActivity = {
+      get signal() { return controller.signal },
+      whenVisible: () => visible,
+    }
+    function suspend() {
+      if (controller.signal.aborted) return
+      visible = new Promise(resolve => { wake = resolve })
+      controller.abort()
+      pending = reconnect = false
+    }
     function read() {
-      if (pending) return
+      const { signal } = controller
+      if (signal.aborted || pending) return
       pending = true
       reconnect = false
-      const saves = request.saves
-      const current = () => active && request.saves === saves && !reconnect
-      void load().then(
-        food => { if (current()) set({ request, food }) },
-        e => { if (current()) set({ request, error: errorText(e) }) },
+      const reads = ++request.reads
+      const current = () => !signal.aborted && !reconnect
+      void load(live ? activity : undefined).then(
+        food => { if (current()) set({ request, reads, food }) },
+        e => { if (current()) set({ request, reads, error: errorText(e) }) },
       ).finally(() => {
+        if (signal.aborted) return
         pending = false
-        if (active && reconnect && !document.hidden) read()
+        if (reconnect && !document.hidden) read()
       })
     }
-    read()
-    const stop = request.scope && request.transport && !request.preview
-      ? onPageResume(event => {
-        if (pending && event.type === 'online') reconnect = true
-        if (!document.hidden) read()
-      }) : undefined
+    if (live && document.hidden) suspend()
+    else read()
+    if (!live) return () => controller.abort()
+    request.recheck = () => {
+      if (pending) reconnect = true
+      else read()
+    }
+    // pagehide también cubre navegadores que conservan la pantalla en caché
+    // sin avisar del cambio de visibilidad. La red sola no reanuda el diario.
+    window.addEventListener('pagehide', suspend)
+    const stop = onPageResume(event => {
+      if (document.hidden) return suspend()
+      if (controller.signal.aborted && (event.type === 'pageshow' || event.type === 'visibilitychange')) {
+        controller = new AbortController()
+        wake?.()
+        wake = undefined
+      }
+      if (event.type === 'online') request.recheck?.()
+      else read()
+    })
     return () => {
-      active = false
-      stop?.()
+      controller.abort()
+      wake?.()
+      request.recheck = undefined
+      window.removeEventListener('pagehide', suspend)
+      stop()
     }
   }, [request, attempt])
   return {
@@ -90,8 +124,10 @@ export function useMeals(snapshot: Snapshot, account?: AccountView, preview = fa
       setAttempt((x) => x + 1)
     },
     saved: (food: FoodState) => {
-      request.saves++
-      set((previous) => (previous?.request === request ? { request, food } : previous))
+      // Si la red volvió mientras el editor guardaba, su copia puede incluir
+      // pendientes ya enviados o faltar en la última lectura. Reconciliar ambas.
+      if (request.recheck && state?.reads !== request.reads) return request.recheck()
+      set(previous => previous?.request === request ? { ...previous, food } : previous)
     },
   }
 }

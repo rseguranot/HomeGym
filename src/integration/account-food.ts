@@ -3,7 +3,7 @@ import type { AccountFood, AccountResult, DiaryCommand, FoodCommand } from '../c
 import { activeAgenda, buildFoodPlan, carryMenu, type FoodSource } from './food-plan'
 import type { PendingMeal } from './pending-meals'
 
-export type FoodSend = (cmd: FoodCommand | DiaryCommand) => Promise<AccountResult>
+export type FoodSend = (cmd: FoodCommand | DiaryCommand, signal?: AbortSignal) => Promise<AccountResult>
 interface Cache extends DBSchema {
   plans: { key: string; value: { generation: number; food?: AccountFood; pending?: PendingMeal[] } }
 }

@@ -132,11 +132,23 @@ function projectedStock(menu: Menu, stock: Stock, nextMonday: string): Stock {
   return { householdId: menu.householdId, pantry: shoppingList(prior, stock).leftovers }
 }
 
+export interface FoodActivity {
+  readonly signal: AbortSignal
+  whenVisible(): Promise<void>
+}
+
 /** El contexto de la pantalla se deriva de la sesión. Nunca importar IDs del formulario. */
-export async function loadFood(source: FoodSource, send?: FoodSend, preview = false) {
+export async function loadFood(source: FoodSource, send?: FoodSend, preview = false, activity?: FoodActivity) {
   const input = structuredClone(source)
   const [id, householdId] = foodKey(input)
-  const check = input.mode === 'account' ? watchAccountRevision(id) : () => {}
+  const checkSession = input.mode === 'account' ? watchAccountRevision(id) : () => {}
+  // La señal solo pertenece a esta carga. La vista publicada sigue disponible
+  // para consultar y terminar una edición mientras se abre la siguiente.
+  let signal = activity?.signal
+  function check() {
+    signal?.throwIfAborted()
+    checkSession()
+  }
   const remoteSend = input.mode === 'account' ? send : undefined
   async function read() {
     check()
@@ -144,10 +156,19 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
       const diary = await diaryStore.read(id)
       return { remote: undefined, channel: { diary, offline: false, write: undefined }, queue: undefined }
     }
+    // Al suspender la pantalla se cancelan las lecturas. Una escritura que
+    // llegó a salir puede devolver su acuse, pero no iniciar el siguiente envío.
+    const scoped: FoodSend = signal ? async command => {
+      if (!signal || (command.type !== 'readFood' && command.type !== 'readDiary')) return remoteSend(command)
+      check()
+      try { return await remoteSend(command, signal) }
+      finally { check() }
+    } : remoteSend
     const [remote, channel] = await Promise.all([
-      readAccountFood(input, remoteSend, check, preview),
-      accountDiary(id, remoteSend, check),
+      readAccountFood(input, scoped, check, preview),
+      accountDiary(id, scoped, checkSession),
     ])
+    check()
     const queue = !preview && remote.plan.status === 'ready'
       ? await pendingMeals(remote, channel, remote.plan.profile, check) : undefined
     return { remote, channel, queue }
@@ -158,6 +179,7 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
   const { revision, plan, settings } = remote ?? await menuFor(input)
   const inventory = remote?.inventory ?? await stockStore.read(id, householdId)
   check()
+  signal = undefined
   const { write } = channel
   // Las ediciones pendientes deben contrastarse con la versión que llegó de la
   // cuenta. Mantenerla separada de los datos que se entregan al editor.
@@ -168,9 +190,19 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
     check()
     if (preview || offline) throw new Error('Abre el menú activo con conexión antes de guardar.')
   }
-  const reload = () => {
-    check()
-    return loadFood(input, send, preview)
+  const reload = async () => {
+    // Si se ocultó la página después de guardar, repetir solo la lectura al
+    // regresar. Nunca repetir la acción del editor ni reabrir otra sesión.
+    for (;;) {
+      if (activity?.signal.aborted) await activity.whenVisible()
+      checkSession()
+      const current = activity?.signal
+      current?.throwIfAborted()
+      try { return await loadFood(input, send, preview, activity) }
+      catch (error) {
+        if (!current?.aborted || current.reason !== error) throw error
+      }
+    }
   }
   const change = async (action: FoodChange) => {
     writable()

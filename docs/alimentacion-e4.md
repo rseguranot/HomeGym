@@ -69,6 +69,15 @@ La aplicación compara la versión original que se revisó con el registro de la
 
 El cliente vuelve a comprobar el plato original y la revisión del diario. El servidor verifica además el hogar, la semana y las revisiones de plan y menú. Una nueva comida en el mismo turno recibe otro identificador mientras haya una eliminación pendiente.
 
+### Recuperar un pendiente tras vencer la sesión
+
+1. En el laboratorio, confirmar una comida sin red, comprobar que figura como «Pendiente» y dejar la aplicación en segundo plano. Recuperar la conexión. El diario espera a que la pantalla vuelva a estar visible.
+2. Al reanudar, simular el vencimiento de la sesión durante el primer envío. Debe aparecer el acceso al laboratorio. La copia sigue en este dispositivo, fuera de la pantalla de acceso.
+3. Entrar con otro perfil en el mismo navegador. Verificar que conserva su propio diario y que la comida pendiente del primer perfil sigue sin enviarse.
+4. Cerrar la sesión y volver a entrar con el perfil original. Si el plan, el menú y el diario siguen siendo compatibles, debe aparecer una sola comida y desaparecer la marca «Pendiente».
+
+El [ensayo automático](../tests/accounts-mobile/family-week.spec.ts) simula la suspensión con eventos de página y el vencimiento con una respuesta HTTP 401. Si una escritura ya salió al ocultar la pantalla, HomeGym comprueba su resultado al volver antes de continuar con otras comidas. Las [pruebas de integración](../tests/integration/diary-resume.test.ts) también interrumpen la recarga posterior al guardado.
+
 ## Sesión y privacidad
 
 Al salir, cambiar de hogar o eliminar una cuenta en una pestaña, se invalida el acceso anterior del perfil afectado en otras pestañas del mismo origen. Al cerrar la sesión general se invalidan todas. La comprobación local complementa los permisos del servidor. Los dispositivos distintos y los cambios realizados sin conexión necesitan revalidación remota.
