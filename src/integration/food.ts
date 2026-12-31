@@ -13,7 +13,7 @@ import {
   type MealReview,
   type Stock,
 } from '../food'
-import { forgetAccountFood, readAccountFood, type FoodSend } from './account-food'
+import { forgetAccountFood, readAccountFood, readPendingMeals, type FoodSend } from './account-food'
 import { accountDiary, cacheKey, DiaryUnavailable } from './account-diary'
 import { pendingMeals, type PendingMeal } from './pending-meals'
 import { confirmMeal, type ConfirmedMeal } from '../food/diary'
@@ -172,8 +172,31 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
     const queue = preview ? undefined : await pendingMeals(remote, channel, check)
     return { remote, channel, queue }
   }
-  const first = await read()
-  const { remote, channel, queue } = first.queue?.refresh ? await read() : first
+  async function reconcile() {
+    const first = await read()
+    return first.queue?.refresh ? read() : first
+  }
+  // IndexedDB se comparte entre pestañas. Si hay una cola, consultar la cuenta
+  // dentro del turno exclusivo para ver también los acuses de la pestaña anterior.
+  const locks = remoteSend && !preview && typeof window !== 'undefined' ? window.navigator.locks : undefined
+  async function synchronize() {
+    if (!locks || !(await readPendingMeals(id)).length) return reconcile()
+    // Un navegador puede tardar en liberar el turno de una pestaña cerrada.
+    // Al vencer la espera, volver a consultar la cuenta antes de enviar nada.
+    const timeout = AbortSignal.timeout(15_000)
+    const wait = signal ? AbortSignal.any([signal, timeout]) : timeout
+    let started = false
+    try {
+      return await locks.request('homegym-diary:' + id, { signal: wait }, () => {
+        started = true
+        return reconcile()
+      })
+    } catch (error) {
+      if (started || !timeout.aborted || signal?.aborted) throw error
+      return reconcile()
+    }
+  }
+  const { remote, channel, queue } = await synchronize()
   if (queue?.refresh) throw new Error('El diario cambió. Vuelve a abrirlo antes de confirmar la comida.')
   const { revision, plan, settings } = remote ?? await menuFor(input)
   const inventory = remote?.inventory ?? await stockStore.read(id, householdId)

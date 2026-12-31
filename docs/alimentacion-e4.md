@@ -87,6 +87,10 @@ El [ensayo automático](../tests/accounts-mobile/family-week.spec.ts) simula la 
 
 En el mismo hogar las copias de un menú de una semana anterior se revisan por separado. Si la cuenta ya refleja el mismo cambio, HomeGym retira el pendiente al verificarlo. Si los dos planes incluyen el mismo turno en un menú de catorce días, una comida nueva recibe un identificador distinto al de la copia pendiente. [Pruebas del cambio de semana](../tests/integration/diary-rollover.test.ts).
 
+### Conexión simultánea en dos pestañas
+
+Las pestañas del mismo navegador pueden compartir el diario local. Con Web Locks, si ambas detectan comidas pendientes, una consulta la cuenta y procesa los cambios mientras la otra espera. La segunda comprueba qué se guardó antes de continuar. Si vence la espera de 15 segundos o el navegador carece de Web Locks, siguen vigentes las comprobaciones de la revisión y del menú en el servidor. [Pruebas con tres comidas y dos pestañas](../tests/accounts-mobile/diary-tabs.spec.ts).
+
 ## Sesión y privacidad
 
 Al salir, cambiar de hogar o eliminar una cuenta en una pestaña, se invalida el acceso anterior del perfil afectado en otras pestañas del mismo origen. Al cerrar la sesión general se invalidan todas. La comprobación local complementa los permisos del servidor. Los dispositivos distintos y los cambios realizados sin conexión necesitan revalidación remota.
