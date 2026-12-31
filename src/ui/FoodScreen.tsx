@@ -359,17 +359,33 @@ export function FoodScreen({ food, error, saved, refresh, account, remote, date,
   return (
     <>
       {food.offline && <p role="status">{food.status === 'ready' && food.allowOfflineSave
-        ? 'Sin conexión. Puedes confirmar comidas nuevas y corregir las guardadas. Para eliminar una comida de tu cuenta, vuelve a conectarte.'
+        ? 'Sin conexión. Puedes confirmar comidas nuevas, corregirlas o eliminarlas. Los cambios se sincronizarán cuando vuelva la red.'
         : 'Sin conexión. Solo puedes consultar las comidas guardadas en este dispositivo.'}</p>}
       {food.status === 'ready' && food.pending.length > 0 && (
         <p role="status">Pendientes de sincronizar en este dispositivo · {food.pending.length}</p>
       )}
+      {food.status === 'ready' && food.pending.map(item => item.mode === 'remove' && (
+        <details className="panel" key={item.key}>
+          <summary>Eliminación pendiente · {item.meal.title}</summary>
+          <p>{label(item.meal.date)} · {item.meal.slot} · {item.meal.estimatedKcal} kcal estimadas</p>
+          {item.localOnly && !food.allowOfflineSave ? <p>Revisa primero los cambios en conflicto.</p> : item.localOnly ? (
+            <button className="row" disabled={busy} onClick={async () => {
+              setBusy(true)
+              try { update(await food.undoRemoval(item.key)) }
+              catch (error) { report(errorText(error)) }
+              finally { setBusy(false) }
+            }}>Deshacer eliminación</button>
+          ) : <p>Falta comprobar si tu cuenta recibió la eliminación. Vuelve a conectarte para verificarla.</p>}
+        </details>
+      ))}
       {food.status === 'ready' && food.conflicts.map(({ key, meal, mode }) => (
         <details className="panel" key={key}>
           <summary>Revisar pendiente · {meal.title}</summary>
-          <p>{mode === 'edit'
-            ? 'Esta corrección quedó fuera del total. Comprueba si la comida sigue en el diario antes de volver a editarla.'
-            : 'Esta copia local queda fuera del total. Revisa el menú y el diario antes de volver a registrar la comida.'}</p>
+          <p>{mode === 'remove'
+            ? 'La eliminación quedó en pausa. Comprueba la versión actual en el diario antes de volver a eliminarla.'
+            : mode === 'edit'
+              ? 'Esta corrección quedó fuera del total. Comprueba si la comida sigue en el diario antes de volver a editarla.'
+              : 'Esta copia local queda fuera del total. Revisa el menú y el diario antes de volver a registrar la comida.'}</p>
           <p>{label(meal.date)} · {meal.slot} · {meal.portions} porciones · {meal.estimatedKcal} kcal estimadas</p>
           {meal.ingredients.map((item, i) => <p key={i}>{item.ingredient} · {item.quantity} {item.unit}</p>)}
           <details>

@@ -25,7 +25,7 @@ export async function mealQueue(id: string, generation: number, check: () => voi
     if (current?.generation !== generation || current.food?.profileId !== id) throw stale()
     const pending = current.pending ?? []
     if (pending.some(item => item.meal.profileId !== id ||
-        (item.mode === 'edit' && item.original?.profileId !== id))) throw stale()
+        ((item.mode === 'edit' || item.mode === 'remove') && item.original?.profileId !== id))) throw stale()
     const next = update ? update(pending, current.food) : pending
     if (update) await tx.store.put({ ...current, pending: next }, id)
     await tx.done

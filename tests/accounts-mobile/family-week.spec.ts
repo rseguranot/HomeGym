@@ -143,10 +143,21 @@ async function offlineDiary(page: Page, work: () => Promise<void>) {
   await page.evaluate(() => window.dispatchEvent(new Event('online')))
 }
 
-async function discardLocalCopy(page: Page, local: string, calories: number, mode: 'add' | 'edit') {
+async function removeBreakfastOffline(page: Page, title: string) {
+  await button(diary(page), 'Desayuno · ' + title).click()
+  await button(page.getByRole('dialog'), 'Eliminar comida').click()
+  const confirmation = page.getByRole('dialog', { name: 'Eliminar comida', exact: true })
+  await expect(confirmation).toContainText('Puedes deshacer la eliminación antes del envío')
+  await button(confirmation, 'Confirmar eliminación').click()
+  await expect(diary(page)).toHaveCount(0)
+  await expect(page.getByText('Eliminación pendiente · ' + title, { exact: true })).toBeVisible()
+}
+
+async function discardLocalCopy(page: Page, local: string, calories: number, mode: 'add' | 'edit' | 'remove') {
   const conflict = page.getByText('Revisar pendiente · ' + local, { exact: true })
   await conflict.click()
-  const warning = mode === 'edit' ? /^Esta corrección quedó fuera del total/ : /^Esta copia local queda fuera del total/
+  const warning = mode === 'remove' ? /^La eliminación quedó en pausa/
+    : mode === 'edit' ? /^Esta corrección quedó fuera del total/ : /^Esta copia local queda fuera del total/
   await expect(page.getByText(warning)).toBeVisible()
   await expect(diary(page)).toContainText(calories + ' kcal estimadas')
   await expect(diary(page)).not.toContainText(local)
@@ -441,7 +452,7 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       let review: Locator
       try {
         await mar.evaluate(() => window.dispatchEvent(new Event('focus')))
-        await expect(mar.getByText('Sin conexión. Puedes confirmar comidas nuevas y corregir las guardadas. Para eliminar una comida de tu cuenta, vuelve a conectarte.')).toBeVisible()
+        await expect(mar.getByText('Sin conexión. Puedes confirmar comidas nuevas, corregirlas o eliminarlas. Los cambios se sincronizarán cuando vuelva la red.')).toBeVisible()
         review = await reviewBreakfast(mar, editedBreakfast, 275, firstBreakfast)
         await expect(button(review, 'Confirmar cambios')).toBeEnabled()
         expect((await accounts.mar.send({ type: 'readDiary' })).diary?.entries).toEqual([original])
@@ -519,7 +530,7 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       await offlineDiary(ana, async () => {
         await button(diary(ana), 'Desayuno · ' + saved.title).click()
         const editor = ana.getByRole('dialog', { name: 'Editar comida', exact: true })
-        await expect(button(editor, 'Eliminar comida')).toBeDisabled()
+        await expect(button(editor, 'Eliminar comida')).toBeEnabled()
         await editor.getByLabel('Plato', { exact: true }).fill(corrected)
         await editor.getByLabel(/Kcal estimadas/).fill('245')
         await editor.getByLabel(/Revisé la porción/).check()
@@ -558,6 +569,64 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       expect((await accounts.ana.send({ type: 'readDiary' })).diary).toMatchObject({
         revision: before.revision + 1, entries: [{ id: saved.id, title: other, estimatedKcal: 265 }],
       })
+      await mar.bringToFront()
+    })
+
+    await test.step('Lunes: deshacer una eliminación sin red y proteger el desayuno corregido en otro equipo', async () => {
+      const before = (await accounts.ana.send({ type: 'readDiary' })).diary!
+      const [saved] = before.entries
+      const newer = 'Desayuno revisado en la segunda sesión'
+      await offlineDiary(ana, async () => {
+        await removeBreakfastOffline(ana, saved.title)
+        await ana.getByText('Eliminación pendiente · ' + saved.title, { exact: true }).click()
+        await button(ana, 'Deshacer eliminación').click()
+        await expect(button(diary(ana), 'Desayuno · ' + saved.title)).toBeVisible()
+        await expect(diary(ana)).toContainText('265 kcal estimadas')
+        await removeBreakfastOffline(ana, saved.title)
+        expect((await accounts.ana.send({ type: 'readDiary' })).diary).toEqual(before)
+        const second = await open('ana')
+        await button(second, 'Alimentación').click()
+        const edit = await reviewBreakfast(second, newer, 285, saved.title)
+        await button(edit, 'Confirmar cambios').click()
+        await expect(button(diary(second), 'Desayuno · ' + newer)).toBeVisible()
+        await second.context().close()
+      })
+      await discardLocalCopy(ana, saved.title, 285, 'remove')
+      expect((await accounts.ana.send({ type: 'readDiary' })).diary).toMatchObject({
+        revision: before.revision + 1, entries: [{ id: saved.id, title: newer, estimatedKcal: 285 }],
+      })
+    })
+
+    await test.step('Lunes: enviar una sola eliminación al volver la red aunque se pierda el acuse', async () => {
+      const before = (await accounts.ana.send({ type: 'readDiary' })).diary!
+      const endpoint = origin + '/account'
+      let writes = 0
+      const loseRemoval = async (route: Route) => {
+        const cmd = route.request().postDataJSON()
+        if (cmd.type !== 'removeMeal') return route.continue()
+        writes++
+        expect(cmd.mealId).toBe(before.entries[0].id)
+        expect(cmd.foodScope.monday).toBe(monday)
+        const removed = await route.fetch({ maxRetries: 0 })
+        expect(removed.status()).toBe(200)
+        await route.abort('internetdisconnected')
+      }
+      await ana.route(endpoint, loseRemoval)
+      try {
+        await offlineDiary(ana, async () => {
+          await removeBreakfastOffline(ana, before.entries[0].title)
+          expect(writes).toBe(0)
+        })
+        await expect(ana.getByText(/^Eliminación pendiente/)).toHaveCount(0)
+        await expect(ana.getByLabel('Período del menú')).toBeVisible()
+        await expect(diary(ana)).toHaveCount(0)
+        expect((await accounts.ana.send({ type: 'readDiary' })).diary).toMatchObject({
+          revision: before.revision + 1, entries: [],
+        })
+        expect(writes).toBe(1)
+      } finally {
+        await ana.unroute(endpoint, loseRemoval)
+      }
       await mar.bringToFront()
     })
 

@@ -75,6 +75,22 @@ describe('Diario privado de comidas de la cuenta', () => {
     expect(await read(member)).toEqual(second)
   })
 
+  it('comprueba el ámbito de menú al borrar aunque la revisión del diario siga vigente', async () => {
+    const { send, read } = await setup()
+    const before = (await send(owner, save(0, breakfast))).diary
+    const { revision, householdId, monday, planRevision } = (await send(owner, { type: 'readFood' })).food!
+    const foodScope = { revision, householdId, monday, planRevision }
+    const command = { ...remove(1, breakfast.id), foodScope }
+    for (const change of [{ revision: revision + 1 }, { householdId: 'otro' }, { planRevision: planRevision + 1 },
+      { monday: '2026-12-21' }]) {
+      await expect(send(owner, { ...command, foodScope: { ...foodScope, ...change } })).rejects.toMatchObject({ status: 409 })
+    }
+    await expect(send(owner, { ...command, foodScope: { ...foodScope, profileId: 'ajeno' } }))
+      .rejects.toMatchObject({ status: 400 })
+    expect(await read(owner)).toEqual(before)
+    expect((await send(owner, command)).diary).toMatchObject({ entries: [], revision: 2 })
+  })
+
   it('rechaza un titular externo en el comando o la comida y exige confirmación explícita', async () => {
     const { send, read, ownerId, memberId } = await setup()
     const add = save(0, breakfast)

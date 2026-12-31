@@ -2,11 +2,11 @@
 
 ## Punto de reanudación
 
-**Rama de integración `codex/version-familiar` · 31 de diciembre de 2026.** En el laboratorio ya se pueden [confirmar y corregir comidas sin conexión](#diario-de-cuentas-sin-conexión). Se integraron las tres [decisiones visuales y el formato de 12 horas](#fichas-saldos-y-horarios). La [verificación de 263662e](https://github.com/rseguranot/HomeGym/actions/runs/52910799232) completó los cinco controles, incluida la actualización de la aplicación en Android 16. El [simulador público](https://d21tf1ky39nnuh.cloudfront.net/simulador/) y la [demo instalable](https://d21tf1ky39nnuh.cloudfront.net/instalar/) usan datos ficticios locales.
+**Rama de integración `codex/version-familiar` · 31 de diciembre de 2026.** En el laboratorio ya se pueden [confirmar, corregir y eliminar comidas sin conexión](#diario-de-cuentas-sin-conexión). Se integraron las tres [decisiones visuales y el formato de 12 horas](#fichas-saldos-y-horarios). La [verificación de 263662e](https://github.com/rseguranot/HomeGym/actions/runs/52910799232) completó los cinco controles, incluida la actualización de la aplicación en Android 16. El [simulador público](https://d21tf1ky39nnuh.cloudfront.net/simulador/) y la [demo instalable](https://d21tf1ky39nnuh.cloudfront.net/instalar/) usan datos ficticios locales.
 
 1. **Teléfonos.** Repetir la actualización de Android a 0.15.0 y la reapertura sin red desde Inicio en iPhone. Registrar el resultado siguiendo las [comprobaciones en dispositivos](alcance-funcional.md#comprobaciones-en-los-dispositivos).
 2. **Piloto privado.** En `us-east-1` solo se encontró la pila activa `HomeGym-Simulador` entre las de HomeGym. Antes del ensayo con cuentas de Google, preparar el [origen independiente y el retorno OAuth](infra-e2.md#antes-de-activar-el-entorno). La IA de pago permanece desactivada hasta confirmar límites y conciliación.
-3. **Diario.** Probar en dos teléfonos una comida nueva sin red y un registro distinto del mismo turno. Las correcciones sin conexión ya comprueban el original antes del envío. Queda extender esa comprobación a la eliminación sin red de una comida sincronizada, sin borrar una versión posterior.
+3. **Diario.** Probar en dos teléfonos una comida nueva sin red y un registro distinto del mismo turno. Las correcciones y eliminaciones pendientes ya comprueban el original al reconectar. Queda ensayar la recuperación si vence la sesión durante un cambio pendiente y la red vuelve mientras la aplicación está suspendida.
 4. **Verificación de la interfaz.** En la prueba familiar, cotejar las cuatro cifras de la ficha de adulto y comprobar que los perfiles adolescentes solo compartan actividad. Verificar el silencio nocturno en dos dispositivos y repetir la edición de límites con dos familias del laboratorio.
 
 Consultar la [aceptación de las doce entregas](#aceptación-de-las-doce-entregas) y el [registro de la versión familiar](#versión-familiar--codexversion-familiar). Las ramas y versiones anteriores se conservan como antecedentes.
@@ -815,4 +815,14 @@ En una prueba local con servidor en memoria e IndexedDB simulada se corrigieron 
 
 En [263662e](https://github.com/rseguranot/HomeGym/commit/263662e) pasaron [los 24 recorridos de cuentas](https://github.com/rseguranot/HomeGym/actions/runs/52910799232/job/163807500539), [52 de la aplicación y 116 del simulador](https://github.com/rseguranot/HomeGym/actions/runs/52910799232/job/163807500285), además de [seis de la demo instalable](https://github.com/rseguranot/HomeGym/actions/runs/52910799232/job/163807500316). El [emulador Android](https://github.com/rseguranot/HomeGym/actions/runs/52910799232/job/163807500124) actualizó la aplicación a 0.15.0 tras simular un fallo de red y conservó la serie pausada al volver desde Inicio.
 
-Las eliminaciones de comidas ya enviadas siguen requiriendo conexión. Queda comprobar el flujo en dos teléfonos, incluidas la suspensión de la aplicación y la vuelta a una sesión vencida. La demo pública permanece local. El piloto con Google y la IA de pago siguen sin activarse.
+### Eliminaciones sin conexión
+
+La integración 00 amplía `removeMeal` con el mismo `foodScope` opcional de `saveMeal`. Los clientes anteriores pueden seguir usando la revisión del diario y el identificador del registro. El cliente de cuentas añade el hogar, el lunes y las revisiones de menú y plan. El servidor debe comprobarlos en la transacción que elimina la comida, porque pueden cambiar después de la última consulta del cliente. El titular se sigue obteniendo de la sesión.
+
+Al confirmar una eliminación sin red se actualiza el total local. Se puede deshacer antes del envío, incluso si el plato tenía una corrección pendiente. Una versión posterior del otro equipo impide el borrado. Si ya se eliminó allí, la consulta al volver la red permite retirar el pendiente sin duplicar la operación. [Pasos de prueba](alimentacion-e4.md#eliminar-una-comida-sincronizada).
+
+En una prueba adicional con datos ficticios, servidor en memoria e IndexedDB simulada, se marcaron para eliminar los 35 registros de la semana y se deshicieron cinco eliminaciones. Tras siete pérdidas de respuesta se conservaron los cinco registros elegidos y se enviaron 30 borrados únicos. La descarga solo incluyó los identificadores y la operación de las eliminaciones todavía pendientes.
+
+En Windows pasaron las 2.676 pruebas de Vitest, la comprobación de tipos y el aislamiento de las seis compilaciones. El [recorrido E7](../tests/accounts-mobile/family-week.spec.ts) pasó en Chromium y WebKit. En ambos se recuperó el total al deshacer, se conservó el desayuno corregido desde otro navegador y se verificó una única eliminación al perder la respuesta.
+
+Queda comprobar el flujo en dos teléfonos, incluidas la suspensión de la aplicación y la vuelta a una sesión vencida. La demo pública permanece local. El piloto con Google y la IA de pago siguen sin activarse.

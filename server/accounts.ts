@@ -351,7 +351,7 @@ export async function execute(tx: Tx, access: Access, cmd: AccountCommand): Prom
     case 'saveMeal':
     case 'removeMeal': {
       const own = await view(tx, access, actor)
-      if (cmd.type === 'saveMeal' && cmd.foodScope) {
+      if (cmd.type !== 'readDiary' && cmd.foodScope) {
         const food = await accountFood(tx, own, { type: 'readFood' })
         const scope = cmd.foodScope
         if (food.revision !== scope.revision || food.householdId !== scope.householdId ||

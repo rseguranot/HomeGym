@@ -1,6 +1,6 @@
 import { AccountRejection, type DiaryCommand } from '../contracts/accounts'
 import type { FoodProfile } from '../food/catalog'
-import { confirmMeal, sameMeal, type ConfirmedMeal, type FoodDiary } from '../food/diary'
+import { confirmMeal, removeMeal, sameMeal, type ConfirmedMeal, type FoodDiary } from '../food/diary'
 import { DiaryMismatch, DiaryUnavailable, type accountDiary } from './account-diary'
 import { mealQueue, type readAccountFood } from './account-food'
 
@@ -19,7 +19,7 @@ export type PendingMeal = {
   localOnly?: boolean
 } & (
   | { mode?: 'add'; original?: never } // Las altas anteriores no guardaban el modo.
-  | { mode: 'edit'; original: ConfirmedMeal }
+  | { mode: 'edit' | 'remove'; original: ConfirmedMeal }
 )
 
 function sameScope(a: Scope, b: Scope) {
@@ -36,6 +36,7 @@ function copyMeal(entry: ConfirmedMeal): ConfirmedMeal {
 
 function matches(diary: FoodDiary, pending: PendingMeal) {
   const saved = diary.entries.find(entry => entry.id === pending.meal.id)
+  if (pending.mode === 'remove') return !saved && diary.revision > pending.revision
   return !!saved && sameMeal(saved, pending.meal)
 }
 
@@ -99,15 +100,17 @@ export async function pendingMeals(remote: Menu, channel: Channel, profile: Food
     const mode = item.mode ?? 'add'
     const previous = diary.entries.find(entry => entry.id === item.meal.id)
     const compatible = !item.blocked && !conflicts.length && sameScope(item.scope, scope) &&
-      item.revision === diary.revision && (item.mode === 'edit'
+      item.revision === diary.revision && (item.mode === 'edit' || item.mode === 'remove'
         ? previous && item.original && sameMeal(previous, item.original)
         : mode === 'add' && !previous && !item.original) &&
       remote.plan.menu?.days.some(day => day.date === item.meal.date)
     let projected: FoodDiary | undefined
     if (compatible) {
       try {
-        projected = confirmMeal(diary, profile, { mode, revision: item.revision,
-          draft: copyMeal(item.meal), issues: [] }, true)
+        projected = mode === 'remove'
+          ? removeMeal(diary, id, item.meal.id)
+          : confirmMeal(diary, profile, { mode, revision: item.revision,
+              draft: copyMeal(item.meal), issues: [] }, true)
       } catch { /* Cambiaron los ingredientes o las restricciones. Exigir revisión. */ }
     }
     if (!projected) {
@@ -122,6 +125,9 @@ export async function pendingMeals(remote: Menu, channel: Channel, profile: Food
         const receipt = await deliver(JSON.stringify([id, generation, item.key]), async () => {
           await markSending(item)
           check()
+          if (mode === 'remove') {
+            return channel.write({ type: 'removeMeal', foodScope: scope, revision: item.revision, mealId: meal.id })
+          }
           return channel.write({ type: 'saveMeal', mode, foodScope: scope,
             confirmed: true, revision: item.revision, meal })
         })
@@ -140,21 +146,12 @@ export async function pendingMeals(remote: Menu, channel: Channel, profile: Food
           await block(item)
           // Un 409 durante el envío puede indicar que el otro equipo acaba de guardar.
           // Volver a leer tras marcar la secuencia impide repetir la escritura.
-          return { diary, waiting, conflicts, enqueue, forget, canRemove, amend, refresh: true }
+          return { diary, waiting, conflicts, enqueue, forget, amend, refresh: true }
         } else throw error
       }
     }
     diary = projected
     waiting.push(item)
-  }
-
-  function localEntry(mealId: string) {
-    return waiting.find(row => row.meal.id === mealId && row.localOnly && !row.blocked)
-  }
-
-  function canRemove(mealId: string) {
-    const item = localEntry(mealId)
-    return !!item && item.mode !== 'edit'
   }
 
   function ensureCurrent(rows: PendingMeal[], food: Scope) {
@@ -166,36 +163,50 @@ export async function pendingMeals(remote: Menu, channel: Channel, profile: Food
           row.localOnly !== waiting[i].localOnly || row.revision !== waiting[i].revision)) throw changed()
   }
 
-  async function amend(mealId: string, replacement?: ConfirmedMeal) {
-    const item = localEntry(mealId)
-    if (!item || conflicts.length || (!replacement && item.mode === 'edit') ||
-        (replacement && (replacement.id !== mealId || replacement.profileId !== id))) throw changed()
+  async function amend(item: PendingMeal, action: 'remove' | 'undo' | ConfirmedMeal) {
+    if (!waiting.includes(item) || !item.localOnly || item.blocked || conflicts.length ||
+        (action === 'undo') !== (item.mode === 'remove') ||
+        (typeof action === 'object' && (action.id !== item.meal.id || action.profileId !== id))) throw changed()
     await queued((rows, food) => {
       ensureCurrent(rows, food)
       const index = rows.findIndex(row => row.key === item.key)
       if (index < 0 || rows.slice(index).some(row => !row.localOnly)) throw changed()
-      if (replacement && !(item.mode === 'edit' && sameMeal(item.original, replacement))) {
-        rows[index] = { ...rows[index], key: newKey(), meal: copyMeal(replacement) }
+      // Una corrección aún local conserva el original de la cuenta. Si se
+      // deshace la eliminación, recuperar también esa corrección sin enviar.
+      if (item.mode === 'edit' && action === 'remove') {
+        rows[index] = { ...item, key: newKey(), mode: 'remove' }
         return rows
       }
-      // Si se retira el alta o se vuelve al valor original, retirar también
-      // su revisión para que el siguiente envío siga en orden.
+      if (item.mode === 'remove' && action === 'undo' && !sameMeal(item.original, item.meal)) {
+        rows[index] = { ...item, key: newKey(), mode: 'edit' }
+        return rows
+      }
+      if (typeof action === 'object' && !(item.mode === 'edit' && sameMeal(item.original, action))) {
+        rows[index] = { ...item, key: newKey(), meal: copyMeal(action) }
+        return rows
+      }
+      // Al retirar un cambio local, liberar la revisión que tenía reservada.
       return [...rows.slice(0, index), ...rows.slice(index + 1).map(row => ({
         ...row, key: newKey(), revision: row.revision - 1,
       }))]
     })
   }
 
-  async function enqueue(entry: ConfirmedMeal, mode: Save['mode'], localOnly: boolean) {
+  async function enqueue(entry: ConfirmedMeal, mode: Save['mode'] | 'remove', localOnly: boolean) {
     const meal = copyMeal(entry)
     const key = newKey()
     const revision = diary.revision
     const original = channel.diary.entries.find(row => row.id === meal.id)
-    if (meal.profileId !== id || conflicts.length || (mode === 'edit') !== !!original) throw changed()
+    if (meal.profileId !== id || conflicts.length) throw changed()
     const base = { key, revision, scope, meal, localOnly }
-    const item: PendingMeal = original
-      ? { ...base, mode: 'edit', original: copyMeal(original) }
-      : { ...base, mode: 'add' }
+    let item: PendingMeal
+    if (mode === 'add') {
+      if (original) throw changed()
+      item = { ...base, mode }
+    } else {
+      if (!original || (mode === 'remove' && !sameMeal(original, meal))) throw changed()
+      item = { ...base, mode, original: copyMeal(original) }
+    }
     await queued((rows, food) => {
       ensureCurrent(rows, food)
       if (rows.some(row => row.meal.id === meal.id && !matches(channel.diary, row))) throw changed()
@@ -203,5 +214,5 @@ export async function pendingMeals(remote: Menu, channel: Channel, profile: Food
     })
   }
 
-  return { diary, waiting, conflicts, enqueue, forget, canRemove, amend, refresh: false }
+  return { diary, waiting, conflicts, enqueue, forget, amend, refresh: false }
 }

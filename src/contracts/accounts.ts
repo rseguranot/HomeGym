@@ -24,9 +24,10 @@ export interface AccountFood {
   exclusions: readonly import('../food/catalog').Exclusion[]
   stock: import('../food/shopping').Stock
 }
+type FoodScope = Pick<AccountFood, 'revision' | 'householdId' | 'monday' | 'planRevision'>
 export type FoodCommand =
   | { type: 'readFood' }
-  | (Pick<AccountFood, 'revision' | 'householdId' | 'monday' | 'planRevision'> & (
+  | (FoodScope & (
       | { type: 'changeFood'; change: import('../integration/food-plan').FoodChange }
       | { type: 'saveStock'; pantry: readonly import('../food/shopping').Amount[]
           purchased: readonly import('../food/shopping').Amount[] }
@@ -34,9 +35,9 @@ export type FoodCommand =
 export type DiaryCommand =
   | { type: 'readDiary' }
   | { type: 'saveMeal'; revision: number; mode: 'add' | 'edit'; confirmed: true
-      foodScope?: Pick<AccountFood, 'revision' | 'householdId' | 'monday' | 'planRevision'>
+      foodScope?: FoodScope
       meal: Omit<import('../food/diary').ConfirmedMeal, 'profileId'> }
-  | { type: 'removeMeal'; revision: number; mealId: string }
+  | { type: 'removeMeal'; revision: number; mealId: string; foodScope?: FoodScope }
 export type AccountCommand =
   | DiaryCommand
   | FoodCommand

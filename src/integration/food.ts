@@ -16,7 +16,7 @@ import {
 import { forgetAccountFood, readAccountFood, type FoodSend } from './account-food'
 import { accountDiary, cacheKey, DiaryUnavailable } from './account-diary'
 import { pendingMeals, type PendingMeal } from './pending-meals'
-import { confirmMeal } from '../food/diary'
+import { confirmMeal, type ConfirmedMeal } from '../food/diary'
 import { diaryStore } from '../food/diary-store'
 import { stockStore } from '../food/stock-store'
 import { explainMeal, type IntakeContext } from './food-query'
@@ -205,12 +205,40 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
     previews.set(checked, JSON.stringify(checked))
     return checked
   }
+  // Altas, correcciones y eliminaciones comparten la misma revisión y el mismo
+  // criterio para conservar una operación cuyo acuse se perdió.
+  async function writeEntry(entry: ConfirmedMeal, mode: MealReview['mode'] | 'remove') {
+    const { profileId, ...meal } = entry
+    if (!write || profileId !== id) throw new Error('Revisa el perfil de la comida.')
+    const previous = queue?.waiting.find(item => item.meal.id === entry.id)
+    const canQueue = allowOfflineSave && (!previous || previous.localOnly) && queue
+    if (!canQueue) writable()
+    if (canQueue && previous) return canQueue.amend(previous, mode === 'remove' ? 'remove' : entry)
+    if (canQueue && (offline || globalThis.navigator?.onLine === false)) {
+      return canQueue.enqueue(entry, mode, true)
+    }
+    const scope = { foodScope: remote?.scope, revision: diary.revision }
+    try {
+      if (mode === 'remove') await write({ type: 'removeMeal', ...scope, mealId: entry.id })
+      else await write({ type: 'saveMeal', ...scope, mode, confirmed: true, meal })
+    } catch (error) {
+      if (!canQueue || !(error instanceof DiaryUnavailable)) throw error
+      await canQueue.enqueue(entry, mode, false)
+    }
+  }
   const visible = ({ key, meal, mode, localOnly, scope, revision }: PendingMeal) =>
     structuredClone({ key, meal, mode, localOnly, scope, revision })
   return {
     status: 'ready' as const, offline, allowOfflineSave,
     pending: queue?.waiting.map(visible) ?? [],
     conflicts: queue?.conflicts.map(visible) ?? [],
+    async undoRemoval(key: string) {
+      check()
+      const item = queue?.waiting.find(row => row.key === key && row.mode === 'remove')
+      if (!queue || !item?.localOnly) throw new Error('Revisa el diario antes de deshacer la eliminación.')
+      await queue.amend(item, 'undo')
+      return reload()
+    },
     async dismissPending(key: string) {
       check()
       if (!queue?.conflicts.some(item => item.key === key)) throw new Error('Revisa los pendientes.')
@@ -275,7 +303,11 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
     },
     draft(mealId: string) {
       check()
-      return plannedDraft(menu, id, mealId, diary)
+      const draft = plannedDraft(menu, id, mealId, diary)
+      // Un nuevo registro del mismo turno no debe reutilizar un ID que el
+      // servidor aún conoce y que está pendiente de eliminación.
+      return queue?.waiting.some(item => item.mode === 'remove' && item.meal.id === draft.id)
+        ? { ...draft, id: crypto.randomUUID() } : draft
     },
     review,
     consult(draft: MealDraft, context: IntakeContext = {}) {
@@ -293,9 +325,7 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
       // Otra pestaña puede haber cambiado el menú mientras estaba abierta la
       // revisión. Capturar primero los datos mostrados, antes de ceder el turno.
       const pending = structuredClone(reviewed)
-      const previous = queue?.waiting.find(item => item.meal.id === pending.draft.id)
-      const canQueue = allowOfflineSave && (!previous || previous.localOnly) && queue
-      if (confirmed && !canQueue) writable()
+      if (confirmed && !allowOfflineSave) writable()
       if (confirmed && !remote && (await menuFor(input)).revision !== revision) {
         throw new Error('Cambió el menú. Vuelve a revisar la comida antes de confirmarla.')
       }
@@ -305,32 +335,19 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
         if (next === diary) return reload()
         const saved = next.entries.find(item => item.id === pending.draft.id)
         if (!saved) throw new Error('Vuelve a revisar la comida.')
-        const { profileId, ...meal } = saved
-        if (profileId !== id) throw new Error('Revisa el perfil de la comida.')
-        if (canQueue && previous) {
-          await canQueue.amend(saved.id, saved)
-        } else if (canQueue && (offline || globalThis.navigator?.onLine === false)) {
-          await canQueue.enqueue(saved, pending.mode, true)
-        } else {
-          try {
-            await write({ type: 'saveMeal', foodScope: remote?.scope, mode: pending.mode, confirmed: true, revision: diary.revision, meal })
-          } catch (error) {
-            if (!canQueue || !(error instanceof DiaryUnavailable)) throw error
-            await canQueue.enqueue(saved, pending.mode, false)
-          }
-        }
+        await writeEntry(saved, pending.mode)
       } else if (!write) await diaryStore.confirm(profile, pending, confirmed)
       return reload()
     },
     async remove(entryId: string) {
       check()
-      if (allowOfflineSave && queue?.canRemove(entryId)) {
-        await queue.amend(entryId)
-        return reload()
-      }
-      writable()
-      if (write) await write({ type: 'removeMeal', mealId: entryId, revision: diary.revision })
-      else await diaryStore.remove(id, entryId, diary.revision)
+      if (!allowOfflineSave) writable()
+      if (write) {
+        const entry = diary.entries.find(row => row.id === entryId)
+        if (!entry || !menu.days.some(day => day.date === entry.date))
+          throw new Error('Vuelve a abrir la comida antes de eliminarla.')
+        await writeEntry(entry, 'remove')
+      } else await diaryStore.remove(id, entryId, diary.revision)
       return reload()
     },
     async saveStock(stock: Stock) {

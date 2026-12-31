@@ -69,7 +69,9 @@ const journalDay = z.strictObject({
 })
 const commands = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('readDiary') }),
-  z.strictObject({ type: z.literal('removeMeal'), revision: z.int().nonnegative(), mealId: id }),
+  z.strictObject({
+    type: z.literal('removeMeal'), foodScope: z.strictObject(foodScope).optional(), revision: z.int().nonnegative(), mealId: id,
+  }),
   z.strictObject({
     type: z.literal('saveMeal'), foodScope: z.strictObject(foodScope).optional(), revision: z.int().nonnegative(), mode: z.enum(['add', 'edit']),
     confirmed: z.literal(true),

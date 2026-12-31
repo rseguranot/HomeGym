@@ -58,13 +58,22 @@ La [cola privada](../src/integration/pending-meals.ts) comparte con el menú la 
 3. Recuperar la red sin hacer otros cambios. El desayuno conserva su identificador y pierde la marca «Pendiente». Varias correcciones sin enviar del mismo plato producen una sola escritura. Si se vuelve a los datos originales antes del primer envío, se retira la corrección.
 4. Repetir, esta vez guardando una corrección distinta en el segundo navegador antes de reconectar el primero. Al volver la red debe figurar el valor del segundo navegador. En «Revisar pendiente» comprobar la copia local y descartarla. El descarte conserva la comida de la cuenta.
 
-La aplicación compara la versión original que se revisó con el registro de la cuenta, además de verificar las revisiones del diario, el menú y el plan. Una corrección nunca da de alta una comida eliminada desde otro equipo. Eliminar una comida ya sincronizada requiere conexión.
+La aplicación compara la versión original que se revisó con el registro de la cuenta, además de verificar las revisiones del diario, el menú y el plan. Una corrección nunca da de alta una comida eliminada desde otro equipo.
+
+### Eliminar una comida sincronizada
+
+1. En el laboratorio, abrir el diario de una cuenta ficticia y registrar una comida con conexión. Cortar la red. Abrir la comida, elegir «Eliminar comida» y revisar el aviso antes de confirmar la eliminación. El total del día se recalcula en este dispositivo.
+2. Abrir «Eliminación pendiente» y pulsar «Deshacer eliminación». Debe volver la comida con su porción y su estimación. Si ya había una corrección sin enviar, también se recupera.
+3. Repetir la eliminación y, antes de reconectar, corregir ese mismo registro desde otro navegador. Al volver la red, el diario debe mostrar el valor de la segunda sesión. Abrir «Revisar pendiente» y descartar la copia local conserva el registro de la cuenta.
+4. Probar otra eliminación, esta vez sin cambios en la segunda sesión. Al volver la red se retira de la cuenta. Si la respuesta se pierde, la aplicación consulta el diario antes de decidir si todavía debe enviar el cambio. Deshacer está disponible hasta el primer intento de envío.
+
+El cliente vuelve a comprobar el plato original y la revisión del diario. El servidor verifica además el hogar, la semana y las revisiones de plan y menú. Una nueva comida en el mismo turno recibe otro identificador mientras haya una eliminación pendiente.
 
 ## Sesión y privacidad
 
 Al salir, cambiar de hogar o eliminar una cuenta en una pestaña, se invalida el acceso anterior del perfil afectado en otras pestañas del mismo origen. Al cerrar la sesión general se invalidan todas. La comprobación local complementa los permisos del servidor. Los dispositivos distintos y los cambios realizados sin conexión necesitan revalidación remota.
 
-En el laboratorio, la descarga del historial agrega `localMeals` para registros locales anteriores y `pendingMeals` para comidas pendientes, incluidas las que requieren revisión. Requiere que la cuenta activa y la exportación identifiquen al mismo titular. Omite las copias idénticas ya presentes en `diary`. La descarga marca las correcciones con `mode` igual a `edit` y conserva el identificador del plato. La copia original usada para comprobar el cambio permanece en el dispositivo y la descarga deja intacta la cola. No incorpora despensa, consultas, fotos ni grabaciones. Una cuenta sin membresía activa solo recibe la exportación del servidor. Para recuperar los registros del dispositivo hace falta reingresar con una invitación nueva y la misma cuenta.
+En el laboratorio, la descarga del historial agrega `localMeals` para registros locales anteriores y `pendingMeals` para comidas pendientes, incluidas las que requieren revisión. Requiere que la cuenta activa y la exportación identifiquen al mismo titular. Omite las copias idénticas ya presentes en `diary`. La descarga marca las correcciones con `mode` igual a `edit` y conserva el identificador del plato. Para una eliminación pendiente conserva solo `id` y `mode` igual a `remove` mientras el registro siga en la cuenta. La copia original usada para comprobar el cambio permanece en el dispositivo y la descarga deja intacta la cola. No incorpora despensa, consultas, fotos ni grabaciones. Una cuenta sin membresía activa solo recibe la exportación del servidor. Para recuperar los registros del dispositivo hace falta reingresar con una invitación nueva y la misma cuenta.
 
 Una revisión abierta se vuelve a comprobar al confirmar. Si cambió el menú en otra pestaña se pide una nueva revisión. El diario solo registra lo que se comió. Se puede declarar un plato legítimo aunque esté pausado por gusto. Una alergia o incompatibilidad de dieta sí bloquea el registro incompatible.
 
