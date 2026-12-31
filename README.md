@@ -284,8 +284,8 @@ Se propone probar en ambos sistemas la instalación, el registro de comidas por 
 
 ## Cómo retomar el proyecto
 
-1. Clonar [rseguranot/HomeGym](https://github.com/rseguranot/HomeGym) y leer este archivo y `AGENTS.md`.
-2. Empezar por la primera entrega del [plan de desarrollo](docs/plan-desarrollo.md). Consultar el historial reciente de Git antes de retomar.
+1. Clonar [rseguranot/HomeGym](https://github.com/rseguranot/HomeGym) en la rama `codex/version-familiar`. En una copia existente, revisar `git status -sb` y `git log -5 --oneline` antes de cambiar de rama o actualizarla.
+2. Leer `AGENTS.md` y el [punto de reanudación](docs/plan-desarrollo.md#punto-de-reanudación). Para comprobar la integración en una copia nueva, ejecutar `npm.cmd ci`, `npm.cmd run typecheck` y `npm.cmd test`. El [ensayo familiar](docs/alcance-funcional.md#ensayo-familiar-de-una-semana-y-la-siguiente) usa el laboratorio local y perfiles ficticios.
 3. Cuando se necesite AWS, configurar el perfil personal en la nueva máquina y verificar la identidad con `aws sts get-caller-identity --profile personal`. Las credenciales se mantienen fuera del repositorio.
 4. Recuperar la primera lámina desde S3 privado siguiendo la [guía de recuperación](docs/demostraciones.md#recuperar-la-lámina-en-otra-pc). Registrar en GitHub las referencias y versiones de cada nuevo recurso visual. La preferencia es **A, personaje realista con el músculo resaltado sobre el cuerpo**. Queda por validar el esfuerzo de producción con una sola demostración antes de ampliar el catálogo.
 

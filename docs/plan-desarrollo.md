@@ -1,8 +1,18 @@
 # HomeGym · Cierre del análisis y plan de desarrollo
 
-17 de diciembre de 2026 · Rama de integración `codex/calendario-menu-rd`. Consultar el [punto de reanudación](menu-rd-y-descansos.md), la [verificación de la integración](https://github.com/rseguranot/HomeGym/actions/runs/50041289868) y los [casos de aceptación](alcance-funcional.md).
+## Punto de reanudación
+
+**Rama de integración `codex/version-familiar` · 30 de diciembre de 2026.** La [revisión 25bac1c](https://github.com/rseguranot/HomeGym/commit/25bac1c) actualiza el acceso y el historial al recuperar la conexión. Para reproducir el cambio, usar el [laboratorio de cuentas](#salida-familiar-y-recuperación-al-reconectar). El [simulador público](https://d21tf1ky39nnuh.cloudfront.net/simulador/) y la [demo instalable](https://d21tf1ky39nnuh.cloudfront.net/instalar/) usan datos ficticios locales.
+
+1. **Teléfonos.** Repetir la actualización de Android a 0.15.0 y la reapertura sin red desde Inicio en iPhone. Registrar el resultado siguiendo las [comprobaciones en dispositivos](alcance-funcional.md#comprobaciones-en-los-dispositivos).
+2. **Piloto privado.** En `us-east-1` solo se encontró la pila activa `HomeGym-Simulador` entre las de HomeGym. Antes del ensayo con cuentas de Google, preparar el [origen independiente y el retorno OAuth](infra-e2.md#antes-de-activar-el-entorno). La IA de pago permanece desactivada hasta confirmar límites y conciliación.
+3. **Decisiones de interfaz.** Siguen pendientes las opciones de [métricas familiares](pantallas.md#métricas-en-actividad-familiar), [presupuesto por familia](pantallas.md#selector-de-familias-del-presupuesto-del-coach) y [horas de silencio](pantallas.md#horas-de-silencio-en-mis-recordatorios). Los bocetos están en S3 privado.
+
+Consultar la [aceptación de las doce entregas](#aceptación-de-las-doce-entregas) y el [registro de la versión familiar](#versión-familiar--codexversion-familiar). Las ramas y versiones anteriores se conservan como antecedentes.
 
 ## Estado y responsables
+
+El 17 de diciembre se integró `codex/calendario-menu-rd`. Ver el [registro del menú y los descansos](menu-rd-y-descansos.md) y la [verificación de esa integración](https://github.com/rseguranot/HomeGym/actions/runs/50041289868).
 
 **Segundo avance en `codex/progreso-coach-rd`** · 02 reconoce consultas locales y 00 conecta las respuestas al plan, diario y actividad. El [recorrido](simulador.md#progreso-y-coach-local) reutiliza el diálogo aprobado. Para continuar quedan recordatorios, gráficas y reconocimientos familiares. Las decisiones visuales nuevas requieren tres imágenes y selección antes de programarse.
 
@@ -749,4 +759,6 @@ En el [ensayo de la semana familiar](../tests/accounts-mobile/family-week.spec.t
 
 Si vuelve la red con una consulta pendiente, la aplicación vuelve a comprobar el acceso y descarta la respuesta anterior. En la [prueba de permisos](../tests/accounts-mobile/family.spec.ts) la salida desde otro equipo retira la vista familiar. El resumen, las semanas anteriores y la línea de tiempo también descartan lecturas anteriores a la reconexión o al último cierre confirmado. La [prueba con dos navegadores](../tests/accounts-mobile/sync.spec.ts) verifica que el entrenamiento se cuente una sola vez en su semana original.
 
-Se comprobaron los recorridos en Chromium con cuentas ficticias, los tipos y la separación entre demo, laboratorio y piloto. Para repetir en otro equipo, ejecutar `npm.cmd run test:accounts`. Falta repetir la [aceptación en teléfonos físicos](alcance-funcional.md#ensayo-familiar-de-una-semana-y-la-siguiente) con Google en el piloto aislado. La demo pública sigue sin cuentas reales.
+En `25bac1c` pasaron 2.642 pruebas de Vitest y la comprobación de tipos. En Chromium y WebKit se completaron [24 recorridos de cuentas](https://github.com/rseguranot/HomeGym/actions/runs/52892432167/job/163747428135) y [52 de la aplicación y 114 del simulador](https://github.com/rseguranot/HomeGym/actions/runs/52892432167/job/163747428508). Se verificó la separación entre demo, laboratorio y piloto. Tras publicar en CloudFront se cotejaron las tres entradas, el service worker y las 171 huellas del precaché. Chromium pasó los tres recorridos de la demo instalable publicada.
+
+Para repetir en otro equipo, ejecutar `npm.cmd run test:accounts`. Si Windows bloquea WebKit, se puede ejecutar `npm.cmd run test:accounts -- --project=Chromium` y contrastar WebKit en el flujo de Linux de GitHub Actions. Falta repetir la [aceptación en teléfonos físicos](alcance-funcional.md#ensayo-familiar-de-una-semana-y-la-siguiente) con Google en el piloto aislado. La demo pública sigue sin cuentas reales.
