@@ -69,6 +69,12 @@ La aplicación compara la versión original que se revisó con el registro de la
 
 El cliente vuelve a comprobar el plato original y la revisión del diario. El servidor verifica además el hogar, la semana y las revisiones de plan y menú. Una nueva comida en el mismo turno recibe otro identificador mientras haya una eliminación pendiente.
 
+### Recuperar el diario tras cambiar de hogar
+
+El diario confirmado acompaña al titular. Una comida pendiente se revisa contra el hogar y la versión del menú en que se preparó. Si la persona cambia de hogar mientras un equipo está sin conexión, al volver y confirmar las porciones del nuevo menú aparece «Revisar pendiente». La copia queda fuera de los totales. Descartarla solo retira esa copia del equipo.
+
+El [recorrido de traslado y reingreso](../tests/accounts-mobile/membership-refresh.spec.ts) cubre la reconexión con el diario vacío y una actualización posterior desde otro equipo. También comprueba que el nuevo perfil creado tras una baja no herede una corrección sin enviar del perfil anterior, aunque use el mismo correo de laboratorio.
+
 ### Recuperar un pendiente tras vencer la sesión
 
 1. En el laboratorio, confirmar una comida sin red, comprobar que figura como «Pendiente» y dejar la aplicación en segundo plano. Recuperar la conexión. El diario espera a que la pantalla vuelva a estar visible.

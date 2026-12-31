@@ -30,6 +30,26 @@ async function openKitchen(page: Page, portions: string) {
   return kitchenPanel(page)
 }
 
+function mealWrites(page: Page, origin: string) {
+  const writes: string[] = []
+  page.on('request', request => {
+    if (request.url() !== origin + '/account' || request.method() !== 'POST') return
+    const { type } = request.postDataJSON()
+    if (type === 'saveMeal' || type === 'removeMeal') writes.push(type)
+  })
+  return writes
+}
+
+async function addMeal(page: Page, meal: string, kcal: string) {
+  await button(page, 'Agregar comida').click()
+  const editor = page.getByRole('dialog', { name: 'Agregar comida', exact: true })
+  await editor.getByLabel('Plato', { exact: true }).fill(meal)
+  await editor.getByLabel(/Kcal estimadas/).fill(kcal)
+  await editor.getByLabel(/Revisé la porción/).check()
+  await button(editor, 'Revisar comida').click()
+  await button(page.getByRole('dialog', { name: 'Revisar comida', exact: true }), 'Confirmar comida').click()
+}
+
 async function authorizeDinner(page: Page, partner: string) {
   const kitchen = kitchenPanel(page)
   await kitchen.getByRole('checkbox', { name: partner, exact: true }).check()
@@ -47,6 +67,7 @@ test('cambiar de hogar retira compras, salir conserva el historial y eliminar la
   const origin = 'http://127.0.0.1:' + (browserName === 'webkit' ? 4202 : 4201)
   const remote = await browser.newContext()
   const reentry = await browser.newContext()
+  const offline = await browser.newPage()
   try {
     const owner = await login(remote.request, origin, 'lab-alex')
     const admin = await login(remote.request, origin, 'lab-pablo')
@@ -96,6 +117,24 @@ test('cambiar de hogar retira compras, salir conserva el historial y eliminar la
       await expect(jointList(current)).toContainText(/2[.,]5 porciones/)
     }
 
+    const previousMeal = 'Desayuno del hogar anterior'
+    const previousDiary = offline.getByRole('region', { name: 'Diario de comidas', exact: true })
+    await test.step('Un segundo equipo guarda el desayuno sin conexión antes del traslado', async () => {
+      await offline.clock.setFixedTime(new Date('2026-12-15T10:00:00Z'))
+      await offline.goto(origin)
+      await offline.getByLabel('Cuenta simulada').selectOption('lab-sol')
+      await button(offline, 'Entrar al laboratorio').click()
+      await button(offline, 'Alimentación').click()
+      await expect(offline.getByLabel('Período del menú')).toBeVisible()
+      await offline.context().setOffline(true)
+      await offline.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(offline.getByText(/^Sin conexión. Puedes confirmar comidas nuevas/)).toBeVisible()
+      await addMeal(offline, previousMeal, '235')
+      await expect(previousDiary).toContainText(previousMeal + ' · Pendiente')
+      expect((await sol({ type: 'readDiary' })).diary?.entries).toEqual([])
+      await page.bringToFront()
+    })
+
     await admin({ type: 'move', memberId, householdId: destination.id })
     for (const actor of [sol, admin]) {
       const { kitchen } = await actor({ type: 'kitchen' })
@@ -131,17 +170,47 @@ test('cambiar de hogar retira compras, salir conserva el historial y eliminar la
     await expect(kitchenPanel(pablo).getByText('Para comprar juntos necesitas otra persona en este hogar.')).toBeVisible()
     await expect(jointList(pablo)).toHaveCount(0)
     await expect(kitchenPanel(pablo)).not.toContainText('Sol')
+    const conflict = offline.getByText('Revisar pendiente · ' + previousMeal, { exact: true })
+    const oldWrites = mealWrites(offline, origin)
+    await test.step('El traslado impide el envío incluso si el diario sigue vacío', async () => {
+      await offline.bringToFront()
+      await offline.context().setOffline(false)
+      await offline.evaluate(() => window.dispatchEvent(new Event('online')))
+      await expect(previousDiary).toHaveCount(0)
+      await button(offline, 'Alimentación').click()
+      await conflict.click()
+      await expect(offline.getByText(/^Esta copia local queda fuera del total/)).toBeVisible()
+      await expect(previousDiary).toHaveCount(0)
+      expect((await sol({ type: 'readDiary' })).diary?.entries).toEqual([])
+      expect(oldWrites).toEqual([])
+      await conflict.click()
+      await page.bringToFront()
+    })
     const meal = 'Comida privada del ensayo'
-    await button(page, 'Agregar comida').click()
-    const editor = page.getByRole('dialog', { name: 'Agregar comida', exact: true })
-    await editor.getByLabel('Plato', { exact: true }).fill(meal)
-    await editor.getByLabel(/Kcal estimadas/).fill('315')
-    await editor.getByLabel(/Revisé la porción/).check()
-    await button(editor, 'Revisar comida').click()
-    await button(page.getByRole('dialog', { name: 'Revisar comida', exact: true }), 'Confirmar comida').click()
+    await addMeal(page, meal, '315')
     await expect(page.getByRole('region', { name: 'Diario de comidas', exact: true })).toContainText(meal)
     const savedDiary = (await sol({ type: 'readDiary' })).diary
     expect(savedDiary?.entries).toMatchObject([{ title: meal, estimatedKcal: 315 }])
+    await test.step('La copia del hogar anterior se revisa sin reenviar ni reemplazar la comida actual', async () => {
+      await offline.bringToFront()
+      await offline.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(previousDiary).toContainText(meal)
+      await expect(previousDiary).toContainText('315 kcal estimadas')
+      await expect(previousDiary).not.toContainText(previousMeal)
+      await conflict.click()
+      await offline.getByText('Descartar copia pendiente', { exact: true }).click()
+      await button(offline, 'Confirmar descarte local').click()
+      await expect(conflict).toHaveCount(0)
+      await expect(previousDiary).toContainText(meal)
+      expect(oldWrites).toEqual([])
+      expect((await sol({ type: 'readDiary' })).diary).toEqual(savedDiary)
+      for (const actor of [sol, admin]) {
+        const { kitchen } = await actor({ type: 'kitchen' })
+        expect(kitchen?.share).toBeNull()
+        expect(kitchen?.combined).toBeUndefined()
+      }
+      await page.bringToFront()
+    })
     const savedPlan = (await sol({ type: 'view' })).view.snapshot?.active
     expect(savedPlan).toBeDefined()
     await button(page, 'Familia').click()
@@ -191,7 +260,28 @@ test('cambiar de hogar retira compras, salir conserva el historial y eliminar la
     await button(other, 'Alimentación').click()
     await expect(other.getByRole('region', { name: 'Diario de comidas', exact: true })).toContainText(meal)
 
+    const pending = 'Corrección privada del perfil anterior'
+    const localDiary = page.getByRole('region', { name: 'Diario de comidas', exact: true })
+    await test.step('El primer equipo recupera el mismo perfil y guarda una corrección sin conexión', async () => {
+      await page.bringToFront()
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await button(page, 'Alimentación').click()
+      await expect(localDiary).toContainText(meal)
+      await page.context().setOffline(true)
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(page.getByText(/^Sin conexión. Puedes confirmar comidas nuevas/)).toBeVisible()
+      await localDiary.getByRole('button').filter({ hasText: meal }).click()
+      const edit = page.getByRole('dialog', { name: 'Editar comida', exact: true })
+      await edit.getByLabel('Plato', { exact: true }).fill(pending)
+      await edit.getByLabel(/Revisé la porción/).check()
+      await button(edit, 'Revisar comida').click()
+      await button(page.getByRole('dialog'), 'Confirmar cambios').click()
+      await expect(localDiary).toContainText(pending + ' · Pendiente')
+      expect((await sol({ type: 'readDiary' })).diary).toEqual(savedDiary)
+    })
+
     await test.step('Eliminar la cuenta exige confirmar y una invitación posterior crea otro perfil', async () => {
+      await other.bringToFront()
       await button(other, 'Mi perfil').click()
       await button(other, 'Eliminar mi cuenta').click()
       const deletion = other.getByRole('dialog', { name: 'Eliminar mi cuenta', exact: true })
@@ -239,7 +329,23 @@ test('cambiar de hogar retira compras, salir conserva el historial y eliminar la
       await sol({ type: 'planner', revision: draft.view.snapshot!.revision, action: { type: 'accept' } })
       expect((await sol({ type: 'readDiary' })).diary?.entries).toEqual([])
     })
+
+    await test.step('Al reconectar, la corrección pendiente no pasa al nuevo perfil con el mismo correo', async () => {
+      const writes = mealWrites(page, origin)
+      await page.bringToFront()
+      await page.context().setOffline(false)
+      await page.evaluate(() => window.dispatchEvent(new Event('online')))
+      await expect(localDiary).toHaveCount(0)
+      await button(page, 'Alimentación').click()
+      await expect(page.getByRole('heading', { name: 'Confirma tus porciones' })).toBeVisible()
+      await button(page, 'Confirmar porciones').click()
+      await expect(page.getByLabel('Período del menú')).toBeVisible()
+      await expect(localDiary).toHaveCount(0)
+      await expect(page.getByText(/Corrección privada|Comida privada|Pendientes de sincronizar/)).toHaveCount(0)
+      expect((await sol({ type: 'readDiary' })).diary?.entries).toEqual([])
+      expect(writes).toEqual([])
+    })
   } finally {
-    await Promise.all([remote.close(), reentry.close()])
+    await Promise.all([remote.close(), reentry.close(), offline.close()])
   }
 })

@@ -5,6 +5,7 @@ import { workoutReport } from '../../src/integration/sync'
 import { shift } from '../../src/progress/core'
 import { startSession, stepSession } from '../../src/training'
 import { example } from '../domain/example'
+import { selectTime } from '../time-field'
 
 test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
 
@@ -254,8 +255,17 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
     await expect(phone.getByLabel('Hora de desayuno · minutos')).toHaveValue(changedReminders.preferences.mealTimes.Desayuno.slice(-2))
     await expect(phone.getByLabel('Hora de desayuno · AM o PM')).toHaveValue('AM')
     await expect(phone.getByRole('checkbox', { name: 'Entrenamiento', exact: true })).not.toBeChecked()
+    const phoneReminders = phone.getByRole('dialog', { name: 'Mis recordatorios' })
+    await phoneReminders.locator('summary').filter({ hasText: 'Horas de silencio' }).click()
+    await selectTime(phoneReminders, 'Desde', '12', '00', 'AM')
+    await selectTime(phoneReminders, 'Hasta', '12', '00', 'PM')
+    await expect(phoneReminders.getByText('12:00 AM – 12:00 PM')).toBeVisible()
     await phone.getByRole('button', { name: 'Guardar avisos' }).click()
-    await expect(phone.getByRole('dialog', { name: 'Mis recordatorios' })).toBeHidden()
+    await expect(phoneReminders).toBeHidden()
+    expect((await admin({ type: 'readReminders' })).reminders).toEqual({
+      revision: changedReminders.revision + 1,
+      preferences: { ...changedReminders.preferences, quietHours: { start: '00:00', end: '12:00' } },
+    })
     await phone.getByRole('button', { name: 'Progreso', exact: true }).click()
     const region = phone.getByRole('region', { name: 'Peso y medidas' })
     await expect(region.getByRole('img')).toHaveAccessibleName(/Peso .*72.57 kg/)
@@ -308,8 +318,17 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
     await expect(initialTimeline).toContainText('Plan actual')
     await expect(initialTimeline).not.toContainText(/Cintura 8[23] cm/)
     await phone.getByRole('button', { name: 'Hablar con Sofía' }).click()
-    // Una comida confirmada en el primer equipo se corrige en una instalación sin datos locales.
+    // Tras recuperar el foco y la conexión, el primer equipo distingue medianoche de mediodía.
     await button('Inicio').click()
+    await button('Mis recordatorios').click()
+    await expect(reminders.getByText('12:00 AM – 12:00 PM')).toBeVisible()
+    await reminders.locator('summary').filter({ hasText: 'Horas de silencio' }).click()
+    await expect(reminders.getByLabel('Desde · AM o PM')).toHaveValue('AM')
+    await expect(reminders.getByLabel('Hasta · AM o PM')).toHaveValue('PM')
+    await reminders.getByRole('button', { name: 'Cerrar', exact: true }).click()
+    expect(reminderWrites).toBe(1)
+
+    // Una comida confirmada en el primer equipo se corrige en una instalación sin datos locales.
     await page.getByRole('button', { name: monday(next) }).click()
     await button('Alimentación').click()
     await button('Agregar comida').click()

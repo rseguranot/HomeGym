@@ -7,7 +7,8 @@
 1. **Teléfonos.** Repetir la actualización de Android a 0.15.0 y la reapertura sin red desde Inicio en iPhone. Registrar el resultado siguiendo las [comprobaciones en dispositivos](alcance-funcional.md#comprobaciones-en-los-dispositivos).
 2. **Piloto privado.** En `us-east-1` solo se encontró la pila activa `HomeGym-Simulador` entre las de HomeGym. Antes del ensayo con cuentas de Google, preparar el [origen independiente y el retorno OAuth](infra-e2.md#antes-de-activar-el-entorno). La IA de pago permanece desactivada hasta confirmar límites y conciliación.
 3. **Diario.** En Chromium y WebKit se probó el [cierre de una pestaña antes de recibir la confirmación](#cierre-de-una-pestaña-durante-el-envío), también sin Web Locks. En dos teléfonos, repetir el registro distinto del mismo turno y la [recuperación después de vencer la sesión](alimentacion-e4.md#recuperar-un-pendiente-tras-vencer-la-sesión).
-4. **Verificación de la interfaz.** En la prueba familiar, cotejar las cuatro cifras de la ficha de adulto y comprobar que los perfiles adolescentes solo compartan actividad. Verificar el silencio nocturno en dos dispositivos y repetir la edición de límites con dos familias del laboratorio.
+4. **Interfaz familiar.** Se [cotejaron las fichas, los saldos y el silencio en dos sesiones](#comprobaciones-con-dos-sesiones). Queda repetir en teléfonos el cambio de horario nocturno y comprobar la entrega de avisos al terminar el silencio.
+5. **Siguiente prueba de laboratorio.** Simular un traslado de ida y vuelta antes de recuperar la red. Aunque el hogar final coincida con el inicial, comprobar que una revisión anterior del menú no permita enviar un pendiente ni reactive compras compartidas.
 
 Consultar la [aceptación de las doce entregas](#aceptación-de-las-doce-entregas) y el [registro de la versión familiar](#versión-familiar--codexversion-familiar). Las ramas y versiones anteriores se conservan como antecedentes.
 
@@ -864,3 +865,17 @@ En la prueba de cierre se retiene la respuesta dentro de la página después de 
 En Windows pasaron las 2.695 pruebas de Vitest, la comprobación de tipos y el aislamiento de las seis compilaciones. Se repitieron dos veces los seis escenarios de pestañas en Chromium y WebKit. Las 24 ejecuciones pasaron, incluidas la falta y la denegación de Web Locks. Las [pruebas de la reserva](../tests/integration/diary-turn.test.ts) también verifican la cancelación de la espera, el cambio de titular y el vencimiento de una reserva anterior.
 
 Queda comprobar el flujo en dos teléfonos con suspensión del sistema, vencimiento real de la sesión y cambio de semana. La demo pública permanece local. El piloto con Google y la IA de pago siguen sin activarse.
+
+### Comprobaciones con dos sesiones
+
+En Chromium y WebKit se probaron las tres elecciones en el laboratorio, con familias ficticias y sin usar servicios de pago.
+
+- En [Actividad familiar](../tests/accounts-mobile/family-week.spec.ts), tres registros de una persona adulta producen una bajada semanal de 1.5 lb y una subida acumulada de 2 lb. Al retirar el registro del lunes, solo la comparación semanal pierde su referencia. La ficha adolescente y la respuesta del tablón omiten las mediciones privadas.
+- En [Presupuesto del coach](../tests/accounts-mobile/coach.spec.ts), dos sesiones del propietario abren los mismos saldos. La primera guarda un límite familiar y la segunda intenta modificarlo desde un borrador anterior que también cambiaba el límite general. La segunda recibe el aviso de conflicto. Al actualizar ve el límite correcto y se conservan el saldo de la otra familia y el tope general.
+- En [Mis recordatorios](../tests/accounts-mobile/next-week.spec.ts), un segundo navegador recibe el silencio de 11:40 PM a 7:00 AM y lo cambia a 12:00 AM – 12:00 PM. Al volver, la primera sesión mantiene AM y PM en el resumen y en los dos selectores. No vuelve a enviar la configuración anterior.
+
+En el [ensayo de traslado entre hogares](../tests/accounts-mobile/membership-refresh.spec.ts), un equipo guarda una comida sin conexión y otro confirma las porciones del nuevo hogar. La comida pendiente queda fuera del total, incluso con el diario vacío. Tras registrar otro plato desde el equipo conectado, se puede descartar la copia anterior sin tocar el registro confirmado. Los permisos de la compra compartida siguen revocados.
+
+En la [prueba de baja y reingreso](../tests/accounts-mobile/membership-refresh.spec.ts), salir y volver por invitación conserva el diario de la misma titular. Un equipo guarda una corrección sin red. El otro elimina la cuenta y acepta otra invitación con el mismo correo de laboratorio. Al reconectar el primero, el nuevo perfil empieza con el diario vacío. El equipo no muestra la corrección ni emite solicitudes para guardar o eliminar comidas. La prueba verifica el aislamiento entre perfiles. El borrado físico en un dispositivo remoto desconectado queda fuera de su alcance.
+
+En Windows pasaron la comprobación de tipos y los diez recorridos seleccionados de cuentas, cinco en cada navegador. Para repetir las pruebas completas se usa `npm run test:accounts`. El cambio anterior del diario superó [los 36 recorridos de cuentas en GitHub](https://github.com/rseguranot/HomeGym/actions/runs/53054962053/job/164285989512).

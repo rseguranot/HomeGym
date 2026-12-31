@@ -1118,7 +1118,7 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       for (const [name, home] of [['juan', north], ['julia', south]] as const) {
         const token = await inviteTo(name, home)
         const page = await signIn(name, nextMonday, '09:00', false, '/#invite=' + token)
-        await page.getByLabel('Edad en años cumplidos').fill(String(example.age))
+        await page.getByLabel('Edad en años cumplidos').fill(name === 'julia' ? '16' : String(example.age))
         candidates.push({ name, home, page })
       }
 
@@ -1160,6 +1160,47 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       expect(final.members.find(member => member.name.toLowerCase() === waiting.name))
         .toMatchObject({ householdId: waiting.home, role: 'member' })
       expect(final.members.some(member => member.name === 'Diego')).toBe(false)
+    })
+
+    await test.step('La ficha adulta distingue dos variaciones y la adolescente conserva su bitácora privada', async () => {
+      const nextThursday = '2026-12-24'
+      await serverTime(nextThursday)
+      const julia = await account(request, origin, 'julia')
+      const teen = await julia.send({ type: 'saveJournal', revision: 0,
+        day: { date: nextThursday, weight: { unit: 'lb', value: 131.7 }, measures: { waist: 73.4 } } })
+      expect(teen.journal?.records).toMatchObject([{ adult: false }])
+      // El jueves la variación semanal tiene signo opuesto a la acumulada.
+      for (const [revision, date, value] of [
+        [0, monday, 160.5], [1, nextMonday, 164], [2, nextThursday, 162.5],
+      ] as const) {
+        await accounts.mar.send({ type: 'saveJournal', revision,
+          day: { date, weight: { unit: 'lb', value }, measures: { waist: 81.3 } } })
+      }
+      const { board } = await accounts.ana.send({ type: 'familyBoard' })
+      expect(board?.members.find(row => row.name === 'Mar')?.weight).toEqual({
+        unit: 'lb', initial: { value: 160.5 }, current: { value: 162.5 },
+        thisWeek: { direction: 'Bajó', delta: -1.5 }, sinceStart: { direction: 'Subió', delta: 2 },
+      })
+      expect(board?.members.find(row => row.name === 'Julia')).not.toHaveProperty('weight')
+      expect(JSON.stringify(board)).not.toMatch(/measures|waist|131\.7|73\.4|81\.3/)
+      expect((await accounts.luis.send({ type: 'familyBoard' })).board?.members.map(row => row.name)).toEqual(['Luis'])
+
+      const reader = await open('ana', nextThursday)
+      await button(reader, 'Familia').click()
+      await button(reader, 'Ver actividad familiar').click()
+      const adult = activity(reader).getByRole('region', { name: 'Mar', exact: true })
+      const adolescent = activity(reader).getByRole('region', { name: 'Julia', exact: true })
+      await expect(adult.locator('dt')).toHaveText(['Peso inicial', 'Peso actual', 'Esta semana', 'Desde el inicio'])
+      await expect(adult.locator('dd')).toHaveText(['160.5 lb', '162.5 lb', 'Bajó 1.5 lb', 'Subió 2 lb'])
+      await expect(adolescent).toContainText('Sin sesiones esta semana.')
+      await expect(adolescent.locator('dl')).toHaveCount(0)
+      await expect(activity(reader)).not.toContainText(/131[.,]7|73[.,]4|81[.,]3|\bcm\b/)
+
+      await accounts.mar.send({ type: 'removeJournal', revision: 3, date: nextMonday })
+      await reader.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(adult.locator('dd')).toHaveText(['160.5 lb', '162.5 lb', 'Sin registro', 'Subió 2 lb'])
+      await expect(adolescent.locator('dl')).toHaveCount(0)
+      await reader.context().close()
     })
   } finally {
     try {

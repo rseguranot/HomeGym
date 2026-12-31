@@ -17,6 +17,7 @@ test('la memoria del coach es privada y el límite conserva el plan', async ({
     define: { 'import.meta.env': JSON.stringify({ MODE: 'lab' }) },
   })
   const guest = await browser.newPage()
+  const second = await browser.newPage()
   try {
     for (const current of [page, guest]) {
       await current.goto(origin)
@@ -37,6 +38,18 @@ test('la memoria del coach es privada y el límite conserva el plan', async ({
     await expect(chat.getByRole('radio', { name: /Robles.*disponibles/ })).toBeChecked()
     const other = chat.getByRole('radio', { name: /Ceibas/ })
     await other.check()
+    // El mismo propietario abre la otra familia en un segundo dispositivo.
+    // Dejar un borrador sin guardar antes de confirmar el primer cambio.
+    await second.goto(origin)
+    await second.getByLabel('Cuenta simulada').selectOption('lab-alex')
+    await second.getByRole('button', { name: 'Entrar al laboratorio' }).click()
+    await second.getByRole('button', { name: 'Hablar con Sofía' }).click()
+    const stale = second.getByRole('dialog')
+    await stale.getByText('Presupuesto del coach').click()
+    await stale.getByRole('radio', { name: /Ceibas/ }).check()
+    await stale.getByLabel('Límite general (microdólares)').fill('2300')
+    await stale.getByLabel('Límite familiar (microdólares)').fill('700')
+
     await chat.getByLabel('Límite familiar (microdólares)').fill('500')
     await chat.getByRole('button', { name: 'Guardar límites' }).click()
     await expect(chat.getByText('Límites guardados.')).toBeVisible()
@@ -44,6 +57,17 @@ test('la memoria del coach es privada y el límite conserva el plan', async ({
     await expect(chat.getByRole('radio', { name: /Ceibas.*500 disponibles/ })).toBeChecked()
     await chat.getByRole('radio', { name: /Robles/ }).check()
     await expect(chat.getByLabel('Límite familiar (microdólares)')).toHaveValue('1000')
+
+    await stale.getByRole('button', { name: 'Guardar límites' }).click()
+    await expect(stale.getByRole('alert')).toContainText('El presupuesto cambió')
+    await expect(stale.getByRole('radio')).toHaveCount(0)
+    await expect(stale.getByText('Límites guardados.')).toHaveCount(0)
+    await stale.getByRole('button', { name: 'Actualizar', exact: true }).click()
+    await stale.getByText('Presupuesto del coach').click()
+    await expect(stale.getByLabel('Límite general (microdólares)')).toHaveValue('2000')
+    await expect(stale.getByRole('radio', { name: /Robles.*1000 disponibles/ })).toBeChecked()
+    await stale.getByRole('radio', { name: /Ceibas.*500 disponibles/ }).check()
+    await expect(stale.getByLabel('Límite familiar (microdólares)')).toHaveValue('500')
     await chat.getByText('Presupuesto del coach').click()
     await chat.getByText('Memoria privada (0)').click()
     const note = chat.getByLabel('Nota para el coach')
@@ -74,6 +98,6 @@ test('la memoria del coach es privada y el límite conserva el plan', async ({
       app.getByRole('list', { name: 'Comidas del día' }).getByRole('listitem'),
     ).toHaveCount(5)
   } finally {
-    await guest.close()
+    await Promise.all([guest.close(), second.close()])
   }
 })
