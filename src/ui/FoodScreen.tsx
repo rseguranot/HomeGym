@@ -116,7 +116,8 @@ type Change = (action: FoodChange) => Promise<void>
 function editorFood(original: ReadyFood, current: ReadyFood) {
   const before = original.plan.agenda
   const after = current.plan.agenda
-  return original.offline && !current.offline && before.profileId === after.profileId &&
+  // Una edición de una copia local nunca se convierte en una edición del servidor.
+  return original.offline && !original.pending.length && !current.offline && before.profileId === after.profileId &&
     before.householdId === after.householdId && before.monday === after.monday && before.revision === after.revision &&
     original.inventory.revision === current.inventory.revision && original.diary.revision === current.diary.revision
     ? current : original
@@ -358,7 +359,7 @@ export function FoodScreen({ food, error, saved, refresh, account, remote, date,
   return (
     <>
       {food.offline && <p role="status">{food.status === 'ready' && food.allowOfflineAdd
-        ? 'Sin conexión. Puedes confirmar comidas nuevas en este dispositivo. Para corregir o eliminar, vuelve a conectarte.'
+        ? 'Sin conexión. Puedes confirmar comidas nuevas y cambiar las que aún no se han enviado.'
         : 'Sin conexión. Solo puedes consultar las comidas guardadas en este dispositivo.'}</p>}
       {food.status === 'ready' && food.pending.length > 0 && (
         <p role="status">Pendientes de sincronizar en este dispositivo · {food.pending.length}</p>

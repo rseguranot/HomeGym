@@ -415,7 +415,7 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       let review: Locator
       try {
         await mar.evaluate(() => window.dispatchEvent(new Event('focus')))
-        await expect(mar.getByText('Sin conexión. Puedes confirmar comidas nuevas en este dispositivo. Para corregir o eliminar, vuelve a conectarte.')).toBeVisible()
+        await expect(mar.getByText('Sin conexión. Puedes confirmar comidas nuevas y cambiar las que aún no se han enviado.')).toBeVisible()
         review = await reviewBreakfast(mar, editedBreakfast, 275, firstBreakfast)
         await expect(button(review, 'Confirmar cambios')).toBeDisabled()
         expect((await accounts.mar.send({ type: 'readDiary' })).diary?.entries).toEqual([original])
@@ -534,8 +534,17 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       await mar.route(url, countAdds)
       try {
         await mar.context().setOffline(true)
-        const review = await reviewBreakfast(mar, thursdayBreakfast, 310)
+        const wrong = await reviewBreakfast(mar, 'Registro que se retirará', 150)
+        await button(wrong, 'Confirmar comida').click()
+        await button(diary(mar), 'Desayuno · Registro que se retirará · Pendiente').click()
+        await button(mar.getByRole('dialog'), 'Eliminar comida').click()
+        await button(mar.getByRole('dialog'), 'Confirmar eliminación').click()
+        await expect(diary(mar)).toHaveCount(0)
+        await expect(mar.getByText(/Pendientes de sincronizar en este dispositivo/)).toHaveCount(0)
+        const review = await reviewBreakfast(mar, 'Desayuno sin corregir', 300)
         await button(review, 'Confirmar comida').click()
+        const changed = await reviewBreakfast(mar, thursdayBreakfast, 310, 'Desayuno sin corregir · Pendiente')
+        await button(changed, 'Confirmar cambios').click()
         await expect(diary(mar)).toContainText('310 kcal estimadas')
         await expect(diary(mar)).toContainText(thursdayBreakfast + ' · Pendiente')
         await expect(mar.getByText('Pendientes de sincronizar en este dispositivo · 1')).toBeVisible()

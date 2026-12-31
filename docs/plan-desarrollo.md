@@ -6,7 +6,7 @@
 
 1. **Teléfonos.** Repetir la actualización de Android a 0.15.0 y la reapertura sin red desde Inicio en iPhone. Registrar el resultado siguiendo las [comprobaciones en dispositivos](alcance-funcional.md#comprobaciones-en-los-dispositivos).
 2. **Piloto privado.** En `us-east-1` solo se encontró la pila activa `HomeGym-Simulador` entre las de HomeGym. Antes del ensayo con cuentas de Google, preparar el [origen independiente y el retorno OAuth](infra-e2.md#antes-de-activar-el-entorno). La IA de pago permanece desactivada hasta confirmar límites y conciliación.
-3. **Diario.** Probar en dos teléfonos una comida nueva sin red y un registro distinto del mismo turno. En desarrollo, queda ampliar la recuperación a correcciones y eliminaciones sin conexión, con comprobación de la versión original antes de aplicar los cambios.
+3. **Diario.** Probar en dos teléfonos una comida nueva sin red y un registro distinto del mismo turno. Las comidas que aún no se han enviado se pueden corregir o retirar sin conexión. Para los registros ya sincronizados queda comprobar la versión original antes de admitir cambios sin red.
 4. **Verificación de la interfaz.** En la prueba familiar, cotejar las cuatro cifras de la ficha de adulto y comprobar que los perfiles adolescentes solo compartan actividad. Verificar el silencio nocturno en dos dispositivos y repetir la edición de límites con dos familias del laboratorio.
 
 Consultar la [aceptación de las doce entregas](#aceptación-de-las-doce-entregas) y el [registro de la versión familiar](#versión-familiar--codexversion-familiar). Las ramas y versiones anteriores se conservan como antecedentes.
@@ -790,4 +790,8 @@ El 31 de diciembre se incorporó al laboratorio la [confirmación de comidas nue
 
 La prueba [E7](../tests/accounts-mobile/family-week.spec.ts) pasó en Chromium y WebKit con dos navegadores de una misma cuenta. Al descartar el desayuno pendiente se conservó el de la otra sesión. En otra cuenta, el desayuno del jueves se sincronizó una sola vez al recuperar la red y el historial de la semana mantuvo dos comidas. También pasaron las 2.657 pruebas de Vitest, la comprobación de tipos y el aislamiento de compilaciones. Para repetir solo E7, en PowerShell ejecutar `$env:HG_ACCOUNTS_E7_ONLY='1'` y `npm.cmd run test:accounts`. Al terminar, ejecutar `Remove-Item Env:HG_ACCOUNTS_E7_ONLY`.
 
-Las correcciones y eliminaciones del diario aún requieren conexión. Queda comprobar el flujo en dos teléfonos, incluidas la suspensión de la aplicación y la vuelta a una sesión vencida. La demo pública permanece local. El piloto con Google y la IA de pago siguen sin activarse.
+Una comida que todavía no se ha enviado admite corrección y eliminación local. La corrección sustituye el pendiente. El borrado ajusta el orden de los pendientes posteriores para que no salten una revisión al enviarse. Si cambia la lista en otra pestaña, se invalida la revisión anterior. Antes del primer intento de envío se marca la copia como enviada o en curso. Si se pierde la respuesta, la aplicación debe consultar la cuenta antes de dar por sentado que la comida solo existe en este equipo.
+
+Con la edición local pasaron las 2.659 pruebas de Vitest, los tipos y la separación entre las seis compilaciones. En Chromium y WebKit, E7 retiró un desayuno sin enviar y corrigió otro de 300 a 310 kcal. Al reconectar se hizo una sola escritura. El resumen de esa semana conservó dos comidas y 585 kcal estimadas.
+
+Las correcciones y eliminaciones de comidas ya enviadas siguen requiriendo conexión. Queda comprobar el flujo en dos teléfonos, incluidas la suspensión de la aplicación y la vuelta a una sesión vencida. La demo pública permanece local. El piloto con Google y la IA de pago siguen sin activarse.

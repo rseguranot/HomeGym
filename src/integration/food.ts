@@ -290,7 +290,8 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
       // revisión. Capturar primero los datos mostrados, antes de ceder el turno.
       const pending = structuredClone(reviewed)
       const canQueue = allowOfflineAdd && pending.mode === 'add' && queue
-      if (confirmed && !canQueue) writable()
+      const localEdit = allowOfflineAdd && pending.mode === 'edit' && queue?.localEntry(pending.draft.id)
+      if (confirmed && !canQueue && !localEdit) writable()
       if (confirmed && !remote && (await menuFor(input)).revision !== revision) {
         throw new Error('Cambió el menú. Vuelve a revisar la comida antes de confirmarla.')
       }
@@ -301,14 +302,16 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
         if (!saved) throw new Error('Vuelve a revisar la comida.')
         const { profileId, ...meal } = saved
         if (profileId !== id) throw new Error('Revisa el perfil de la comida.')
-        if (canQueue && (offline || globalThis.navigator?.onLine === false)) {
-          await canQueue.enqueue(saved)
+        if (localEdit && queue) {
+          await queue.amend(saved.id, saved)
+        } else if (canQueue && (offline || globalThis.navigator?.onLine === false)) {
+          await canQueue.enqueue(saved, true)
         } else {
           try {
             await write({ type: 'saveMeal', foodScope: remote?.scope, mode: pending.mode, confirmed: true, revision: diary.revision, meal })
           } catch (error) {
             if (!canQueue || !(error instanceof DiaryUnavailable)) throw error
-            await canQueue.enqueue(saved)
+            await canQueue.enqueue(saved, false)
           }
         }
       } else if (!write) await diaryStore.confirm(profile, pending, confirmed)
@@ -316,6 +319,10 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
     },
     async remove(entryId: string) {
       check()
+      if (allowOfflineAdd && queue?.localEntry(entryId)) {
+        await queue.amend(entryId)
+        return reload()
+      }
       writable()
       if (write) await write({ type: 'removeMeal', mealId: entryId, revision: diary.revision })
       else await diaryStore.remove(id, entryId, diary.revision)

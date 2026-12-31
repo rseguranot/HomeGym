@@ -48,7 +48,7 @@ it('conserva varias altas sin red, solo tras confirmar y sin enviar entradas des
   const one = ready(await first.confirm(review, true))
   expect(one.day(review.draft.date).estimatedKcal).toBe(250)
   expect(one.pending).toHaveLength(1)
-  await expect(one.remove(review.draft.id)).rejects.toThrow('conexión')
+  expect(one.pending[0].localOnly).toBe(true)
   const again = ready(await loadFood(source, offline))
   const two = ready(await again.confirm(breakfast(again, 1), true))
   expect(two.pending).toHaveLength(2)
@@ -63,6 +63,62 @@ it('conserva varias altas sin red, solo tras confirmar y sin enviar entradas des
   expect(ready(await loadFood(source, offline)).diary).toEqual(current.diary)
   expect((await send({ type: 'readDiary' })).diary?.entries).toHaveLength(2)
   expect(food.diary.entries).toHaveLength(0)
+})
+
+it('corrige y retira altas locales en orden sin enviar versiones intermedias ni saltar revisiones', async () => {
+  const { source, send } = await setup()
+  const first = ready(await loadFood(source, offline))
+  const one = ready(await first.confirm(breakfast(first), true))
+  const two = ready(await one.confirm(breakfast(one, 1), true))
+  const [a, b] = two.diary.entries
+  const stale = one.review({ ...a, title: 'Revisión anterior' }, 'edit')
+  await expect(one.confirm(stale, true)).rejects.toThrow('cambió')
+  const edit = two.review({ ...b, title: 'Desayuno revisado', estimatedKcal: 180 }, 'edit')
+  const newer = ready(await two.confirm(edit, true))
+  expect(newer.day(b.date).estimatedKcal).toBe(180)
+  expect(newer.pending).toHaveLength(2)
+  await expect(two.remove(b.id)).rejects.toThrow('cambió')
+  const last = ready(await newer.remove(a.id))
+  expect(last.diary.revision).toBe(1)
+  expect(last.day(a.date).estimatedKcal).toBe(0)
+  expect(last.pending).toMatchObject([{ revision: 0, meal: { title: 'Desayuno revisado' } }])
+  await expect(newer.remove(b.id)).rejects.toThrow('cambió')
+  expect(ready(await loadFood(source, offline)).diary).toEqual(last.diary)
+  const network = vi.fn(send)
+  const synced = ready(await loadFood(source, network))
+  expect(synced.diary).toEqual(last.diary)
+  expect(network.mock.calls.flatMap(([cmd]) => cmd.type === 'saveMeal' || cmd.type === 'removeMeal' ? [cmd] : []))
+    .toMatchObject([{ type: 'saveMeal', mode: 'add', revision: 0, meal: { title: 'Desayuno revisado' } }])
+  const cached = ready(await loadFood(source, offline))
+  await expect(cached.remove(b.id)).rejects.toThrow('conexión')
+  await expect(cached.confirm(cached.review({ ...b, title: 'Tardío' }, 'edit'), true)).rejects.toThrow('conexión')
+})
+
+it('un envío en curso bloquea cambios desde una copia local anterior incluso si se pierde la respuesta', async () => {
+  const { source, send } = await setup()
+  const first = ready(await loadFood(source, offline))
+  const one = ready(await first.confirm(breakfast(first), true))
+  const [meal] = one.diary.entries
+  let sent = false
+  const pending = ready(await loadFood(source, async cmd => {
+    if (sent) return offline()
+    const result = await send(cmd)
+    if (cmd.type === 'saveMeal') {
+      sent = true
+      await expect(one.remove(meal.id)).rejects.toThrow('cambió')
+      return offline()
+    }
+    return result
+  }))
+  expect(sent).toBe(true)
+  expect(pending.pending).toMatchObject([{ localOnly: false }])
+  await expect(pending.remove(meal.id)).rejects.toThrow('conexión')
+  const cached = ready(await loadFood(source, offline))
+  await expect(cached.confirm(cached.review({ ...meal, title: 'Corrección local' }, 'edit'), true))
+    .rejects.toThrow('conexión')
+  const final = ready(await loadFood(source, send))
+  expect(final.diary.entries).toEqual([meal])
+  expect(final.pending).toHaveLength(0)
 })
 
 it('si se pierden el acuse y la comprobación, consulta antes de volver a enviar', async () => {
@@ -80,6 +136,8 @@ it('si se pierden el acuse y la comprobación, consulta antes de volver a enviar
   const start = ready(await loadFood(source, flaky))
   const pending = ready(await start.confirm(breakfast(start), true))
   expect(pending.pending).toHaveLength(1)
+  expect(pending.pending[0].localOnly).toBe(false)
+  await expect(pending.remove(pending.pending[0].meal.id)).rejects.toThrow('conexión')
   unavailable = false
   const result = ready(await loadFood(source, flaky))
   expect(result.diary.entries).toHaveLength(1)

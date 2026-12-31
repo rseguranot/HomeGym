@@ -15,6 +15,8 @@ export type PendingMeal = {
   revision: number
   meal: ConfirmedMeal
   blocked?: boolean
+  // Solo una comida que nunca se intentó enviar admite corrección o retiro local.
+  localOnly?: boolean
 }
 
 function sameScope(a: Scope, b: Scope) {
@@ -34,6 +36,7 @@ function matches(diary: FoodDiary, pending: PendingMeal) {
   return !!saved && sameMeal(saved, pending.meal)
 }
 
+const newKey = () => crypto.getRandomValues(new Uint32Array(4)).join('-')
 const changed = () => new Error('El diario cambió. Vuelve a abrirlo antes de confirmar la comida.')
 
 // Los eventos de conexión y de foco pueden coincidir en una misma pestaña.
@@ -71,6 +74,17 @@ export async function pendingMeals(remote: Menu, channel: Channel, profile: Food
     conflicts.push(item)
   }
 
+  // Marcar antes de llamar a la red. Si se pierde el acuse o se cierra la app,
+  // la copia podría existir en la cuenta y ya no es seguro retirarla solo aquí.
+  async function markSending(item: PendingMeal) {
+    await queued((rows, food) => {
+      const first = rows[0]
+      if (!sameScope(food, scope) || first?.key !== item.key || first.blocked ||
+          first.revision !== item.revision) throw changed()
+      return [{ ...first, localOnly: false }, ...rows.slice(1)]
+    })
+  }
+
   // La revisión de cada alta incluye las altas anteriores en este dispositivo.
   // Si falla una, no adelantar las siguientes ni reasignarles una revisión ajena.
   let defer = offline
@@ -98,9 +112,12 @@ export async function pendingMeals(remote: Menu, channel: Channel, profile: Food
       if (profileId !== id) throw changed()
       try {
         check()
-        const receipt = await deliver(JSON.stringify([id, generation, item.key]), () =>
-          channel.write({ type: 'saveMeal', mode: 'add', foodScope: scope,
-            confirmed: true, revision: item.revision, meal }))
+        const receipt = await deliver(JSON.stringify([id, generation, item.key]), async () => {
+          await markSending(item)
+          check()
+          return channel.write({ type: 'saveMeal', mode: 'add', foodScope: scope,
+            confirmed: true, revision: item.revision, meal })
+        })
         check()
         if (receipt.profileId !== id || !matches(receipt, item)) throw new DiaryMismatch()
         diary = receipt
@@ -108,13 +125,15 @@ export async function pendingMeals(remote: Menu, channel: Channel, profile: Food
         continue
       } catch (error) {
         check()
-        if (error instanceof DiaryUnavailable) defer = true
-        else if (error instanceof DiaryMismatch ||
+        if (error instanceof DiaryUnavailable) {
+          item.localOnly = false
+          defer = true
+        } else if (error instanceof DiaryMismatch ||
           (error instanceof AccountRejection && [400, 409, 413].includes(error.status))) {
           await block(item)
           // Un 409 durante el envío puede indicar que el otro equipo acaba de guardar.
           // Volver a leer tras marcar la secuencia impide repetir la escritura.
-          return { diary, waiting, conflicts, enqueue, forget, refresh: true }
+          return { diary, waiting, conflicts, enqueue, forget, localEntry, amend, refresh: true }
         } else throw error
       }
     }
@@ -122,20 +141,50 @@ export async function pendingMeals(remote: Menu, channel: Channel, profile: Food
     waiting.push(item)
   }
 
-  async function enqueue(entry: ConfirmedMeal) {
-    const meal = copyMeal(entry)
-    const key = crypto.getRandomValues(new Uint32Array(4)).join('-')
-    const revision = diary.revision
-    if (meal.profileId !== id || conflicts.length) throw changed()
+  function localEntry(mealId: string) {
+    return waiting.find(row => row.meal.id === mealId && row.localOnly && !row.blocked)
+  }
+
+  function ensureCurrent(rows: PendingMeal[], food: Scope) {
+    // Puede haberse cerrado la pestaña después de guardar el acuse en la caché
+    // y antes de retirar su fila. Conservarla hasta poder verificarla en línea.
+    const missing = rows.filter(row => !matches(channel.diary, row))
+    if (!sameScope(food, scope) || missing.length !== waiting.length ||
+        missing.some((row, i) => row.blocked || row.key !== waiting[i].key ||
+          row.localOnly !== waiting[i].localOnly || row.revision !== waiting[i].revision)) throw changed()
+  }
+
+  async function amend(mealId: string, replacement?: ConfirmedMeal) {
+    const item = localEntry(mealId)
+    if (!item || conflicts.length || (replacement && (replacement.id !== mealId || replacement.profileId !== id)))
+      throw changed()
     await queued((rows, food) => {
-      // Puede haberse cerrado la pestaña después de guardar el acuse en la caché
-      // y antes de retirar su fila. Conservarla hasta poder verificarla en línea.
-      const missing = rows.filter(row => !matches(channel.diary, row))
-      if (!sameScope(food, scope) || missing.length !== waiting.length ||
-          missing.some((row, i) => row.blocked || row.key !== waiting[i].key || row.meal.id === meal.id)) throw changed()
-      return [...rows, { key, revision, scope, meal }]
+      ensureCurrent(rows, food)
+      const index = rows.findIndex(row => row.key === item.key)
+      if (index < 0 || rows.slice(index).some(row => !row.localOnly)) throw changed()
+      if (replacement) {
+        rows[index] = { ...rows[index], key: newKey(), meal: copyMeal(replacement) }
+        return rows
+      }
+      // Ninguna comida posterior salió del dispositivo. Al retirar un alta
+      // también se retira la revisión que se le había reservado.
+      return [...rows.slice(0, index), ...rows.slice(index + 1).map(row => ({
+        ...row, key: newKey(), revision: row.revision - 1,
+      }))]
     })
   }
 
-  return { diary, waiting, conflicts, enqueue, forget, refresh: false }
+  async function enqueue(entry: ConfirmedMeal, localOnly: boolean) {
+    const meal = copyMeal(entry)
+    const key = newKey()
+    const revision = diary.revision
+    if (meal.profileId !== id || conflicts.length) throw changed()
+    await queued((rows, food) => {
+      ensureCurrent(rows, food)
+      if (rows.some(row => row.meal.id === meal.id)) throw changed()
+      return [...rows, { key, revision, scope, meal, localOnly }]
+    })
+  }
+
+  return { diary, waiting, conflicts, enqueue, forget, localEntry, amend, refresh: false }
 }

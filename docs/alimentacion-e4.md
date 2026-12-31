@@ -49,7 +49,7 @@ En el laboratorio, abrir el menú del perfil activo y confirmar las porciones co
 
 Al volver la red, regresar a la aplicación o volver a abrir el menú, HomeGym comprueba la sesión, las restricciones y las revisiones del plan, del menú y del diario. Si el registro ya existe con los mismos datos, retira el pendiente. Si los datos difieren, «Revisar pendiente» permite consultar la copia local antes de volver a registrar la comida. La copia en conflicto y las posteriores quedan fuera del total. Para retirar una copia, abrir «Descartar copia pendiente» y pulsar «Confirmar descarte local». El registro guardado en la cuenta se conserva.
 
-La [cola privada](../src/integration/pending-meals.ts) comparte con el menú la fila de IndexedDB de cada titular. Al eliminar el perfil en el dispositivo se retira la fila con sus pendientes y se invalidan las vistas anteriores. Las ediciones, los borrados del diario, los cambios de menú y la despensa siguen requiriendo conexión.
+La [cola privada](../src/integration/pending-meals.ts) comparte con el menú la fila de IndexedDB de cada titular. Al eliminar el perfil en el dispositivo se retira la fila con sus pendientes y se invalidan las vistas anteriores. Antes del primer intento de envío se puede abrir una comida «Pendiente», corregir los datos y confirmar los cambios o elegir «Eliminar comida» y confirmar la eliminación. La corrección actualiza la copia local. Si se elimina, desaparece del total y del siguiente envío. Una vez iniciado el envío, HomeGym vuelve a comprobar la cuenta antes de permitir cambios, incluso si se perdió el acuse. Las comidas ya sincronizadas, el menú y la despensa requieren conexión para guardar cambios.
 
 ## Sesión y privacidad
 
