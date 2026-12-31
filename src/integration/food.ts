@@ -13,7 +13,7 @@ import {
   type MealReview,
   type Stock,
 } from '../food'
-import { forgetAccountFood, readAccountFood, readPendingMeals, type FoodSend } from './account-food'
+import { forgetAccountFood, readAccountFood, readPendingMeals, withMealTurn, type FoodSend } from './account-food'
 import { accountDiary, cacheKey, DiaryUnavailable } from './account-diary'
 import { pendingMeals, type PendingMeal } from './pending-meals'
 import { confirmMeal, type ConfirmedMeal } from '../food/diary'
@@ -150,7 +150,7 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
     checkSession()
   }
   const remoteSend = input.mode === 'account' ? send : undefined
-  async function read() {
+  async function read(token?: string) {
     check()
     if (!remoteSend) {
       const diary = await diaryStore.read(id)
@@ -169,31 +169,39 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
       accountDiary(id, scoped, checkSession),
     ])
     check()
-    const queue = preview ? undefined : await pendingMeals(remote, channel, check)
+    const queue = preview ? undefined : await pendingMeals(remote, channel, check, token)
     return { remote, channel, queue }
   }
-  async function reconcile() {
-    const first = await read()
-    return first.queue?.refresh ? read() : first
+  async function reconcile(token?: string) {
+    const first = await read(token)
+    return first.queue?.refresh ? read(token) : first
   }
   // IndexedDB se comparte entre pestañas. Si hay una cola, consultar la cuenta
   // dentro del turno exclusivo para ver también los acuses de la pestaña anterior.
-  const locks = remoteSend && !preview && typeof window !== 'undefined' ? window.navigator.locks : undefined
   async function synchronize() {
-    if (!locks || !(await readPendingMeals(id)).length) return reconcile()
-    // Un navegador puede tardar en liberar el turno de una pestaña cerrada.
-    // Al vencer la espera, volver a consultar la cuenta antes de enviar nada.
-    const timeout = AbortSignal.timeout(15_000)
-    const wait = signal ? AbortSignal.any([signal, timeout]) : timeout
+    if (!remoteSend || preview || typeof window === 'undefined') return reconcile()
+    if (!(await readPendingMeals(id)).length) {
+      const first = await read()
+      if (!first.queue?.refresh) return first
+    }
+    const exclusive = () => withMealTurn(id, signal, check, reconcile)
+    // Si Web Locks no está disponible o la espera vence, se mantiene la
+    // reserva de IndexedDB. Un error de la sincronización nunca se reintenta aquí.
+    let timeout: AbortSignal | undefined
     let started = false
     try {
+      const locks = window.navigator.locks
+      if (!locks || !AbortSignal.timeout || (signal && !AbortSignal.any)) return exclusive()
+      timeout = AbortSignal.timeout(15_000)
+      const wait = signal ? AbortSignal.any([signal, timeout]) : timeout
       return await locks.request('homegym-diary:' + id, { signal: wait }, () => {
         started = true
-        return reconcile()
+        return exclusive()
       })
     } catch (error) {
-      if (started || !timeout.aborted || signal?.aborted) throw error
-      return reconcile()
+      const denied = error instanceof DOMException && ['SecurityError', 'NotSupportedError'].includes(error.name)
+      if (started || signal?.aborted || (!timeout?.aborted && !denied)) throw error
+      return exclusive()
     }
   }
   const { remote, channel, queue } = await synchronize()

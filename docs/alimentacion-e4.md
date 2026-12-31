@@ -89,7 +89,9 @@ En el mismo hogar las copias de un menú de una semana anterior se revisan por s
 
 ### Conexión simultánea en dos pestañas
 
-Las pestañas del mismo navegador pueden compartir el diario local. Con Web Locks, si ambas detectan comidas pendientes, una consulta la cuenta y procesa los cambios mientras la otra espera. La segunda comprueba qué se guardó antes de continuar. Si vence la espera de 15 segundos o el navegador carece de Web Locks, siguen vigentes las comprobaciones de la revisión y del menú en el servidor. [Pruebas con tres comidas y dos pestañas](../tests/accounts-mobile/diary-tabs.spec.ts).
+En dos pestañas del mismo navegador con el mismo perfil, una consulta la cuenta y procesa los cambios mientras la otra espera. Si la primera se cierra después de guardar una comida, la segunda comprueba qué recibió la cuenta antes de continuar. El diario conserva cada registro una sola vez en los casos ensayados.
+
+La reserva se guarda junto a la cola de ese perfil en IndexedDB y se renueva mientras la pestaña trabaja. Si la pestaña desaparece, la reserva vence cinco segundos después de la última renovación. Cuando hay Web Locks, el navegador también organiza el orden de espera. Si ese permiso se deniega o la espera supera los 15 segundos, la reserva de IndexedDB sigue protegiendo la cola. Los demás dispositivos comprueban la versión del diario y del menú en el servidor. [Pruebas en navegadores](../tests/accounts-mobile/diary-tabs.spec.ts) · [Aislamiento y caducidad de las reservas](../tests/integration/diary-turn.test.ts).
 
 ## Sesión y privacidad
 

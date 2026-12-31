@@ -50,6 +50,24 @@ function resume() {
   window.dispatchEvent(new Event('focus'))
 }
 
+it('si aparece una comida mientras se lee un diario vacío, comprueba la cuenta de nuevo antes de enviarla', async () => {
+  const { source, send } = await setup()
+  const local = ready(await loadFood(source, offline))
+  let reads = 0
+  const beforeSend: number[] = []
+  const current = ready(await loadFood(source, async cmd => {
+    if (cmd.type === 'saveMeal') beforeSend.push(reads)
+    const result = await send(cmd)
+    if (cmd.type === 'readDiary' && ++reads === 1) {
+      await local.confirm(breakfast(local), true)
+    }
+    return result
+  }))
+  expect(beforeSend).toEqual([2])
+  expect(current.diary.entries).toHaveLength(1)
+  expect(current.pending).toHaveLength(0)
+})
+
 it('espera a que la pantalla esté visible para abrir el diario aunque vuelva la conexión', async () => {
   const { open, pending, diary, send } = await prepare()
   hidden = true

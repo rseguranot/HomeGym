@@ -54,7 +54,7 @@ async function deliver(key: string, send: () => Promise<FoodDiary>) {
   finally { flights.delete(key) }
 }
 
-export async function pendingMeals(remote: Menu, channel: Channel, check: () => void) {
+export async function pendingMeals(remote: Menu, channel: Channel, check: () => void, token?: string) {
   const { scope, generation, plan } = remote
   const { profile, agenda: { profileId: id } } = plan
   const queued = (update?: Parameters<typeof mealQueue>[3]) => mealQueue(id, generation, check, update)
@@ -69,11 +69,11 @@ export async function pendingMeals(remote: Menu, channel: Channel, check: () => 
   const prior = (item: PendingMeal) =>
     item.scope.householdId === scope.householdId && item.scope.monday < scope.monday
 
-  function updateCurrent(update: (rows: PendingMeal[]) => PendingMeal[]) {
-    return queued((rows, food) => {
+  function updateCurrent(update: (rows: PendingMeal[]) => PendingMeal[], owner?: string) {
+    return mealQueue(id, generation, check, (rows, food) => {
       if (!sameScope(food, scope)) throw changed()
       return [...rows.filter(prior), ...update(rows.filter(row => !prior(row)))]
-    })
+    }, owner)
   }
 
   async function forget(key: string) {
@@ -85,7 +85,7 @@ export async function pendingMeals(remote: Menu, channel: Channel, check: () => 
       await updateCurrent(rows => {
         const from = rows.findIndex(row => row.key === item.key)
         return rows.map((row, index) => from >= 0 && index >= from ? { ...row, blocked: true } : row)
-      })
+      }, token)
     }
     conflicts.push(item)
   }
@@ -98,13 +98,17 @@ export async function pendingMeals(remote: Menu, channel: Channel, check: () => 
       if (first?.key !== item.key || first.blocked ||
           first.revision !== item.revision) throw changed()
       return [{ ...first, localOnly: false }, ...rows.slice(1)]
-    })
+    }, token)
   }
 
   // Cada cambio reserva una revisión. Si falla uno, no adelantar los siguientes
   // ni reasignarles una revisión ajena.
   let defer = offline
-  for (const item of await queued()) {
+  const pending = await queued()
+  // Una pestaña pudo guardar mientras llegaban el menú y el diario. Si la
+  // consulta empezó sin reserva, repetirla con turno antes de tocar la cola.
+  if (pending.length && !token && typeof window !== 'undefined') return result(true)
+  for (const item of pending) {
     // La semana nueva aún puede estar esperando la confirmación de porciones.
     // En ese estado solo contrastar las copias anteriores con la cuenta.
     if (prior(item)) {
@@ -166,7 +170,7 @@ export async function pendingMeals(remote: Menu, channel: Channel, check: () => 
           await block(item)
           // Un 409 durante el envío puede indicar que el otro equipo acaba de guardar.
           // Volver a leer tras marcar la secuencia impide repetir la escritura.
-          return { diary, waiting, conflicts, earlier, enqueue, forget, amend, refresh: true }
+          return result(true)
         } else throw error
       }
     }
@@ -234,5 +238,8 @@ export async function pendingMeals(remote: Menu, channel: Channel, check: () => 
     })
   }
 
-  return { diary, waiting, conflicts, earlier, enqueue, forget, amend, refresh: false }
+  function result(refresh: boolean) {
+    return { diary, waiting, conflicts, earlier, enqueue, forget, amend, refresh }
+  }
+  return result(false)
 }
