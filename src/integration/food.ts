@@ -169,8 +169,7 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
       accountDiary(id, scoped, checkSession),
     ])
     check()
-    const queue = !preview && remote.plan.status === 'ready'
-      ? await pendingMeals(remote, channel, remote.plan.profile, check) : undefined
+    const queue = preview ? undefined : await pendingMeals(remote, channel, check)
     return { remote, channel, queue }
   }
   const first = await read()
@@ -210,6 +209,16 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
     else await menuFor(input, { revision, action: structuredClone(action) })
     return reload()
   }
+  const visible = ({ key, meal, mode, localOnly, scope, revision }: PendingMeal) =>
+    structuredClone({ key, meal, mode, localOnly, scope, revision })
+  const reviewable = queue ? [...queue.earlier, ...queue.conflicts] : []
+  const conflicts = reviewable.map(visible)
+  async function dismissPending(key: string) {
+    check()
+    if (!queue || !reviewable.some(item => item.key === key)) throw new Error('Revisa los pendientes.')
+    await queue.forget(key)
+    return reload()
+  }
   if (plan.status === 'review') {
     // El resumen puede contar turnos confirmados sin revelar el diario ni asumir porciones.
     const dates = new Set(plan.agenda.days.map(day => day.date))
@@ -218,7 +227,7 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
     const confirmedMeals = diary.entries.filter(entry => dates.has(entry.date))
       .map(({ profileId, date, slot }) => ({ profileId, date, slot }))
     const recordedSlots = new Set(confirmedMeals.map(entry => entry.date + '/' + entry.slot)).size
-    return { status: 'review' as const, offline, plan, change, recordedSlots, confirmedMeals }
+    return { status: 'review' as const, offline, plan, change, recordedSlots, confirmedMeals, conflicts, dismissPending }
   }
   const { menu, profile } = structuredClone(plan)
   const purchases = shoppingList(menu, inventory.stock)
@@ -258,23 +267,15 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
       await canQueue.enqueue(entry, mode, false)
     }
   }
-  const visible = ({ key, meal, mode, localOnly, scope, revision }: PendingMeal) =>
-    structuredClone({ key, meal, mode, localOnly, scope, revision })
   return {
     status: 'ready' as const, offline, allowOfflineSave,
     pending: queue?.waiting.map(visible) ?? [],
-    conflicts: queue?.conflicts.map(visible) ?? [],
+    conflicts, dismissPending,
     async undoRemoval(key: string) {
       check()
       const item = queue?.waiting.find(row => row.key === key && row.mode === 'remove')
       if (!queue || !item?.localOnly) throw new Error('Revisa el diario antes de deshacer la eliminación.')
       await queue.amend(item, 'undo')
-      return reload()
-    },
-    async dismissPending(key: string) {
-      check()
-      if (!queue?.conflicts.some(item => item.key === key)) throw new Error('Revisa los pendientes.')
-      await queue.forget(key)
       return reload()
     },
     plan,
@@ -336,10 +337,11 @@ export async function loadFood(source: FoodSource, send?: FoodSend, preview = fa
     draft(mealId: string) {
       check()
       const draft = plannedDraft(menu, id, mealId, diary)
-      // Un nuevo registro del mismo turno no debe reutilizar un ID que el
-      // servidor aún conoce y que está pendiente de eliminación.
-      return queue?.waiting.some(item => item.mode === 'remove' && item.meal.id === draft.id)
-        ? { ...draft, id: crypto.randomUUID() } : draft
+      // Un turno de un menú largo puede aparecer en dos planes sucesivos.
+      // Evitar confundir su alta con la copia anterior o con un borrado en curso.
+      const reserved = queue?.earlier.some(item => item.meal.id === draft.id) ||
+        queue?.waiting.some(item => item.mode === 'remove' && item.meal.id === draft.id)
+      return reserved ? { ...draft, id: crypto.randomUUID() } : draft
     },
     review,
     consult(draft: MealDraft, context: IntakeContext = {}) {

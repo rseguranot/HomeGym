@@ -47,7 +47,7 @@ La compilación `965c952` pasó en CloudFront con ambos planes ficticios en Chro
 
 En el laboratorio, abrir el menú del perfil activo y confirmar las porciones con conexión. Una vez cargado, desconectar la red, tocar «Agregar comida», revisar el plato y confirmarlo. La copia pendiente cuenta en el total de este dispositivo. El resto de los dispositivos la verá cuando se sincronice. Los borradores y las consultas al coach quedan fuera del diario.
 
-Al volver la red, regresar a la aplicación o volver a abrir el menú, HomeGym comprueba la sesión, las restricciones y las revisiones del plan, del menú y del diario. Si el registro ya existe con los mismos datos, retira el pendiente. Si los datos difieren, «Revisar pendiente» permite consultar la copia local antes de volver a registrar la comida. La copia en conflicto y las posteriores quedan fuera del total. Para retirar una copia, abrir «Descartar copia pendiente» y pulsar «Confirmar descarte local». El registro guardado en la cuenta se conserva.
+Al volver la red, regresar a la aplicación o volver a abrir el menú, HomeGym comprueba la sesión, las restricciones y las revisiones del plan, del menú y del diario. Si el registro ya existe con los mismos datos, retira el pendiente. Si los datos difieren, «Revisar pendiente» permite consultar la copia local antes de volver a registrar la comida. La copia en conflicto y los cambios posteriores de la misma secuencia quedan fuera del total. Para retirar una copia, abrir «Descartar copia pendiente» y pulsar «Confirmar descarte local». El registro guardado en la cuenta se conserva.
 
 La [cola privada](../src/integration/pending-meals.ts) comparte con el menú la fila de IndexedDB de cada titular. Al eliminar el perfil en el dispositivo se retira la fila con sus pendientes y se invalidan las vistas anteriores. Antes del primer intento de envío se puede abrir una comida nueva marcada como «Pendiente», corregir los datos y confirmar los cambios o elegir «Eliminar comida» y confirmar la eliminación. La corrección actualiza la copia local. Si se elimina, desaparece del total y del siguiente envío. Una vez iniciado el envío, HomeGym vuelve a comprobar la cuenta antes de permitir cambios, incluso si se perdió el acuse. Los cambios de menú y despensa siguen requiriendo conexión.
 
@@ -77,6 +77,15 @@ El cliente vuelve a comprobar el plato original y la revisión del diario. El se
 4. Cerrar la sesión y volver a entrar con el perfil original. Si el plan, el menú y el diario siguen siendo compatibles, debe aparecer una sola comida y desaparecer la marca «Pendiente».
 
 El [ensayo automático](../tests/accounts-mobile/family-week.spec.ts) simula la suspensión con eventos de página y el vencimiento con una respuesta HTTP 401. Si una escritura ya salió al ocultar la pantalla, HomeGym comprueba su resultado al volver antes de continuar con otras comidas. Las [pruebas de integración](../tests/integration/diary-resume.test.ts) también interrumpen la recarga posterior al guardado.
+
+### Revisar cambios de una semana anterior
+
+1. En el laboratorio, abrir el mismo perfil ficticio en dos navegadores. Registrar un desayuno. Desconectar el primero, ajustar la porción de ese desayuno y confirmar la corrección.
+2. En el segundo navegador, ir a Progreso y activar la semana siguiente. Dejar las porciones de la nueva semana sin confirmar.
+3. Reconectar el primer navegador y entrar a Alimentación. Abrir «Revisar pendiente» para comprobar la fecha, el plato y las cantidades anteriores. El diario de la cuenta conserva el desayuno original. La corrección queda fuera del total de la nueva semana y sigue en la descarga privada del primer navegador.
+4. Se puede conservar la copia y seguir registrando comidas una vez confirmadas las nuevas porciones. Para retirarla, elegir «Descartar copia pendiente» y «Confirmar descarte local». El descarte no cambia los registros de la cuenta.
+
+En el mismo hogar las copias de un menú de una semana anterior se revisan por separado. Si la cuenta ya refleja el mismo cambio, HomeGym retira el pendiente al verificarlo. Si los dos planes incluyen el mismo turno en un menú de catorce días, una comida nueva recibe un identificador distinto al de la copia pendiente. [Pruebas del cambio de semana](../tests/integration/diary-rollover.test.ts).
 
 ## Sesión y privacidad
 

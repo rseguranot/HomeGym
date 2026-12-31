@@ -1,5 +1,4 @@
 import { AccountRejection, type DiaryCommand } from '../contracts/accounts'
-import type { FoodProfile } from '../food/catalog'
 import { confirmMeal, removeMeal, sameMeal, type ConfirmedMeal, type FoodDiary } from '../food/diary'
 import { DiaryMismatch, DiaryUnavailable, type accountDiary } from './account-diary'
 import { mealQueue, type readAccountFood } from './account-food'
@@ -55,14 +54,27 @@ async function deliver(key: string, send: () => Promise<FoodDiary>) {
   finally { flights.delete(key) }
 }
 
-export async function pendingMeals(remote: Menu, channel: Channel, profile: FoodProfile, check: () => void) {
-  const { scope, generation } = remote
-  const id = profile.id
+export async function pendingMeals(remote: Menu, channel: Channel, check: () => void) {
+  const { scope, generation, plan } = remote
+  const { profile, agenda: { profileId: id } } = plan
   const queued = (update?: Parameters<typeof mealQueue>[3]) => mealQueue(id, generation, check, update)
   const offline = remote.offline || channel.offline
   let diary = channel.diary
   const waiting: PendingMeal[] = []
   const conflicts: PendingMeal[] = []
+  const earlier: PendingMeal[] = []
+
+  // Las copias de una semana cerrada conservan su clave y revisión para
+  // consultarlas o descartarlas. No reservan revisiones del diario actual.
+  const prior = (item: PendingMeal) =>
+    item.scope.householdId === scope.householdId && item.scope.monday < scope.monday
+
+  function updateCurrent(update: (rows: PendingMeal[]) => PendingMeal[]) {
+    return queued((rows, food) => {
+      if (!sameScope(food, scope)) throw changed()
+      return [...rows.filter(prior), ...update(rows.filter(row => !prior(row)))]
+    })
+  }
 
   async function forget(key: string) {
     await queued(rows => rows.filter(row => row.key !== key))
@@ -70,7 +82,7 @@ export async function pendingMeals(remote: Menu, channel: Channel, profile: Food
 
   async function block(item: PendingMeal) {
     if (!item.blocked && !conflicts.length) {
-      await queued(rows => {
+      await updateCurrent(rows => {
         const from = rows.findIndex(row => row.key === item.key)
         return rows.map((row, index) => from >= 0 && index >= from ? { ...row, blocked: true } : row)
       })
@@ -81,9 +93,9 @@ export async function pendingMeals(remote: Menu, channel: Channel, profile: Food
   // Marcar antes de llamar a la red. Si se pierde el acuse o se cierra la app,
   // la copia podría existir en la cuenta y ya no es seguro retirarla solo aquí.
   async function markSending(item: PendingMeal) {
-    await queued((rows, food) => {
+    await updateCurrent(rows => {
       const first = rows[0]
-      if (!sameScope(food, scope) || first?.key !== item.key || first.blocked ||
+      if (first?.key !== item.key || first.blocked ||
           first.revision !== item.revision) throw changed()
       return [{ ...first, localOnly: false }, ...rows.slice(1)]
     })
@@ -93,6 +105,14 @@ export async function pendingMeals(remote: Menu, channel: Channel, profile: Food
   // ni reasignarles una revisión ajena.
   let defer = offline
   for (const item of await queued()) {
+    // La semana nueva aún puede estar esperando la confirmación de porciones.
+    // En ese estado solo contrastar las copias anteriores con la cuenta.
+    if (prior(item)) {
+      if (!matches(channel.diary, item)) earlier.push(item)
+      else if (!channel.offline) await forget(item.key)
+      continue
+    }
+    if (!profile) continue
     if (matches(diary, item)) {
       if (!channel.offline) await forget(item.key)
       continue
@@ -146,7 +166,7 @@ export async function pendingMeals(remote: Menu, channel: Channel, profile: Food
           await block(item)
           // Un 409 durante el envío puede indicar que el otro equipo acaba de guardar.
           // Volver a leer tras marcar la secuencia impide repetir la escritura.
-          return { diary, waiting, conflicts, enqueue, forget, amend, refresh: true }
+          return { diary, waiting, conflicts, earlier, enqueue, forget, amend, refresh: true }
         } else throw error
       }
     }
@@ -154,11 +174,11 @@ export async function pendingMeals(remote: Menu, channel: Channel, profile: Food
     waiting.push(item)
   }
 
-  function ensureCurrent(rows: PendingMeal[], food: Scope) {
+  function ensureCurrent(rows: PendingMeal[]) {
     // Puede haberse cerrado la pestaña después de guardar el acuse en la caché
     // y antes de retirar su fila. Conservarla hasta poder verificarla en línea.
     const missing = rows.filter(row => !matches(channel.diary, row))
-    if (!sameScope(food, scope) || missing.length !== waiting.length ||
+    if (missing.length !== waiting.length ||
         missing.some((row, i) => row.blocked || row.key !== waiting[i].key ||
           row.localOnly !== waiting[i].localOnly || row.revision !== waiting[i].revision)) throw changed()
   }
@@ -167,8 +187,8 @@ export async function pendingMeals(remote: Menu, channel: Channel, profile: Food
     if (!waiting.includes(item) || !item.localOnly || item.blocked || conflicts.length ||
         (action === 'undo') !== (item.mode === 'remove') ||
         (typeof action === 'object' && (action.id !== item.meal.id || action.profileId !== id))) throw changed()
-    await queued((rows, food) => {
-      ensureCurrent(rows, food)
+    await updateCurrent(rows => {
+      ensureCurrent(rows)
       const index = rows.findIndex(row => row.key === item.key)
       if (index < 0 || rows.slice(index).some(row => !row.localOnly)) throw changed()
       // Una corrección aún local conserva el original de la cuenta. Si se
@@ -207,12 +227,12 @@ export async function pendingMeals(remote: Menu, channel: Channel, profile: Food
       if (!original || (mode === 'remove' && !sameMeal(original, meal))) throw changed()
       item = { ...base, mode, original: copyMeal(original) }
     }
-    await queued((rows, food) => {
-      ensureCurrent(rows, food)
+    await updateCurrent(rows => {
+      ensureCurrent(rows)
       if (rows.some(row => row.meal.id === meal.id && !matches(channel.diary, row))) throw changed()
       return [...rows, item]
     })
   }
 
-  return { diary, waiting, conflicts, enqueue, forget, amend, refresh: false }
+  return { diary, waiting, conflicts, earlier, enqueue, forget, amend, refresh: false }
 }

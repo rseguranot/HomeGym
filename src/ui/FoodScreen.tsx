@@ -302,6 +302,18 @@ function Portions({ initial, busy, change }: { initial: number; busy: boolean; c
   )
 }
 
+function pendingNote({ mode, scope }: FoodState['conflicts'][number], monday: string) {
+  if (scope.monday < monday) {
+    const action = mode === 'remove' ? 'eliminación' : mode === 'edit' ? 'corrección' : 'comida'
+    return `Esta ${action} corresponde a un menú anterior. Queda fuera del total y no se enviará con la nueva semana.`
+  }
+  if (mode === 'remove')
+    return 'La eliminación quedó en pausa. Comprueba la versión actual en el diario antes de volver a eliminarla.'
+  if (mode === 'edit')
+    return 'Esta corrección quedó fuera del total. Comprueba si la comida sigue en el diario antes de volver a editarla.'
+  return 'Esta copia local queda fuera del total. Revisa el menú y el diario antes de volver a registrar la comida.'
+}
+
 export function FoodScreen({ food, error, saved, refresh, account, remote, date, select }: Props) {
   const [panel, open] = useState<Panel | null>(null)
   const [problem, report] = useState('')
@@ -414,22 +426,18 @@ export function FoodScreen({ food, error, saved, refresh, account, remote, date,
           ) : <p>Falta comprobar si tu cuenta recibió la eliminación. Vuelve a conectarte para verificarla.</p>}
         </details>
       ))}
-      {food.status === 'ready' && food.conflicts.map(({ key, meal, mode }) => (
-        <details className="panel" key={key}>
-          <summary>Revisar pendiente · {meal.title}</summary>
-          <p>{mode === 'remove'
-            ? 'La eliminación quedó en pausa. Comprueba la versión actual en el diario antes de volver a eliminarla.'
-            : mode === 'edit'
-              ? 'Esta corrección quedó fuera del total. Comprueba si la comida sigue en el diario antes de volver a editarla.'
-              : 'Esta copia local queda fuera del total. Revisa el menú y el diario antes de volver a registrar la comida.'}</p>
-          <p>{label(meal.date)} · {meal.slot} · {meal.portions} porciones · {meal.estimatedKcal} kcal estimadas</p>
-          {meal.ingredients.map((item, i) => <p key={i}>{item.ingredient} · {item.quantity} {item.unit}</p>)}
+      {food.conflicts.map(item => (
+        <details className="panel" key={item.key}>
+          <summary>Revisar pendiente · {item.meal.title}</summary>
+          <p>{pendingNote(item, monday)}</p>
+          <p>{label(item.meal.date)} · {item.meal.slot} · {item.meal.portions} porciones · {item.meal.estimatedKcal} kcal estimadas</p>
+          {item.meal.ingredients.map((part, i) => <p key={i}>{part.ingredient} · {part.quantity} {part.unit}</p>)}
           <details>
             <summary>Descartar copia pendiente</summary>
             <p>Se borrará esta copia de este dispositivo. El diario de tu cuenta se conservará.</p>
             <button className="row" disabled={busy} onClick={async () => {
               setBusy(true)
-              try { update(await food.dismissPending(key)) }
+              try { update(await food.dismissPending(item.key)) }
               catch (error) { report(errorText(error)) }
               finally { setBusy(false) }
             }}>Confirmar descarte local</button>
