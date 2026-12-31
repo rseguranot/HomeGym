@@ -91,7 +91,7 @@ El [ensayo automático](../tests/accounts-mobile/family-week.spec.ts) simula la 
 3. Reconectar el primer navegador y entrar a Alimentación. Abrir «Revisar pendiente» para comprobar la fecha, el plato y las cantidades anteriores. El diario de la cuenta conserva el desayuno original. La corrección queda fuera del total de la nueva semana y sigue en la descarga privada del primer navegador.
 4. Se puede conservar la copia y seguir registrando comidas una vez confirmadas las nuevas porciones. Para retirarla, elegir «Descartar copia pendiente» y «Confirmar descarte local». El descarte no cambia los registros de la cuenta.
 
-En el mismo hogar las copias de un menú de una semana anterior se revisan por separado. Si la cuenta ya refleja el mismo cambio, HomeGym retira el pendiente al verificarlo. Si los dos planes incluyen el mismo turno en un menú de catorce días, una comida nueva recibe un identificador distinto al de la copia pendiente. [Pruebas del cambio de semana](../tests/integration/diary-rollover.test.ts).
+Las copias de una semana anterior se revisan por separado en el diario privado del titular, incluso si se trasladó de hogar antes o después de activar la nueva semana. No bloquean los registros nuevos ni se envían con el menú actual. Un traslado de ida y vuelta dentro de la misma semana sigue invalidando la revisión anterior. Si la cuenta ya refleja el mismo cambio, HomeGym retira el pendiente al verificarlo. Si los dos planes incluyen el mismo turno en un menú de catorce días, una comida nueva recibe un identificador distinto al de la copia pendiente. [Pruebas del cambio de semana](../tests/integration/diary-rollover.test.ts).
 
 ### Conexión simultánea en dos pestañas
 

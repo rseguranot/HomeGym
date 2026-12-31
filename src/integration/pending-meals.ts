@@ -64,10 +64,10 @@ export async function pendingMeals(remote: Menu, channel: Channel, check: () => 
   const conflicts: PendingMeal[] = []
   const earlier: PendingMeal[] = []
 
-  // Las copias de una semana cerrada conservan su clave y revisión para
-  // consultarlas o descartarlas. No reservan revisiones del diario actual.
-  const prior = (item: PendingMeal) =>
-    item.scope.householdId === scope.householdId && item.scope.monday < scope.monday
+  // La cola ya pertenece al perfil. Las semanas cerradas se revisan aparte
+  // aunque haya cambiado de hogar. Nunca se envían ni reservan revisiones
+  // de la semana actual, que sigue exigiendo el mismo hogar y menú.
+  const prior = (item: PendingMeal) => item.scope.monday < scope.monday
 
   function updateCurrent(update: (rows: PendingMeal[]) => PendingMeal[], owner?: string) {
     return mealQueue(id, generation, check, (rows, food) => {

@@ -84,6 +84,57 @@ it('conserva una eliminación y un alta anteriores al corregir y sincronizar reg
   expect(remaining.diary).toEqual(result.diary)
 })
 
+it.each(['antes', 'después'])('un traslado %s del cambio de semana no impide anotar comidas nuevas sin red', async orden => {
+  const { source, send, food, monday, network, writes, rows } = await week()
+  const saved = ready(await food.confirm(breakfast(food), true))
+  const cached = ready(await loadFood(source, offline))
+  const deletion = ready(await cached.remove(saved.diary.entries[0].id))
+  const old = ready(await deletion.confirm(breakfast(deletion, 1, 'Plato anterior'), true))
+  const { view } = await send({ type: 'addHousehold', name: 'Sur' })
+  const householdId = view.family!.households.find(home => home.name === 'Sur')!.id
+  const move = () => send({ type: 'move', memberId: saved.diary.profileId, householdId })
+
+  if (orden === 'antes') await move()
+  const advanced = await send({ type: 'advanceWeek', revision: source.view.snapshot!.revision, monday, answers: example })
+  const next = { mode: 'account' as const, view: (orden === 'después' ? await move() : advanced).view }
+  const review = await loadFood(next, network)
+  expect(review.status).toBe('review')
+  expect(review.conflicts).toEqual(old.pending)
+  expect(writes()).toEqual([])
+
+  const current = ready(await review.change({ type: 'portions', portions: 1 }))
+  expect(current.allowOfflineSave).toBe(true)
+  expect(current.diary).toEqual(saved.diary)
+  const fresh = ready(await loadFood(next, offline))
+  const local = ready(await fresh.confirm(breakfast(fresh, 0, 'Plato nuevo'), true))
+  expect(local.conflicts).toEqual(old.pending)
+  const synced = ready(await loadFood(next, network))
+  expect(synced.pending).toEqual([])
+  expect(synced.day(monday).entries).toMatchObject([{ title: 'Plato nuevo' }])
+  expect(writes()).toMatchObject([{ type: 'saveMeal', revision: saved.diary.revision, foodScope: { householdId, monday } }])
+  expect((await rows()).map(item => item.key)).toEqual(old.pending.map(item => item.key))
+  const result = await synced.dismissPending(old.pending[0].key)
+  expect(result.conflicts).toEqual([old.pending[1]])
+  expect((await send({ type: 'readDiary' })).diary?.entries).toEqual([saved.diary.entries[0], local.pending[0].meal])
+  expect(writes()).toHaveLength(1)
+})
+
+it('volver al hogar de origen en la misma semana mantiene el conflicto de la revisión anterior', async () => {
+  const { source, send, network, writes } = await week()
+  const cached = ready(await loadFood(source, offline))
+  const local = ready(await cached.confirm(breakfast(cached), true))
+  const { view } = await send({ type: 'addHousehold', name: 'Sur' })
+  const memberId = cached.diary.profileId
+  const other = view.family!.households.find(home => home.name === 'Sur')!.id
+  await send({ type: 'move', memberId, householdId: other })
+  const returned = await send({ type: 'move', memberId, householdId: local.pending[0].scope.householdId })
+  const current = ready(await loadFood({ mode: 'account', view: returned.view }, network))
+  expect(current.conflicts).toEqual(local.pending)
+  expect(current.allowOfflineSave).toBe(false)
+  expect(current.diary.entries).toEqual([])
+  expect(writes()).toEqual([])
+})
+
 it('un menú de catorce días no reutiliza el ID de una copia anterior del mismo turno', async () => {
   const { source, food, monday, advance, network, rows, writes } = await week()
   const start = food.plan.agenda.monday
