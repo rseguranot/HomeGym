@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { selectTime } from '../time-field'
 
 test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
 
@@ -109,7 +110,7 @@ test('Ana conserva su descanso y su reacción al recargar y al cambiar de perfil
     const skip = name === 'Ganar fuerza' ? 3 : name === 'Principiante' ? 2 : 0
     for (let i = 0; i < skip; i++) await later.click()
   }
-  await form.getByLabel('Hora de entrenamiento').fill('08:30')
+  await selectTime(form, 'Hora de entrenamiento', '8', '30', 'AM')
   await next.click()
   for (const name of ['20 min', 'Casa', 'Sin equipo', 'Sin saltos', 'Variada', 'Ninguna']) {
     await form.getByLabel(name, { exact: true }).check()

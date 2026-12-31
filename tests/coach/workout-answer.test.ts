@@ -16,7 +16,7 @@ it('separa una consulta histórica de una pregunta por el horario', () => {
   expect(dailyProgress('¿Cómo voy esta semana?')).toBe(false)
   expect(requestedDate('¿Cómo me fue ayer?', plan, '2027-01-01')).toBe('2026-12-31')
   expect(workoutAnswer(plan, date, [], [], { history: true })).toContain('No hay un cierre')
-  expect(workoutAnswer(plan, date, [], [])).toContain(workout.time)
+  expect(workoutAnswer(plan, date, [], [])).toContain('7:30 AM')
   expect(workoutAnswer(plan, '2027-01-04', [], [])).toContain('fuera de tu semana')
   expect(workoutAnswer(plan, '2026-12-29', [], [])).toContain('descanso')
 })

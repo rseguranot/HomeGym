@@ -176,7 +176,7 @@ export function validationError(field: Field, answers: Partial<Answers>): string
   }
   if (field === 'time') {
     if (typeof value !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) {
-      return 'Elige una hora válida en formato HH:mm.'
+      return 'Elige una hora y revisa los minutos y AM o PM.'
     }
     return
   }

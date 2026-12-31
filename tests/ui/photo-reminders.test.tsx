@@ -183,7 +183,7 @@ it.each(['rechazo', 'fecha inválida'] as const)('omite el aviso si la lectura d
   expect(notifications.schedule).not.toHaveBeenCalled()
 })
 
-it('al recuperar red retira los avisos ya atendidos de fotos, peso y medidas sin perder el cierre semanal', async () => {
+it.each(['focus', 'online'])('al reconectar con una lectura pendiente de %s retira los avisos atendidos y conserva el cierre semanal', async event => {
   setBackground('ana', true)
   const owner = account('ana', { photos: true, metrics: true, weekly: true })
   const stalePhotos = pendingDates()
@@ -200,9 +200,10 @@ it('al recuperar red retira los avisos ya atendidos de fotos, peso y medidas sin
   await waitFor(() => expect(pending).toHaveLength(4))
   const weekly = pending.find(item => item.title === 'Nueva semana disponible')!
   expect(weekly).toBeDefined()
-  await act(async () => { window.dispatchEvent(new Event('focus')) })
+  await act(async () => { window.dispatchEvent(new Event(event)) })
   const staleJournalSignal = owner.journal.mock.calls[1][0]
   await act(async () => {
+    if (event === 'online') window.dispatchEvent(new Event('offline'))
     window.dispatchEvent(new Event('online'))
     window.dispatchEvent(new Event('online'))
   })

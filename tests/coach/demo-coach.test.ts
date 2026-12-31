@@ -56,7 +56,7 @@ describe('Simulador de texto del laboratorio', () => {
     const workout = ana.snapshot.active!.days[0].workout!
     expect(reply).toContain('Sofía')
     expect(reply).toContain(workout.title)
-    expect(reply).toContain(workout.time)
+    expect(reply).toContain('7:30 AM')
     expect(reply).toContain(workout.minutes + ' min')
     expect((await demoCoach(store, juan, ask('segunda-2'), now + 86_400_000)).reply).toMatch(
       /Leo[\s\S]+descanso/,
@@ -230,7 +230,7 @@ describe('Memoria privada del simulador', () => {
       entries: [{ id: 1, text: 'Prefiero respuestas breves.', scope: 'profile' }],
     })
     const brief = await demoCoach(store, ana, ask('consulta-2'), now)
-    expect(brief.reply).toContain(ana.snapshot.active!.days[0].workout!.time)
+    expect(brief.reply).toContain('7:30 AM')
     expect(brief.reply!.length).toBeLessThan(original.reply!.length)
     expect(brief.reply).not.toContain('Prefiero')
     const modified = await demoCoach(

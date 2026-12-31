@@ -1,3 +1,5 @@
+import { TimeField } from './ReminderTime'
+import { displayTime } from '../domain/display-time'
 import { BodyJournal } from './BodyJournal'
 import { ExerciseLibrary } from './ExerciseLibrary'
 import { NextWeek } from './NextWeek'
@@ -109,7 +111,7 @@ export function Preview({ snapshot, plan, coach, apply, busy }: PreviewProps) {
         <article className="day" key={d.date} data-testid="day">
           <div className="eyebrow">{label(d.date)}</div>
           <h3>
-            {d.workout?.title ?? 'Descanso'} {d.workout && <time>{d.workout.time}</time>}
+            {d.workout?.title ?? 'Descanso'} {d.workout && <time>{displayTime(d.workout.time)}</time>}
           </h3>
           <details>
             <summary>Desayuno · {d.meals[0].title}</summary>
@@ -147,10 +149,7 @@ export function Preview({ snapshot, plan, coach, apply, busy }: PreviewProps) {
               <p>
                 {day.workout!.title} · {day.workout!.minutes} min
               </p>
-              <label>
-                Nueva hora
-                <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-              </label>
+              <TimeField label="Nueva hora" value={time} change={setTime} />
               <button
                 className="large primary"
                 disabled={busy || !time}
@@ -400,7 +399,7 @@ export function Dashboard({
           {w && (
             <span>
               <Clock3 size={17} />
-              {w.minutes} min · {w.time}
+              {w.minutes} min · {displayTime(w.time)}
             </span>
           )}
           <strong className="primary">
@@ -443,7 +442,7 @@ export function Dashboard({
               .filter((d) => d.workout)
               .map((d) => (
                 <button key={d.date} className="row" onClick={() => select(d.date)}>
-                  {label(d.date)} · {d.workout!.time}
+                  {label(d.date)} · {displayTime(d.workout!.time)}
                   <ChevronRight />
                 </button>
               ))

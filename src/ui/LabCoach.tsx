@@ -1,76 +1,12 @@
 import { MemoryPanel } from './MemoryPanel'
 import { useEffect, useRef, useState } from 'react'
 import { AccountRejection } from '../contracts/accounts'
-import { labBudgetStep, type CoachCommand, type CoachResult, type LabBalance, type LabBudget } from '../contracts/coach'
+import { BudgetPanel } from './BudgetPanel'
+import type { CoachCommand, CoachResult } from '../contracts/coach'
 import { Expired, sendLabCoach } from '../data/accountClient'
 import { CoachReply } from './CoachReply'
 import { routineRequest } from '../coach/routine-request'
 import { trainingStore, type Today } from '../training'
-
-function notice(label: string, balance: LabBalance) {
-  if (!balance.limit) return `El límite ${label} está en cero.`
-  if (balance.spent > balance.limit) return `El consumo supera el límite ${label}.`
-  if (balance.threshold === 100) return `Se agotó el 100 % del límite ${label}.`
-  if (balance.threshold === 80) return `Ya se usó al menos el 80 % del límite ${label}.`
-}
-
-function BudgetPanel({ budget, busy, run }: {
-  budget: LabBudget
-  busy: boolean
-  run: (command: CoachCommand) => Promise<boolean>
-}) {
-  const [saved, setSaved] = useState(false)
-  const { global, family, period } = budget
-  const notices = [notice('general', global), notice('familiar', family)].filter(Boolean)
-  return (
-    <>
-      {notices.length > 0 && <p role="alert">{notices.join(' ')}</p>}
-      <details>
-        <summary className="row">Presupuesto del coach</summary>
-        <p>Mes {period} (UTC) · Cada consulta usa {labBudgetStep} microdólares ficticios.</p>
-        <form
-          key={[period, global.limit, family.limit].join('-')}
-          onInput={() => setSaved(false)}
-          onSubmit={async (event) => {
-            event.preventDefault()
-            if (!event.currentTarget.checkValidity()) return
-            const values = new FormData(event.currentTarget)
-            setSaved(await run({
-              type: 'setBudget', period,
-              global: Number(values.get('global')), family: Number(values.get('family')),
-              expectedGlobal: global.limit, expectedFamily: family.limit,
-            }))
-          }}
-        >
-          {(['global', 'family'] as const).map((scope) => {
-            const { limit, spent, held, available } = budget[scope]
-            return (
-              <div key={scope}>
-                <p>
-                  <strong>{scope === 'global' ? 'Todos los grupos' : 'Mi familia'}</strong>
-                  {' · '}{spent} de {limit} usados · {available} disponibles
-                  {held > 0 && ` · ${held} reservados`}
-                </p>
-                <label>
-                  Límite {scope === 'global' ? 'general' : 'familiar'} (microdólares)
-                  <input type="number" inputMode="numeric" name={scope} required min={0}
-                    max={Number.MAX_SAFE_INTEGER} step={labBudgetStep} defaultValue={limit} disabled={busy} />
-                </label>
-              </div>
-            )
-          })}
-          <p>Usa múltiplos de {labBudgetStep}. Con cero se pausan las consultas de ese grupo o de todos.</p>
-          <button className="large secondary" disabled={busy}>Guardar límites</button>
-          <p aria-live="polite">{saved && 'Límites guardados.'}</p>
-        </form>
-        <button className="row" disabled={busy} onClick={() => {
-          setSaved(false)
-          void run({ type: 'status' })
-        }}>Actualizar presupuesto</button>
-      </details>
-    </>
-  )
-}
 
 // El laboratorio usa el diálogo y los controles de la demo. La respuesta solo vive aquí.
 interface RoutineContext {
@@ -127,7 +63,7 @@ export function LabCoach({ routine }: { routine?: RoutineContext }) {
       return true
     } catch (e) {
       if (controller.signal.aborted) return false
-      if (e instanceof Expired || (e instanceof AccountRejection && [401, 403, 409].includes(e.status))) {
+      if (e instanceof Expired || (e instanceof AccountRejection && [401, 403, 404, 409].includes(e.status))) {
         setData(undefined)
         if (!(e instanceof AccountRejection && e.status === 409)) {
           ask('')
@@ -205,7 +141,8 @@ export function LabCoach({ routine }: { routine?: RoutineContext }) {
             }}>Revisar en Entrenamiento</button>
           )}
           {data.budget ? (
-            <BudgetPanel budget={data.budget} busy={busy} run={run} />
+            <BudgetPanel budget={data.budget} families={data.budgetFamilies}
+              selectedId={data.budgetFamilyId} busy={busy} run={run} />
           ) : !data.available && (
             <button className="row" disabled={busy} onClick={() => void run({ type: 'status' })}>
               Actualizar disponibilidad

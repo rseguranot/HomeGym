@@ -28,7 +28,7 @@ test('explica cómo las respuestas de Ana cambian la propuesta antes de activar 
     await button('Continuar').click()
     await button('Ver mi plan').click()
     await expect(dialog.getByText(revised)).toBeVisible()
-    await expect(dialog.locator('summary').filter({ hasText: '07:30 · 30 min' })).toHaveCount(3)
+    await expect(dialog.locator('summary').filter({ hasText: '7:30 AM · 30 min' })).toHaveCount(3)
   }
 
   await revise()

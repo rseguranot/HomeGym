@@ -1,3 +1,4 @@
+import { displayTime } from '../domain/display-time'
 import type { ISODate, Meal, Plan, Snapshot } from '../contracts'
 import { beforeWorkout, civilDate, compareTime, quietHours, sundayOf, validateTime, type LocalTime, type QuietHours } from './local'
 
@@ -81,7 +82,7 @@ export function planReminders(input: ReminderInput): Reminder[] {
     if (workout) {
       // Una sesión movida origina otro aviso, aunque conserve su identificador.
       add('workout', [workout.id, date, workout.time], beforeWorkout(date, workout.time),
-        'Entrenas en 15 minutos', `${workout.title} a las ${workout.time}.`)
+        'Entrenas en 15 minutos', `${workout.title} a las ${displayTime(workout.time)}.`)
     }
     for (const meal of meals) {
       const time = input.mealTimes?.[meal.slot]

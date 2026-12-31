@@ -172,18 +172,15 @@ export default function AccountApp() {
   }, [publishView])
 
   useEffect(() => {
-    const stop = onPageResume(event => revalidate(event.type === 'online' ? 'online' : 'resume'))
-    const offline = () => {
+    const stop = onPageResume(event => revalidate(event.type === 'online' ? 'online' : 'resume'), () => {
       if (verification.current) verification.current.reconnected = false
-    }
+    })
     const unsubscribe = watchAccountDenial(() => revalidate('denied'))
-    window.addEventListener('offline', offline)
     return () => {
       verification.current?.controller.abort()
       verification.current = null
       unsubscribe()
       stop()
-      window.removeEventListener('offline', offline)
     }
   }, [revalidate])
 

@@ -213,7 +213,7 @@ for (const engine of [chromium, webkit]) {
     await page.getByRole('button', { name:'Entrenamiento', exact:true }).waitFor()
     await page.getByRole('button', { name:'Recuperar sesión', exact:true }).click()
     const recovery = page.getByRole('dialog', { name:'Recuperar sesión' })
-    await expect(recovery).toContainText(/domingo\D+20\b.*07:30/i)
+    await expect(recovery).toContainText(/domingo\D+20\b.*7:30 AM/i)
     await recovery.getByRole('button', { name:'Confirmar cambio' }).click()
     await expect(page.getByRole('button', { name:/^domingo\D+20\b/i })).toHaveAttribute('aria-pressed','true')
     const press = name => page.getByRole('button', { name, exact:true }).click()

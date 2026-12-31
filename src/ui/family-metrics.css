@@ -1,0 +1,17 @@
+.panel.hg-member { margin: 14px 0; padding: 16px; overflow-wrap: anywhere; }
+.hg-member-heading, .hg-member-activity { display: flex; align-items: center; gap: 10px; }
+.hg-member-heading > span {
+  display: grid; place-items: center; flex: 0 0 44px; height: 44px; border-radius: 13px;
+  background: color-mix(in srgb, var(--accent) 13%, var(--bg)); color: var(--accent);
+  font: italic 800 1.5rem var(--title);
+}
+.hg-member-heading h3 { margin: 0; font: italic 800 1.4rem var(--title); }
+.hg-member-activity { flex-wrap: wrap; justify-content: space-between; gap: 5px; margin: 12px 0; }
+.hg-member-activity p { margin: 0; }
+.hg-member-activity strong { color: var(--accent); font-size: .85rem; }
+.hg-member-weight { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.hg-member-weight div { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+.hg-member-weight dt { font-size: .82rem; color: var(--muted); }
+.hg-member-weight dd { font-weight: 750; margin: 4px 0 0; }
+.hg-member-weight div:nth-child(2) dd { color: var(--accent); }
+.hg-member .row { flex-wrap: wrap; }

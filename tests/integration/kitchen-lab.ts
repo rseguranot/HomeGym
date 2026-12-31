@@ -10,6 +10,16 @@ export async function create() {
     .invitationToken!
 }
 
+export async function inviteBudgetAdmin() {
+  return (await sendCommand({ type: 'invite', role: 'admin', email: 'mar@example.test' })).invitationToken!
+}
+
+export async function createSecondFamily(token: string) {
+  await login('lab-mar')
+  await sendCommand({ type: 'acceptInvite', token, age: 25 })
+  await sendCommand({ type: 'createFamily', name: 'Ceibas', household: 'Casa' })
+}
+
 export async function accept(token: string) {
   await login('lab-ana')
   await sendCommand({ type: 'acceptInvite', token, age: 25 })

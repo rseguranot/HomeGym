@@ -1,0 +1,13 @@
+.hg-budget fieldset { min-width: 0; border: 0; padding: 0; margin: 0; color: var(--ink); }
+.hg-budget legend { font-weight: 750; padding: 0; margin-bottom: 8px; }
+.hg-budget-global, .hg-budget-row {
+  margin-bottom: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px;
+  overflow-wrap: anywhere; background: var(--card);
+}
+.hg-budget small { display: block; margin-top: 4px; color: var(--muted); font-weight: 500; }
+.hg-budget-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.hg-budget-row:has(:checked) {
+  border-color: var(--accent); color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--card));
+}
+.hg-budget-row input { flex: none; width: 21px; height: 21px; accent-color: var(--accent); }

@@ -130,6 +130,8 @@ test('el tablón comparte el ánimo y protege los registros de una adolescente',
     const activity = member(page, 'Eva')
     await expect(activity.getByText('1 sesión · 2 min')).toBeVisible()
     await expect(member(page, 'Mar')).toContainText('Sin sesiones esta semana.')
+    await expect(member(page, 'Mar').getByText('161.2 lb')).toHaveCount(2)
+    await expect(member(page, 'Mar').getByText('Sin registro')).toHaveCount(2)
     await expect(board(page)).not.toContainText(feeling)
     await expect(board(page)).not.toContainText(/@example\.test/i)
     await expect(activity).not.toContainText(/peso|\blb\b|\bkg\b/i)

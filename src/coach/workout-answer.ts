@@ -1,3 +1,4 @@
+import { displayTime } from '../domain/display-time'
 import type { Plan, TrainingBreak } from '../contracts'
 import { pausedOn } from '../domain/breaks'
 import type { WeeklyResult } from '../contracts/workout'
@@ -38,7 +39,7 @@ export function workoutAnswer(plan: Plan, target: string, sessions: readonly Ses
   if (status === 'closing') return title + '. Falta guardar tu valoración en Entrenamiento.'
   if (status === 'active') return title + '. La sesión está abierta. Puedes revisarla en Entrenamiento.'
   if (history) return title + '. No hay un cierre registrado para esa fecha.'
-  const schedule = title + ' a las ' + workout.time + ' (' + workout.minutes + ' min).'
+  const schedule = title + ' a las ' + displayTime(workout.time) + ' (' + workout.minutes + ' min).'
   return brief ? schedule : schedule + ' Empiezas con ' + workout.exercises[0].toLowerCase() +
     '. En Inicio puedes elegir la fecha y en Entrenamiento ajustar la duración.'
 }

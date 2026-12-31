@@ -13,7 +13,7 @@ test('Ana aumenta el descanso sin acortar ni mover las sesiones tras dos cierres
   const app = page.frameLocator('iframe[title="HomeGym"]')
   const button = (name: string | RegExp) => app.getByRole('button', { name, exact: true })
   const player = app.getByRole('dialog', { name: 'Entrenamiento guiado' })
-  const schedule = app.getByText(/^20 minutos · 07:30 · /)
+  const schedule = app.getByText(/^20 minutos · 7:30 AM · /)
   const preview = app.getByRole('dialog', { name: 'Próxima semana' })
   const offer = preview.getByRole('button', { name: 'Probar más descanso', exact: true })
   const undo = preview.getByRole('button', { name: 'Volver al ritmo habitual', exact: true })
@@ -56,9 +56,9 @@ test('Ana aumenta el descanso sin acortar ni mover las sesiones tras dos cierres
   await offer.click()
   await expect(preview).toContainText(rest)
   await expect(preview.locator('summary').filter({ hasText: /· \d+ min ·/ })).toHaveText([
-    /^lunes\D+21\b.*· 07:30 · 20 min ·/i,
-    /^miércoles\D+23\b.*· 07:30 · 20 min ·/i,
-    /^viernes\D+25\b.*· 07:30 · 20 min ·/i,
+    /^lunes\D+21\b.*· 7:30 AM · 20 min ·/i,
+    /^miércoles\D+23\b.*· 7:30 AM · 20 min ·/i,
+    /^viernes\D+25\b.*· 7:30 AM · 20 min ·/i,
   ])
   await button('Activar próxima semana').click()
   await expect(button('Mis recordatorios')).toBeVisible()

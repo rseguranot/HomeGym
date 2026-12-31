@@ -1,3 +1,4 @@
+import { TimeField } from '../ReminderTime'
 import { useLayoutEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Square, Volume2 } from 'lucide-react'
 import type { Action, Answers, Snapshot } from '../../contracts'
@@ -113,7 +114,7 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, l
 
   function showError(name: keyof Answers, message: string) {
     setError({ field: name, message })
-    const input = group.current?.querySelector<HTMLInputElement>(`input[name="${name}"]`)
+    const input = group.current?.querySelector<HTMLElement>(`[name="${name}"]`)
     input?.focus()
   }
 
@@ -201,11 +202,8 @@ function QuestionForm({ initial, current, busy, onAction, onExit, realAccount, l
               readOnly={lockAge} required value={answers.age ?? ''} onChange={event => updateAge(event.currentTarget.valueAsNumber)} />
           </label>
         ) : field === 'time' ? (
-          <label className="questionnaire-input">
-            Hora de entrenamiento
-            <input {...inputProps} type="time" step={60} required value={answers.time ?? ''}
-              onChange={event => update({ ...answers, time: event.currentTarget.value })} />
-          </label>
+          <TimeField name="time" label="Hora de entrenamiento" value={answers.time}
+            errorId={inputProps['aria-describedby']} change={time => update({ ...answers, time })} />
         ) : (
           <div className={cards ? "hg-cards" : "questionnaire-options"}>
             {multiple && <p>Selecciona una o más opciones.</p>}

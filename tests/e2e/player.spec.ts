@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { selectTime } from '../time-field'
 
 test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
 
@@ -34,9 +35,7 @@ async function acceptPlan(page: Page) {
     await form.getByRole('checkbox', { name, exact: true }).check()
   }
   await next.tap()
-  const time = form.getByLabel('Hora de entrenamiento')
-  await time.fill('07:05')
-  await time.blur()
+  await selectTime(form, 'Hora de entrenamiento', '7', '05', 'AM')
   await next.tap()
   await choose('20 min', 'Casa', 'Sin equipo')
   await later.tap() // Objetos de la casa
@@ -44,7 +43,7 @@ async function acceptPlan(page: Page) {
   await later.tap() // Alimentos que prefiere evitar
   await choose('Dame ánimo')
   await form.getByRole('button', { name: 'Ver mi plan' }).tap()
-  await expect(page.getByTestId('day').first()).toContainText('07:05')
+  await expect(page.getByTestId('day').first()).toContainText('7:05 AM')
   await button(page, 'Aceptar mi plan').tap()
 }
 

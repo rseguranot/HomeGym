@@ -270,6 +270,31 @@ describe('Avisos con la app cerrada en Mis recordatorios', () => {
     expect(checkbox('Entrenamiento')).not.toBeChecked()
   })
 
+  it('una segunda reconexión aplica el silencio nuevo sin esperar la primera lectura', async () => {
+    const { panel, remote, initial } = account()
+    setBackground('ana', true)
+    await act(async () => { render(panel) })
+    sync.mockClear()
+    const quietHours = { start: '22:00', end: '08:00' }
+    let release!: (value: typeof initial) => void
+    remote.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+      .mockResolvedValueOnce({ view: initial.view, reminders: {
+        revision: 2, preferences: { ...initial.reminders.preferences, quietHours },
+      } })
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    const stale: AbortSignal = remote.mock.lastCall![1]
+    await act(async () => {
+      window.dispatchEvent(new Event('offline'))
+      window.dispatchEvent(new Event('online'))
+      window.dispatchEvent(new Event('online'))
+    })
+    expect(stale.aborted).toBe(true)
+    expect(remote).toHaveBeenCalledTimes(3)
+    await act(async () => { release(initial) })
+    expect(sync).toHaveBeenCalledExactlyOnceWith('ana', expect.any(Array), false, quietHours)
+    expect(sync.mock.lastCall![1].some(item => item.kind === 'workout')).toBe(false)
+  })
+
   it('activa solo tras guardar la cuenta, recuerda el permiso por perfil y limpia los avisos al apagarlo', async () => {
     const { app, panel, remote, saved, approve } = await pendingActivation()
     await act(async () => { approve() })

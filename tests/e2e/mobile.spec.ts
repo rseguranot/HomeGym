@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { selectTime } from '../time-field'
 
 const viewports = [{ width: 320, height: 568 }, { width: 390, height: 844 }]
 const sections = ['Inicio', 'Entrenamiento', 'Alimentación', 'Progreso', 'Familia']
@@ -49,10 +50,7 @@ async function activateWeek(page: Page) {
   }
   await next.tap()
   await expect(form.getByRole('heading', { name: '¿A qué hora quieres entrenar?' })).toBeFocused()
-  const time = form.getByLabel('Hora de entrenamiento')
-  await time.fill('07:05')
-  await time.blur()
-  await expect(time).toHaveValue('07:05')
+  await selectTime(form, 'Hora de entrenamiento', '7', '05', 'AM')
   await next.tap()
   await choose('20 min', 'Casa', 'Sin equipo')
   await skip(15)
@@ -78,9 +76,9 @@ async function activateWeek(page: Page) {
   // El cambio permite detectar si el calendario vuelve a generar la semana original.
   await button(page, 'Hacer ajustes').tap()
   const edit = page.getByRole('dialog', { name: 'Ajustar horario' })
-  await edit.getByLabel('Nueva hora').fill('18:30')
+  await selectTime(edit, 'Nueva hora', '6', '30', 'PM')
   await button(edit, 'Guardar horario').tap()
-  await expect(page.getByTestId('day').nth(0)).toContainText('18:30')
+  await expect(page.getByTestId('day').nth(0)).toContainText('6:30 PM')
   await button(page, 'Aceptar mi plan').tap()
   await expect(page.getByRole('navigation')).toBeVisible()
   await checkWidth(page)
@@ -197,14 +195,14 @@ for (const viewport of viewports) {
       await button(month, /^viernes\D+0?1\b.*ene/i).tap()
       await expect(month).toBeHidden()
       await expect(selected).toHaveAccessibleName(/^viernes\D+0?1\b.*ene/i)
-      await expect(button(page, /07:05/)).toBeVisible()
+      await expect(button(page, /7:05 AM/)).toBeVisible()
       await expect(button(page, mealName)).toHaveCount(5)
       await button(page, /enero.*2027/i).tap()
       await button(month, /^lunes\D+0?4\b.*ene/i).tap()
       await expect(empty).toBeVisible()
       await button(page, 'Ver mi semana').tap()
       await expect(selected).toHaveAccessibleName(/^lunes\D+28.*dic/i)
-      await expect(button(page, /18:30/)).toBeVisible()
+      await expect(button(page, /6:30 PM/)).toBeVisible()
       await expect(button(page, /Desayuno.*Huevos con tomate/i)).toBeVisible()
       await button(page, 'Anterior').tap()
       await expect(empty).toBeVisible()
@@ -212,7 +210,7 @@ for (const viewport of viewports) {
       await button(month, 'Volver a mi plan').tap()
       await expect(month).toBeHidden()
       await expect(selected).toHaveAccessibleName(/^lunes\D+28.*dic/i)
-      await expect(button(page, /18:30/)).toBeVisible()
+      await expect(button(page, /6:30 PM/)).toBeVisible()
       await checkWidth(page)
     })
 

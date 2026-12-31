@@ -71,7 +71,20 @@ function expand(title: RegExp) {
 }
 
 describe('Actividad familiar de cuentas', () => {
-  it('consulta solo al abrir y muestra sesiones, medallas y líderes sin datos de peso ni correo', async () => {
+  it('separa la variación desde el lunes de la variación desde el inicio y evita signos duplicados', async () => {
+    const { send } = mount()
+    send.mockResolvedValue(response(account(), { ...data, entries: [
+      { ...target, date: '2026-12-07', kind: 'weight', value: 180, unit: 'lb' },
+      { ...target, date: '2026-12-14', kind: 'weight', value: 185, unit: 'lb' },
+      ...data.entries!,
+    ] }))
+    open()
+    const luis = await screen.findByRole('region', { name: 'Luis' })
+    expect(luis).toHaveTextContent('Esta semanaBajó 1.25 lb')
+    expect(luis).toHaveTextContent('Desde el inicioSubió 3.75 lb')
+  })
+
+  it('consulta solo al abrir y muestra sesiones, medallas, líderes y solo el peso autorizado', async () => {
     const { send } = mount()
     const result = response()
     expect(result.board.members[1].weight?.current).toMatchObject({ value: 183.75 })
@@ -86,7 +99,12 @@ describe('Actividad familiar de cuentas', () => {
     expect(modal).toHaveTextContent('1 sesión · 20 min')
     expect(modal).toHaveTextContent('Más sesiones de la semana')
     expect(modal).toHaveTextContent('Medalla · Constancia')
-    expect(modal).not.toHaveTextContent(/peso|183[.,]75|libras|\blb\b|example\.test/i)
+    expect(modal).not.toHaveTextContent(/example\.test/i)
+    expect(screen.getByRole('region', { name: 'Ana' })).not.toHaveTextContent(/peso|\blb\b|Sin registro/i)
+    const luis = within(screen.getByRole('region', { name: 'Luis' }))
+    expect(luis.getByText('Casa')).toBeVisible()
+    expect(luis.getAllByText('183.75 lb')).toHaveLength(2)
+    expect(luis.getAllByText('Sin registro')).toHaveLength(2)
     click('Cerrar')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(button('Ver actividad familiar')).toHaveFocus()

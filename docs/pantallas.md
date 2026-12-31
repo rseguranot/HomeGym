@@ -20,7 +20,7 @@ Conservar el monograma HG B1-A, grafito, lima y tipografía deportiva. La elecci
 
 ## Métricas en Actividad familiar
 
-Tres bocetos de 390 × 745 CSS px con perfiles ficticios y dos hogares. Las tres vistas conservan las cuatro cifras acordadas en libras. El perfil adolescente conserva su actividad sin celdas de peso. La elección sigue pendiente.
+Tres bocetos de 390 × 745 CSS px con perfiles ficticios y dos hogares. Las tres vistas conservan las cuatro cifras acordadas en libras. El perfil adolescente conserva su actividad sin celdas de peso. **Se eligió A** para consultar la actividad, las medallas y las cifras de cada persona en la misma ficha.
 
 | Opción | Distribución | Archivo privado |
 | --- | --- | --- |
@@ -122,10 +122,10 @@ Los archivos `fotos-progreso-a-v1.png`, `fotos-progreso-b-v1.png` y `fotos-progr
 
 ## Selector de familias del presupuesto del coach
 
-Tres propuestas del panel exclusivo del propietario, todas con el mismo saldo general ficticio y Ceibas como grupo en edición. A usa una lista desplegable, B usa pestañas y C muestra los saldos en filas seleccionables. La elección de interfaz está pendiente. Los tres archivos `presupuesto-coach-a-v1.png`, `presupuesto-coach-b-v1.png` y `presupuesto-coach-c-v1.png` están bajo `diseno/pantallas/` en S3 privado. El [inventario](medios-e1.sha256) registra sus huellas. Se recuperan desde la raíz con `./scripts/recuperar-medios.ps1 -Verificar`.
+Tres propuestas del panel exclusivo del propietario, todas con el mismo saldo general ficticio y Ceibas como grupo en edición. A usa una lista desplegable, B usa pestañas y C muestra los saldos en filas seleccionables. **Se eligió C** para comparar los importes disponibles antes de seleccionar un grupo. Solo la fila marcada controla el límite familiar en edición. Los tres archivos `presupuesto-coach-a-v1.png`, `presupuesto-coach-b-v1.png` y `presupuesto-coach-c-v1.png` están bajo `diseno/pantallas/` en S3 privado. El [inventario](medios-e1.sha256) registra sus huellas. Se recuperan desde la raíz con `./scripts/recuperar-medios.ps1 -Verificar`.
 
 ## Horas de silencio en Mis recordatorios
 
-Las tres propuestas muestran el mismo intervalo ficticio de 22:00 a 07:00. A muestra los campos junto al interruptor. B resume el horario en una fila que se expande para editar. C abre un editor inferior desde esa fila y aplica el cambio al formulario antes de guardar. La elección está pendiente.
+Las tres propuestas muestran el mismo intervalo ficticio de 22:00 a 07:00. A muestra los campos junto al interruptor. B resume el horario en una fila que se expande para editar. C abre un editor inferior desde esa fila y aplica el cambio al formulario antes de guardar. **Se eligió B** para ver el intervalo sin abrir el editor. La versión implementada usa el formato de 12 horas solicitado, por ejemplo 10:00 PM – 7:00 AM. El horario de los bocetos se conserva como referencia histórica.
 
 Los archivos `horas-silencio-a-v1.png`, `horas-silencio-b-v1.png` y `horas-silencio-c-v1.png` están en `diseno/pantallas/` del depósito privado de HomeGym. Pueden recuperarse desde la raíz con `./scripts/recuperar-medios.ps1 -Verificar`. El [inventario](medios-e1.sha256) contiene las huellas SHA-256.

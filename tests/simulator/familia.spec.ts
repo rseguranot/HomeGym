@@ -18,6 +18,9 @@ test('Ana ve su progreso, su familia y las medallas de la semana antes y despué
     await expect(member('Tú')).toBeVisible()
     await expect(member('Tú')).toContainText('0 de 3 sesiones')
     await expect(member('Luis')).toBeVisible()
+    await expect(member('Luis')).toContainText('Bajó 1 lb')
+    await expect(member('Luis')).toContainText('161 lb')
+    await expect(member('Tú')).not.toContainText('Peso actual')
     await expect(member('Carla')).toBeVisible()
     await expect(app.getByRole('heading', { name: 'Medallas de la semana', exact: true })).toBeVisible()
   }

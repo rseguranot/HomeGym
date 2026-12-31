@@ -132,7 +132,12 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
   await button('Mis recordatorios').click()
   const reminders = page.getByRole('dialog', { name: 'Mis recordatorios' })
   await reminders.getByRole('checkbox', { name: 'Desayuno', exact: true }).check()
-  await reminders.getByLabel('Hora de desayuno').fill('08:35')
+  await reminders.getByLabel('Hora de desayuno · minutos').selectOption('35')
+  await reminders.locator('summary').filter({ hasText: 'Horas de silencio' }).click()
+  await reminders.getByRole('switch', { name: 'Silencio activado' }).check()
+  await reminders.getByLabel('Desde · hora').selectOption('11')
+  await reminders.getByLabel('Desde · minutos').selectOption('40')
+  const silence = { start: '23:40', end: '07:00' }
   const initialReminders = (await admin({ type: 'readReminders' })).reminders!
   let reminderWrites = 0
   await page.route('**/account', async route => {
@@ -149,12 +154,12 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
   expect(reminderWrites).toBe(1)
   expect((await admin({ type: 'readReminders' })).reminders).toEqual({
     revision: initialReminders.revision + 1,
-    preferences: { ...initialReminders.preferences, mealTimes: { Desayuno: '08:35' } },
+    preferences: { ...initialReminders.preferences, quietHours: silence, mealTimes: { Desayuno: '08:35' } },
   })
   await page.context().setOffline(true)
   const changedReminders = (await admin({
     type: 'saveReminders', revision: initialReminders.revision + 1,
-    preferences: { ...initialReminders.preferences, workout: false, mealTimes: { Desayuno: '08:50' } },
+    preferences: { ...initialReminders.preferences, quietHours: silence, workout: false, mealTimes: { Desayuno: '08:50' } },
   })).reminders!
   const reloadedReminders = page.waitForResponse(response => response.url().endsWith('/account') &&
     response.request().method() === 'POST' && response.request().postDataJSON().type === 'readReminders' && response.ok())
@@ -163,7 +168,7 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
   expect((await (await reloadedReminders).json()).reminders).toEqual(changedReminders)
   await button('Mis recordatorios').click()
   await expect(reminders.getByRole('checkbox', { name: 'Entrenamiento', exact: true })).not.toBeChecked()
-  await expect(reminders.getByLabel('Hora de desayuno')).toHaveValue('08:50')
+  await expect(reminders.getByLabel('Hora de desayuno · minutos')).toHaveValue('50')
   await reminders.getByRole('button', { name: 'Cerrar', exact: true }).click()
   expect(reminderWrites).toBe(1)
   const before = await admin({ type: 'export' })
@@ -244,7 +249,10 @@ test('Julia revisa 35 platos y conserva la semana anterior al activar la próxim
     await phone.getByLabel('Cuenta simulada').selectOption('lab-julia')
     await phone.getByRole('button', { name: 'Entrar al laboratorio' }).click()
     await phone.getByRole('button', { name: 'Mis recordatorios' }).click()
-    await expect(phone.getByLabel('Hora de desayuno')).toHaveValue(changedReminders.preferences.mealTimes.Desayuno)
+    await expect(phone.getByText('11:40 PM – 7:00 AM')).toBeVisible()
+    await expect(phone.getByLabel('Hora de desayuno · hora')).toHaveValue('8')
+    await expect(phone.getByLabel('Hora de desayuno · minutos')).toHaveValue(changedReminders.preferences.mealTimes.Desayuno.slice(-2))
+    await expect(phone.getByLabel('Hora de desayuno · AM o PM')).toHaveValue('AM')
     await expect(phone.getByRole('checkbox', { name: 'Entrenamiento', exact: true })).not.toBeChecked()
     await phone.getByRole('button', { name: 'Guardar avisos' }).click()
     await expect(phone.getByRole('dialog', { name: 'Mis recordatorios' })).toBeHidden()

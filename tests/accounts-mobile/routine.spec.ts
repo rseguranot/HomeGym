@@ -93,7 +93,7 @@ test('Pablo revisa y descarta una rutina de piernas sin gastar presupuesto ni ca
   await expect(monday).toHaveAttribute('aria-pressed', 'true')
   await expect(button('Entrenamiento')).toHaveAttribute('aria-current', 'page')
   await expect(focus).toBeVisible()
-  await expect(page.getByText(/^20 minutos · 07:30 · /)).toBeVisible()
+  await expect(page.getByText(/^20 minutos · 7:30 AM · /)).toBeVisible()
   await expect(button('Empezar entrenamiento')).toBeEnabled()
   await expect(exercises).not.toHaveText(original)
   expect((await pablo.account({ type: 'view' })).view.snapshot).toEqual(snapshot)

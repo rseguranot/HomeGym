@@ -1,3 +1,4 @@
+import { MemberCard } from './FamilyMetrics'
 import { FamilySupport } from './FamilySupport'
 import type { Plan } from '../contracts'
 import type { MedalCategory } from '../progress'
@@ -84,16 +85,18 @@ export function DemoFamily({ plan, snapshot }: { plan: Plan; snapshot: DemoSnaps
       <h2>Mi familia</h2>
       <p>Tu actividad viene de este dispositivo. Luis y Carla son perfiles de ejemplo.</p>
       {members.map(member => (
-        <section key={member.id} aria-label={member.name}>
-          <div className="row">
-            <b>{member.name}</b>
-            <span>{member.planned
-              ? member.completed + ' de ' + member.planned + (member.planned === 1 ? ' sesión' : ' sesiones')
-              : 'Sin sesiones previstas'}</span>
-          </div>
+        <MemberCard key={member.id} name={member.name} household="Casa"
+          medal={closed && member.medals[0] ? categories[member.medals[0]] : undefined}
+          weight={member.id === 'luis' ? {
+            unit: 'lb', initial: { value: 164 }, current: { value: 161 },
+            thisWeek: { delta: -1, direction: 'Bajó' }, sinceStart: { delta: -3, direction: 'Bajó' },
+          } : undefined}
+          activity={member.planned
+            ? member.completed + ' de ' + member.planned + (member.planned === 1 ? ' sesión' : ' sesiones')
+            : 'Sin sesiones previstas'}>
           {(member.id === 'luis' || member.id === 'carla') &&
             <FamilySupport key={plan.monday} plan={plan} target={member.id} name={member.name} />}
-        </section>
+        </MemberCard>
       ))}
     </div>
     <div className="panel">

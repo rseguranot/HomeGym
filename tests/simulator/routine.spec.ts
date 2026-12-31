@@ -29,7 +29,7 @@ test('Ana conserva la rutina de piernas de Sofía solo después de iniciarla y p
     await expect(monday).toHaveAttribute('aria-pressed', 'true')
     await expect(button('Empezar entrenamiento')).toBeEnabled()
     await expect(focus).toBeVisible()
-    await expect(app.getByText(/^20 minutos · 07:30 · /)).toBeVisible()
+    await expect(app.getByText(/^20 minutos · 7:30 AM · /)).toBeVisible()
     await expect(exercises.first()).toBeVisible()
     await expect(exercises).not.toHaveText(original)
   }

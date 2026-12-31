@@ -1,3 +1,4 @@
+import { displayTime } from '../domain/display-time'
 import { mealRows, useMeals } from './FoodScreen'
 import { ShoppingPreview } from './FoodShopping'
 import { useMemo, useState } from 'react'
@@ -156,7 +157,7 @@ function ReviewedWeek({ proposed, account, remote, currentFood, busy, activate, 
         {error && <><p role="alert">{error}</p><button className="row" onClick={refresh}>Reintentar menú</button></>}
         {!food && !error && <p role="status">Revisando tus preferencias de alimentación…</p>}
         {plan.days.map(day => <details key={day.date}>
-          <summary className="row">{label(day.date)} · {day.workout ? day.workout.time + ' · ' + day.workout.minutes + ' min · ' + day.workout.title : 'Descanso'}</summary>
+          <summary className="row">{label(day.date)} · {day.workout ? displayTime(day.workout.time) + ' · ' + day.workout.minutes + ' min · ' + day.workout.title : 'Descanso'}</summary>
           {food && mealRows(food, day.date)?.map(meal => <p key={meal.slot}>{meal.slot} · {meal.title}</p>)}
         </details>)}
         {shopping && <ShoppingPreview items={shopping} />}

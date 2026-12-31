@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { devices, expect, test, type APIRequestContext, type Locator, type Page, type Route } from '@playwright/test'
+import { selectTime } from '../time-field'
 import type { AccountCommand, AccountResult } from '../../src/contracts/accounts'
 import { example } from '../domain/example'
 
@@ -87,7 +88,7 @@ async function finishQuestionnaire(page: Page) {
   await later.click()
   await later.click()
   await choose('checkbox', 'Lunes', 'Miércoles', 'Domingo')
-  await form.getByLabel('Hora de entrenamiento', { exact: true }).fill('07:30')
+  await selectTime(form, 'Hora de entrenamiento', '7', '30', 'AM')
   await next.click()
   await choose('radio', '10 min')
   await choose('radio', 'Casa')
@@ -473,7 +474,7 @@ test('E7 · semana familiar, compras por hogar y relevo del lunes sin perder el 
       await button(mar, 'Entrenamiento').click()
       await button(mar, 'Recuperar sesión').click()
       const recovery = mar.getByRole('dialog', { name: 'Recuperar sesión', exact: true })
-      await expect(recovery).toContainText(/jueves\D+17\b.*07:30/i)
+      await expect(recovery).toContainText(/jueves\D+17\b.*7:30 AM/i)
       const before = (await accounts.mar.send({ type: 'view' })).view.snapshot!.active!
       const recovered = mar.waitForResponse(res => res.url() === origin + '/account' &&
         res.request().method() === 'POST' && res.request().postDataJSON().type === 'reschedule')

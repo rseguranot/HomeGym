@@ -16,6 +16,8 @@ import { planReminders, type ReminderInput } from '../reminders'
 import { loadPreferences, savePreferences, markDelivered, wasDelivered, type Preferences } from '../reminders/preferences'
 import { Modal, iso, label } from './Shared'
 import { onPageResume } from './page-resume'
+import { displayTime } from '../domain/display-time'
+import { QuietHoursRow, TimeField } from './ReminderTime'
 
 function clock() {
   const now = new Date()
@@ -61,7 +63,9 @@ function watchReminderHistory<T>(read: (signal: AbortSignal) => Promise<T>, publ
       .finally(() => { request.loading = false })
   }
   refresh()
-  const stop = onPageResume(refresh)
+  const stop = onPageResume(refresh, () => {
+    if (pending) pending.reconnected = false
+  })
   for (const event of events) window.addEventListener(event, refresh)
   return () => {
     pending?.controller.abort()
@@ -114,7 +118,9 @@ function AccountPanel({ remote, ...props }: Props & { remote: Remote }) {
       })
     }
     refresh()
-    const stop = onPageResume(refresh)
+    const stop = onPageResume(refresh, () => {
+      if (pending) pending.reconnected = false
+    })
     return () => {
       stop()
       pending?.controller.abort()
@@ -316,6 +322,8 @@ function Panel({ snapshot, food, home, account, readPhotoDates }: Props & { acco
     return () => document.removeEventListener('visibilitychange', deliver)
   }, [upcoming, nativeLoaded])
 
+  const invalidSilence = !!draft?.quietHours && draft.quietHours.start === draft.quietHours.end
+
   function toggle(slot: string, value?: string) {
     if (!draft) return
     const mealTimes = { ...draft.mealTimes }
@@ -341,7 +349,7 @@ function Panel({ snapshot, food, home, account, readPhotoDates }: Props & { acco
       {warning && <p role="alert">{warning}</p>}
       <form onSubmit={async event => {
         event.preventDefault()
-        if (saving) return
+        if (saving || invalidSilence) return
         if (account) {
           busy(true)
           try {
@@ -401,30 +409,36 @@ function Panel({ snapshot, food, home, account, readPhotoDates }: Props & { acco
           Entrenamiento
         </label>
         <small>15 minutos antes de cada sesión.</small>
+        <QuietHoursRow value={draft.quietHours} change={quietHours => {
+          const next = { ...draft }
+          if (quietHours) next.quietHours = quietHours
+          else delete next.quietHours
+          edit(next)
+        }} />
         <label className="row">
           <input type="checkbox" checked={draft.weekly !== false}
             onChange={e => edit({ ...draft, weekly: e.target.checked })} />
           Cierre semanal
         </label>
-        <small>Domingo a las 5:00 p. m. Revisa el próximo plan en Progreso.</small>
+        <small>Domingo a las 5:00 PM. Revisa el próximo plan en Progreso.</small>
         {age >= 18 && <>
           <label className="row">
             <input type="checkbox" checked={!!draft.weight} onChange={e => edit({ ...draft, weight: e.target.checked })} />
             Peso semanal
           </label>
-          <small>Domingo a las 9:00 a. m. si aún no lo registraste esta semana.</small>
+          <small>Domingo a las 9:00 AM si aún no lo registraste esta semana.</small>
           <label className="row">
             <input type="checkbox" checked={!!draft.measures} onChange={e => edit({ ...draft, measures: e.target.checked })} />
             Medidas mensuales
           </label>
-          <small>Primer domingo a las 9:15 a. m. si no tienes medidas de este mes.</small>
+          <small>Primer domingo a las 9:15 AM si no tienes medidas de este mes.</small>
         </>}
         {canTrackPhotos && <>
           <label className="row">
             <input type="checkbox" checked={!!draft.photos} onChange={e => edit({ ...draft, photos: e.target.checked })} />
             Fotos mensuales
           </label>
-          <small>Primer domingo del mes a las 9:30 a. m.</small>
+          <small>Primer domingo del mes a las 9:30 AM.</small>
         </>}
         {slots.map((slot, i) => {
           const time = draft.mealTimes[slot]
@@ -434,19 +448,18 @@ function Panel({ snapshot, food, home, account, readPhotoDates }: Props & { acco
                 onChange={e => toggle(slot, e.target.checked ? ['08:00','10:30','13:00','16:30','19:00'][i] : undefined)} />
               {slot}
             </label>
-            {time !== undefined && <label>Hora de {slot.toLowerCase()}
-              <input type="time" required value={time} onChange={e => toggle(slot, e.target.value)} />
-            </label>}
+            {time !== undefined && <TimeField label={'Hora de ' + slot.toLowerCase()}
+              value={time} change={value => toggle(slot, value)} />}
           </div>
         })}
         {error && <p role="alert">{error}</p>}
-        <button className="large primary">Guardar avisos</button>
+        <button className="large primary" disabled={invalidSilence}>Guardar avisos</button>
         </fieldset>
       </form>
       <h3>Próximos avisos guardados</h3>
       {upcoming.length === 0 && <p>No tienes avisos pendientes esta semana.</p>}
       {upcoming.slice(0, 5).map(r =>
-        <p key={r.key}>{label(r.date)} · {r.time} · {r.title} · {r.body}</p>)}
+        <p key={r.key}>{label(r.date)} · {displayTime(r.time)} · {r.title} · {r.body}</p>)}
     </Modal>}
   </>
 }

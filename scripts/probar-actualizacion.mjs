@@ -80,7 +80,14 @@ function questionnaire(page, cards) {
   }
   async function prepareAna() {
     await start('Ana', 'Femenino', 'Ganar fuerza', ['Lunes', 'Miércoles', 'Viernes'])
-    await time.fill('07:05')
+    await expect(time).toBeVisible()
+    if (await time.evaluate(el => el.tagName === 'INPUT')) {
+      await time.fill('07:05')
+    } else {
+      await form.getByLabel('Hora de entrenamiento · hora').selectOption('7')
+      await form.getByLabel('Hora de entrenamiento · minutos').selectOption('05')
+      await expect(form.getByLabel('Hora de entrenamiento · AM o PM')).toHaveValue('AM')
+    }
     await next.click()
     await answer('radio', '20 min', 'Casa')
     await answer('checkbox', 'Sin equipo')
@@ -117,12 +124,19 @@ async function verify(page, origin, replace) {
     await expect(diary.getByRole('button')).toHaveCount(1)
     await expect(diary.getByRole('button', { name: 'Desayuno · ' + title, exact: true })).toBeVisible()
   }
+  let twelveHour = false
+  async function checkSavedTime() {
+    if (!twelveHour) return expect(time).toHaveValue('16:45')
+    await expect(form.getByLabel('Hora de entrenamiento · hora')).toHaveValue('4')
+    await expect(form.getByLabel('Hora de entrenamiento · minutos')).toHaveValue('45')
+    await expect(form.getByLabel('Hora de entrenamiento · AM o PM')).toHaveValue('PM')
+  }
   async function checkPlan(registered = 0) {
     await expect(page.getByRole('heading', { name: /Hola,\s*Ana/i })).toBeVisible()
     await button(/^lunes\D+14\b/i).click()
-    await expect(button(/18:35.*Ver rutina/i)).toBeVisible()
+    await expect(button(twelveHour ? /6:35 PM.*Ver rutina/i : /18:35.*Ver rutina/i)).toBeVisible()
     await button(/^miércoles\D+16\b/i).click()
-    await expect(button(/07:05.*Ver rutina/i)).toBeVisible()
+    await expect(button(twelveHour ? /7:05 AM.*Ver rutina/i : /07:05.*Ver rutina/i)).toBeVisible()
     await button('Progreso').click()
     await expect(page.getByText('3 sesiones previstas', { exact: true })).toBeVisible()
     await expect(page.getByText(registered + ' de 35 comidas registradas', { exact: true })).toBeVisible()
@@ -179,7 +193,7 @@ async function verify(page, origin, replace) {
       await expect(button('Entrenamiento')).toHaveAttribute('aria-current', 'page')
       await expect(monday).toHaveAttribute('aria-pressed', 'true')
       await expect(page.getByText('Enfoque en piernas', { exact: true })).toBeVisible()
-      await expect(page.getByText(/^20 minutos · 18:35 · /)).toBeVisible()
+      await expect(page.getByText(twelveHour ? /^20 minutos · 6:35 PM · / : /^20 minutos · 18:35 · /)).toBeVisible()
       await expect(button('Empezar entrenamiento')).toBeEnabled()
     }
   }
@@ -219,7 +233,8 @@ async function verify(page, origin, replace) {
   assert.equal((await page.reload({ waitUntil: 'domcontentloaded' })).status(), 200)
   assert.equal(new URL(page.url()).origin, origin)
   await expect(form.getByText('Pregunta 11 de 21', { exact: true })).toBeVisible()
-  await expect(time).toHaveValue('16:45')
+  twelveHour = await time.evaluate(el => el.tagName !== 'INPUT')
+  await checkSavedTime()
   await back.click()
   await expect(form.getByRole('checkbox', { checked: true })).toHaveCount(2)
   for (const name of ['Martes', 'Jueves']) {
@@ -240,7 +255,7 @@ async function verify(page, origin, replace) {
     await later.click()
   }
   await next.click()
-  await expect(time).toHaveValue('16:45')
+  await checkSavedTime()
   await button('Salir').click()
   await button('Entrar como Ana').click()
   await checkPlan(testDiary ? 1 : 0)

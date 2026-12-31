@@ -1,3 +1,4 @@
+import { displayTime } from '../domain/display-time'
 import { holdUpdates } from '../updates/guard'
 import { ListenWeek } from './ListenWeek'
 import type { WeeklyResult } from '../contracts/workout'
@@ -207,7 +208,7 @@ export function Training({
   return (
     <>
       <p>
-        {preview?.minutes ?? workout.minutes} minutos · {workout.time} ·{' '}
+        {preview?.minutes ?? workout.minutes} minutos · {displayTime(workout.time)} ·{' '}
         {preview?.location ?? location}
       </p>
       {preview?.focus && <p>{preview.title}</p>}

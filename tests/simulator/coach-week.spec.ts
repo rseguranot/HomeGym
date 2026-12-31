@@ -14,7 +14,7 @@ test('Ana acorta una sola semana tras cerrar dos entrenamientos por falta de tie
   const app = page.frameLocator('iframe[title="HomeGym"]')
   const button = (name: string | RegExp) => app.getByRole('button', { name, exact: true })
   const player = app.getByRole('dialog', { name: 'Entrenamiento guiado' })
-  const duration = app.getByText(/^\d+ minutos · \d{2}:\d{2} · /)
+  const duration = app.getByText(/^\d+ minutos · \d{1,2}:\d{2} (?:AM|PM) · /)
   const preview = app.getByRole('dialog', { name: 'Próxima semana' })
   const sessions = (minutes: number) => preview.locator('summary').filter({ hasText: '· ' + minutes + ' min ·' })
   const privateNote = 'Tuve que salir.'

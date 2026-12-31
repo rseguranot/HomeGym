@@ -17,12 +17,12 @@ test('Ana puede omitir y luego recuperar el domingo la sesión del lunes sin alt
     await button('Recuperar sesión').click()
     await expect(dialog).toBeVisible()
     await expect(dialog).toContainText(/lunes\D+14\b/i)
-    await expect(dialog).toContainText(/domingo\D+20\b.*07:30/i)
+    await expect(dialog).toContainText(/domingo\D+20\b.*7:30 AM/i)
   }
 
   async function checkWorkout() {
     await expect(app.getByRole('heading', { name: 'Fuerza de cuerpo completo' })).toBeVisible()
-    await expect(app.getByText(/^20 minutos · 07:30 · /)).toBeVisible()
+    await expect(app.getByText(/^20 minutos · 7:30 AM · /)).toBeVisible()
     await expect(button('Empezar entrenamiento')).toBeEnabled()
   }
 

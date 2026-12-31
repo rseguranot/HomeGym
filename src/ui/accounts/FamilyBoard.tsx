@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from 'react'
 import type { AccountCommand, AccountResult, AccountView } from '../../contracts/accounts'
 import type { MedalCategory, Support } from '../../progress'
+import { MemberCard } from '../FamilyMetrics'
 import { label, Modal } from '../Shared'
 import { onPageResume } from '../page-resume'
 
@@ -90,8 +91,8 @@ function Activity({ view, send }: Props) {
         data.members.some(member => member.id === item.profileId) && Object.hasOwn(options, item.support))
       setBoard({
         ...data,
-        members: data.members.map(({ id, name, count, minutes, sessions, medals }) =>
-          ({ id, name, count, minutes, sessions, medals })),
+        members: data.members.map(({ id, name, count, minutes, sessions, medals, weight }) =>
+          ({ id, name, count, minutes, sessions, medals, weight })),
         reactions,
       })
       if (reaction) {
@@ -173,18 +174,20 @@ function Activity({ view, send }: Props) {
         {notice && <p role="status">{notice}</p>}
         <p className="eyebrow">Semana del {label(current.monday)}</p>
         {current.members.map(member => (
-          <section className="panel" key={member.id} aria-label={member.name}>
-            <h3>{member.name}</h3>
-            <p>{member.count
+          <MemberCard key={member.id} name={member.name} weight={member.weight}
+            household={view.family?.households.find(home =>
+              home.id === view.family?.members.find(m => m.id === member.id)?.householdId)?.name}
+            medal={member.medals[0] && medals[member.medals[0].category]}
+            activity={member.count
               ? `${member.count} ${member.count === 1 ? 'sesión' : 'sesiones'} · ${duration(member.minutes)}`
-              : 'Sin sesiones esta semana.'}</p>
+              : 'Sin sesiones esta semana.'}>
             {current.leaders.sessions.includes(member.id) && <p>Más sesiones de la semana</p>}
             {current.leaders.minutes.includes(member.id) && <p>Más minutos de la semana</p>}
             {member.sessions.map(session => reactions(session.targetId,
               `${session.title} · ${label(session.date)} · ${duration(session.minutes)}`))}
             {member.medals.map(medal => reactions(medal.targetId,
               `Medalla · ${medals[medal.category]} · ${label(medal.date)}`))}
-          </section>
+          </MemberCard>
         ))}
       </>}
     </Modal>}

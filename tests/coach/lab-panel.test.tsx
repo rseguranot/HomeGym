@@ -21,6 +21,16 @@ const owner: CoachResult = {
   budget: { period: '2026-12', global: balance(2000, 400), family: balance(1000, 400) },
 }
 
+const portfolio: CoachResult = {
+  ...owner,
+  budgetFamilyId: 'robles',
+  budgetFamilies: [
+    { id: 'robles', name: 'Robles', balance: owner.budget!.family },
+    { id: 'ceibas', name: 'Ceibas', balance: { ...balance(1000, 200), held: 100, available: 700 } },
+    { id: 'palmas', name: 'Palmas', balance: balance(800, 100) },
+  ],
+}
+
 afterEach(() => {
   cleanup()
   send.mockReset()
@@ -44,9 +54,11 @@ it('retira la respuesta anterior y su lectura si la nueva consulta falla', async
 })
 
 async function openBudget() {
-  send.mockResolvedValueOnce(owner)
+  send.mockResolvedValueOnce(owner).mockResolvedValueOnce(portfolio)
   render(<LabCoach />)
   fireEvent.click(await screen.findByText('Presupuesto del coach'))
+  await screen.findByText('Familia que editas')
+  expect(send.mock.calls[1][0]).toEqual({ type: 'budgetStatus' })
   return {
     global: screen.getByLabelText('Límite general (microdólares)'),
     family: screen.getByLabelText('Límite familiar (microdólares)'),
@@ -61,17 +73,18 @@ it('edita ambos límites, muestra los avisos aun con el panel cerrado y permite 
   expect(screen.getByText(/400 de 1000 usados/)).toHaveTextContent('600 disponibles')
   fireEvent.change(family, { target: { value: '450' } })
   fireEvent.click(save)
-  expect(send).toHaveBeenCalledTimes(1)
+  expect(send).toHaveBeenCalledTimes(2)
   fireEvent.change(global, { target: { value: '500' } })
   fireEvent.change(family, { target: { value: '400' } })
   send.mockResolvedValueOnce({
-    ...basic, available: false,
+    ...portfolio, available: false,
+    budgetFamilies: [{ id: 'robles', name: 'Robles', balance: balance(400, 400, 100) }],
     budget: { period: '2026-12', global: balance(500, 400, 80), family: balance(400, 400, 100) },
   })
   fireEvent.click(save)
   await screen.findByText('Límites guardados.')
-  expect(send.mock.calls[1][0]).toEqual({
-    type: 'setBudget', period: '2026-12', expectedGlobal: 2000, expectedFamily: 1000, global: 500, family: 400,
+  expect(send.mock.calls[2][0]).toEqual({
+    type: 'setBudget', familyId: 'robles', period: '2026-12', expectedGlobal: 2000, expectedFamily: 1000, global: 500, family: 400,
   })
   fireEvent.click(screen.getByText('Presupuesto del coach'))
   const alert = screen.getByRole('alert')
@@ -82,11 +95,43 @@ it('edita ambos límites, muestra los avisos aun con el panel cerrado y permite 
   expect(screen.getByText(/Tu plan sigue disponible/)).toBeVisible()
   expect(screen.getByText('Memoria privada (0)')).toBeVisible()
   fireEvent.click(screen.getByText('Presupuesto del coach'))
-  send.mockResolvedValueOnce(owner)
+  send.mockResolvedValueOnce(portfolio)
   fireEvent.click(screen.getByRole('button', { name: 'Actualizar presupuesto' }))
   expect(await screen.findByLabelText('Pregunta sobre tu plan')).toBeEnabled()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   expect(screen.getByLabelText('Límite familiar (microdólares)')).toHaveValue(1000)
+})
+
+it('muestra los saldos y evita arrastrar el límite de otra familia al cambiar la selección', async () => {
+  const { family, global, save } = await openBudget()
+  const limit = () => screen.getByLabelText('Límite familiar (microdólares)')
+  fireEvent.change(global, { target: { value: '2300' } })
+  fireEvent.change(family, { target: { value: '900' } })
+  fireEvent.click(screen.getByRole('radio', { name: /Ceibas.*700 disponibles.*100 reservados/ }))
+  expect(limit()).toHaveValue(1000)
+  expect(global).toHaveValue(2300)
+  fireEvent.click(screen.getByRole('radio', { name: /Palmas/ }))
+  expect(limit()).toHaveValue(800)
+  fireEvent.change(limit(), { target: { value: '500' } })
+  send.mockResolvedValueOnce({
+    ...portfolio, budgetFamilyId: 'palmas',
+    budget: { period: '2026-12', global: balance(2300, 400), family: balance(500, 100) },
+    budgetFamilies: [...portfolio.budgetFamilies!.slice(0, 2),
+      { id: 'palmas', name: 'Palmas', balance: balance(500, 100) }],
+  })
+  fireEvent.click(save)
+  await screen.findByText('Límites guardados.')
+  expect(send.mock.calls[2][0]).toEqual({
+    type: 'setBudget', period: '2026-12', familyId: 'palmas', expectedGlobal: 2000, expectedFamily: 800,
+    global: 2300, family: 500,
+  })
+  expect(screen.getByRole('radio', { name: /Palmas.*400 disponibles/ })).toBeChecked()
+  expect(limit()).toHaveValue(500)
+  send.mockRejectedValueOnce(new AccountRejection(404, 'Ya no existe.'))
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar presupuesto' }))
+  await screen.findByText('Ya no existe.')
+  expect(send.mock.calls[3][0]).toEqual({ type: 'budgetStatus', familyId: 'palmas' })
+  expect(screen.queryByText('Palmas')).toBeNull()
 })
 
 it('sin el permiso del servidor no ofrece controles ni saldos y renueva el ID tras una denegación', async () => {
@@ -111,7 +156,7 @@ it('sin el permiso del servidor no ofrece controles ni saldos y renueva el ID tr
 })
 
 it.each([new Expired('Vuelve a entrar.'), new AccountRejection(403, 'Acceso denegado.'),
-  new AccountRejection(409, 'El presupuesto cambió.')])('oculta los importes al perder autorización o vigencia, caso %#', async error => {
+  new AccountRejection(404, 'La familia ya no existe.'), new AccountRejection(409, 'El presupuesto cambió.')])('oculta los importes al perder autorización o vigencia, caso %#', async error => {
   const { save } = await openBudget()
   send.mockRejectedValueOnce(error)
   fireEvent.click(save)

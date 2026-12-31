@@ -30,7 +30,7 @@ test('el coach local distingue el día consultado, el resumen, las comidas y una
   await ask('Hoy quiero piernas veinte minutos sin equipo', /Selecciona el día de hoy/)
   await expect(button('Revisar en Entrenamiento')).toHaveCount(0)
   await ask('¿Qué rutina me toca?', /martes.*descanso/)
-  await ask('¿Qué me toca hoy?', /lunes.*07:30/)
+  await ask('¿Qué me toca hoy?', /lunes.*7:30 AM/)
   await ask('¿Cómo voy esta semana?', /0 de 3 sesiones completadas.*0 de 35 comidas registradas/)
   await ask('¿Qué hay de cena?', /martes.*Cena/)
   await askTuesdaySnack('¿Qué tenemos de merienda de la mañana?', 'mañana')

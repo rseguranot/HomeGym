@@ -39,7 +39,7 @@ test('mover la rutina invalida la vista vieja y el inicio reserva un solo dispos
   }
   await button(page, 'Recuperar sesión').click()
   const dialog = page.getByRole('dialog', { name: 'Recuperar sesión' })
-  await expect(dialog).toContainText(/martes\D+15\b.*07:30/i)
+  await expect(dialog).toContainText(/martes\D+15\b.*7:30 AM/i)
   await button(page, 'Omitir').click()
   expect((await send({ type: 'view' })).view.snapshot).toEqual(first)
   await button(page, 'Recuperar sesión').click()

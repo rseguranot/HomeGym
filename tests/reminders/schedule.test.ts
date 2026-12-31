@@ -39,18 +39,18 @@ describe('Avisos locales del plan activo', () => {
   })
 
   it.each([
-    ['00:00', '2023-12-31', '23:45'],
-    ['00:05', '2023-12-31', '23:50'],
-    ['00:14', '2023-12-31', '23:59'],
-    ['00:15', '2024-01-01', '00:00'],
-    ['01:03', '2024-01-01', '00:48'],
-    ['23:59', '2024-01-01', '23:44'],
-  ])('anticipa 15 minutos la sesión del lunes a las %s', (time, date, expected) => {
+    ['00:00', '2023-12-31', '23:45', '12:00 AM'],
+    ['00:05', '2023-12-31', '23:50', '12:05 AM'],
+    ['00:14', '2023-12-31', '23:59', '12:14 AM'],
+    ['00:15', '2024-01-01', '00:00', '12:15 AM'],
+    ['01:03', '2024-01-01', '00:48', '1:03 AM'],
+    ['23:59', '2024-01-01', '23:44', '11:59 PM'],
+  ])('anticipa 15 minutos la sesión del lunes a las %s', (time, date, expected, label) => {
     const input = setup({ days: [0], time })
     const reminders = planReminders(input)
     expect(reminders).toHaveLength(1)
     expect(reminders[0]).toMatchObject({ kind: 'workout', profileId: profile.id, date, time: expected })
-    expect(reminders[0]!.body).toContain(time)
+    expect(reminders[0]!.body).toContain('a las ' + label)
   })
 
   it.each([

@@ -1,4 +1,5 @@
 import { devices, expect, test, type Page } from '@playwright/test'
+import { selectTime } from '../time-field'
 
 const publicInstallable = process.env.HG_INSTALLABLE_PUBLIC === '1'
 test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
@@ -127,7 +128,7 @@ test('la entrada instalable recupera una serie sin red y conserva la corrección
     const skip = name === 'Ganar fuerza' ? 3 : name === 'Principiante' ? 2 : 0
     for (let i = 0; i < skip; i++) await later.click()
   }
-  await label('Hora de entrenamiento').fill('07:30')
+  await selectTime(form, 'Hora de entrenamiento', '7', '30', 'AM')
   await next.click()
   for (const name of ['20 min', 'Casa', 'Sin equipo', 'Sin saltos', 'Variada', 'Ninguna']) {
     await label(name).check()

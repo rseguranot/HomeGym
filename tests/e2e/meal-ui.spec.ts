@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { selectTime } from '../time-field'
 
 test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
 
@@ -37,10 +38,7 @@ async function acceptWeek(page: Page, profile: 'Ana' | 'Juan') {
     await form.getByRole('checkbox', { name, exact: true }).check()
   }
   await next.tap()
-  const time = form.getByLabel('Hora de entrenamiento')
-  await time.fill('07:05')
-  await time.blur()
-  await expect(time).toHaveValue('07:05')
+  await selectTime(form, 'Hora de entrenamiento', '7', '05', 'AM')
   await next.tap()
   await choose('20 min', 'Casa', 'Sin equipo')
   await later.tap() // Objetos de la casa

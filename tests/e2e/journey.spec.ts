@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { selectTime } from '../time-field'
 
 test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
 
@@ -68,7 +69,7 @@ async function fillQuestionnaire(page: Page, profile: 'Ana' | 'Juan') {
   }
 
   await next.click()
-  await form.getByLabel('Hora de entrenamiento', { exact: true }).fill(ana ? '07:05' : '16:45')
+  await selectTime(form, 'Hora de entrenamiento', ana ? '7' : '4', ana ? '05' : '45', ana ? 'AM' : 'PM')
   await next.click()
   await choose(ana ? '20 min' : '15 min')
   await choose('Casa')
@@ -161,15 +162,15 @@ test('reanuda el cuestionario, ajusta solo el lunes y conserva la semana al acti
   const days = page.getByTestId('day')
   const monday = days.nth(0)
   const dialog = page.getByRole('dialog')
-  await expect(days.filter({ hasText: '07:05' })).toHaveCount(3)
-  await expect(monday).toContainText('07:05')
+  await expect(days.filter({ hasText: '7:05 AM' })).toHaveCount(3)
+  await expect(monday).toContainText('7:05 AM')
   await expect(monday).toContainText('Huevos con tomate')
   const original = await days.allTextContents()
-  const adjusted = original[0]!.replace('07:05', '18:30')
+  const adjusted = original[0]!.replace('7:05 AM', '6:30 PM')
   const unchanged = original.slice(1)
 
   await button(page, 'Hacer ajustes').click()
-  await dialog.getByLabel('Nueva hora', { exact: true }).fill('18:30')
+  await selectTime(dialog, 'Nueva hora', '6', '30', 'PM')
   await button(dialog, 'Guardar horario').click()
   await expect(dialog).toBeHidden()
   await expect(days).toHaveText([adjusted, ...unchanged])
@@ -193,12 +194,12 @@ test('reanuda el cuestionario, ajusta solo el lunes y conserva la semana al acti
   await expectCalendar(page, 'Ana')
   await page.reload()
   await expectCalendar(page, 'Ana')
-  await expect(page.getByText(/18:30/)).toBeVisible()
+  await expect(page.getByText(/6:30 PM/)).toBeVisible()
   await expect(page.getByText(/Avena con manzana/i)).toBeVisible()
   await page.getByRole('button', { name: /miércoles|(?:^|\D)16(?!\d)/i }).click()
-  await expect(page.getByText(/07:05/)).toBeVisible()
+  await expect(page.getByText(/7:05 AM/)).toBeVisible()
   await page.getByRole('button', { name: /lunes|(?:^|\D)14(?!\d)/i }).click()
-  await expect(page.getByText(/18:30/)).toBeVisible()
+  await expect(page.getByText(/6:30 PM/)).toBeVisible()
 })
 
 test('mantiene dos semanas y dos cuestionarios separados en el mismo navegador', async ({ page }) => {
@@ -209,8 +210,8 @@ test('mantiene dos semanas y dos cuestionarios separados en el mismo navegador',
   await logout(page)
   await fillQuestionnaire(page, 'Juan')
   const days = page.getByTestId('day')
-  await expect(days.filter({ hasText: '16:45' })).toHaveCount(2)
-  await expect(days.filter({ hasText: '07:05' })).toHaveCount(0)
+  await expect(days.filter({ hasText: '4:45 PM' })).toHaveCount(2)
+  await expect(days.filter({ hasText: '7:05 AM' })).toHaveCount(0)
   await expect(days.filter({ hasText: /lechosa/i })).toHaveCount(0)
   await expect(days.nth(2)).toContainText('Merienda de la mañana · Guineo maduro')
   await button(page, 'Aceptar mi plan').click()
@@ -218,6 +219,6 @@ test('mantiene dos semanas y dos cuestionarios separados en el mismo navegador',
   await logout(page)
   await button(page, 'Entrar como Ana').click()
   await expectCalendar(page, 'Ana')
-  await expect(page.getByText(/07:05/)).toBeVisible()
-  await expect(page.getByText(/16:45/)).toHaveCount(0)
+  await expect(page.getByText(/7:05 AM/)).toBeVisible()
+  await expect(page.getByText(/4:45 PM/)).toHaveCount(0)
 })

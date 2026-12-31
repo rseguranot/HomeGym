@@ -1,3 +1,4 @@
+import { displayTime } from '../domain/display-time'
 import { useEffect, useState } from 'react'
 import type { Remote } from './weekSummary'
 import type { Snapshot } from '../contracts'
@@ -75,7 +76,7 @@ export function RecoveryControl({ snapshot, date, apply, select, busy, remote }:
     <button className="row" disabled={busy} onClick={() => { report(''); show(true) }}>Recuperar sesión</button>
     {open && <Modal title="Recuperar sesión" close={() => show(false)}>
       <p>No tengo un registro de «{workout.title}» del {label(proposal.from)} en este dispositivo.</p>
-      <p>¿La movemos al {label(proposal.to)} a las {proposal.time}? Dura {workout.minutes} minutos.{remote && ' Hora de Santo Domingo.'}</p>
+      <p>¿La movemos al {label(proposal.to)} a las {displayTime(proposal.time)}? Dura {workout.minutes} minutos.{remote && ' Hora de Santo Domingo.'}</p>
       <p>Tus demás entrenamientos, comidas y horario habitual se mantienen.</p>
       {error && <p role="alert">{error}</p>}
       <button className="large primary" disabled={busy} onClick={confirm}>Confirmar cambio</button>

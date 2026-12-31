@@ -33,8 +33,7 @@ export function watchWorkoutHistory<T>(
     })
   }
   refresh()
-  const stop = onPageResume(refresh)
-  window.addEventListener('offline', offline)
+  const stop = onPageResume(refresh, offline)
   const stopReceipts = watchWorkoutReceipts(profileId, () => {
     cancel()
     refresh()
@@ -42,7 +41,6 @@ export function watchWorkoutHistory<T>(
   return () => {
     cancel()
     stop()
-    window.removeEventListener('offline', offline)
     stopReceipts()
   }
 }
