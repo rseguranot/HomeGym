@@ -8,7 +8,7 @@
 2. **Piloto privado.** En `us-east-1` solo se encontró la pila activa `HomeGym-Simulador` entre las de HomeGym. Antes del ensayo con cuentas de Google, preparar el [origen independiente y el retorno OAuth](infra-e2.md#antes-de-activar-el-entorno). La IA de pago permanece desactivada hasta confirmar límites y conciliación.
 3. **Diario.** En Chromium y WebKit se probó el [cierre de una pestaña antes de recibir la confirmación](#cierre-de-una-pestaña-durante-el-envío), también sin Web Locks. En dos teléfonos, repetir el registro distinto del mismo turno y la [recuperación después de vencer la sesión](alimentacion-e4.md#recuperar-un-pendiente-tras-vencer-la-sesión).
 4. **Interfaz familiar.** Se [cotejaron las fichas, los saldos y el silencio en dos sesiones](#comprobaciones-con-dos-sesiones). Queda repetir en teléfonos el cambio de horario nocturno y comprobar la entrega de avisos al terminar el silencio.
-5. **Siguiente prueba de laboratorio.** Se verificó el [cierre de una pestaña antes y después de guardar un cambio](#cierre-antes-o-después-de-guardar-el-primer-cambio). Durante el relevo, modificar el mismo plato desde otro dispositivo. Comprobar que la segunda pestaña respete la versión de la cuenta, permita revisar las copias pendientes y no adelante operaciones posteriores.
+5. **Siguiente prueba de laboratorio.** Se comprobó la [edición del mismo plato durante el relevo entre pestañas](#cambios-desde-otro-equipo-durante-el-relevo). En dos navegadores, perder la respuesta al guardar las horas de silencio y cambiarlas desde el segundo antes de que el primero consulte la cuenta. Comprobar que el horario más reciente siga vigente en AM/PM y que el primer equipo no repita el guardado.
 
 Consultar la [aceptación de las doce entregas](#aceptación-de-las-doce-entregas) y el [registro de la versión familiar](#versión-familiar--codexversion-familiar). Las ramas y versiones anteriores se conservan como antecedentes.
 
@@ -899,3 +899,13 @@ El [ensayo de dos pestañas](../tests/accounts-mobile/diary-tabs.spec.ts) combin
 Si la cuenta no recibió el primer cambio, la segunda pestaña envía los tres. Si ya lo recibió, envía los dos restantes. Los seis casos verifican los identificadores y el orden de las operaciones, las revisiones de la cuenta y el contenido completo del diario. Una segunda lectura confirma que no quedan pendientes ni conflictos y que no se repiten envíos. Queda repetir el cierre forzado de la aplicación en teléfonos físicos.
 
 En Windows pasaron la comprobación de tipos y los 24 casos de pestañas en Chromium y WebKit. En GitHub, [3845b46](https://github.com/rseguranot/HomeGym/actions/runs/53061523648) completó los cinco controles. Los [48 recorridos de cuentas](https://github.com/rseguranot/HomeGym/actions/runs/53061523648/job/164307424779) incluyen los doce nuevos casos de cierre. También pasaron [2.698 pruebas de Vitest, 52 de extremo a extremo y 116 del simulador](https://github.com/rseguranot/HomeGym/actions/runs/53061523648/job/164307424752), [6 de la demo instalable](https://github.com/rseguranot/HomeGym/actions/runs/53061523648/job/164307424375) y la [actualización de 0.14.0 a 0.15.0 en el emulador de Android](https://github.com/rseguranot/HomeGym/actions/runs/53061523648/job/164307424742).
+
+### Cambios desde otro equipo durante el relevo
+
+El [recorrido del diario](../tests/accounts-mobile/diary-tabs.spec.ts) usa dos pestañas sin Web Locks y simula otro equipo con el mismo perfil ficticio en un contexto de navegador independiente. Las pestañas comparten su cola de IndexedDB. El otro equipo solo comparte la cuenta del servidor en memoria.
+
+El segundo equipo corrige el mismo plato antes o después de que se guarde la primera corrección, después de un alta o antes de una eliminación. La pestaña que continúa muestra la versión de la cuenta y conserva las tres copias para revisión. Al descartarlas una por una, las operaciones posteriores siguen en pausa aunque su número de revisión coincida con el de la cuenta. Se vuelve a habilitar el registro sin conexión tras resolver la última copia.
+
+Si el otro equipo ya hizo la misma corrección o eliminación, la pestaña reconoce el cambio y envía solo los dos restantes. Una nueva consulta verifica que el diario coincide con el previsto y que la cola queda vacía.
+
+En Windows pasaron la comprobación de tipos y los 36 casos de pestañas en Chromium y WebKit, incluidos doce con un segundo equipo simulado. Sigue pendiente repetir el relevo en teléfonos físicos.
