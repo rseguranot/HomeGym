@@ -17,6 +17,27 @@ interface RoutineContext {
   review: (options: Today) => void
 }
 
+class UnconfirmedBudget extends Error {}
+
+function uncertainResponse(error: unknown) {
+  return error instanceof TypeError || error instanceof SyntaxError ||
+    (error instanceof DOMException && ['TimeoutError', 'AbortError'].includes(error.name)) ||
+    (error instanceof AccountRejection && error.status >= 500)
+}
+
+async function confirmBudget(change: Extract<CoachCommand, { type: 'setBudget' }>, signal: AbortSignal) {
+  // El servidor puede haber guardado ambos límites. Consultar la misma familia sin reenviar el borrador.
+  const current = await sendLabCoach({ type: 'budgetStatus', familyId: change.familyId }, signal).catch(error => {
+    if (!uncertainResponse(error)) throw error
+  })
+  const budget = current?.budget
+  const row = current?.budgetFamilies?.find(family => family.id === change.familyId)
+  if (!current || current.budgetFamilyId !== change.familyId || budget?.period !== change.period ||
+      budget.global.limit !== change.global || budget.family.limit !== change.family || row?.balance.limit !== change.family)
+    throw new UnconfirmedBudget('No pudimos confirmar los límites. Actualiza antes de volver a editar.')
+  return current
+}
+
 export function LabCoach({ routine }: { routine?: RoutineContext }) {
   const [data, setData] = useState<CoachResult>()
   const [question, ask] = useState('')
@@ -32,8 +53,10 @@ export function LabCoach({ routine }: { routine?: RoutineContext }) {
     warn('')
     try {
       const next = await sendLabCoach(cmd, controller.signal).catch((error) => {
-        if (controller.signal.aborted || cmd.type !== 'ask' ||
-            !(error instanceof AccountRejection) || error.status !== 429) throw error
+        if (controller.signal.aborted) throw error
+        if (cmd.type === 'setBudget' && cmd.familyId && uncertainResponse(error))
+          return confirmBudget(cmd, controller.signal)
+        if (cmd.type !== 'ask' || !(error instanceof AccountRejection) || error.status !== 429) throw error
         // Otra sesión agotó el saldo. La denegación anterior conserva su ID.
         retry.current = null
         warn(error.message)
@@ -63,12 +86,12 @@ export function LabCoach({ routine }: { routine?: RoutineContext }) {
       return true
     } catch (e) {
       if (controller.signal.aborted) return false
-      if (e instanceof Expired || (e instanceof AccountRejection && [401, 403, 404, 409].includes(e.status))) {
+      if (e instanceof Expired || (e instanceof AccountRejection && [401, 403, 404].includes(e.status))) {
         setData(undefined)
-        if (!(e instanceof AccountRejection && e.status === 409)) {
-          ask('')
-          retry.current = null
-        }
+        ask('')
+        retry.current = null
+      } else if (e instanceof UnconfirmedBudget || (e instanceof AccountRejection && e.status === 409)) {
+        setData(undefined)
       }
       warn(e instanceof Error ? e.message : 'No pudimos consultar. Intenta de nuevo.')
       return false

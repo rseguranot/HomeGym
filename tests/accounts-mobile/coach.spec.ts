@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { build } from 'esbuild'
 declare const kitchenLab: typeof import('../integration/kitchen-lab')
 
-test('la memoria del coach es privada y el límite conserva el plan', async ({
+test('el coach protege la memoria y recupera los límites de dos familias sin repetir el guardado', async ({
   page,
   browser,
   browserName,
@@ -18,15 +18,22 @@ test('la memoria del coach es privada y el límite conserva el plan', async ({
   })
   const guest = await browser.newPage()
   const second = await browser.newPage()
+  const admin = await browser.newPage()
   try {
-    for (const current of [page, guest]) {
+    for (const current of [page, guest, admin]) {
       await current.goto(origin)
       await current.getByText('Entrar al laboratorio').waitFor()
       await current.addScriptTag({ content: script.outputFiles[0].text })
     }
     const token = await page.evaluate(() => kitchenLab.create())
     const invitation = await page.evaluate(() => kitchenLab.inviteBudgetAdmin())
-    await guest.evaluate(value => kitchenLab.createSecondFamily(value), invitation)
+    await admin.evaluate(value => kitchenLab.createSecondFamily(value), invitation)
+    await admin.evaluate(async () => { await kitchenLab.acceptPlan(1) })
+    await admin.reload()
+    await admin.getByRole('button', { name: 'Hablar con Sofía' }).click()
+    const ceibas = admin.getByRole('dialog')
+    await expect(ceibas.getByLabel('Pregunta sobre tu plan')).toBeEnabled()
+    await expect(ceibas.getByText('Presupuesto del coach')).toHaveCount(0)
     await guest.evaluate((value) => kitchenLab.accept(value), token)
     await page.evaluate(() => kitchenLab.authorize(1))
     await guest.evaluate(() => kitchenLab.authorize(1.5))
@@ -68,6 +75,39 @@ test('la memoria del coach es privada y el límite conserva el plan', async ({
     await expect(stale.getByRole('radio', { name: /Robles.*1000 disponibles/ })).toBeChecked()
     await stale.getByRole('radio', { name: /Ceibas.*500 disponibles/ }).check()
     await expect(stale.getByLabel('Límite familiar (microdólares)')).toHaveValue('500')
+
+    // El servidor pausa Ceibas y se pierde la respuesta al segundo dispositivo de Alex.
+    const selected = await stale.getByRole('radio', { name: /Ceibas/ }).inputValue()
+    const writes: string[] = []
+    const reads: string[] = []
+    await second.route(origin + '/coach', async route => {
+      if (route.request().method() !== 'POST') return route.continue()
+      const command = route.request().postDataJSON()
+      if (command.type === 'setBudget') {
+        writes.push(command.familyId)
+        await expect(await route.fetch({ maxRetries: 0 })).toBeOK()
+        return route.abort('failed')
+      }
+      if (command.type === 'budgetStatus') reads.push(command.familyId)
+      return route.continue()
+    })
+    await stale.getByLabel('Límite familiar (microdólares)').fill('0')
+    await stale.getByRole('button', { name: 'Guardar límites' }).click()
+    await expect(stale.getByText('Límites guardados.')).toBeVisible()
+    expect(writes).toEqual([selected])
+    expect(reads).toEqual([selected])
+    await expect(stale.getByRole('radio', { name: /Ceibas.*0 de 0 usados.*0 disponibles/ })).toBeChecked()
+    await expect(stale.getByLabel('Límite familiar (microdólares)')).toHaveValue('0')
+    await expect(stale.getByRole('radio', { name: /Robles.*0 de 1000 usados.*1000 disponibles/ })).toBeVisible()
+    await expect(stale).toContainText('0 de 2000 usados · 2000 disponibles')
+    await expect(stale.getByLabel('Pregunta sobre tu plan')).toBeEnabled()
+
+    // Mar aún tenía la consulta abierta al pausarse su familia.
+    await ceibas.getByLabel('Pregunta sobre tu plan').fill('¿Qué me toca hoy?')
+    await ceibas.getByRole('button', { name: 'Consultar', exact: true }).click()
+    await expect(ceibas).toContainText('Consultas en pausa')
+    await expect(ceibas.getByText('Presupuesto del coach')).toHaveCount(0)
+
     await chat.getByText('Presupuesto del coach').click()
     await chat.getByText('Memoria privada (0)').click()
     const note = chat.getByLabel('Nota para el coach')
@@ -91,6 +131,12 @@ test('la memoria del coach es privada y el límite conserva el plan', async ({
       await expect(chat.getByRole('status')).toContainText('sesiones')
     }
     await expect(chat).toContainText('Consultas en pausa')
+    await stale.getByRole('button', { name: 'Actualizar presupuesto' }).click()
+    await expect(stale).toContainText('1000 de 2000 usados · 1000 disponibles')
+    await expect(stale.getByRole('radio', { name: /Robles.*1000 de 1000 usados.*0 disponibles/ })).toBeVisible()
+    await expect(stale.getByRole('radio', { name: /Ceibas.*0 de 0 usados.*0 disponibles/ })).toBeChecked()
+    expect(writes).toEqual([selected])
+    expect(reads).toEqual([selected, selected])
     await chat.getByRole('button', { name: 'Olvidar' }).click()
     await expect(chat).toContainText('Memoria privada (0)')
     await chat.getByRole('button', { name: 'Ver menú' }).click()
@@ -98,6 +144,6 @@ test('la memoria del coach es privada y el límite conserva el plan', async ({
       app.getByRole('list', { name: 'Comidas del día' }).getByRole('listitem'),
     ).toHaveCount(5)
   } finally {
-    await Promise.all([guest.close(), second.close()])
+    await Promise.all([guest.close(), second.close(), admin.close()])
   }
 })

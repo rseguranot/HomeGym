@@ -25,7 +25,7 @@ export async function accept(token: string) {
   await sendCommand({ type: 'acceptInvite', token, age: 25 })
 }
 
-export async function authorize(portions: number) {
+export async function acceptPlan(portions: number) {
   const before = (await sendCommand({ type: 'view' })).view
   const draft = await sendCommand({
     type: 'planner',
@@ -41,6 +41,11 @@ export async function authorize(portions: number) {
     revision: draft.view.snapshot!.revision,
     action: { type: 'accept' },
   })
+  return view
+}
+
+export async function authorize(portions: number) {
+  const view = await acceptPlan(portions)
   const initial = await loadFood({ mode: 'account', view })
   const ready = await initial.change({ type: 'portions', portions })
   if (ready.status !== 'ready') throw new Error('Faltan porciones')

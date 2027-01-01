@@ -134,6 +134,85 @@ it('muestra los saldos y evita arrastrar el límite de otra familia al cambiar l
   expect(screen.queryByText('Palmas')).toBeNull()
 })
 
+const updated: CoachResult = {
+  ...portfolio, budgetFamilyId: 'palmas',
+  budget: { period: '2026-12', global: balance(2200, 400), family: balance(500, 100) },
+  budgetFamilies: [...portfolio.budgetFamilies!.slice(0, 2),
+    { id: 'palmas', name: 'Palmas', balance: balance(500, 100) }],
+}
+
+async function editPalmas() {
+  const { global, save } = await openBudget()
+  fireEvent.click(screen.getByRole('radio', { name: /Palmas/ }))
+  fireEvent.change(global, { target: { value: '2200' } })
+  fireEvent.change(screen.getByLabelText('Límite familiar (microdólares)'), { target: { value: '500' } })
+  send.mockRejectedValueOnce(new DOMException('Tiempo agotado', 'TimeoutError'))
+  return save
+}
+
+it('confirma ambos límites tras vencer la espera sin repetir la escritura', async () => {
+  const save = await editPalmas()
+  send.mockResolvedValueOnce(updated)
+  fireEvent.click(save)
+  await screen.findByText('Límites guardados.')
+  expect(send.mock.calls.slice(2).map(([cmd]) => cmd)).toEqual([
+    expect.objectContaining({ type: 'setBudget', familyId: 'palmas', global: 2200, family: 500 }),
+    { type: 'budgetStatus', familyId: 'palmas' },
+  ])
+  expect(screen.getByRole('radio', { name: /Palmas.*400 disponibles/ })).toBeChecked()
+  expect(screen.getByLabelText('Límite general (microdólares)')).toHaveValue(2200)
+})
+
+it.each([
+  { ...updated, budget: { ...updated.budget!, period: '2027-01' } },
+  { ...updated, budget: { ...updated.budget!, global: balance(2300, 400) } },
+  { ...updated, budget: { ...updated.budget!, family: balance(800, 100) } },
+  { ...updated, budgetFamilies: portfolio.budgetFamilies },
+  { ...updated, budgetFamilyId: 'ceibas' },
+  basic,
+])('si cambia el presupuesto o la familia, descarta las cifras sin confirmar, caso %#', async current => {
+  const save = await editPalmas()
+  send.mockResolvedValueOnce(current)
+  fireEvent.click(save)
+  expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos confirmar los límites')
+  expect(screen.queryByText('Límites guardados.')).toBeNull()
+  expect(screen.queryByRole('radio')).toBeNull()
+  expect(send).toHaveBeenCalledTimes(4)
+})
+
+it('si también falla la comprobación, Actualizar vuelve a consultar sin reenviar importes', async () => {
+  const save = await editPalmas()
+  send.mockRejectedValueOnce(new TypeError('Sin conexión')).mockResolvedValueOnce(owner)
+  fireEvent.click(save)
+  expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos confirmar los límites')
+  expect(screen.queryByRole('radio')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }))
+  await screen.findByText('Presupuesto del coach')
+  expect(send.mock.calls.slice(2).map(([cmd]) => cmd.type)).toEqual(['setBudget', 'budgetStatus', 'status'])
+  expect(screen.queryByText('Límites guardados.')).toBeNull()
+})
+
+it('al perder acceso durante la comprobación, retira los saldos y la pregunta privada', async () => {
+  const save = await editPalmas()
+  fireEvent.change(screen.getByLabelText('Pregunta sobre tu plan'), { target: { value: '¿Qué me toca hoy?' } })
+  send.mockRejectedValueOnce(new AccountRejection(403, 'Acceso denegado.')).mockResolvedValueOnce(basic)
+  fireEvent.click(save)
+  expect(await screen.findByRole('alert')).toHaveTextContent('Acceso denegado.')
+  expect(screen.queryByRole('radio')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }))
+  expect(await screen.findByLabelText('Pregunta sobre tu plan')).toHaveValue('')
+  expect(screen.queryByText('Presupuesto del coach')).toBeNull()
+})
+
+it('cerrar el coach durante el envío cancela la comprobación del presupuesto', async () => {
+  const save = await editPalmas()
+  fireEvent.click(save)
+  cleanup()
+  await Promise.resolve()
+  expect(send.mock.calls[2][1].aborted).toBe(true)
+  expect(send).toHaveBeenCalledTimes(3)
+})
+
 it('sin el permiso del servidor no ofrece controles ni saldos y renueva el ID tras una denegación', async () => {
   send.mockResolvedValueOnce(basic)
     .mockRejectedValueOnce(new AccountRejection(429, 'Se agotó el saldo de prueba.'))
@@ -161,6 +240,7 @@ it.each([new Expired('Vuelve a entrar.'), new AccountRejection(403, 'Acceso dene
   send.mockRejectedValueOnce(error)
   fireEvent.click(save)
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(error.message))
+  expect(send).toHaveBeenCalledTimes(3)
   expect(screen.queryByText('Presupuesto del coach')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Actualizar' })).toBeEnabled()
 })
