@@ -78,9 +78,14 @@ function AccountPanel({ remote, ...props }: Props & { remote: Remote }) {
   const [settings, set] = useState<Settings>()
   const latest = useRef<Settings>(undefined)
   const scope = useRef<AbortController>(undefined)
+  const reading = useRef<{ controller: AbortController; reconnected: boolean }>(undefined)
   const [failed, fail] = useState(false)
   const [attempt, retry] = useState(0)
   const id = props.snapshot.profile.id
+  function cancelRefresh() {
+    reading.current?.controller.abort()
+    reading.current = undefined
+  }
   function receive(result: Awaited<ReturnType<Remote>>) {
     const value = result.reminders
     if (!value || !Number.isSafeInteger(value.revision) || value.revision < 0 ||
@@ -99,31 +104,31 @@ function AccountPanel({ remote, ...props }: Props & { remote: Remote }) {
     return () => controller.abort()
   }, [remote, id])
   useEffect(() => {
-    let pending: { controller: AbortController; reconnected: boolean } | undefined
     function refresh(event?: Event) {
       if (document.hidden) return
       const reconnected = event?.type === 'online'
+      const pending = reading.current
       if (pending && (!reconnected || pending.reconnected)) return
       // Una lectura iniciada antes de recuperar la red puede seguir pendiente.
       pending?.controller.abort()
       const request = { controller: new AbortController(), reconnected }
-      pending = request
+      reading.current = request
       const { signal } = request.controller
       void remote({ type: 'readReminders' }, signal).then(result => {
         if (!signal.aborted) receive(result)
       }).catch(() => {
         if (!signal.aborted) fail(true)
       }).finally(() => {
-        if (pending === request) pending = undefined
+        if (reading.current === request) reading.current = undefined
       })
     }
     refresh()
     const stop = onPageResume(refresh, () => {
-      if (pending) pending.reconnected = false
+      if (reading.current) reading.current.reconnected = false
     })
     return () => {
       stop()
-      pending?.controller.abort()
+      cancelRefresh()
     }
   }, [remote, id, attempt])
   return <>
@@ -140,16 +145,22 @@ function AccountPanel({ remote, ...props }: Props & { remote: Remote }) {
           retry(n => n + 1)
           throw error
         }
-        // Confirmar el estado vigente sin repetir un guardado que pudo completarse.
+        // Una consulta anterior al guardado no puede confirmar los horarios
+        // ni ocultar el reintento si también se pierde la comprobación.
+        cancelRefresh()
         try {
           result = await remote({ type: 'readReminders' }, signal)
         } catch {
+          if (!signal.aborted) fail(true)
           throw new ReminderSaveUnconfirmed()
         }
       }
       signal.throwIfAborted()
       let saved: Settings
-      try { saved = receive(result) } catch { throw new ReminderSaveUnconfirmed() }
+      try { saved = receive(result) } catch {
+        fail(true)
+        throw new ReminderSaveUnconfirmed()
+      }
       const current = latest.current
       const expected = preferenceSnapshot(preferences)
       if (saved.revision !== revision + 1 || current?.revision !== saved.revision ||

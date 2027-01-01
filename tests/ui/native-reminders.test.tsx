@@ -184,6 +184,44 @@ describe('Avisos con la app cerrada en Mis recordatorios', () => {
       expect(sync).not.toHaveBeenCalled()
   })
 
+  it('permite consultar el silencio sin repetir el guardado cuando se pierden ambas respuestas', async () => {
+    const { panel, remote, initial } = account()
+    await act(async () => { render(panel) })
+    open()
+    fireEvent.click(checkbox(background))
+
+    // La lectura por foco se inició antes del guardado y vuelve tarde.
+    let finish!: (value: typeof initial) => void
+    remote.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    await act(async () => { window.dispatchEvent(new Event('focus')) })
+    const priorRead: AbortSignal = remote.mock.calls.at(-1)![1]
+    remote.mockRejectedValueOnce(new TypeError('Respuesta perdida'))
+      .mockRejectedValueOnce(new DOMException('Consulta interrumpida', 'TimeoutError'))
+    await save()
+    expect(screen.getByRole('alert')).toHaveTextContent('No pudimos confirmar los cambios')
+    click('Cerrar')
+    const retry = 'Volver a consultar mis recordatorios'
+    expect(priorRead.aborted).toBe(true)
+    expect(screen.getByRole('button', { name: retry })).toBeVisible()
+    await act(async () => { finish(initial) })
+    expect(screen.getByRole('button', { name: retry })).toBeVisible()
+
+    const quietHours = { start: '00:00', end: '12:00' }
+    remote.mockResolvedValueOnce({ view: initial.view, reminders: {
+      revision: 3, preferences: { ...initial.reminders.preferences, quietHours, workout: false },
+    } })
+    await act(async () => { click(retry) })
+    expect(screen.queryByRole('button', { name: retry })).toBeNull()
+    open()
+    expect(screen.getByText('12:00 AM – 12:00 PM')).toBeVisible()
+    expect(checkbox('Entrenamiento')).not.toBeChecked()
+    expect(checkbox(background)).not.toBeChecked()
+    expect(sync).not.toHaveBeenCalled()
+    expect(remote.mock.calls.map(([cmd]) => cmd.type)).toEqual([
+      'readReminders', 'readReminders', 'saveReminders', 'readReminders', 'readReminders',
+    ])
+  })
+
   it('cancela la consulta de confirmación si se sale antes de recibirla', async () => {
     const { panel, remote, initial } = account()
     const app = render(panel)

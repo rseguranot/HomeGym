@@ -1,10 +1,9 @@
-import { expect, test, type APIRequestContext, type Locator } from '@playwright/test'
-import type { AccountCommand, AccountResult } from '../../src/contracts/accounts'
+import { expect, test, type Locator } from '@playwright/test'
 import { prepareAccountWorkout } from '../../src/integration/prepare'
 import { workoutReport } from '../../src/integration/sync'
 import { shift } from '../../src/progress/core'
 import { startSession, stepSession } from '../../src/training'
-import { example } from '../domain/example'
+import { prepareJulia } from './julia-plan'
 import { selectTime } from '../time-field'
 
 test.use({ locale: 'es-DO', timezoneId: 'America/Santo_Domingo' })
@@ -20,33 +19,11 @@ async function ask(chat: Locator, text: string) {
   await expect(chat.getByRole('button', { name: 'Escuchar respuesta' })).toBeVisible()
 }
 
-async function account(request: APIRequestContext, origin: string, sub: string) {
-  const login = await request.post('/session', { headers: { origin }, data: { sub } })
-  await expect(login).toBeOK()
-  const headers = { origin, authorization: 'Bearer ' + (await login.json()).key }
-  return async (data: AccountCommand): Promise<AccountResult> => {
-    const response = await request.post('/account', { headers, data })
-    await expect(response).toBeOK()
-    return response.json()
-  }
-}
-
 test('Julia revisa 35 platos y conserva la semana anterior al activar la próxima', async ({
   page, request, baseURL, browser,
 }) => {
   test.setTimeout(90_000)
-  const owner = await account(request, baseURL!, 'lab-alex')
-  const admin = await account(request, baseURL!, 'lab-julia')
-  const invite = await owner({ type: 'invite', role: 'admin', email: 'julia@example.test' })
-  await admin({ type: 'acceptInvite', token: invite.invitationToken!, age: example.age })
-  const family = await admin({ type: 'createFamily', name: 'Caobas', household: 'Casa' })
-  const draft = await admin({
-    type: 'planner', revision: family.view.snapshot!.revision, timeZone: 'America/Santo_Domingo',
-    action: { type: 'generate', answers: example },
-  })
-  const { view } = await admin({
-    type: 'planner', revision: draft.view.snapshot!.revision, action: { type: 'accept' },
-  })
+  const { admin, view } = await prepareJulia(request, baseURL!)
   const previous = view.snapshot!.active!
   const next = shift(previous.monday, 7)
 
