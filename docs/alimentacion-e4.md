@@ -95,7 +95,7 @@ Las copias de una semana anterior se revisan por separado en el diario privado d
 
 ### Conexión simultánea en dos pestañas
 
-En dos pestañas del mismo navegador con el mismo perfil, una consulta la cuenta y procesa los cambios mientras la otra espera. Si la primera se cierra después de guardar una comida, la segunda comprueba qué recibió la cuenta antes de continuar. El diario conserva cada registro una sola vez en los casos ensayados.
+En dos pestañas del mismo navegador con el mismo perfil, una consulta la cuenta y procesa los cambios mientras la otra espera. Si la primera se cierra durante el envío, la segunda consulta qué recibió la cuenta. Si la solicitud se quedó en el dispositivo, la segunda pestaña la envía. Si ya se guardó y se perdió el acuse, continúa con la siguiente. Se comprobó este comportamiento con altas, correcciones y eliminaciones combinadas en la [prueba de cierre con cambios pendientes](plan-desarrollo.md#cierre-antes-o-después-de-guardar-el-primer-cambio).
 
 La reserva se guarda junto a la cola de ese perfil en IndexedDB y se renueva mientras la pestaña trabaja. Si la pestaña desaparece, la reserva vence cinco segundos después de la última renovación. Cuando hay Web Locks, el navegador también organiza el orden de espera. Si ese permiso se deniega o la espera supera los 15 segundos, la reserva de IndexedDB sigue protegiendo la cola. Los demás dispositivos comprueban la versión del diario y del menú en el servidor. [Pruebas en navegadores](../tests/accounts-mobile/diary-tabs.spec.ts) · [Aislamiento y caducidad de las reservas](../tests/integration/diary-turn.test.ts).
 
